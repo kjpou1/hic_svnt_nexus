@@ -1,4 +1,5 @@
 import { ApiError, createConversation, sendMessage } from "./api.js";
+import { validated } from "./events.js";
 
 const REFUSALS = {
   404: "This conversation no longer exists; Nexus may have restarted. Send the message again to start a new one.",
@@ -12,7 +13,7 @@ const MESSAGE_REFUSED = [404, 409, 422];
 
 const UNKNOWN = {
   kind: "unknown",
-  text: "The connection ended before a result arrived. Nexus may or may not have handled this message, and it was not sent again.",
+  text: "No valid result arrived. Nexus may or may not have handled this message, and it was not sent again.",
 };
 
 const STOPPED = {
@@ -37,18 +38,19 @@ export class Conversation {
    * - `refused`: Nexus did not start a run
    * - `stopped`: `signal` was aborted before the run was seen to end; it may
    *   still have completed
-   * - `unknown`: the message was submitted, but its result never arrived
+   * - `unknown`: the message was submitted, but no valid result arrived
    */
   async send(text, signal, onEvent) {
     let submitted = false;
     try {
       this.#id ??= await createConversation(signal);
       submitted = true;
-      for await (const event of sendMessage(this.#id, text, signal)) {
+      const events = sendMessage(this.#id, text, signal);
+      for await (const event of validated(events, this.#id)) {
         onEvent(event);
         if (event.type === "run_completed") {
           const { outcome, text: reply } = event.response;
-          return { kind: outcome === "unsupported" ? "unsupported" : "answered", text: reply };
+          return { kind: outcome, text: reply };
         }
         if (event.type === "run_failed") {
           return { kind: "failed", text: event.message };

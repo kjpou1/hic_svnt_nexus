@@ -1,6 +1,6 @@
 # Milestone 02: agent harness and conversational interface
 
-Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed. Step 3 is implemented and awaiting review. Step 4 is not started.
+Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed. Step 3 is implemented and reviewed. Step 4 is in progress; see the [validation record](milestone-02-validation.md).
 
 ## Goal
 
@@ -119,7 +119,7 @@ Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 
 
 ## Browser chat
 
-`js/api.js` handles HTTP and NDJSON, `js/conversation.js` turns a run into one outcome, and `js/chat.js` updates the page. Skill names are displayed as received; no code depends on which skills or phrases exist. Unknown event types are shown by name.
+`js/api.js` handles HTTP and NDJSON, `js/events.js` validates run events, `js/conversation.js` turns a run into one outcome, and `js/chat.js` updates the page. Skill names are displayed as received; no code depends on which skills or phrases exist. Unknown event types are shown by name.
 
 | Outcome | Shown when | Message text |
 |---|---|---|
@@ -130,6 +130,7 @@ Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 
 | Not accepted | The conversation could not be created, or the message got a 404, 409 or 422 | Returned to the input |
 | Result unknown | The message was submitted, but the stream broke, ended early or was invalid, the network failed, or Nexus or a proxy answered with any other error status | Not returned |
 
+- An event is invalid if required fields are missing, a completed run has an unrecognized outcome, the run or conversation ID does not match, or `run_started` is not first. Nothing after an invalid event is shown.
 - The browser never sends a message again by itself. After a 404 it forgets the conversation, and the next message starts a new one.
 - Stopping aborts the request. If the run completed at the same moment, its turn stays in the history, and the page says that this is possible. A message sent immediately after stopping may be refused as busy, until Nexus notices the disconnect.
 - `tests/frontend/` covers this behavior in Chromium, Firefox and WebKit, separately from the standard test suite; see the README.

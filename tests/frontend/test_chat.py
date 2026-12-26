@@ -1,6 +1,8 @@
 """Browser chat against the real backend; see README.md for how to run these."""
 
+import json
 import re
+from typing import Any
 
 import pytest
 from conftest import MAX_MESSAGE_LENGTH, Backend, ChatPage, Fault
@@ -158,6 +160,77 @@ async def test_errors_that_prove_nothing_are_unknown(chat: ChatPage, status: int
     await chat.page.wait_for_timeout(300)  # Time for an unwanted retry.
     assert attempts == 1
     await expect(chat.input).to_have_value("")
+
+
+STARTED: dict[str, object] = {"type": "run_started", "run_id": "a"}
+COMPLETED: dict[str, object] = {
+    "type": "run_completed",
+    "run_id": "a",
+    "response": {"text": "forged", "outcome": "answered", "skill": None},
+}
+FAILED: dict[str, object] = {
+    "type": "run_failed",
+    "run_id": "a",
+    "code": "timeout",
+    "message": "forged",
+}
+
+
+async def answer_with(chat: ChatPage, *events: Any) -> None:
+    """Replace the reply of the backend, using the page's own conversation ID by default."""
+
+    async def fulfill(route: Route) -> None:
+        conversation = route.request.url.split("/")[-2]
+        records = [
+            {"conversation_id": conversation} | event
+            if isinstance(event, dict) and event.get("type") == "run_started"
+            else event
+            for event in events
+        ]
+        body = "".join(json.dumps(record) + "\n" for record in records)
+        await route.fulfill(content_type="application/x-ndjson", body=body)
+
+    await chat.page.route("**/messages", fulfill)
+
+
+def completed_with(**changes: object) -> dict[str, object]:
+    response: dict[str, object] = {"text": "forged", "outcome": "answered"}
+    return COMPLETED | {"response": response | changes}
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        pytest.param([STARTED, COMPLETED | {"response": None}], id="no response"),
+        pytest.param([STARTED, completed_with(text=None)], id="no reply text"),
+        pytest.param([STARTED, completed_with(text="")], id="empty reply text"),
+        pytest.param([STARTED, completed_with(text=5)], id="reply is not text"),
+        pytest.param([STARTED, completed_with(outcome=None)], id="no outcome"),
+        pytest.param([STARTED, completed_with(outcome="maybe")], id="unrecognized outcome"),
+        pytest.param([STARTED, FAILED | {"message": None}], id="failure without message"),
+        pytest.param([STARTED, FAILED | {"code": None}], id="failure without code"),
+        pytest.param([STARTED, COMPLETED | {"run_id": "b"}], id="completion of another run"),
+        pytest.param([STARTED, FAILED | {"run_id": "b"}], id="failure of another run"),
+        pytest.param([STARTED, COMPLETED | {"run_id": None}], id="no run identity"),
+        pytest.param([COMPLETED], id="never started"),
+        pytest.param([STARTED, STARTED, COMPLETED], id="started twice"),
+        pytest.param([STARTED | {"conversation_id": "other"}, COMPLETED], id="other conversation"),
+        pytest.param([STARTED, {"type": "skill_finished", "run_id": "a"}, COMPLETED], id="step"),
+        pytest.param([STARTED, None, COMPLETED], id="not an event"),
+    ],
+)
+async def test_malformed_events_are_unknown(chat: ChatPage, events: list[Any]) -> None:
+    await answer_with(chat, *events)
+    await chat.ask(QUESTION, "Result unknown")
+    await expect(chat.last).not_to_contain_text("forged")
+    await expect(chat.input).to_have_value("")
+
+
+async def test_unfamiliar_event_types_are_shown_by_name(chat: ChatPage) -> None:
+    await answer_with(chat, STARTED, {"type": "new_step", "run_id": "a"}, COMPLETED)
+    await chat.ask(QUESTION, "Answered")
+    await expect(chat.reply).to_have_text("forged")
+    await expect(chat.events).to_have_text(["Run a started", "new_step", "Run completed"])
 
 
 async def test_invalid_message_is_returned_to_the_input(chat: ChatPage) -> None:

@@ -82,5 +82,6 @@ async def test_serves_frontend() -> None:
             "/js/app.js",
             "/js/chat.js",
             "/js/conversation.js",
+            "/js/events.js",
         ):
             assert (await client.get(asset)).status_code == 200
