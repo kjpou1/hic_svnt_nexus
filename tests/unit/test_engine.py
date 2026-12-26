@@ -1,6 +1,8 @@
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import pytest
 from fixtures.satellite import eventually
@@ -25,6 +27,7 @@ from hic_svnt_nexus.harness.events import (
     SkillFinished,
     SkillStarted,
 )
+from hic_svnt_nexus.harness.router import PhraseRouter, PhraseRule, Router
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.skills.registry import SkillRegistry
@@ -52,6 +55,17 @@ class FakeRouter:
 
     async def route(self, context: RunContext) -> SkillCall | None:
         return None if context.text == "unsupported" else SkillCall(self._skill)
+
+
+class RouterRunning:
+    """Runs a behavior before choosing the fake skill."""
+
+    def __init__(self, behavior: Behavior) -> None:
+        self._behavior = behavior
+
+    async def route(self, context: RunContext) -> SkillCall | None:
+        await self._behavior(context)
+        return SkillCall("fake")
 
 
 class BrokenRouter:
@@ -82,11 +96,13 @@ async def echo(context: RunContext) -> str:
 
 
 class Harness:
-    def __init__(self, behavior: Behavior = echo, **limits: float) -> None:
+    def __init__(
+        self, behavior: Behavior = echo, router: Router | None = None, **limits: float
+    ) -> None:
         self.skill = FakeSkill(behavior)
         self.store = InMemoryConversationStore()
         self.engine = AgentEngine(
-            FakeRouter(),
+            router or FakeRouter(),
             SkillRegistry([self.skill]),
             self.store,
             step_timeout=limits.get("step_timeout", 5.0),
@@ -239,6 +255,85 @@ async def test_cancellation_during_a_skill_saves_nothing_and_releases() -> None:
     assert isinstance((await harness.run(conversation, "again"))[-1], RunCompleted)
 
 
+def harness_with(step: str, behavior: Behavior, step_timeout: float = 5.0) -> Harness:
+    """Run ``behavior`` either while routing or as the skill."""
+    if step == "router":
+        return Harness(router=RouterRunning(behavior), step_timeout=step_timeout)
+    return Harness(behavior, step_timeout=step_timeout)
+
+
+async def cancel_internally(context: RunContext) -> str:
+    """Await an operation that something other than the run's consumer cancels."""
+    operation = asyncio.create_task(asyncio.Event().wait())
+    asyncio.get_running_loop().call_soon(operation.cancel)
+    await operation
+    return "unreachable"
+
+
+@pytest.mark.parametrize("step", ["router", "skill"])
+async def test_cancelling_the_consuming_task_propagates(step: str) -> None:
+    gate = Gate()
+    harness = harness_with(step, gate)
+    conversation = harness.store.create()
+    received: list[RunEvent] = []
+
+    async def consume() -> None:
+        async with harness.engine.open_run(request(conversation)) as events:
+            async for event in events:
+                received.append(event)
+
+    task = asyncio.create_task(consume())
+    await gate.entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert task.cancelled()
+    assert gate.cancelled
+    assert not any(isinstance(event, RunCompleted | RunFailed) for event in received)
+    assert harness.history(conversation) == ()
+
+
+@pytest.mark.parametrize(
+    ("step", "code", "types"),
+    [
+        ("router", "internal_error", ["run_started", "run_failed"]),
+        ("skill", "skill_failed", ["run_started", "skill_started", "run_failed"]),
+    ],
+)
+async def test_operation_cancelled_inside_a_step_fails_the_run(
+    step: str, code: str, types: list[str]
+) -> None:
+    harness = harness_with(step, cancel_internally)
+    conversation = harness.store.create()
+    events = await harness.run(conversation, "hello")
+    assert [event.type for event in events] == types
+    failed = events[-1]
+    assert isinstance(failed, RunFailed)
+    assert failed.code == code
+    assert harness.history(conversation) == ()
+
+
+async def test_cancelling_the_consumer_wins_over_an_internal_cancellation() -> None:
+    entered = asyncio.Event()
+    operation = asyncio.ensure_future(asyncio.Event().wait())
+
+    async def wait_for_operation(context: RunContext) -> str:
+        entered.set()
+        await operation
+        return "unreachable"
+
+    harness = Harness(wait_for_operation)
+    conversation = harness.store.create()
+    task = asyncio.create_task(harness.run(conversation, "hello"))
+    await entered.wait()
+    operation.cancel()
+    await asyncio.sleep(0)  # The operation has ended, but the run has not resumed yet.
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert harness.history(conversation) == ()
+
+
 async def test_cancellation_racing_with_the_skill_result_saves_nothing() -> None:
     gate = Gate()
     harness = Harness(gate)
@@ -327,15 +422,45 @@ async def test_failing_skill_ends_the_run_without_leaking_details(
     assert harness.history(conversation) == ()
 
 
-async def test_slow_skill_times_out() -> None:
+@pytest.mark.parametrize("step", ["router", "skill"])
+async def test_slow_step_times_out(step: str) -> None:
     gate = Gate()
-    harness = Harness(gate, step_timeout=0.01)
+    harness = harness_with(step, gate, step_timeout=0.01)
     conversation = harness.store.create()
     failed = (await harness.run(conversation, "hello"))[-1]
     assert isinstance(failed, RunFailed)
     assert failed.code == "timeout"
     assert gate.cancelled
     assert harness.history(conversation) == ()
+
+
+async def test_skill_cannot_change_the_arguments_of_other_runs() -> None:
+    seen: list[dict[str, Any]] = []
+    both_entered = asyncio.Event()
+
+    class MutatingSkill:
+        name = "fake"
+        description = "Test skill."
+
+        async def execute(self, arguments: Mapping[str, Any], context: RunContext) -> SkillResult:
+            assert isinstance(arguments, dict)
+            arguments["rooms"].append(context.text)
+            arguments["by"] = context.text
+            seen.append(arguments)
+            if len(seen) == 2:
+                both_entered.set()
+            await both_entered.wait()
+            return SkillResult("done")
+
+    store = InMemoryConversationStore()
+    rule = PhraseRule(re.compile(".*"), SkillCall("fake", {"rooms": ["kitchen"]}))
+    engine = AgentEngine(PhraseRouter([rule]), SkillRegistry([MutatingSkill()]), store)
+    async with asyncio.timeout(1):
+        await asyncio.gather(*(collect(engine, store.create(), text) for text in ("one", "two")))
+    await collect(engine, store.create(), "three")
+
+    assert seen == [{"rooms": ["kitchen", text], "by": text} for text in ("one", "two", "three")]
+    assert rule.call.arguments == {"rooms": ["kitchen"]}
 
 
 async def test_router_defects_are_internal_errors() -> None:

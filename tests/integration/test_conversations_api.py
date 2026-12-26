@@ -11,9 +11,10 @@ from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
+import pytest
 import uvicorn
 from fixtures.satellite import device_config, eventually, running_satellite
-from httpx import AsyncClient, Response
+from httpx import AsyncClient, RemoteProtocolError, Response
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import AssistantConfig, Settings
@@ -25,10 +26,9 @@ from hic_svnt_nexus.skills.registry import SkillRegistry
 
 
 @asynccontextmanager
-async def running_server(
-    settings: Settings | None = None,
-) -> AsyncGenerator[tuple[AsyncClient, NexusRuntime]]:
-    app = create_app(settings or Settings())
+async def listening(settings: Settings) -> AsyncGenerator[tuple[str, NexusRuntime]]:
+    """Serve on a free port; leaving shuts the server down."""
+    app = create_app(settings)
     server = uvicorn.Server(
         uvicorn.Config(app, port=0, log_config=None, timeout_graceful_shutdown=1)
     )
@@ -36,11 +36,22 @@ async def running_server(
     try:
         await eventually(lambda: server.started or task.done())
         port = server.servers[0].sockets[0].getsockname()[1]
-        async with AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
-            yield client, app.state.runtime
+        yield f"http://127.0.0.1:{port}", app.state.runtime
     finally:
         server.should_exit = True
         await task
+
+
+@asynccontextmanager
+async def running_server(
+    settings: Settings | None = None,
+) -> AsyncGenerator[tuple[AsyncClient, NexusRuntime]]:
+    """Serve with a client, which disconnects before the server shuts down."""
+    async with (
+        listening(settings or Settings()) as (url, runtime),
+        AsyncClient(base_url=url) as client,
+    ):
+        yield client, runtime
 
 
 class GatedSkill:
@@ -204,13 +215,33 @@ async def test_no_conversation_can_be_created_while_all_are_in_use() -> None:
         await create(client)
 
 
-async def test_shutdown_cancels_an_unfinished_run() -> None:
-    async with running_server() as (client, runtime):
-        skill = use_gated_skill(runtime)
-        request = asyncio.create_task(send(client, await create(client), "hello"))
-        await skill.entered.wait()
+async def test_shutdown_cancels_the_run_of_a_connected_client() -> None:
+    received: list[str] = []
+
+    async def read_events(client: AsyncClient, conversation: str) -> None:
+        async with client.stream(
+            "POST", f"/api/conversations/{conversation}/messages", json={"text": "hello"}
+        ) as response:
+            async for line in response.aiter_lines():
+                received.append(json.loads(line)["type"])
+
+    # The client outlives the server, so that only the server can end the run.
+    async with AsyncClient() as client:
+        async with listening(Settings()) as (url, runtime):
+            client.base_url = url
+            skill = use_gated_skill(runtime)
+            conversation = await create(client)
+            reader = asyncio.create_task(read_events(client, conversation))
+            await eventually(lambda: "skill_started" in received)
+            assert not reader.done()
+            assert not skill.cancelled.is_set()
+
+        with pytest.raises(RemoteProtocolError):
+            await reader
     assert skill.cancelled.is_set()
-    await asyncio.gather(request, return_exceptions=True)
+    assert received == ["run_started", "skill_started"]
+    await eventually(lambda: is_free(runtime, conversation))
+    assert history(runtime, conversation) == ()
 
 
 async def test_conversations_do_not_disturb_a_device_connection() -> None:

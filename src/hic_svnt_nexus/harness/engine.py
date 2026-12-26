@@ -5,6 +5,7 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Awaitable
 from contextlib import aclosing, asynccontextmanager
+from copy import deepcopy
 from uuid import uuid4
 
 from hic_svnt_nexus.harness.context import (
@@ -144,7 +145,9 @@ class AgentEngine:
         skill = self._skills.get(call.skill)
         if skill is None:
             raise LookupError(f"router chose an unknown skill: {call.skill}")
-        return await self._limit(skill.execute(call.arguments, context), "skill_failed")
+        # Routers may reuse calls, so a skill gets arguments it cannot share with other runs.
+        arguments = deepcopy(call.arguments)
+        return await self._limit(skill.execute(arguments, context), "skill_failed")
 
     async def _limit[T](self, step: Awaitable[T], failure: FailureCode) -> T:
         """Await ``step`` within the time limit, translating its errors."""
@@ -152,6 +155,13 @@ class AgentEngine:
         try:
             async with limit:
                 return await step
+        except asyncio.CancelledError as err:
+            # Cancelling the run is a request to this task, which the task counts.
+            # Without one, something inside the step was cancelled instead.
+            task = asyncio.current_task()
+            if task is None or task.cancelling():
+                raise
+            raise _RunFailure(failure) from err
         except Exception as err:
             # A step may also raise a TimeoutError of its own.
             raise _RunFailure("timeout" if limit.expired() else failure) from err

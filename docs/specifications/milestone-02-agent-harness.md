@@ -1,6 +1,6 @@
 # Milestone 02: agent harness and conversational interface
 
-Status: approved 2026-12-26. Steps 1 and 2 are implemented; step 2 is awaiting review. Steps 3 and 4 are not started.
+Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed; the corrections from that review are awaiting confirmation. Steps 3 and 4 are not started.
 
 ## Goal
 
@@ -21,6 +21,7 @@ Out of scope: model inference, persistent memory, voice, multi-agent execution, 
 
 - `harness/` imports only itself and the standard library. It defines the protocols `Router`, `Skill`, `SkillLookup`, `ConversationStore` and `ConversationLease`.
 - `skills/` and `memory/` implement them. A skill receives arguments and a context, and does not know how it was chosen.
+- The engine gives each run its own deep copy of the skill arguments, so that a skill cannot change those of another run. Arguments must be plain data.
 - A run makes a single pass: route, execute at most one skill, respond.
 
 ### Identity
@@ -34,6 +35,18 @@ Out of scope: model inference, persistent memory, voice, multi-agent execution, 
 - One run owns a conversation at a time. A second request is refused, not queued. Different conversations run concurrently.
 - `AgentEngine.open_run()` is an async context manager. Entering it validates the request and claims the conversation, before any event is produced. Leaving it releases the claim, whether or not events were consumed.
 - The engine creates no tasks. The run executes in the task that consumes its events, and cancelling that task cancels the run. Only that task may leave the context.
+
+### Cancellation
+
+| What happened | Result |
+|---|---|
+| The task consuming the run was cancelled | `CancelledError` propagates; no terminal event |
+| An operation inside the router or skill was cancelled | `run_failed` with `internal_error` or `skill_failed` |
+| The engine's time limit for a step expired | `run_failed` with `timeout` |
+
+In every case the conversation is released and its history is unchanged.
+
+A `CancelledError` does not say who caused it. The engine asks the consuming task whether it has a cancellation request (`Task.cancelling()`). If it has, cancellation propagates, even if something inside the step was cancelled too. A consumer that catches its own cancellation and goes on to use the engine must therefore call `Task.uncancel()`.
 
 ### Events
 
@@ -49,7 +62,7 @@ Out of scope: model inference, persistent memory, voice, multi-agent execution, 
 answered:     run_started, skill_started, skill_finished, run_completed
 unsupported:  run_started, run_completed
 failed:       run_started, [skill_started], run_failed
-cancelled:    any prefix, without a terminal event
+cancelled:    any prefix, without a terminal event (consuming task only)
 ```
 
 - A consumer that reads a run to its end receives exactly one terminal event, last. More skill events per run may occur in future.
@@ -98,6 +111,19 @@ These are settings in the `[assistant]` section of the configuration. The least 
 | `POST /api/conversations` | 201 with `{"id": …}`; 503 if all conversations are in use |
 | `POST /api/conversations/{id}/messages` with `{"text": …}` | 200 with a stream of events, one JSON object per line |
 
-Closing the request cancels the run. The client ID is `http` for every caller, because nothing distinguishes them yet.
+Closing the request cancels the run. On shutdown, Nexus waits up to five seconds for open requests and then cancels them, so that a slow skill cannot hold up the process. The client of a cancelled request sees its connection close without a terminal event.
+
+The client ID is `http` for every caller, because nothing distinguishes them yet.
 
 Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 422 for an invalid message. `detail` is a string, except when the body has the wrong structure; it is then FastAPI's list of errors. See [ADR 0001](../adr/0001-http-streaming-for-conversations.md).
+
+## Security concerns
+
+These are open. They must be resolved before Nexus is exposed outside the home network or gains skills that control devices.
+
+| Concern | Current exposure |
+|---|---|
+| **Unauthenticated LAN access** | With `--lan`, anyone on the network can use the whole API. By default Nexus listens on loopback only. |
+| **Cross-origin conversation creation** | `POST /api/conversations` has no body, so browsers let any website send it without asking first. The website cannot read the reply, but repeated requests push idle conversations out of the store. Messages are not affected: they require a JSON content type, which browsers do not send across origins without permission, and Nexus grants none. |
+| **Resource exhaustion** | Neither the request rate nor the number of concurrent runs is limited. The store is bounded, but any caller can fill it. |
+| **Host header and DNS rebinding** | The `Host` header is not checked. A website that points its own name at Nexus's address may be treated by the browser as the same origin and gain full access, even on loopback. This has not been tested. |

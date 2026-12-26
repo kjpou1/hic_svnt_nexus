@@ -9,7 +9,10 @@ from hic_svnt_nexus.harness.context import RunContext
 
 @dataclass(frozen=True, slots=True)
 class SkillCall:
-    """A decision to execute one skill."""
+    """A decision to execute one skill.
+
+    Arguments should be plain data: the engine copies them for every run.
+    """
 
     skill: str
     arguments: Mapping[str, object] = field(default_factory=dict[str, object])
@@ -35,7 +38,8 @@ class Skill(Protocol):
         """Perform the skill.
 
         Arguments come from a router and must be validated here. Any exception
-        fails the run. Cancellation must be allowed to propagate.
+        fails the run, including a ``CancelledError`` from an operation that was
+        cancelled inside the skill. Cancellation of the run must propagate.
         """
         ...
 
