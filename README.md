@@ -59,14 +59,14 @@ The first development milestone is to establish a maintainable, testable assista
 
 ## Running Nexus
 
-Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also answers typed questions about the time and date through its HTTP API, without an LLM. It does not yet process speech or offer a chat page.
+Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date, without an LLM. It does not yet process speech.
 
 ```bash
 cp config/nexus.example.toml config/nexus.toml   # then describe your devices
 uv run nexus serve
 ```
 
-Open <http://127.0.0.1:8000>. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+Open <http://127.0.0.1:8000> to chat and see your devices. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
 
 To ask a question from the command line:
 

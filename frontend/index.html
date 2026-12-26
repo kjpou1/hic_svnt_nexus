@@ -7,6 +7,7 @@
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="css/main.css">
     <script type="module" src="js/app.js"></script>
+    <script type="module" src="js/chat.js"></script>
   </head>
   <body>
     <header>
@@ -14,19 +15,47 @@
       <p>Same body. New brain. My rules.</p>
     </header>
     <main>
-      <section aria-labelledby="backend-heading">
-        <h2 id="backend-heading">Backend</h2>
-        <p role="status">
-          <span id="backend-status" class="status" data-tone="pending">Checking</span>
-          <span id="backend-detail"></span>
-        </p>
+      <section aria-labelledby="chat-heading">
+        <h2 id="chat-heading">Chat</h2>
+        <div class="chat">
+          <p id="chat-empty">No messages yet. Try “What time is it?”</p>
+          <div id="chat-transcript" role="log" aria-labelledby="chat-heading" tabindex="0"></div>
+          <form id="chat-form">
+            <label for="chat-input">Message</label>
+            <textarea id="chat-input" rows="2" autocomplete="off" aria-describedby="chat-hint"></textarea>
+            <div class="chat-actions">
+              <span id="chat-hint">Enter sends, Shift+Enter adds a line.</span>
+              <button id="chat-stop" type="button" disabled>Stop</button>
+              <button id="chat-send" type="submit">Send</button>
+            </div>
+          </form>
+        </div>
       </section>
-      <section aria-labelledby="devices-heading">
-        <h2 id="devices-heading">Devices</h2>
-        <p id="devices-message">Loading devices…</p>
-        <div id="devices"></div>
-      </section>
+      <div class="monitoring">
+        <section aria-labelledby="backend-heading">
+          <h2 id="backend-heading">Backend</h2>
+          <p role="status">
+            <span id="backend-status" class="status" data-tone="pending">Checking</span>
+            <span id="backend-detail"></span>
+          </p>
+        </section>
+        <section aria-labelledby="devices-heading">
+          <h2 id="devices-heading">Devices</h2>
+          <p id="devices-message">Loading devices…</p>
+          <div id="devices"></div>
+        </section>
+      </div>
     </main>
+    <template id="exchange-template">
+      <div class="exchange">
+        <p class="message" data-field="message"></p>
+        <div class="reply">
+          <span class="status" data-tone="pending" data-field="status">Working</span>
+          <p data-field="reply"></p>
+          <ol class="events" data-field="events" aria-label="Run events" aria-live="off"></ol>
+        </div>
+      </div>
+    </template>
     <template id="device-template">
       <article>
         <header>

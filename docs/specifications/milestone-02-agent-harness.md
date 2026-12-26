@@ -1,6 +1,6 @@
 # Milestone 02: agent harness and conversational interface
 
-Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed; the corrections from that review are awaiting confirmation. Steps 3 and 4 are not started.
+Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed. Step 3 is implemented and awaiting review. Step 4 is not started.
 
 ## Goal
 
@@ -116,6 +116,23 @@ Closing the request cancels the run. On shutdown, Nexus waits up to five seconds
 The client ID is `http` for every caller, because nothing distinguishes them yet.
 
 Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 422 for an invalid message. `detail` is a string, except when the body has the wrong structure; it is then FastAPI's list of errors. See [ADR 0001](../adr/0001-http-streaming-for-conversations.md).
+
+## Browser chat
+
+`js/api.js` handles HTTP and NDJSON, `js/conversation.js` turns a run into one outcome, and `js/chat.js` updates the page. Skill names are displayed as received; no code depends on which skills or phrases exist. Unknown event types are shown by name.
+
+| Outcome | Shown when | Message text |
+|---|---|---|
+| Answered | `run_completed`, `answered` | |
+| Not supported | `run_completed`, `unsupported` | |
+| Failed | `run_failed` | |
+| Stopped | The user pressed Stop before a terminal event arrived | |
+| Not accepted | The conversation could not be created, or the message got a 404, 409 or 422 | Returned to the input |
+| Result unknown | The message was submitted, but the stream broke, ended early or was invalid, the network failed, or Nexus or a proxy answered with any other error status | Not returned |
+
+- The browser never sends a message again by itself. After a 404 it forgets the conversation, and the next message starts a new one.
+- Stopping aborts the request. If the run completed at the same moment, its turn stays in the history, and the page says that this is possible.
+- One message runs at a time per page. Reloading the page cancels a running message and starts a new conversation.
 
 ## Security concerns
 
