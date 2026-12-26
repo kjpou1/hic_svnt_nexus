@@ -1,0 +1,101 @@
+# Milestone 02: agent harness and conversational interface
+
+Status: approved 2026-12-26. Step 1 is implemented and awaiting review; steps 2 to 4 are not started.
+
+## Goal
+
+A text request such as "What time is it?" travels from the browser through a transport-independent harness to a deterministic skill and back, without an LLM.
+
+Out of scope: model inference, persistent memory, voice, multi-agent execution, authentication, remote access, session IDs and a `clients/` package.
+
+## Steps
+
+1. **Harness:** engine, router, skill registry, date/time skill, in-memory conversations.
+2. **API:** conversation endpoints, runtime wiring, timezone and limits in the configuration.
+3. **Browser chat:** input, conversation, progress, stop and errors, beside the device dashboard.
+4. **Validation:** disconnects over real sockets, and `donkey-01` unaffected during chat.
+
+## Harness contract
+
+### Boundaries
+
+- `harness/` imports only itself and the standard library. It defines the protocols `Router`, `Skill`, `SkillLookup`, `ConversationStore` and `ConversationLease`.
+- `skills/` and `memory/` implement them. A skill receives arguments and a context, and does not know how it was chosen.
+- A run makes a single pass: route, execute at most one skill, respond.
+
+### Identity
+
+- The store issues conversation IDs and the engine issues run IDs.
+- The transport adapter supplies the client ID.
+- The user is always `local`. Clients must not be able to choose a user before authentication exists.
+
+### Ownership
+
+- One run owns a conversation at a time. A second request is refused, not queued. Different conversations run concurrently.
+- `AgentEngine.open_run()` is an async context manager. Entering it validates the request and claims the conversation, before any event is produced. Leaving it releases the claim, whether or not events were consumed.
+- The engine creates no tasks. The run executes in the task that consumes its events, and cancelling that task cancels the run. Only that task may leave the context.
+
+### Events
+
+| Event | Fields besides `run_id` and `type` |
+|---|---|
+| `run_started` | `conversation_id` |
+| `skill_started` | `skill` |
+| `skill_finished` | `skill`, `seconds` |
+| `run_completed` | `response`: `text`, `outcome`, `skill` |
+| `run_failed` | `code`, `message` |
+
+```text
+answered:     run_started, skill_started, skill_finished, run_completed
+unsupported:  run_started, run_completed
+failed:       run_started, [skill_started], run_failed
+cancelled:    any prefix, without a terminal event
+```
+
+- A consumer that reads a run to its end receives exactly one terminal event, last. More skill events per run may occur in future.
+- `outcome` is `answered` or `unsupported`. An unsupported request is a completed run, not a failure.
+- `code` is `skill_failed`, `timeout` or `internal_error`. Messages are safe to display; details are only logged.
+- Run events are results. They go directly to the consumer, in order, and are never dropped. The runtime's `EventBus` is for telemetry and may drop events, so it must not carry them.
+
+### Completion boundary
+
+A run completes when its turn is committed to the conversation. The engine then, without awaiting:
+
+1. commits the turn (user message and reply together);
+2. releases the conversation;
+3. emits `run_completed`.
+
+Therefore:
+
+- Cancellation before the commit saves nothing.
+- Disconnection after the commit keeps the turn, even if the client never received `run_completed`. Completion does not mean delivery.
+- `run_completed` is never emitted for a turn that was not committed. If the commit fails, the run ends with `run_failed`.
+- A client may send its next message as soon as it receives a terminal event.
+- A skill's external effects are not undone by cancellation. This matters once skills change something.
+
+The commit is synchronous. A persistent store would need to await, which requires revisiting this boundary.
+
+### Limits
+
+| Limit | Default |
+|---|---|
+| Message length | 4,000 characters |
+| Time per step (routing, skill) | 30 s |
+| Turns kept per conversation | 50 |
+| Conversations kept | 100 |
+
+The least recently used idle conversation is discarded first. If all are in use, no new one can be created. Time limits rely on cancellation, so a skill that blocks the event loop or suppresses cancellation cannot be stopped.
+
+## Date/time skill
+
+- Answers the current time, date or weekday in a timezone given at construction; `Europe/Luxembourg` will be configured in step 2.
+- Understands English phrases only. A phrase must match the whole request, so "What time is it in Tokyo?" is unsupported rather than answered with local time.
+
+## API (step 2)
+
+| Request | Result |
+|---|---|
+| `POST /api/conversations` | 201 with the conversation ID; 503 if all conversations are in use |
+| `POST /api/conversations/{id}/messages` with `{"text": …}` | 200 with a stream of events |
+
+Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 422 for an invalid message. See [ADR 0001](../adr/0001-http-streaming-for-conversations.md).
