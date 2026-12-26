@@ -131,7 +131,8 @@ Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 
 | Result unknown | The message was submitted, but the stream broke, ended early or was invalid, the network failed, or Nexus or a proxy answered with any other error status | Not returned |
 
 - The browser never sends a message again by itself. After a 404 it forgets the conversation, and the next message starts a new one.
-- Stopping aborts the request. If the run completed at the same moment, its turn stays in the history, and the page says that this is possible.
+- Stopping aborts the request. If the run completed at the same moment, its turn stays in the history, and the page says that this is possible. A message sent immediately after stopping may be refused as busy, until Nexus notices the disconnect.
+- `tests/frontend/` covers this behavior in Chromium, Firefox and WebKit, separately from the standard test suite; see the README.
 - One message runs at a time per page. Reloading the page cancels a running message and starts a new conversation.
 
 ## Security concerns

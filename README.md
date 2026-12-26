@@ -89,6 +89,25 @@ Nexus follows a specification-driven, incremental engineering approach:
 
 The initial development environment uses Python 3.12, uv, a project-local virtual environment, pytest, Ruff and Pyright. The Raspberry Pi 5 is the initial orchestration target, with external inference services running independently.
 
+## Testing
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run pyright
+uv run pytest
+```
+
+The browser tests are separate, because they need Playwright and its browsers. They use a simulated device and simulated faults, and no configuration, hardware or external service.
+
+```bash
+uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
+uv run --group browser pytest tests/frontend                        # add -k chromium for one browser
+uv run --group browser pyright -p tests/frontend
+```
+
+On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
+
 ## License
 
 Hic Svnt Nexus is licensed under the [MIT License](LICENSE).

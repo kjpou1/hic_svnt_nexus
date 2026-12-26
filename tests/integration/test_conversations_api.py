@@ -12,8 +12,8 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-import uvicorn
 from fixtures.satellite import device_config, eventually, running_satellite
+from fixtures.server import serving
 from httpx import AsyncClient, RemoteProtocolError, Response
 
 from hic_svnt_nexus.backend.app import create_app
@@ -29,17 +29,8 @@ from hic_svnt_nexus.skills.registry import SkillRegistry
 async def listening(settings: Settings) -> AsyncGenerator[tuple[str, NexusRuntime]]:
     """Serve on a free port; leaving shuts the server down."""
     app = create_app(settings)
-    server = uvicorn.Server(
-        uvicorn.Config(app, port=0, log_config=None, timeout_graceful_shutdown=1)
-    )
-    task = asyncio.create_task(server.serve())
-    try:
-        await eventually(lambda: server.started or task.done())
-        port = server.servers[0].sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}", app.state.runtime
-    finally:
-        server.should_exit = True
-        await task
+    async with serving(app) as url:
+        yield url, app.state.runtime
 
 
 @asynccontextmanager

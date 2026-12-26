@@ -25,6 +25,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
+browser = [
+    # From 1.65.0 to at least 1.66.1, WebKit on macOS 26 clicks in the wrong place.
+    "playwright==1.64.1",
+]
 dev = [
     "pyright>=1.1.414",
     "pytest>=9.2.0",
@@ -36,7 +40,8 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests"]
+# tests/frontend needs browsers and runs separately; see README.md.
+testpaths = ["tests/unit", "tests/integration", "tests/end_to_end"]
 pythonpath = ["tests"]
 
 [tool.ruff]
@@ -47,4 +52,6 @@ extend-select = ["ASYNC", "B", "I", "UP"]
 
 [tool.pyright]
 include = ["src", "tests"]
+# Checked by its own configuration, because it needs the browser dependency group.
+exclude = ["tests/frontend"]
 extraPaths = ["tests"]
