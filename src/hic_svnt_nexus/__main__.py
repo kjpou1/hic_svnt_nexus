@@ -1,12 +1,58 @@
 """Command-line entry point for Hic Svnt Nexus."""
 
+import argparse
+import logging
 from importlib.metadata import version
+from pathlib import Path
+
+import uvicorn
+from pydantic import ValidationError
+
+from hic_svnt_nexus.backend.app import create_app
+from hic_svnt_nexus.core.config import DEFAULT_CONFIG_FILE, load_settings
 
 
-def main() -> None:
-    """Display the Nexus application identity."""
-    print(f"Hic Svnt Nexus {version('hic-svnt-nexus')}")
-    print("Same body. New brain. My rules.")
+def main(argv: list[str] | None = None) -> None:
+    """Run the command line; without a command, show the application identity."""
+    parser = argparse.ArgumentParser(prog="nexus", description="Hic Svnt Nexus")
+    commands = parser.add_subparsers(dest="command")
+    serve = commands.add_parser("serve", help="start the backend and connect to devices")
+    serve.add_argument("--config", type=Path, default=DEFAULT_CONFIG_FILE, metavar="FILE")
+    serve.add_argument("--port", type=int, help="override the configured port")
+    serve.add_argument(
+        "--lan",
+        action="store_true",
+        help="listen on all interfaces; the API has no authentication",
+    )
+    args = parser.parse_args(argv)
+
+    if args.command == "serve":
+        _serve(serve, args.config, args.port, args.lan)
+    else:
+        print(f"Hic Svnt Nexus {version('hic-svnt-nexus')}")
+        print("Same body. New brain. My rules.")
+
+
+def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan: bool) -> None:
+    try:
+        settings = load_settings(config)
+    except FileNotFoundError as err:
+        parser.error(f"{err} (copy config/nexus.example.toml to get started)")
+    except (ValidationError, ValueError) as err:
+        parser.error(f"invalid configuration: {err}")
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+    )
+    # One process owns the runtime, so that each device has a single connection.
+    # Access logs are off because the frontend polls continuously.
+    uvicorn.run(
+        create_app(settings),
+        host="0.0.0.0" if lan else settings.backend.host,
+        port=settings.backend.port if port is None else port,
+        workers=1,
+        access_log=False,
+    )
 
 
 if __name__ == "__main__":

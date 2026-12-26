@@ -57,6 +57,19 @@ Nexus starts as a clean software project built on these findings. The hardware l
 
 The first development milestone is to establish a maintainable, testable assistant core and reproduce the validated voice pipeline reliably.
 
+## Running Nexus
+
+Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It does not yet process speech.
+
+```bash
+cp config/nexus.example.toml config/nexus.toml   # then describe your devices
+uv run nexus serve
+```
+
+Open <http://127.0.0.1:8000>. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+
+Echo Dot Assist serves one Wyoming client at a time, so disconnect any other client, such as Home Assistant, first.
+
 ## Development approach
 
 Nexus follows a specification-driven, incremental engineering approach:

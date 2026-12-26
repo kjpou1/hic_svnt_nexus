@@ -1,0 +1,47 @@
+"""Application runtime: owns components and their lifecycle."""
+
+import logging
+from datetime import UTC, datetime
+
+from hic_svnt_nexus.core.config import Settings
+from hic_svnt_nexus.core.events import EventBus
+from hic_svnt_nexus.core.supervisor import TaskSupervisor
+from hic_svnt_nexus.devices.manager import DeviceManager
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class NexusRuntime:
+    """Coordinates startup and shutdown of all long-lived components."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.events = EventBus()
+        self._supervisor = TaskSupervisor()
+        self.devices = DeviceManager(settings.devices, self.events, self._supervisor)
+        self._started_at: datetime | None = None
+
+    @property
+    def started_at(self) -> datetime | None:
+        """When the runtime started, or ``None`` while it is stopped."""
+        return self._started_at
+
+    async def start(self) -> None:
+        """Start all components; does not wait for devices to connect."""
+        if self._started_at is not None:
+            raise RuntimeError("runtime already started")
+        self._started_at = datetime.now(UTC)
+        self._supervisor.start("event-log", self._log_events)
+        self.devices.start()
+        _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
+
+    async def stop(self) -> None:
+        """Cancel all tasks and wait for connections to close."""
+        await self._supervisor.stop()
+        self._started_at = None
+        _LOGGER.info("Runtime stopped")
+
+    async def _log_events(self) -> None:
+        with self.events.subscribe() as queue:
+            while True:
+                _LOGGER.info("%s", await queue.get())
