@@ -1,6 +1,6 @@
 # Milestone 02: agent harness and conversational interface
 
-Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed. Step 3 is implemented and reviewed. Step 4 is in progress; see the [validation record](milestone-02-validation.md).
+Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed. Step 3 is implemented and reviewed. Step 4 is complete and awaiting review; see the [validation record](milestone-02-validation.md).
 
 ## Goal
 
@@ -132,9 +132,13 @@ Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 
 
 - An event is invalid if required fields are missing, a completed run has an unrecognized outcome, the run or conversation ID does not match, or `run_started` is not first. Nothing after an invalid event is shown.
 - The browser never sends a message again by itself. After a 404 it forgets the conversation, and the next message starts a new one.
-- Stopping aborts the request. If the run completed at the same moment, its turn stays in the history, and the page says that this is possible. A message sent immediately after stopping may be refused as busy, until Nexus notices the disconnect.
+- Stopping aborts the request. This cancels the run only if the disconnect reaches Nexus. An intermediary that keeps its own connection open, as observed with VS Code's port forwarding, lets the run continue and keeps the conversation busy. If the run completed at the same moment, its turn stays in the history, and the page says that this is possible. A message sent immediately after stopping may be refused as busy, until Nexus notices the disconnect.
 - `tests/frontend/` covers this behavior in Chromium, Firefox and WebKit, separately from the standard test suite; see the README.
 - One message runs at a time per page. Reloading the page cancels a running message and starts a new conversation.
+
+## Future requirements
+
+- **Explicit run cancellation.** A client must be able to cancel a run with a request of its own, because an intermediary can hide a disconnect from Nexus. Needed before remote access. It is not part of Milestone 02 and does not block it.
 
 ## Security concerns
 
