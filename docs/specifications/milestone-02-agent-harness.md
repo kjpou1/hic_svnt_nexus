@@ -1,6 +1,6 @@
 # Milestone 02: agent harness and conversational interface
 
-Status: approved 2026-12-26. Step 1 is implemented and awaiting review; steps 2 to 4 are not started.
+Status: approved 2026-12-26. Steps 1 and 2 are implemented; step 2 is awaiting review. Steps 3 and 4 are not started.
 
 ## Goal
 
@@ -84,18 +84,20 @@ The commit is synchronous. A persistent store would need to await, which require
 | Turns kept per conversation | 50 |
 | Conversations kept | 100 |
 
-The least recently used idle conversation is discarded first. If all are in use, no new one can be created. Time limits rely on cancellation, so a skill that blocks the event loop or suppresses cancellation cannot be stopped.
+These are settings in the `[assistant]` section of the configuration. The least recently used idle conversation is discarded first. If all are in use, no new one can be created. Time limits rely on cancellation, so a skill that blocks the event loop or suppresses cancellation cannot be stopped.
 
 ## Date/time skill
 
-- Answers the current time, date or weekday in a timezone given at construction; `Europe/Luxembourg` will be configured in step 2.
+- Answers the current time, date or weekday in a timezone given at construction; Nexus uses `assistant.timezone`, `Europe/Luxembourg` by default.
 - Understands English phrases only. A phrase must match the whole request, so "What time is it in Tokyo?" is unsupported rather than answered with local time.
 
-## API (step 2)
+## API
 
 | Request | Result |
 |---|---|
-| `POST /api/conversations` | 201 with the conversation ID; 503 if all conversations are in use |
-| `POST /api/conversations/{id}/messages` with `{"text": …}` | 200 with a stream of events |
+| `POST /api/conversations` | 201 with `{"id": …}`; 503 if all conversations are in use |
+| `POST /api/conversations/{id}/messages` with `{"text": …}` | 200 with a stream of events, one JSON object per line |
 
-Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 422 for an invalid message. See [ADR 0001](../adr/0001-http-streaming-for-conversations.md).
+Closing the request cancels the run. The client ID is `http` for every caller, because nothing distinguishes them yet.
+
+Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 422 for an invalid message. `detail` is a string, except when the body has the wrong structure; it is then FastAPI's list of errors. See [ADR 0001](../adr/0001-http-streaming-for-conversations.md).

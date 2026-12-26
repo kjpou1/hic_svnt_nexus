@@ -8,6 +8,13 @@
 host = "127.0.0.1"
 port = 8000
 
+[assistant]
+timezone = "Europe/Luxembourg"  # used for the current time and date
+step_timeout = 30.0             # seconds allowed for choosing or executing a skill
+max_message_length = 4000       # characters
+max_conversations = 100         # kept in memory; the least recently used is discarded
+max_turns = 50                  # kept per conversation
+
 # Repeat this section for each device. Prefer hostnames over DHCP addresses.
 [[devices]]
 id = "donkey-01"                # unique; lowercase letters, digits, "-" and "_"

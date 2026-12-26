@@ -52,6 +52,8 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
         port=settings.backend.port if port is None else port,
         workers=1,
         access_log=False,
+        # Do not let an unfinished conversation request delay shutdown for long.
+        timeout_graceful_shutdown=5,
     )
 
 

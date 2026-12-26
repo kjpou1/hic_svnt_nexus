@@ -1,6 +1,6 @@
 # ADR 0001: HTTP streaming for text conversations
 
-Status: accepted by Kenneth Pouncey, 2026-12-26. Not implemented yet (Milestone 02, step 2).
+Status: accepted by Kenneth Pouncey, 2026-12-26. Implemented in Milestone 02, step 2.
 
 ## Context
 
@@ -31,7 +31,7 @@ Checked on 2026-12-26 with temporary scripts, using FastAPI 0.168.5, Starlette 1
 
 - Refusals are ordinary status codes. Once streaming has started the status is always 200, so later failures are reported as a `run_failed` event.
 - A stream that ends without a terminal event means that the outcome is unknown to the client. There is no resumption.
-- Cancellation on disconnect depends on the server stack. Starlette stops watching for disconnects if the server announces ASGI spec version 2.4 or later; Uvicorn 0.58.0 announces 2.3. A regression test over a real socket must cover this.
+- Cancellation on disconnect depends on the server stack. Starlette stops watching for disconnects if the server announces ASGI spec version 2.4 or later; Uvicorn 0.58.0 announces 2.3. `tests/integration/test_conversations_api.py` covers this over a real socket.
 - httpx's in-process `ASGITransport` buffers the response, so it cannot test streaming.
 - Proxies may buffer the stream. Check this before using Cloudflare Tunnel.
 - WebSocket can be added for voice or notifications without changing the harness.

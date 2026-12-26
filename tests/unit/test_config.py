@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from hic_svnt_nexus.core.config import ReconnectConfig, Settings, load_settings
+from hic_svnt_nexus.core.config import AssistantConfig, ReconnectConfig, Settings, load_settings
 
 EXAMPLE = Path(__file__).parents[2] / "config" / "nexus.example.toml"
 DEVICE = {"id": "a", "name": "A", "host": "device-a", "port": 16700}
@@ -12,6 +12,7 @@ DEVICE = {"id": "a", "name": "A", "host": "device-a", "port": 16700}
 def test_example_configuration_is_valid() -> None:
     settings = load_settings(EXAMPLE)
     assert settings.backend.host == "127.0.0.1"
+    assert settings.assistant == AssistantConfig()
     [device] = settings.devices
     assert (device.id, device.host, device.port) == ("donkey-01", "donkey-01", 16700)
 
@@ -52,6 +53,22 @@ def test_environment_overrides_file(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = load_settings(EXAMPLE)
     assert settings.backend.port == 9001
     assert settings.backend.host == "127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"timezone": "Europe/Atlantis"},
+        {"timezone": ""},
+        {"step_timeout": 0},
+        {"max_message_length": 0},
+        {"max_conversations": 0},
+        {"max_turns": 0},
+    ],
+)
+def test_rejects_invalid_assistant(override: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Settings.model_validate({"assistant": override})
 
 
 def test_missing_file_is_reported(tmp_path: Path) -> None:
