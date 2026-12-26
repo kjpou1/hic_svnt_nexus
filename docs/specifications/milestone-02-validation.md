@@ -2,7 +2,7 @@
 
 Date: 2026-12-26, 14:52 to 15:09 CET. Commit `9c419eb`, on macOS, against `donkey-01`: Echo Dot Gen 2, Echo Dot Assist `2026.12.19.174208`, Wyoming over TCP port 16700, with the local `config/nexus.toml` (10 s heartbeat, 5 s reply timeout, 5 s capture limit, 30 s maximum reconnect delay).
 
-**All steps passed.** Two findings need follow-up outside this milestone: [Stop through a port forwarder](#1-stop-did-not-reach-nexus-through-a-port-forwarder) and [slow recovery after a power cycle](#2-recovery-after-the-power-cycle).
+**All steps passed,** and Kenneth Pouncey accepted the milestone on the same day, after independent review. Two findings need follow-up outside this milestone: [Stop through a port forwarder](#1-stop-did-not-reach-nexus-through-a-port-forwarder) and [slow recovery after a power cycle](#2-recovery-after-the-power-cycle).
 
 Everything in this record was observed on the physical device, except where [Simulated results](#simulated-results) says otherwise. All times are local, from the clock of the Mac.
 
@@ -130,7 +130,7 @@ Cancellation relies on the disconnect reaching Nexus, so any intermediary can de
 
 Kenneth reported that the device signals that it is ready, but recognizes the wake word only 5 to 10 seconds later. The time of that signal was not recorded.
 
-This fits the timeline: the network was back at 15:06:55, but Nexus was waiting out its 30 s delay and connected 22 s later. According to the firmware source, the device sends wake events only after a server has connected. This explanation is **likely but not confirmed**; the firmware may need some of that time itself. Repeating the power cycle with a smaller `max_delay` would show the difference.
+This fits the timeline: the network was back at 15:06:55, but Nexus was waiting out its 30 s delay and connected 22 s later. According to the firmware source, the device sends wake events only after a server has connected. This explanation is **likely but not confirmed**; the firmware may need some of that time itself. Repeating the power cycle with a smaller `max_delay` would show the difference. This is tracked in [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3) and has not been done.
 
 ### 3. The 121-second reconnection of Milestone 01
 

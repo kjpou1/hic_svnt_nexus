@@ -1,6 +1,6 @@
 # Milestone 02: agent harness and conversational interface
 
-Status: approved 2026-12-26. Steps 1 and 2 are implemented and reviewed. Step 3 is implemented and reviewed. Step 4 is complete and awaiting review; see the [validation record](milestone-02-validation.md).
+Status: **accepted** by Kenneth Pouncey on 2026-12-26, after independent review. All four steps are complete; see the [validation record](milestone-02-validation.md).
 
 ## Goal
 
