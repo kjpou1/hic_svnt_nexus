@@ -1,0 +1,98 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#fff, #1d2125);
+  --border: light-dark(#d5d9de, #383e45);
+  --muted: light-dark(#59626c, #a0a9b3);
+  --good: light-dark(#17703a, #5fce8a);
+  --pending: light-dark(#8a5a00, #e8b04a);
+  --bad: light-dark(#b3261e, #ff8f86);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  background: light-dark(#f5f6f8, #14171a);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+body > header p,
+dt,
+#backend-detail,
+#devices-message {
+  color: var(--muted);
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status::before {
+  content: "● ";
+}
+
+.status[data-tone="good"] {
+  color: var(--good);
+}
+
+.status[data-tone="pending"] {
+  color: var(--pending);
+}
+
+.status[data-tone="bad"],
+.error {
+  color: var(--bad);
+}
+
+#devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+}
+
+#devices[data-stale] {
+  opacity: 0.5;
+}
+
+article {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+article header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.error {
+  margin-top: 0.5rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 1rem 0 0;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

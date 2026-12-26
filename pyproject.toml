@@ -32,3 +32,19 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
 ]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["ASYNC", "B", "I", "UP"]
+
+[tool.pyright]
+include = ["src", "tests"]
+extraPaths = ["tests"]

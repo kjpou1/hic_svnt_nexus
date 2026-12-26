@@ -1,0 +1,25 @@
+# Hic Svnt Nexus configuration.
+#
+# Copy to config/nexus.toml (ignored by Git) and adjust. Environment variables
+# override this file, e.g. NEXUS_BACKEND__PORT=9000.
+
+[backend]
+# Loopback only. Use `nexus serve --lan` to allow access from the network.
+host = "127.0.0.1"
+port = 8000
+
+# Repeat this section for each device. Prefer hostnames over DHCP addresses.
+[[devices]]
+id = "donkey-01"                # unique; lowercase letters, digits, "-" and "_"
+name = "Donkey"
+protocol = "wyoming"
+host = "donkey-01"
+port = 16700
+connect_timeout = 5.0           # seconds; also limits the wait for each reply
+heartbeat_interval = 10.0       # seconds between pings
+capture_limit = 5.0             # seconds of audio accepted per pipeline request
+
+[devices.reconnect]
+initial_delay = 1.0             # seconds
+max_delay = 30.0
+multiplier = 2.0

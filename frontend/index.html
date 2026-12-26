@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hic Svnt Nexus</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/main.css">
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Hic Svnt Nexus</h1>
+      <p>Same body. New brain. My rules.</p>
+    </header>
+    <main>
+      <section aria-labelledby="backend-heading">
+        <h2 id="backend-heading">Backend</h2>
+        <p role="status">
+          <span id="backend-status" class="status" data-tone="pending">Checking</span>
+          <span id="backend-detail"></span>
+        </p>
+      </section>
+      <section aria-labelledby="devices-heading">
+        <h2 id="devices-heading">Devices</h2>
+        <p id="devices-message">Loading devices…</p>
+        <div id="devices"></div>
+      </section>
+    </main>
+    <template id="device-template">
+      <article>
+        <header>
+          <h3 data-field="name"></h3>
+          <span class="status" data-field="state"></span>
+        </header>
+        <p class="error" data-field="error" hidden></p>
+        <dl data-field="details"></dl>
+      </article>
+    </template>
+  </body>
+</html>
