@@ -76,5 +76,12 @@ async def test_serves_frontend() -> None:
     async with running_api() as client:
         page = await client.get("/")
         assert "Same body. New brain. My rules." in page.text
-        for asset in ("/css/main.css", "/js/app.js", "/js/api.js"):
+        for asset in (
+            "/css/main.css",
+            "/js/api.js",
+            "/js/app.js",
+            "/js/chat.js",
+            "/js/conversation.js",
+            "/js/events.js",
+        ):
             assert (await client.get(asset)).status_code == 200

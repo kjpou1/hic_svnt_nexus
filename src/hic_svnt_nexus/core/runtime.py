@@ -7,6 +7,12 @@ from hic_svnt_nexus.core.config import Settings
 from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
+from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.skills.datetime.phrases import PHRASES
+from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
+from hic_svnt_nexus.skills.registry import SkillRegistry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,6 +25,17 @@ class NexusRuntime:
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
         self.devices = DeviceManager(settings.devices, self.events, self._supervisor)
+        assistant = settings.assistant
+        self.conversations = InMemoryConversationStore(
+            max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
+        )
+        self.agent = AgentEngine(
+            PhraseRouter(PHRASES),
+            SkillRegistry([DateTimeSkill(assistant.timezone)]),
+            self.conversations,
+            step_timeout=assistant.step_timeout,
+            max_text_length=assistant.max_message_length,
+        )
         self._started_at: datetime | None = None
 
     @property

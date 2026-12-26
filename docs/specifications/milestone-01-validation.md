@@ -29,6 +29,8 @@ Possible contributors, none measured:
 
 Nexus logs only the first error of a reconnecting period, so its log cannot separate these. To find the cause, log every failed attempt and, during another power cycle, record when power returns and when port 16700 first accepts connections.
 
+Later evidence from another power cycle is in the [Milestone 02 record](milestone-02-validation.md#3-the-121-second-reconnection-of-milestone-01). It does not establish the cause of this one.
+
 ## Known limitations
 
 - The device reports its wake word as `alexa` although "Hey Jarvis" is in use. The upstream firmware source hardcodes the name.

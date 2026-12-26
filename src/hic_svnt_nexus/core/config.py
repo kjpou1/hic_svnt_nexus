@@ -7,8 +7,16 @@ environment variables (nested with ``__``) and a TOML file.
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    StringConstraints,
+    model_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -34,6 +42,19 @@ class BackendConfig(_ConfigModel):
     host: NonEmptyStr = "127.0.0.1"
     port: Port = 8000
     frontend_dir: Path = Path("frontend")
+
+
+class AssistantConfig(_ConfigModel):
+    """Behavior and limits of conversations."""
+
+    # Checked at startup; needs the timezone database of the operating system.
+    timezone: ZoneInfo = ZoneInfo("Europe/Luxembourg")
+    # Applies to choosing a skill and to executing it, separately.
+    step_timeout: Seconds = 30.0
+    max_message_length: PositiveInt = 4000
+    # Conversations are kept in memory only.
+    max_conversations: PositiveInt = 100
+    max_turns: PositiveInt = 50
 
 
 class ReconnectConfig(_ConfigModel):
@@ -83,6 +104,7 @@ class Settings(BaseSettings):
     app_name: NonEmptyStr = "Hic Svnt Nexus"
     app_version: NonEmptyStr = Field(default_factory=lambda: version("hic-svnt-nexus"))
     backend: BackendConfig = BackendConfig()
+    assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
 
     @model_validator(mode="after")

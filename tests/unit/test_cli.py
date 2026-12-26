@@ -27,6 +27,7 @@ def test_serve_binds_to_loopback_unless_lan_is_requested(
     monkeypatch.setattr(uvicorn, "run", lambda _app, **kwargs: options.update(kwargs))
     main(["serve", "--config", EXAMPLE, *arguments])
     assert (options["host"], options["port"], options["workers"]) == (host, port, 1)
+    assert options["timeout_graceful_shutdown"] == 5
 
 
 def test_serve_reports_missing_configuration(

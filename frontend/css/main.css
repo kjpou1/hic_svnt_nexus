@@ -11,7 +11,7 @@
 }
 
 body {
-  max-width: 60rem;
+  max-width: 80rem;
   margin: 0 auto;
   padding: 2rem 1rem;
   background: light-dark(#f5f6f8, #14171a);
@@ -32,7 +32,10 @@ h2 {
 body > header p,
 dt,
 #backend-detail,
-#devices-message {
+#devices-message,
+#chat-empty,
+#chat-hint,
+.events {
   color: var(--muted);
 }
 
@@ -95,4 +98,107 @@ dl {
 dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 64rem) {
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 2rem;
+    align-items: start;
+  }
+}
+
+.chat {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+#chat-transcript {
+  display: grid;
+  gap: 1.5rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+#chat-transcript:empty {
+  display: none;
+}
+
+.exchange {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.message,
+.reply {
+  max-width: 85%;
+  overflow-wrap: anywhere;
+}
+
+.message {
+  justify-self: end;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  white-space: pre-wrap;
+}
+
+.reply .status,
+.events,
+#chat-hint {
+  font-size: 0.85rem;
+}
+
+.events {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events li:not(:last-child)::after {
+  content: "→";
+  margin: 0 0.5ch;
+}
+
+#chat-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+#chat-form label {
+  font-weight: 600;
+}
+
+textarea,
+button {
+  font: inherit;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem;
+  resize: vertical;
+}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#chat-hint {
+  flex: 1;
+}
+
+button {
+  padding: 0.25rem 1rem;
 }

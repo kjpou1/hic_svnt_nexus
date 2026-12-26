@@ -59,14 +59,21 @@ The first development milestone is to establish a maintainable, testable assista
 
 ## Running Nexus
 
-Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It does not yet process speech.
+Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date, without an LLM. It does not yet process speech.
 
 ```bash
 cp config/nexus.example.toml config/nexus.toml   # then describe your devices
 uv run nexus serve
 ```
 
-Open <http://127.0.0.1:8000>. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+Open <http://127.0.0.1:8000> to chat and see your devices. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+
+To ask a question from the command line:
+
+```bash
+id=$(curl -s -X POST http://127.0.0.1:8000/api/conversations | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+curl -N --json '{"text": "What time is it?"}' "http://127.0.0.1:8000/api/conversations/$id/messages"
+```
 
 Echo Dot Assist serves one Wyoming client at a time, so disconnect any other client, such as Home Assistant, first.
 
@@ -81,6 +88,25 @@ Nexus follows a specification-driven, incremental engineering approach:
 - Measure real-world performance before introducing additional complexity.
 
 The initial development environment uses Python 3.12, uv, a project-local virtual environment, pytest, Ruff and Pyright. The Raspberry Pi 5 is the initial orchestration target, with external inference services running independently.
+
+## Testing
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run pyright
+uv run pytest
+```
+
+The browser tests are separate, because they need Playwright and its browsers. They use a simulated device and simulated faults, and no configuration, hardware or external service.
+
+```bash
+uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
+uv run --group browser pytest tests/frontend                        # add -k chromium for one browser
+uv run --group browser pyright -p tests/frontend
+```
+
+On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
 
 ## License
 

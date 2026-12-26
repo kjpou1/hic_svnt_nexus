@@ -1,0 +1,85 @@
+"""Requests, conversations and the context of a run."""
+
+from dataclasses import dataclass
+from typing import NewType, Protocol
+
+ClientId = NewType("ClientId", str)
+ConversationId = NewType("ConversationId", str)
+RunId = NewType("RunId", str)
+UserId = NewType("UserId", str)
+
+LOCAL_USER = UserId("local")
+"""The only user until authentication exists."""
+
+
+class RequestError(Exception):
+    """A request was refused before a run started."""
+
+
+class InvalidRequestError(RequestError):
+    """The message is empty or too long."""
+
+
+class ConversationNotFoundError(RequestError):
+    """The conversation does not exist or is no longer retained."""
+
+
+class ConversationBusyError(RequestError):
+    """Another run owns the conversation."""
+
+
+@dataclass(frozen=True, slots=True)
+class RunRequest:
+    """A user message, as submitted by any client."""
+
+    conversation_id: ConversationId
+    client_id: ClientId
+    text: str
+    user_id: UserId = LOCAL_USER
+
+
+@dataclass(frozen=True, slots=True)
+class Turn:
+    """A completed exchange."""
+
+    user: str
+    assistant: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunContext:
+    """Everything one run knows; never shared between runs."""
+
+    run_id: RunId
+    conversation_id: ConversationId
+    client_id: ClientId
+    user_id: UserId
+    text: str
+    history: tuple[Turn, ...]
+    """Turns completed before this run, oldest first."""
+
+
+class ConversationLease(Protocol):
+    """Exclusive ownership of a conversation by one run."""
+
+    @property
+    def history(self) -> tuple[Turn, ...]: ...
+
+    def commit(self, turn: Turn) -> None:
+        """Append a completed turn; requires that the lease is still held."""
+        ...
+
+    def release(self) -> None:
+        """Give up ownership; does nothing when already released."""
+        ...
+
+
+class ConversationStore(Protocol):
+    """Grants access to conversations."""
+
+    def claim(self, conversation_id: ConversationId) -> ConversationLease:
+        """Take ownership without waiting.
+
+        Raises ``ConversationNotFoundError`` or ``ConversationBusyError``.
+        """
+        ...
