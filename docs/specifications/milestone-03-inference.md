@@ -482,6 +482,8 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 
 This stage contains no HTTP client and no `InferenceProvider`. Nothing in the application calls the new code, and enabled inference stays refused. The neutral contract is unchanged.
 
+The independent review of the first version, `4fc43920efdf0089a412dae78e0b99891b5972da`, led to two corrections in `a9c81c6d9c638c18531d35769c52274461b92e79`: the parser checks a record's length before copying it, and refuses repeated keys. [EXP-003](../learning/experiments/EXP-003-Request-Translation-and-NDJSON-Framing.md) records the behaviour before and after. It covers request translation and parsing separately, without HTTP or Ollama.
+
 **Options.** An `ollama_native` profile may have a table of options that only this adapter understands:
 
 ```toml

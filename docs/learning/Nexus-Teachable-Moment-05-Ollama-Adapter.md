@@ -178,11 +178,13 @@ The price is one more generator to close. The adapter owns the HTTP response, so
 
 ### Corrections from the independent review
 
-The review and an experiment by Kenneth (EXP-003) found two defects in the first version. Both had passed all tests.
+The review and an experiment by Kenneth, [EXP-003](experiments/EXP-003-Request-Translation-and-NDJSON-Framing.md), found two defects in the first version. Both had passed all tests.
 
 **A check that came too late.** The first version called `_extend(line, chunk[start:end], limit)`, and `_extend` checked the length. This looks like "check, then store". But Python evaluates arguments first, and a slice of `bytes` is a copy. With a limit of 64 bytes and an input of 8 MiB, the review measured 8,389,613 bytes of additional allocation, and Kenneth 8,390,077. The record was refused correctly, after it had been copied.
 
 The corrected version passes the positions and slices only after the check. The regression test measures memory with `tracemalloc`, because the result alone never showed the problem. It also covers an oversized record that follows a valid one. A chunk that consists only of the oversized record, without `\n`, did not show the defect: Python returns the same object for a slice of a whole `bytes` object.
+
+After the correction, Kenneth ran the same script again and measured 1,468 bytes.
 
 The limit applies to what the parser copies. The network library has already allocated the chunk.
 
