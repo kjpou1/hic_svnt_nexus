@@ -69,13 +69,14 @@ class OllamaProvider:
         # Repeats rules of the configuration, because copying a profile skips them.
         if profile.adapter != "ollama_native":
             raise ValueError("the profile is not for the ollama_native adapter")
-        if profile.model is None:
-            raise ValueError("the profile needs a model")
         if profile.api_key_env is not None:
             # Refused rather than ignored: requests would silently lack the key.
             raise ValueError("credentials are not supported by the ollama_native adapter")
         self._options = _check_options(profile.ollama_options)
-        _check_profile(profile)
+        # Used from here on: a copy may hold values that validation converts, such as "4".
+        profile = _check_profile(profile)
+        if profile.model is None:
+            raise ValueError("the profile needs a model")
         self._client = client
         self._provider = profile.provider
         self._model = profile.model
@@ -116,12 +117,14 @@ class OllamaProvider:
 
             finished: InferenceFinished | None = None
             failure: InferenceErrorCode | None = None
+            response: httpx.Response | None = None
             try:
-                async with self._limit_step(deadline):
-                    response = await self._client.send(
-                        http_request, stream=True, follow_redirects=False
-                    )
                 try:
+                    # May fail after the response has arrived, which must be closed then.
+                    async with self._limit_step(deadline):
+                        response = await self._client.send(
+                            http_request, stream=True, follow_redirects=False
+                        )
                     if response.status_code != 200:
                         async with self._limit_step(deadline):
                             code = await _describe_failure(response)
@@ -143,7 +146,8 @@ class OllamaProvider:
                     if finished is None:
                         raise InferenceError("invalid_response")
                 except BaseException:
-                    await self._close_after_failure(response)
+                    if response is not None:
+                        await self._close_after_failure(response)
                     raise
                 async with asyncio.timeout(self._cleanup_timeout):
                     await response.aclose()
@@ -168,8 +172,8 @@ class OllamaProvider:
     @asynccontextmanager
     async def _limit_step(self, deadline: float) -> AsyncGenerator[None]:
         """Limit one step of an invocation, which must not yield to the consumer."""
-        # A timeout interrupts only code that waits. Without this check, data that has
-        # already arrived would still be delivered after the deadline.
+        # A timeout interrupts only code that waits. Without the checks before and after,
+        # data could still be delivered after the deadline.
         if _now() >= deadline:
             raise TimeoutError
         # The transport closes its connection when it is interrupted, still within this
@@ -179,6 +183,8 @@ class OllamaProvider:
             asyncio.timeout_at(deadline),
         ):
             yield
+        if _now() >= deadline:
+            raise TimeoutError
 
     async def _close_after_failure(self, response: httpx.Response) -> None:
         """Close ``response`` without replacing the error or cancellation being handled.
@@ -208,14 +214,12 @@ def _raw_body(response: httpx.Response) -> AsyncIterable[bytes]:
     return response.stream
 
 
-def _check_profile(profile: InferenceProfile) -> None:
-    """Refuse an invalid profile. Copying one skips validation."""
+def _check_profile(profile: InferenceProfile) -> InferenceProfile:
+    """Return a valid profile. Copying one skips validation."""
     try:
-        InferenceProfile.model_validate(dict(profile))
+        return InferenceProfile.model_validate(dict(profile))
     except ValidationError:
         pass  # Raised below, without the original error, which holds the values.
-    else:
-        return
     raise ValueError("the profile must be a valid InferenceProfile")
 
 
@@ -252,6 +256,8 @@ async def _reports_missing_model(response: httpx.Response) -> bool:
             body += chunk
         # As strict as for records: a repeated key would leave open what was reported.
         error = parse_object(body).get("error")
+    except httpx.TimeoutException:
+        raise  # Like the deadline, a silent service is a timeout whatever the status is.
     except (httpx.TransportError, NdjsonError):
         return False
     return isinstance(error, str) and _MISSING_MODEL.match(error) is not None

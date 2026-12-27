@@ -285,7 +285,7 @@ Error bodies are not read, with one exception. The first version reported every 
 - It keeps at most 4096 bytes. A chunk that has already arrived may be larger; the limit is for what we retain, and reading stops there. It counts the whole body, because `read_ndjson` limits each line, and a body of endless blank lines would never reach that.
 - It looks for the one sentence we recorded in Teachable Moment 03, `model '...' not found`.
 - It parses the body as strictly as a record. In `{"error":"x","error":"model 'a' not found"}`, Python alone would see a missing model.
-- Everything else is `provider_error`, which claims no more than we know.
+- Everything else is `provider_error`, which claims no more than we know. Since 03.2B.3, silence within the body is the exception: it is a `timeout`, as everywhere else.
 - The text decides between two codes and goes no further.
 
 Recognizing a sentence is fragile, because Ollama may change it. It then fails in the safe direction: the code becomes less specific, not wrong.
@@ -469,11 +469,11 @@ Output:
 a record that has already arrived
 ```
 
-`await` does not mean "wait here". `anext()` had its result at once, so the event loop never got the chance to interrupt anything. A slow consumer with a full buffer would thus receive text long after the deadline. The adapter compares the clock before every step, and once more before it reports success.
+`await` does not mean "wait here". `anext()` had its result at once, so the event loop never got the chance to interrupt anything. A slow consumer with a full buffer would thus receive text long after the deadline. The adapter compares the clock before and after every step, and once more before it reports success.
 
 **4. HTTPX closes a response by itself, and says so too early.** `aiter_raw()` closes the response at the end of the body. It marks the response as closed *before* it tries. If closing then fails, a second `aclose()` does nothing and reports no error. Our explicit call looked like a safeguard and could never have noticed the problem. The adapter now reads `response.stream`, which yields the same bytes and leaves closing to us: once, in one place, with its own limit.
 
-**5. Interrupted cleanup leaves something behind.** If closing is interrupted, HTTPX's connection pool still counts the connection as busy, and does not try again. Limiting cleanup is therefore a trade: we prefer a lost connection to an invocation that never ends. Later requests use another connection, as long as the client may open one. We must not close the client to repair this, because other invocations are using it.
+**5. Interrupted cleanup leaves something behind.** If closing is interrupted, HTTPX's connection pool still counts the connection as busy, and does not try again. Limiting cleanup is therefore a trade: we prefer a lost connection to an invocation that never ends. Later requests use another connection, as long as the client may open one. If this happens again and again, the client runs out of connections, and every request fails. That must be solved before inference is activated. We must not close the client to repair this, because other invocations are using it.
 
 **6. A generator that is suspended at a `yield` does nothing.** No timer runs in it, and cancelling the consumer's task does not reach it, because the task is waiting somewhere else. Time passes, but only the next step notices. Until then, the connection and the place stay taken. With a limit of one, a single stalled consumer blocks all inference of the provider. This is a known limitation, not a solved problem: it belongs to the work on slow consumers, before inference is activated.
 
@@ -486,6 +486,18 @@ a record that has already arrived
 | Does the deadline interrupt closing at the normal end? | No | It would leave a dead connection and gain nothing. Closing keeps its own limit, and the result is `timeout` |
 | What if closing fails after a complete answer? | `unavailable` or `timeout` | We do not know whether the resources were released, so we do not claim success |
 | Why a counter and not a semaphore? | Nobody ever waits for a place | Without an `await` between check and change, no other task can come in between |
+
+### Corrections from the independent review
+
+The review of the first version, `75277f8`, found three defects that all tests had passed.
+
+**A check that threw its result away.** The adapter validated a copied profile, and then used the original. Pydantic does not only check, it also converts: `"4"` is a valid limit because it becomes `4`. The validated profile was fine, and the one in use still held text. Validation returns a value, and that value is the one that was validated.
+
+**Checking only at the entrance.** The adapter compared the clock before each step, but not after it. A step that never waits can start in time, end too late, and still deliver its text. Discovery 3 applies to the end of a step as much as to its beginning.
+
+The obvious correction, one more comparison, would have created a new defect. If the *response* arrives late, the step now fails after the response exists, at a point where nobody was responsible for closing it yet. The code that closes therefore had to be extended to cover the sending as well. Whoever adds a new way to fail must ask what is already held at that point.
+
+**Tests that leave tasks behind.** The tests started tasks and awaited them at the end. If an assertion failed in between, the task went on without its test. Teachable Moment 04 had already taught this for the code under test, and it applies to tests too. A small context manager now ends every task on every way out. It cancels repeatedly, because discovery 1 also holds here: a task that hangs in its own cleanup survives one cancellation.
 
 ### What the acceptance tests show
 
@@ -515,10 +527,10 @@ The table separates a principle, which holds for many systems, from what we have
 |---|---|---|
 | **Admission control and resource contention** | Shared capacity is finite. Decide at the entrance who gets it, and refuse early rather than collect work that cannot be done | *Experiment:* in EXP-002, more simultaneous generations raised the total throughput and slowed each one down. *Tests:* a request over the limit gets `busy` without anything being sent, and every kind of ending frees exactly one place |
 | **Cooperative scheduling and execution ownership** | In cooperative concurrency, work can only be interrupted where it waits. Every piece of work needs one owner | *Discovery:* a transport that waits again after its cancellation outlives a single timeout. *Tests:* the second limit ends it. The adapter creates no tasks, so the consuming task owns the invocation |
-| **Streaming-safe deadlines** | A stream alternates between producer and consumer. A limit must survive the change without interrupting the wrong side | *Tests:* a silent response, endless blank lines and buffered text after a pause all end with `timeout`. While the consumer holds an event, nothing is enforced |
+| **Streaming-safe deadlines** | A stream alternates between producer and consumer. A limit must survive the change without interrupting the wrong side | *Tests:* a silent response, endless blank lines, a record that arrives late without any waiting, and buffered text after a pause all end with `timeout`. While the consumer holds an event, nothing is enforced |
 | **Cancellation propagation** | A request to stop comes from someone who is waiting for it. It must not be mistaken for a failure | *Tests:* cancellation wins if it coincides with the deadline, the read timeout or the cleanup limit, in either order, and if it arrives during cleanup |
 | **Bounded resource cleanup** | Cleanup is work too, and can fail or hang. Limiting it means accepting that something may be left behind | *Tests:* a hanging close ends after its limit, and a failed one never becomes a success. *Discovery:* the interrupted connection stays in the pool |
-| **Shared connection management** | A shared resource must not be sacrificed to repair one user's problem | *Tests, on loopback:* successful requests reuse one connection. After an interrupted cleanup, later requests work on another one and the client stays open. If the client may open only one connection, they fail with `timeout` instead |
+| **Shared connection management** | A shared resource must not be sacrificed to repair one user's problem | *Tests, on loopback:* successful requests reuse one connection. After an interrupted cleanup, later requests work on another one and the client stays open. Once interruptions have used up all connections that the client may open, they fail with `timeout` instead |
 | **Failure isolation** | The failure of one piece of work should cost the others as little as possible | *Tests:* of two simultaneous invocations, one is cancelled and the other finishes. Two providers have separate limits. The isolation has a gap: a stalled consumer keeps its place |
 | **Correct completion boundaries** | "The last data arrived" and "the work is done" are different statements. Report success only when nothing can go wrong any more | *Tests:* `InferenceFinished` comes after a valid outcome, the end of the response, a successful close, a check of the deadline and the release of the place |
 

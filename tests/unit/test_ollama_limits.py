@@ -5,8 +5,8 @@ test waits for them. ``tests/integration/test_ollama_http.py`` uses real sockets
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Coroutine
-from contextlib import aclosing
+from collections.abc import AsyncGenerator, AsyncIterator, Coroutine
+from contextlib import aclosing, asynccontextmanager
 
 import httpx
 import pytest
@@ -25,6 +25,7 @@ from fixtures.ollama import (
     run_until_error,
     text,
 )
+from fixtures.tasks import running
 
 from hic_svnt_nexus.harness.inference import (
     InferenceError,
@@ -83,22 +84,21 @@ async def rounds(count: int = 20) -> None:
         await asyncio.sleep(0)
 
 
-async def finish[T](task: asyncio.Task[T]) -> None:
+async def finish(task: asyncio.Task[object]) -> None:
     """Let ``task`` end. Fails, instead of waiting forever, if it does not."""
     await rounds()
-    if not task.done():
-        task.cancel()
-        pytest.fail("the task is still running")
+    assert task.done(), "the task is still running"
 
 
-async def start[T](work: Coroutine[object, object, T], reached: asyncio.Event) -> asyncio.Task[T]:
-    """Run ``work`` in a task until it has ``reached`` a point and waits there."""
-    task = asyncio.create_task(work)
-    async with asyncio.timeout(5):
-        await reached.wait()
-    await rounds()
-    assert not task.done()
-    return task
+@asynccontextmanager
+async def waiting[T](
+    work: Coroutine[object, object, T], reached: asyncio.Event
+) -> AsyncGenerator[asyncio.Task[T]]:
+    """Like ``running``, but ``work`` must also stay at the point that it reached."""
+    async with running(work, reached) as task:
+        await rounds()
+        assert not task.done()
+        yield task
 
 
 async def assert_admits(provider: OllamaProvider) -> None:
@@ -113,6 +113,36 @@ async def assert_busy(provider: OllamaProvider) -> None:
     assert caught.value.__context__ is None
 
 
+# The helper for tasks
+
+
+@pytest.mark.parametrize("stubborn", [False, True])
+async def test_no_task_survives_a_failed_test(stubborn: bool) -> None:
+    reached = asyncio.Event()
+
+    async def work() -> None:
+        try:
+            reached.set()
+            await asyncio.Event().wait()
+        finally:
+            if stubborn:
+                await asyncio.Event().wait()
+
+    before = asyncio.all_tasks()
+    with pytest.raises(AssertionError, match="the test failed"):
+        async with waiting(work(), reached):
+            raise AssertionError("the test failed")
+    assert asyncio.all_tasks() == before
+
+
+async def test_no_task_survives_an_expired_test_deadline() -> None:
+    before = asyncio.all_tasks()
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.01), waiting(asyncio.sleep(60), asyncio.Event()):
+            pass
+    assert asyncio.all_tasks() == before
+
+
 # Admission
 
 
@@ -121,9 +151,16 @@ async def test_requests_over_the_limit_are_refused_at_once(limit: int) -> None:
     profile = PROFILE.model_copy(update={"max_concurrent_generations": limit})
     service = Service(Body(), profile=profile)
     streams = [service.provider.stream(REQUEST) for _ in range(limit + 1)]
-    results = await asyncio.gather(*(anext(stream) for stream in streams), return_exceptions=True)
-    assert results[:limit] == [STARTED] * limit
-    assert isinstance(results[limit], InferenceError)
+
+    async def begin(stream: AsyncGenerator[InferenceEvent]) -> object:
+        try:
+            return await anext(stream)
+        except InferenceError as error:
+            return error.code
+
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(begin(stream)) for stream in streams]
+    assert [task.result() for task in tasks] == [STARTED] * limit + ["busy"]
     await assert_busy(service.provider)
     assert service.requests == []
     # One place becomes free, and only one.
@@ -213,23 +250,23 @@ async def test_place_is_free_after_an_early_stop() -> None:
 async def test_deadline_ends_a_silent_response(clock: Clock) -> None:
     pause = Pause()
     service = Service(Body(line(text("a")), pause))
-    task = await start(run_until_error(service), pause.entered)
-    clock.advance(OVERALL - 1)
-    await rounds()
-    assert not task.done()
-    clock.advance(1)
-    await finish(task)
-    received, error = task.result()
-    assert received == [STARTED, TextDelta("a")]
-    assert error.code == "timeout"
-    await assert_admits(service.provider)
+    async with waiting(run_until_error(service), pause.entered) as task:
+        clock.advance(OVERALL - 1)
+        await rounds()
+        assert not task.done()
+        clock.advance(1)
+        await finish(task)
+        received, error = task.result()
+        assert received == [STARTED, TextDelta("a")]
+        assert error.code == "timeout"
+        await assert_admits(service.provider)
 
 
 async def test_deadline_covers_the_wait_for_a_response(clock: Clock) -> None:
-    waiting = asyncio.Event()
+    asked = asyncio.Event()
 
     async def never_answer(request: httpx.Request) -> httpx.Response:
-        waiting.set()
+        asked.set()
         await asyncio.Event().wait()
         raise AssertionError
 
@@ -240,22 +277,22 @@ async def test_deadline_covers_the_wait_for_a_response(clock: Clock) -> None:
             async for _ in provider.stream(REQUEST):
                 pass
 
-        task = await start(consume(), waiting)
-        clock.advance(OVERALL)
-        await finish(task)
-        error = task.exception()
-        assert isinstance(error, InferenceError)
-        assert error.code == "timeout"
-        assert error.__context__ is None
-        await assert_admits(provider)
+        async with waiting(consume(), asked) as task:
+            clock.advance(OVERALL)
+            await finish(task)
+            error = task.exception()
+            assert isinstance(error, InferenceError)
+            assert error.code == "timeout"
+            assert error.__context__ is None
+            await assert_admits(provider)
 
 
 async def test_deadline_covers_the_body_of_404(clock: Clock) -> None:
     pause = Pause()
-    task = await start(run_until_error(Service(Body(pause), 404)), pause.entered)
-    clock.advance(OVERALL)
-    await finish(task)
-    assert task.result()[1].code == "timeout"
+    async with waiting(run_until_error(Service(Body(pause), 404)), pause.entered) as task:
+        clock.advance(OVERALL)
+        await finish(task)
+        assert task.result()[1].code == "timeout"
 
 
 async def test_deadline_ends_a_response_that_never_falls_silent(clock: Clock) -> None:
@@ -291,6 +328,56 @@ async def test_nothing_is_limited_while_the_consumer_holds_an_event(clock: Clock
     assert caught.value.__context__ is None
     assert service.body.closed
     await assert_admits(service.provider)
+
+
+class LateBody(Body):
+    """Passes the deadline before its last step, without ever waiting."""
+
+    def __init__(self, clock: Clock, *steps: Step) -> None:
+        super().__init__(*steps)
+        self._clock = clock
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for data in super().__aiter__():
+            if self.sent == len(self._steps):
+                self._clock.advance(OVERALL)
+            yield data
+
+
+@pytest.mark.parametrize("last", [text("b"), end()], ids=["text", "terminal record"])
+async def test_record_that_arrives_late_is_not_delivered(
+    clock: Clock, last: dict[str, object]
+) -> None:
+    service = Service(LateBody(clock, line(text("a")), line(last)))
+    received, error = await run_until_error(service)
+    assert received == [STARTED, TextDelta("a")]
+    assert error.code == "timeout"
+    await assert_admits(service.provider)
+
+
+async def test_error_body_that_arrives_late_is_not_used(clock: Clock) -> None:
+    body = LateBody(clock, b'{"error":"model \'a\' not found"}')
+    assert (await run_until_error(Service(body, 404)))[1].code == "timeout"
+
+
+@pytest.mark.parametrize("status", [200, 500])
+async def test_response_that_arrives_late_is_closed(clock: Clock, status: int) -> None:
+    body = Body(line(end()))
+
+    def answer_late(request: httpx.Request) -> httpx.Response:
+        clock.advance(OVERALL)
+        return httpx.Response(status, stream=body)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer_late)) as client:
+        provider = OllamaProvider(client, PROFILE)
+        with pytest.raises(InferenceError) as caught:
+            async for event in provider.stream(REQUEST):
+                assert event == STARTED
+        assert caught.value.code == "timeout"
+        assert caught.value.__context__ is None
+        assert body.closed
+        assert body.sent == 0
+        await assert_admits(provider)
 
 
 async def test_deadline_may_pass_before_the_request_is_sent(clock: Clock) -> None:
@@ -366,18 +453,18 @@ async def test_an_invalid_stream_matters_more_than_a_failure_to_close() -> None:
 async def test_closing_is_limited(clock: Clock) -> None:
     body = SlowClose(line(end()))
     service = Service(body)
-    task = await start(run_until_error(service), body.closing)
-    clock.advance(CLEANUP - 1)
-    await rounds()
-    assert not task.done()
-    clock.advance(1)
-    await finish(task)
-    received, error = task.result()
-    assert received == [STARTED]
-    assert error.code == "timeout"
-    assert body.interrupted
-    assert body.attempts == 1
-    await assert_admits(service.provider)
+    async with waiting(run_until_error(service), body.closing) as task:
+        clock.advance(CLEANUP - 1)
+        await rounds()
+        assert not task.done()
+        clock.advance(1)
+        await finish(task)
+        received, error = task.result()
+        assert received == [STARTED]
+        assert error.code == "timeout"
+        assert body.interrupted
+        assert body.attempts == 1
+        await assert_admits(service.provider)
 
 
 @pytest.mark.parametrize("in_time", [True, False])
@@ -394,22 +481,22 @@ async def test_success_requires_closing_before_the_deadline(clock: Clock, in_tim
                 clock.advance(OVERALL - 2)
         return received
 
-    task = await start(consume(), body.closing)
-    clock.advance(1 if in_time else 3)
-    await rounds()
-    assert not task.done(), "closing must not be interrupted by the deadline"
-    body.may_close.set()
-    await finish(task)
-    assert body.closed
-    assert not body.interrupted
-    if in_time:
-        assert task.result()[-1] == InferenceFinished("stop")
-    else:
-        error = task.exception()
-        assert isinstance(error, InferenceError)
-        assert error.code == "timeout"
-        assert error.__context__ is None
-    await assert_admits(service.provider)
+    async with waiting(consume(), body.closing) as task:
+        clock.advance(1 if in_time else 3)
+        await rounds()
+        assert not task.done(), "closing must not be interrupted by the deadline"
+        body.may_close.set()
+        await finish(task)
+        assert body.closed
+        assert not body.interrupted
+        if in_time:
+            assert task.result()[-1] == InferenceFinished("stop")
+        else:
+            error = task.exception()
+            assert isinstance(error, InferenceError)
+            assert error.code == "timeout"
+            assert error.__context__ is None
+        await assert_admits(service.provider)
 
 
 # Closing after a failure
@@ -420,28 +507,28 @@ async def test_closing_after_a_failure_is_limited(
 ) -> None:
     body = SlowClose(b"x\n")
     service = Service(body)
-    task = await start(run_until_error(service), body.closing)
-    clock.advance(CLEANUP)
-    await finish(task)
-    assert task.result()[1].code == "invalid_response"
-    assert "closing a response failed: TimeoutError" in caplog.text
-    await assert_admits(service.provider)
+    async with waiting(run_until_error(service), body.closing) as task:
+        clock.advance(CLEANUP)
+        await finish(task)
+        assert task.result()[1].code == "invalid_response"
+        assert "closing a response failed: TimeoutError" in caplog.text
+        await assert_admits(service.provider)
 
 
 async def test_closing_after_the_deadline_gets_its_own_time(clock: Clock) -> None:
     pause = Pause()
     body = SlowClose(pause)
-    task = await start(run_until_error(Service(body)), pause.entered)
-    clock.advance(OVERALL)
-    await rounds()
-    assert body.closing.is_set()
-    clock.advance(CLEANUP - 1)
-    await rounds()
-    assert not task.done()
-    body.may_close.set()
-    await finish(task)
-    assert task.result()[1].code == "timeout"
-    assert not body.interrupted
+    async with waiting(run_until_error(Service(body)), pause.entered) as task:
+        clock.advance(OVERALL)
+        await rounds()
+        assert body.closing.is_set()
+        clock.advance(CLEANUP - 1)
+        await rounds()
+        assert not task.done()
+        body.may_close.set()
+        await finish(task)
+        assert task.result()[1].code == "timeout"
+        assert not body.interrupted
 
 
 async def test_transport_that_hangs_when_interrupted_is_limited(clock: Clock) -> None:
@@ -464,15 +551,15 @@ async def test_transport_that_hangs_when_interrupted_is_limited(clock: Clock) ->
 
     body = HangsWhenInterrupted()
     service = Service(body)
-    task = await start(run_until_error(service), body.waiting)
-    clock.advance(OVERALL)
-    await rounds()
-    assert body.unwinding.is_set()
-    assert not task.done()
-    clock.advance(CLEANUP)
-    await finish(task)
-    assert task.result()[1].code == "timeout"
-    await assert_admits(service.provider)
+    async with waiting(run_until_error(service), body.waiting) as task:
+        clock.advance(OVERALL)
+        await rounds()
+        assert body.unwinding.is_set()
+        assert not task.done()
+        clock.advance(CLEANUP)
+        await finish(task)
+        assert task.result()[1].code == "timeout"
+        await assert_admits(service.provider)
 
 
 # Cancellation
@@ -485,20 +572,20 @@ async def test_cancellation_wins_over_a_deadline_at_the_same_moment(
 ) -> None:
     pause = Pause()
     service = Service(Body(pause))
-    task = await start(run(service), pause.entered)
-    clock.advance(passed)
-    if deadline_first:
-        # The timers run, but the task has not had its turn yet.
-        await rounds(2)
-        assert task.cancelling() > 0
-        assert not service.body.closed
-    else:
-        assert task.cancelling() == 0
-    task.cancel()
-    await finish(task)
-    assert task.cancelled()
-    assert service.body.closed
-    await assert_admits(service.provider)
+    async with waiting(run(service), pause.entered) as task:
+        clock.advance(passed)
+        if deadline_first:
+            # The timers run, but the task has not had its turn yet.
+            await rounds(2)
+            assert task.cancelling() > 0
+            assert not service.body.closed
+        else:
+            assert task.cancelling() == 0
+        task.cancel()
+        await finish(task)
+        assert task.cancelled()
+        assert service.body.closed
+        await assert_admits(service.provider)
 
 
 @pytest.mark.parametrize("limit_first", [True, False])
@@ -507,43 +594,43 @@ async def test_cancellation_wins_over_the_cleanup_limit_at_the_same_moment(
 ) -> None:
     body = SlowClose(line(end()))
     service = Service(body)
-    task = await start(run(service), body.closing)
-    clock.advance(CLEANUP)
-    if limit_first:
-        await rounds(2)
-        assert task.cancelling() == 1
-        assert not body.interrupted
-    task.cancel()
-    await finish(task)
-    assert task.cancelled()
-    await assert_admits(service.provider)
+    async with waiting(run(service), body.closing) as task:
+        clock.advance(CLEANUP)
+        if limit_first:
+            await rounds(2)
+            assert task.cancelling() == 1
+            assert not body.interrupted
+        task.cancel()
+        await finish(task)
+        assert task.cancelled()
+        await assert_admits(service.provider)
 
 
 @pytest.mark.parametrize("steps", [[line(end())], [b"x\n"]], ids=["normal end", "after a failure"])
 async def test_cancellation_while_closing(steps: list[Step]) -> None:
     body = SlowClose(*steps)
     service = Service(body)
-    task = await start(run(service), body.closing)
-    task.cancel()
-    await finish(task)
-    assert task.cancelled()
-    assert body.interrupted
-    assert body.attempts == 1
-    await assert_admits(service.provider)
+    async with waiting(run(service), body.closing) as task:
+        task.cancel()
+        await finish(task)
+        assert task.cancelled()
+        assert body.interrupted
+        assert body.attempts == 1
+        await assert_admits(service.provider)
 
 
 async def test_cancellation_while_closing_after_the_deadline(clock: Clock) -> None:
     pause = Pause()
     body = SlowClose(pause)
     service = Service(body)
-    task = await start(run(service), pause.entered)
-    clock.advance(OVERALL)
-    await rounds()
-    assert body.closing.is_set()
-    task.cancel()
-    await finish(task)
-    assert task.cancelled()
-    await assert_admits(service.provider)
+    async with waiting(run(service), pause.entered) as task:
+        clock.advance(OVERALL)
+        await rounds()
+        assert body.closing.is_set()
+        task.cancel()
+        await finish(task)
+        assert task.cancelled()
+        await assert_admits(service.provider)
 
 
 @pytest.mark.parametrize("ended_by", ["limit", "second cancellation"])
@@ -551,16 +638,16 @@ async def test_closing_after_a_cancellation_is_limited(clock: Clock, ended_by: s
     pause = Pause()
     body = SlowClose(pause)
     service = Service(body)
-    task = await start(run(service), pause.entered)
-    task.cancel()
-    await rounds()
-    assert body.closing.is_set()
-    assert not task.done()
-    if ended_by == "limit":
-        clock.advance(CLEANUP)
-    else:
+    async with waiting(run(service), pause.entered) as task:
         task.cancel()
-    await finish(task)
-    assert task.cancelled()
-    assert body.interrupted
-    await assert_admits(service.provider)
+        await rounds()
+        assert body.closing.is_set()
+        assert not task.done()
+        if ended_by == "limit":
+            clock.advance(CLEANUP)
+        else:
+            task.cancel()
+        await finish(task)
+        assert task.cancelled()
+        assert body.interrupted
+        await assert_admits(service.provider)

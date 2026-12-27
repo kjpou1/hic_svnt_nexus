@@ -384,9 +384,8 @@ async def test_missing_model(steps: list[bytes], caplog: pytest.LogCaptureFixtur
         [b"\xff"],
         [b"[" * 4000],
         [b'{"error":"model \'a\' not found"', httpx.ReadError(SECRET)],
-        [b'{"error":"model \'a\' not found"}', httpx.ReadTimeout(SECRET)],
     ],
-    ids=range(18),
+    ids=range(17),
 )
 async def test_other_404(steps: list[Step], caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
@@ -394,6 +393,13 @@ async def test_other_404(steps: list[Step], caplog: pytest.LogCaptureFixture) ->
     assert error.code == "provider_error"
     assert received == [STARTED]
     assert SECRET not in f"{error!r}{caplog.text}"
+
+
+async def test_silence_within_the_body_of_404_is_a_timeout() -> None:
+    body = Body(b'{"error":"model \'a\' not found"}', httpx.ReadTimeout(SECRET))
+    received, error = await run_until_error(Service(body, 404))
+    assert error.code == "timeout"
+    assert received == [STARTED]
 
 
 @pytest.mark.parametrize("chunk", [b"\n", b" " * 1000, b"x" * 100_000])
@@ -586,6 +592,28 @@ def test_invalid_copy_of_a_profile_is_refused(changes: dict[str, object]) -> Non
         OllamaProvider(httpx.AsyncClient(trust_env=False), profile)
     assert SECRET not in repr(caught.value)
     assert caught.value.__context__ is None
+
+
+async def test_converted_values_of_a_copied_profile_are_used() -> None:
+    """Text is valid in a profile, because environment variables have no other type."""
+    changes = {
+        "max_concurrent_generations": "4",
+        "read_timeout": "7",
+        "overall_timeout": "60",
+        "cleanup_timeout": "2.5",
+        "base_url": "http://localhost:1/ollama/",
+    }
+    service = Service(Body(line(end())), profile=PROFILE.model_copy(update=changes))
+    streams = [service.provider.stream(REQUEST) for _ in range(5)]
+    for stream in streams[:4]:
+        assert await anext(stream) == STARTED
+    with pytest.raises(InferenceError, match="busy"):
+        await anext(streams[4])
+    assert [event async for event in streams[0]] == [InferenceFinished("stop")]
+    for stream in streams:
+        await stream.aclose()
+    assert service.requests[0].extensions["timeout"]["read"] == 7.0
+    assert str(service.requests[0].url) == "http://localhost:1/ollama/api/chat"
 
 
 async def test_options_are_optional() -> None:

@@ -583,6 +583,7 @@ A missing or invalid measurement is unknown. If more input tokens are cached tha
 | HTTP 400, 413, 422 | `invalid_request` |
 | HTTP 401, 403 | `authentication_failed` |
 | HTTP 404 with Ollama's report of a missing model | `model_not_found` |
+| HTTP 404, if reading its body exceeds the read timeout or the deadline | `timeout` |
 | Any other HTTP 404 | `provider_error` |
 | HTTP 429 | `rate_limited` |
 | HTTP 408, 502, 503, 504 | `unavailable` |
@@ -592,7 +593,7 @@ A missing or invalid measurement is unknown. If more input tokens are cached tha
 | Network and proxy errors, and disconnection within a response | `unavailable` |
 | Malformed NDJSON | `invalid_response` |
 
-HTTP 404 alone does not show what is missing: a wrong path in `base_url` has the same status. Only for this status, the adapter reads the body and keeps at most 4096 bytes of it. This limits what is retained for the decision, not the size of a chunk that HTTPX has already allocated; reading stops at the chunk that exceeds the limit. The body is parsed by the same rules as a record, so a repeated key makes it unrecognized. The adapter recognizes a JSON object whose `error` is text that begins with `model '<name>' not found`, as recorded in [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md); double quotes are accepted too, which is an assumption. A body that is longer, different, malformed or interrupted is not recognized. Its text is used for this decision only. It is never logged, stored or attached to an error. If Ollama changes the wording, a missing model becomes `provider_error`.
+HTTP 404 alone does not show what is missing: a wrong path in `base_url` has the same status. Only for this status, the adapter reads the body and keeps at most 4096 bytes of it. This limits what is retained for the decision, not the size of a chunk that HTTPX has already allocated; reading stops at the chunk that exceeds the limit. The body is parsed by the same rules as a record, so a repeated key makes it unrecognized. The adapter recognizes a JSON object whose `error` is text that begins with `model '<name>' not found`, as recorded in [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md); double quotes are accepted too, which is an assumption. A body that is longer, different, malformed or cut off by a lost connection is not recognized. If the service falls silent within the body, the result is `timeout` since 03.2B.3, for the read timeout as for the deadline: the same silence must not have two codes, and `provider_error` would hide that the service stopped answering. Its text is used for this decision only. It is never logged, stored or attached to an error. If Ollama changes the wording, a missing model becomes `provider_error`.
 
 Other error bodies are not read. Other exceptions propagate unchanged, because they indicate a defect.
 
@@ -617,14 +618,14 @@ Other error bodies are not read. Other exceptions propagate unchanged, because t
 | `overall_timeout` | 120 seconds | The deadline of a whole invocation, counted from its admission, even if data keeps arriving |
 | `cleanup_timeout` | 5 seconds | Longest time for closing a response |
 
-The adapter validates the profile again, because copying one skips validation. Adapters that do not exist yet must honour these settings when they are built.
+The adapter validates the profile again, because copying one skips validation, and uses only the validated result. As from environment variables, text such as `"4"` is accepted and converted. The stricter rules for `OllamaOptions` are unchanged. Adapters that do not exist yet must honour these settings when they are built.
 
 **Admission.** The place is taken when iteration begins, before `InferenceStarted`, and given back on every path. On success, the order is: close the response, check the deadline, give the place back, yield `InferenceFinished`.
 
 **Deadline**
 
 - It is a point in time. Each step that waits for the service gets its own timeout, which ends before anything is yielded.
-- The clock is also compared before each step, because a timeout does not interrupt code that never waits.
+- The clock is also compared before and after each step, because a timeout does not interrupt code that never waits. A record that arrives late is not delivered, and a response that arrives late is closed before `timeout` is raised.
 - Time during which the consumer holds an event counts. After the deadline, the next step fails with `timeout`, even if the rest of the answer has already arrived.
 - Success requires that the response was closed before the deadline. The deadline does not interrupt closing at the normal end, but the result is then `timeout`.
 
@@ -651,6 +652,7 @@ No case yields `InferenceFinished`, and no original error is attached to an `Inf
 - **The deadline is not the longest possible duration.** After it, releasing resources may take up to two more cleanup periods.
 - **Interrupted cleanup costs a connection.** HTTPX's pool keeps an entry until its client is closed. The place is free again, and later requests use another connection. If the client has none left, they fail with `timeout`. The adapter never closes the client to recover.
 - **The client needs enough connections:** at least `max_concurrent_generations`, and some to spare for the previous point. HTTPX allows 100 by default. With fewer, admitted requests would wait for a connection. The runtime must ensure this in 03.4.
+- **To resolve before activation (03.4): repeated interruptions use up the client.** Each one costs another connection. After as many as the client allows, every admitted request waits for the pool timeout and fails with `timeout`, until the client is replaced. The admission limit does not prevent this, because the places are given back. With 100 connections and a transport that does not wait while closing, this is unlikely but not impossible, and Nexus is meant to run for a long time. Whoever owns the client must be able to notice this and replace it without harming active invocations. No recovery is implemented, and 03.2B.3 proposes none.
 - **Disconnecting does not prove that Ollama stops generating.**
 - The defaults were not tested with a model. Check `read_timeout` with a cold one in 03.2B.4.
 
