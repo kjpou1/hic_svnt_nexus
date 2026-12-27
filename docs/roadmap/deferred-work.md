@@ -4,7 +4,7 @@
 
 This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
 
-**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal frontend and AgentEngine integration, then observability (D1), then the deferred work below.
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), then enhanced context management (D2). The other items have no place in it yet.
 
 | Kind | Meaning |
 | --- | --- |
@@ -16,7 +16,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | Item | Kind |
 | --- | --- |
 | [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Partly mandatory; **rescheduled, not abandoned**: directly after minimal integration |
-| [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory |
+| [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory; the rest follows after observability |
 | [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory |
 | [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
 | [D5. Model routing](#d5-model-routing) | Enhancement |
@@ -77,7 +77,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** that basic bounded selection, before inference is activated. How a prompt that does not fit is noticed is an open question of the specification, and must not be lost with this deferral.
 - **Reason for deferral:** a simple bounded history is enough for a first conversation. Better selection needs real conversations to judge it by.
 - **Dependencies:** basic context construction (03.3) and integration (03.4); persistent storage for memory, which needs a new design of the completion boundary.
-- **Reconsider:** when real conversations lose needed information, or exceed the context window.
+- **Schedule:** third in the delivery order, after observability. Its scope is still to be specified.
+- **Reconsider:** sooner, if real conversations lose needed information or exceed the context window.
 - **Related:** [ADR 0002](../adr/0002-harness-execution-architecture.md); [EXP-001, section 9](../learning/experiments/EXP-001-Local-Model-Comparison.md#9-implications-for-nexus); [Teachable Moment 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md).
 
 ## D3. Evaluation harness

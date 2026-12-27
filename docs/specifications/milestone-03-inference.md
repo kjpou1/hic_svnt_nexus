@@ -100,9 +100,11 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
-1. **Next: minimal frontend and AgentEngine integration.** It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
-2. **Directly afterwards: telemetry and observability**, stage 03.2B.5.
-3. **Deferred:** advanced context management and other enhancements, as recorded in the [register of deferred work](../roadmap/deferred-work.md).
+1. **Next: minimal text integration** of the frontend and the AgentEngine. It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
+2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5. The follow-up issues #5, #6 and #7 are investigated alongside it.
+3. **Then: enhanced context management**, beyond the basic selection in step 1.
+
+Other enhancements stay deferred, as recorded in the [register of deferred work](../roadmap/deferred-work.md).
 
 Each step still needs its own design, authorization and review. The acceptance criteria in section 8 are unchanged.
 
@@ -784,7 +786,7 @@ Accepted by Kenneth Pouncey on 2026-12-27.
 | `65fcb7eb1812b873a0410b5ff1a71c58aab63e74` | [Register of deferred work](../roadmap/deferred-work.md), and the rescheduling of observability |
 | `cf6d40c6002461c8390ee51ab78f67359ac65d68` | Five approved fixtures from real responses, and deterministic replay tests |
 | `59e6854f21cc30013c206544179783d866f6d03b`, `ce6d01dcf2b275ff4edeaf08572b2de1db085883` | First version of the experiment records, and follow-up investigations |
-| `8592d5ed6e2edd97c8e95af3cf31bd4a6704fee1` | Terminal evidence, and the measurements of EXP-006 and EXP-007; the accepted version |
+| `8592d5ed6e2edd97c8e95af3cf31bd4a6704fee1` | Evidence correction: terminal evidence, measurements and corrected analysis of EXP-006 and EXP-007; the accepted version |
 
 The stage changed no production source: `src/` is identical to its baseline, `bbc9b70e4c9914483cbf181c9249eea496ed8b4f`. The tooling is in `scripts/`. It reads the configuration through `load_settings()` and does not start the runtime.
 

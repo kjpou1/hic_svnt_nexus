@@ -528,7 +528,7 @@ This stage was accepted on 2026-12-27. It changed nothing in the adapter. It add
 - **Letting go does not prove that the other side stops.** [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) could not decide whether Ollama goes on computing after a cancellation. An inconclusive result is a result, and is recorded as one.
 - **An expected result needs its own source.** The replay tests compare the adapter with results that were derived without it. Otherwise it would only agree with itself.
 
-Three questions remain open as issues [#5](https://github.com/kjpou1/hic_svnt_nexus/issues/5), [#6](https://github.com/kjpou1/hic_svnt_nexus/issues/6) and [#7](https://github.com/kjpou1/hic_svnt_nexus/issues/7), and all requirements before activation still apply. Next comes a minimal integration with the engine and the frontend, then observability.
+Three questions remain open as issues [#5](https://github.com/kjpou1/hic_svnt_nexus/issues/5), [#6](https://github.com/kjpou1/hic_svnt_nexus/issues/6) and [#7](https://github.com/kjpou1/hic_svnt_nexus/issues/7), and all requirements before activation still apply. Next comes a minimal text integration with the engine and the frontend, then local telemetry and observability, together with these questions, and then enhanced context management.
 
 ## 5. The overarching lesson
 
