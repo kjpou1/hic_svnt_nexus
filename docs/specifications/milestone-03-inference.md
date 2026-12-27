@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoint 03.1A is implemented, with corrections from its first independent review, and awaits acceptance; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoint 03.1A is accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -87,7 +87,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | Checkpoint | Learning objective | Deliverable | Status |
 | --- | --- | --- | --- |
 | 03.0 | Understand the current async harness | Learning note, reference provenance and execution architecture review | Studied; verify documentation checkpoint |
-| 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Implemented; corrections awaiting review |
+| 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Accepted 2026-12-27; see its closure record |
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Planned |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Planned |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Planned |
@@ -181,7 +181,7 @@ api_key_env = "OPENROUTER_API_KEY"
 - Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
 - `api_key_env` matches `^[A-Z][A-Z0-9_]*$` and does not start with `NEXUS_`.
 
-The rationale is recorded in [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md), which is proposed.
+The rationale is recorded in [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md).
 
 OpenAI and Anthropic are documented as future profile examples. The sample must not imply that they are implemented. Do not introduce a model catalog, database or generic plugin system.
 
@@ -216,6 +216,37 @@ Inspect existing file layout first. Expected changes are limited to:
 9. Present the exact configuration schema, source-precedence matrix, file diff and unresolved design questions for review.
 
 The schema and secret-loading mechanism were reviewed and approved before implementation. Report before any commit, push or next checkpoint.
+
+### Closure record for 03.1A
+
+Accepted on 2026-12-27, after independent architectural and source-code review. [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) was accepted with it.
+
+| Commit | Content |
+| --- | --- |
+| `59b47bab969a02c5cfe8a7c5874ab32c27b67de0` | Original implementation |
+| `9477c5aeff0f2f32ff8ef02ff8addc3ad00cb716` | Corrections from the first independent review; the accepted version |
+
+| Validation | Result |
+| --- | --- |
+| Ruff lint and format, Pyright | Passed on the accepted version |
+| Standard tests | 276 passed on the accepted version, with one existing `audioop` deprecation warning from `wyoming` |
+| Browser tests (Chromium, Firefox, WebKit) | 126 passed on the original implementation. **Not rerun after the corrections**, which changed no frontend or API code |
+| Physical devices | **Not validated** |
+| Inference providers | Not contacted; none is implemented |
+
+Known limitations:
+
+- Redaction is not universal. A secret in a valid field that is meant to be shown, such as a device name or a path in `base_url`, stays visible.
+- Constructing `Settings` directly raises Pydantic's own error, whose `errors()` method still holds rejected values. The application uses `load_settings`.
+- `.env` is plain text, protected only by file permissions and Git's ignore rules.
+- Any value of `PYDANTIC_SETTINGS_DEBUG` is refused, including `0`.
+- Names that Nexus does not define appear as `<name>` in errors, so typing mistakes are harder to find.
+
+Outstanding requirements for later checkpoints:
+
+- Enabled inference stays refused by `NexusRuntime` until an adapter is implemented. `resolve_api_key` is not called yet.
+- Each adapter must define and test its redirect and proxy behaviour, and must never log request headers.
+- Authentication, Host-header and resource protection must be addressed before browser-controlled settings or paid cloud inference are exposed.
 
 ## 7. Later design constraints — not yet detailed contracts
 
@@ -273,4 +304,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** independent review of the corrected checkpoint 03.1A. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoint 03.1A. Checkpoint 03.1B has not started and needs separate authorization. No model integration, provider implementation or AgentEngine modification yet.

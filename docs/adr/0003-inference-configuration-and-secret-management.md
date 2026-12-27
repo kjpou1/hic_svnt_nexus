@@ -1,6 +1,6 @@
 # ADR 0003: inference configuration and secret management
 
-Status: proposed, 2026-12-27, pending independent review. Implemented in Milestone 03, checkpoint 03.1A.
+Status: accepted by Kenneth Pouncey, 2026-12-27, after independent architectural and source-code review. Implemented in Milestone 03, checkpoint 03.1A.
 
 ## Context
 
