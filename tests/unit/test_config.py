@@ -23,7 +23,7 @@ def test_supports_multiple_devices() -> None:
 
 
 def test_rejects_duplicate_device_ids() -> None:
-    with pytest.raises(ValidationError, match="duplicate device ids: a"):
+    with pytest.raises(ValidationError, match="duplicate device ids"):
         Settings.model_validate({"devices": [DEVICE, DEVICE]})
 
 

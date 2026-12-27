@@ -9,6 +9,12 @@ from hic_svnt_nexus.__main__ import main
 EXAMPLE = str(Path(__file__).parents[2] / "config" / "nexus.example.toml")
 
 
+@pytest.fixture(autouse=True)
+def _private_working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a developer's own .env out of the tests."""
+    monkeypatch.chdir(tmp_path)
+
+
 def test_without_command_shows_identity(capsys: pytest.CaptureFixture[str]) -> None:
     main([])
     output = capsys.readouterr().out
@@ -36,3 +42,36 @@ def test_serve_reports_missing_configuration(
     with pytest.raises(SystemExit):
         main(["serve", "--config", str(tmp_path / "absent.toml")])
     assert "configuration file not found" in capsys.readouterr().err
+
+
+def test_serve_reads_dotenv_from_the_working_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    options: dict[str, Any] = {}
+    monkeypatch.setattr(uvicorn, "run", lambda _app, **kwargs: options.update(kwargs))
+    monkeypatch.delenv("NEXUS_BACKEND__PORT", raising=False)
+    Path(".env").write_text("NEXUS_BACKEND__PORT=9123")
+    main(["serve", "--config", EXAMPLE])
+    assert options["port"] == 9123
+    main(["serve", "--config", EXAMPLE, "--port", "9124"])
+    assert options["port"] == 9124
+
+
+def test_serve_reports_invalid_configuration_without_its_values(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    Path("nexus.toml").write_text('[inference.profiles.a]\napi_key = "synthetic-secret"')
+    with pytest.raises(SystemExit):
+        main(["serve", "--config", "nexus.toml"])
+    error = capsys.readouterr().err
+    assert "invalid configuration: inference.profiles.<name>.provider: missing" in error
+    assert "synthetic-secret" not in error
+
+
+def test_serve_refuses_enabled_inference(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: pytest.fail("the server started"))
+    monkeypatch.setenv("NEXUS_INFERENCE__ENABLED", "true")
+    monkeypatch.setenv("NEXUS_INFERENCE__PROFILES__OLLAMA__MODEL", "any")
+    with pytest.raises(SystemExit):
+        main(["serve", "--config", EXAMPLE])
+    assert "no inference adapter is implemented yet" in capsys.readouterr().err

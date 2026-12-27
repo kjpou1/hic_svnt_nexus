@@ -1,7 +1,8 @@
 # Hic Svnt Nexus configuration.
 #
 # Copy to config/nexus.toml (ignored by Git) and adjust. Environment variables
-# override this file, e.g. NEXUS_BACKEND__PORT=9000.
+# override this file, e.g. NEXUS_BACKEND__PORT=9000; so do NEXUS_* entries in .env.
+# Never put keys in this file; see .env.example.
 
 [backend]
 # Loopback only. Use `nexus serve --lan` to allow access from the network.
@@ -30,3 +31,28 @@ capture_limit = 5.0             # seconds of audio accepted per pipeline request
 initial_delay = 1.0             # seconds
 max_delay = 30.0
 multiplier = 2.0
+
+# Model providers for general conversation. Not implemented yet: profiles are
+# checked but unused, and Nexus refuses to start with enabled = true.
+[inference]
+enabled = false
+active_profile = "ollama"
+
+[inference.profiles.ollama]     # lowercase letters, digits and single "_"
+provider = "ollama"
+adapter = "ollama_native"       # or "openai_compatible", "anthropic_native"
+# Plain HTTP exposes conversations to the network it crosses; choose it only for
+# a network you trust. It is refused for hosts that do not look local, and for
+# any profile with api_key_env unless the host is this computer.
+base_url = "http://localhost:11434"
+# model = "your-model"          # needed by the active profile once enabled
+
+[inference.profiles.openrouter]
+provider = "openrouter"
+adapter = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"  # name of the variable that holds the key
+
+# Other providers follow the same pattern:
+# OpenAI:    "openai_compatible", https://api.openai.com/v1, OPENAI_API_KEY
+# Anthropic: "anthropic_native", https://api.anthropic.com/v1, ANTHROPIC_API_KEY

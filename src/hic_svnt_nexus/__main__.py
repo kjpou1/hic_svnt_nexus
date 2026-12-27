@@ -6,10 +6,15 @@ from importlib.metadata import version
 from pathlib import Path
 
 import uvicorn
-from pydantic import ValidationError
 
 from hic_svnt_nexus.backend.app import create_app
-from hic_svnt_nexus.core.config import DEFAULT_CONFIG_FILE, load_settings
+from hic_svnt_nexus.core.config import (
+    DEFAULT_CONFIG_FILE,
+    DEFAULT_ENV_FILE,
+    ConfigurationError,
+    load_settings,
+)
+from hic_svnt_nexus.core.runtime import InferenceActivationError
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -35,19 +40,23 @@ def main(argv: list[str] | None = None) -> None:
 
 def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan: bool) -> None:
     try:
-        settings = load_settings(config)
+        settings = load_settings(config, DEFAULT_ENV_FILE)
     except FileNotFoundError as err:
         parser.error(f"{err} (copy config/nexus.example.toml to get started)")
-    except (ValidationError, ValueError) as err:
+    except ConfigurationError as err:
         parser.error(f"invalid configuration: {err}")
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
     )
+    try:
+        app = create_app(settings)
+    except InferenceActivationError as err:
+        parser.error(str(err))
     # One process owns the runtime, so that each device has a single connection.
     # Access logs are off because the frontend polls continuously.
     uvicorn.run(
-        create_app(settings),
+        app,
         host="0.0.0.0" if lan else settings.backend.host,
         port=settings.backend.port if port is None else port,
         workers=1,

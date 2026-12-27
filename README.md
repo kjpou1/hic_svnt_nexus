@@ -75,6 +75,26 @@ id=$(curl -s -X POST http://127.0.0.1:8000/api/conversations | python3 -c 'impor
 curl -N --json '{"text": "What time is it?"}' "http://127.0.0.1:8000/api/conversations/$id/messages"
 ```
 
+### Configuration
+
+Nexus combines these sources; the first one that sets a value wins, field by field:
+
+| Priority | Source | Settings | Provider keys |
+| --- | --- | --- | --- |
+| 1 | Explicit arguments, such as `--port` | Yes | No |
+| 2 | Process environment | `NEXUS_*` | Variable named by `api_key_env` |
+| 3 | `.env` in the working directory (optional) | `NEXUS_*` | Variable named by `api_key_env` |
+| 4 | `config/nexus.toml` | Yes | Never |
+| 5 | Defaults | Yes | No |
+
+Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
+
+Inference profiles can be described under `[inference]`, but **no provider is implemented yet**: profiles are checked and otherwise unused, and Nexus refuses to start with `enabled = true`. `config/nexus.example.toml` and `.env.example` show the format.
+
+- **Keys** belong in the environment or in `.env`, which Git ignores but which is not encrypted. The configuration holds only the variable's name.
+- **HTTPS** is required for any host that does not look local. Plain HTTP is accepted for loopback, private addresses, single-label names, `.local` and `.home.arpa`. That check reads the URL only and doesn't make the network trustworthy: with HTTP, anyone on the path can read conversations, so using it is your decision. A profile with a key may use HTTP only on loopback.
+- **Configuration errors** give the location and the kind of error, but not the rejected value, and show names that Nexus doesn't define as `<name>`. This can't protect a secret put in a field meant to be displayed, such as a device name. Setting `PYDANTIC_SETTINGS_DEBUG` can make Pydantic log raw settings; don't use it where logs are shared.
+
 Echo Dot Assist serves one Wyoming client at a time, so disconnect any other client, such as Home Assistant, first.
 
 ## Development approach

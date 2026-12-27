@@ -1,39 +1,66 @@
 """Typed application configuration.
 
 Values come from, in order of precedence: explicit arguments, ``NEXUS_*``
-environment variables (nested with ``__``) and a TOML file.
+environment variables (nested with ``__``), ``NEXUS_*`` entries of a ``.env``
+file and a TOML file.
+
+Settings never contain credentials, only the names of the variables that hold
+them. ``resolve_api_key`` reads one when a provider is activated.
 """
 
+import os
+import re
+import tomllib
 from importlib.metadata import version
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo
 
+from dotenv import dotenv_values
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    HttpUrl,
     PositiveInt,
+    SecretStr,
     StringConstraints,
+    ValidationError,
     model_validator,
 )
 from pydantic_settings import (
     BaseSettings,
+    DotEnvSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
+    SettingsError,
     TomlConfigSettingsSource,
 )
 
 DEFAULT_CONFIG_FILE = Path("config/nexus.toml")
+DEFAULT_ENV_FILE = Path(".env")
+ENV_PREFIX = "NEXUS_"
 
 DeviceId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]*$", max_length=64)]
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+# Single underscores only: "__" separates the parts of an environment variable.
+ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
+EnvVarName = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]*$")]
+
+
+class ConfigurationError(ValueError):
+    """Configuration that cannot be used; the message contains no configured values."""
+
+
+class _RuleError(ValueError):
+    """A broken rule of ours. Its message is shown to users, so it must be a fixed text."""
 
 
 class _ConfigModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
 class BackendConfig(_ConfigModel):
@@ -67,7 +94,7 @@ class ReconnectConfig(_ConfigModel):
     @model_validator(mode="after")
     def _check_bounds(self) -> Self:
         if self.max_delay < self.initial_delay:
-            raise ValueError("max_delay must not be smaller than initial_delay")
+            raise _RuleError("max_delay must not be smaller than initial_delay")
         return self
 
     def next_delay(self, delay: float) -> float:
@@ -91,14 +118,91 @@ class DeviceConfig(_ConfigModel):
     reconnect: ReconnectConfig = ReconnectConfig()
 
 
+class InferenceProfile(_ConfigModel):
+    """One named connection to a model provider.
+
+    A valid profile does not imply that its adapter is implemented.
+    """
+
+    # Who provides the service; several profiles may share a provider.
+    provider: ProfileName
+    # Which wire protocol to speak; several providers may share an adapter.
+    adapter: Literal["ollama_native", "openai_compatible", "anthropic_native"]
+    # Includes any version prefix, such as "/v1".
+    base_url: HttpUrl
+    # Only the active profile needs a model, and only when inference is enabled.
+    model: NonEmptyStr | None = None
+    # The name of the variable that holds the key, never the key itself.
+    api_key_env: EnvVarName | None = None
+
+    @model_validator(mode="after")
+    def _check_base_url(self) -> Self:
+        url = self.base_url
+        if url.username is not None or url.password is not None:
+            raise _RuleError("base_url must not contain credentials")
+        if url.query is not None or url.fragment is not None:
+            raise _RuleError("base_url must not contain a query or fragment")
+        if url.scheme == "http":
+            host = (url.host or "").strip("[]")
+            if self.api_key_env is not None and not _is_loopback(host):
+                raise _RuleError("a profile with api_key_env must use https, except on loopback")
+            if not _is_local_form(host):
+                raise _RuleError("base_url must use https unless its host has a local form")
+        return self
+
+
+def _is_loopback(host: str) -> bool:
+    """Whether traffic to ``host`` stays on this machine."""
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _is_local_form(host: str) -> bool:
+    """Whether ``host`` is written like a local address.
+
+    This catches cloud endpoints configured without TLS. It looks at the text
+    only, without DNS, so it does not establish that the network is trusted.
+    """
+    try:
+        return ip_address(host).is_private
+    except ValueError:
+        return "." not in host or host.endswith((".local", ".home.arpa"))
+
+
+class InferenceConfig(_ConfigModel):
+    """Provider profiles for general conversation, and which of them to use."""
+
+    enabled: bool = False
+    active_profile: ProfileName | None = None
+    profiles: dict[ProfileName, InferenceProfile] = {}
+
+    @model_validator(mode="after")
+    def _check_active_profile(self) -> Self:
+        if self.active_profile is None:
+            if self.enabled:
+                raise _RuleError("active_profile is required when inference is enabled")
+            return self
+        profile = self.profiles.get(self.active_profile)
+        if profile is None:
+            raise _RuleError("active_profile must name a configured profile")
+        if self.enabled and profile.model is None:
+            raise _RuleError("the active profile needs a model when inference is enabled")
+        return self
+
+
 class Settings(BaseSettings):
     """Root configuration."""
 
     model_config = SettingsConfigDict(
-        env_prefix="NEXUS_",
+        env_prefix=ENV_PREFIX,
         env_nested_delimiter="__",
         extra="forbid",
         frozen=True,
+        hide_input_in_errors=True,
     )
 
     app_name: NonEmptyStr = "Hic Svnt Nexus"
@@ -106,13 +210,13 @@ class Settings(BaseSettings):
     backend: BackendConfig = BackendConfig()
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
+    inference: InferenceConfig = InferenceConfig()
 
     @model_validator(mode="after")
     def _check_unique_device_ids(self) -> Self:
         ids = [device.id for device in self.devices]
-        duplicates = sorted({i for i in ids if ids.count(i) > 1})
-        if duplicates:
-            raise ValueError(f"duplicate device ids: {', '.join(duplicates)}")
+        if len(set(ids)) < len(ids):
+            raise _RuleError("duplicate device ids")
         return self
 
     @classmethod
@@ -127,12 +231,125 @@ class Settings(BaseSettings):
         return init_settings, env_settings, TomlConfigSettingsSource(settings_cls)
 
 
-def load_settings(config_file: Path) -> Settings:
-    """Load settings from ``config_file`` and the environment."""
+def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
+    """Load settings from ``config_file``, the environment and an optional ``env_file``.
+
+    Raises ``FileNotFoundError`` without a configuration file, and
+    ``ConfigurationError`` if any source is unreadable or invalid.
+    """
     if not config_file.is_file():
         raise FileNotFoundError(f"configuration file not found: {config_file}")
+    try:
+        return _read_settings(config_file, env_file)
+    except ConfigurationError:
+        raise
+    except (ValueError, OSError) as err:
+        message = _describe(err)
+    # Raised here, not in the handler, so that the original error is not attached:
+    # it holds the rejected values.
+    raise ConfigurationError(message)
+
+
+def resolve_api_key(profile: InferenceProfile, env_file: Path | None) -> SecretStr | None:
+    """Return the key that ``profile`` refers to, or ``None`` if it needs no key.
+
+    Meant for activating a provider, not for validating configuration. The
+    process environment wins over ``env_file``, even with an empty value.
+    """
+    if profile.api_key_env is None:
+        return None
+    key = _read_variable(profile.api_key_env, env_file)
+    # The variable is not named, in case a key was entered in place of its name.
+    if not key:
+        raise ConfigurationError("the variable named by api_key_env is missing or empty")
+    # HTTP libraries quote other characters in their errors, which would reveal the key.
+    if not all("!" <= character <= "~" for character in key.get_secret_value()):
+        raise ConfigurationError(
+            "the variable named by api_key_env must hold printable ASCII without spaces"
+        )
+    return key
+
+
+def _read_settings(config_file: Path, env_file: Path | None) -> Settings:
+    # Only our own entries go further, so that provider keys never reach Pydantic.
+    # Its names are in lower case.
+    entries = {
+        name.lower(): value
+        for name, value in _read_dotenv(env_file).items()
+        if name.upper().startswith(ENV_PREFIX)
+    }
 
     class FileSettings(Settings):
         model_config = SettingsConfigDict(toml_file=config_file)
 
+        @classmethod
+        def settings_customise_sources(
+            cls,
+            settings_cls: type[BaseSettings],
+            init_settings: PydanticBaseSettingsSource,
+            env_settings: PydanticBaseSettingsSource,
+            dotenv_settings: PydanticBaseSettingsSource,
+            file_secret_settings: PydanticBaseSettingsSource,
+        ) -> tuple[PydanticBaseSettingsSource, ...]:
+            # Pydantic's source cannot turn interpolation off, so it reads no file
+            # and is given the entries instead. "match_prefix" reports unknown names.
+            literal = DotEnvSettingsSource(
+                settings_cls, env_file=None, dotenv_filtering="match_prefix"
+            )
+            literal.env_vars = entries
+            return init_settings, env_settings, literal, TomlConfigSettingsSource(settings_cls)
+
     return FileSettings()
+
+
+def _read_dotenv(env_file: Path | None) -> dict[str, str | None]:
+    """Read ``env_file`` literally, without changing the process environment."""
+    if env_file is None:
+        return {}
+    try:
+        return dotenv_values(env_file, interpolate=False)
+    except (OSError, UnicodeDecodeError):
+        pass  # Raised below, without the original error, which holds the file's content.
+    raise ConfigurationError("the .env file cannot be read as UTF-8 text")
+
+
+def _read_variable(name: str, env_file: Path | None) -> SecretStr | None:
+    value = os.environ[name] if name in os.environ else _read_dotenv(env_file).get(name)
+    return None if value is None else SecretStr(value)
+
+
+def _describe(error: ValueError | OSError) -> str:
+    """Describe ``error`` without any text that comes from the configuration."""
+    if isinstance(error, ValidationError):
+        details = error.errors(include_url=False, include_input=False)
+        return "; ".join(
+            f"{_describe_location(detail['loc'])}: "
+            f"{_describe_reason(detail['type'], detail.get('ctx', {}).get('error'))}"
+            for detail in details
+        )
+    if isinstance(error, tomllib.TOMLDecodeError):
+        position = re.search(r"\(at (line \d+, column \d+|end of document)\)$", str(error))
+        return f"invalid TOML at {position[1]}" if position else "invalid TOML"
+    if isinstance(error, SettingsError):
+        return f"a {ENV_PREFIX}* variable contains invalid JSON"
+    if isinstance(error, OSError | UnicodeDecodeError):
+        return "the configuration file cannot be read as UTF-8 text"
+    return "the configuration cannot be interpreted"
+
+
+def _describe_location(location: tuple[int | str, ...]) -> str:
+    """Join the parts of ``location``, hiding names that are not ours.
+
+    Profile names and unknown fields are typed by users, who may have entered
+    a key in the wrong place.
+    """
+    models = (Settings, *_ConfigModel.__subclasses__())
+    known = {name for model in models for name in model.model_fields}
+    known.add("[key]")  # Pydantic's marker for an invalid name in a table.
+    parts = [str(part) if isinstance(part, int) or part in known else "<name>" for part in location]
+    return ".".join(parts) or "settings"
+
+
+def _describe_reason(error_type: str, cause: object) -> str:
+    # Pydantic's messages may quote the value; its error types never do.
+    return str(cause) if isinstance(cause, _RuleError) else error_type

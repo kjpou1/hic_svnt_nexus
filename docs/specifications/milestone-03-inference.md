@@ -1,0 +1,272 @@
+# Milestone 03 — Inference & General Conversation
+
+**Status:** Approved high-level direction; living specification. Checkpoint 03.1A is implemented and awaits independent review; subsequent implementation details remain provisional.  
+**Date:** 2026-12-27  
+**Project:** Hic Svnt Nexus  
+**Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
+
+## 1. Purpose
+
+Introduce contextual, streamed general text conversation into Nexus without compromising its deterministic execution path, asynchronous run lifecycle or device independence.
+
+Nexus remains a local-first, hardware-independent personal assistant. Model inference is a capability that the harness uses when appropriate, not the harness itself.
+
+We are simultaneously building the product and studying Agent Harness Engineering. We will implement the milestone in small, independently reviewed increments. The specification will develop as our understanding develops.
+
+## 2. Baseline and references
+
+Read these documents and relevant source files before implementation:
+
+- `AGENTS.md` and `README.md`
+- `docs/handoffs/milestone02.md` and Milestone 01 handoff, if present
+- `docs/specifications/milestone-02-agent-harness.md`
+- `docs/specifications/milestone-02-validation.md`
+- `docs/adr/0001-http-streaming-for-conversations.md`
+- `docs/adr/0002-harness-execution-architecture.md`, if present; honor its actual approval status
+- `docs/references.md` and the asynchronous harness teaching note under `docs/learning/`
+- `pyproject.toml`, configuration, harness, runtime, memory and frontend sources
+
+The accepted implementation contains a single-pass agent engine, deterministic phrase routing, a skill registry, an in-memory conversation store, asynchronous lifecycle events and HTTP NDJSON streaming. It has no model inference or agentic execution loop.
+
+Donkey-01 is connected through Wyoming; captured audio is measured and discarded. Its device runtime does not call the harness.
+
+The Milestone 02 validation record reports 132 standard tests, 126 browser tests and 13 successful physical-device checks. These are historical results, not tests performed for this milestone.
+
+## 3. Architectural direction
+
+```text
+Browser / future voice adapter
+             |
+       AgentEngine
+             |
+     deterministic router
+       /               \
+  skill match         no match
+      |                  |
+  existing skill     general inference
+                         (if enabled)
+       \               /
+         shared completion boundary
+```
+
+- Preserve deterministic phrase routing and current skill contracts. A successful deterministic request makes zero inference calls.
+- A router or skill failure is not grounds for automatically falling back to an LLM.
+- Inference begins only when no deterministic rule matches and inference is explicitly enabled.
+- Preserve the existing unsupported response when inference is disabled.
+- Use a vendor-neutral provider contract defined within the transport-independent harness. Vendor HTTP adapters live outside it under `inference/`.
+- Use our own small, understandable abstraction and existing `httpx` infrastructure. No LangChain, LangGraph or new provider SDK dependencies without separate justification and approval.
+- The runtime constructs, configures and owns provider instances and their asynchronous client lifecycle. The engine receives the dependency, rather than constructing a vendor client.
+- Ollama is the initial real provider. Start by studying its native API; compare its OpenAI-compatible API as an educational exercise. Native Ollama remains the approved initial implementation unless a later decision changes it.
+- Support one selected provider profile for general conversation initially; do not implement automatic model or cloud fallback.
+- Do not require all future provider profiles to be implemented now.
+
+### Terminology
+
+A provider profile identifies a service connection, including its provider identity, endpoint, credential reference, selected model and adapter type. An adapter implements a specific wire protocol. A model identifier is meaningful in the context of a provider. The same adapter may support multiple provider profiles, and a model may be available from multiple providers.
+
+OpenAI Chat Completions compatibility is useful but does not guarantee identical support for features, usage, errors or completion semantics. Evaluate compatibility rather than assuming it.
+
+## 4. Invariants to preserve
+
+- The harness imports only itself and the Python standard library.
+- Shared execution machinery; isolated per-run state. No mutable current-request or current-response fields.
+- One active run per conversation; refuse another request before streaming starts. Other conversations can progress independently.
+- The consuming task owns execution. The engine creates no background tasks.
+- Cancellation of the consuming task propagates, with cleanup; cancellation originating within an operation becomes a controlled failure when appropriate.
+- Failed or cancelled runs must not commit an incomplete conversation turn.
+- Commit, release and terminal event emission retain the existing synchronous completion boundary with no intervening await.
+- A normally consumed run delivers exactly one terminal event, last.
+- Ordered run events go directly to the consumer, not through the lossy telemetry EventBus.
+- The frontend never automatically resends a message with an unknown outcome.
+- Credentials and private provider error bodies must not appear in logs, events, API responses or repository history.
+- Inference outages, saturation or cancellation must not interfere with deterministic skills, device heartbeat, reconnection or audio capture.
+- No new runtime or test dependencies without approval.
+
+## 5. Checkpoint plan
+
+| Checkpoint | Learning objective | Deliverable | Status |
+| --- | --- | --- | --- |
+| 03.0 | Understand the current async harness | Learning note, reference provenance and execution architecture review | Studied; verify documentation checkpoint |
+| 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Implemented; awaiting independent review |
+| 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Planned |
+| 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Planned |
+| 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Planned |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests | Planned |
+| 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Planned |
+| 03.3 | Model context | System prompt, roles, bounded history and output budget | Planned |
+| 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Planned |
+| 03.5 | Frontend streaming | Provisional text, terminal results, failures, stop behaviour | Planned |
+| 03.6 | Evaluation and validation | Repeatable language/behaviour evaluations, regression suite and hardware independence | Planned |
+
+Checkpoint order is provisional after 03.1A. Security and reliability required by a component are to be implemented with that component, not deferred merely because a later checkpoint covers integration.
+
+Each checkpoint follows study, design, specification, implementation, review and validation. Stop for architectural review before progressing. Do not silently expand scope or commit/push without authorization.
+
+## 6. Checkpoint 03.1A — Configuration and secret management
+
+### Learning objective
+
+Understand how provider connections are configured independently of the models and protocols they use, and how the runtime can resolve dependencies without exposing credentials. No model invocation is required for this checkpoint.
+
+### Current implementation to inspect
+
+`core/config.py` already defines typed, frozen settings and a custom source order: constructor values, nested `NEXUS_*` environment variables, then TOML. Before this checkpoint it did not include the dotenv source.
+
+`config/nexus.example.toml` is the documented configuration template. The real local configuration must remain outside Git. Inspect current ignore rules; do not read or print unrelated secrets.
+
+### Required configuration behaviour
+
+- Inference defaults to disabled, including when existing configuration has no inference section. Existing Nexus startup and normal deterministic operation remain compatible.
+- Define typed settings for an enabled flag, selected profile, provider identity, adapter kind, model identifier, endpoint and optional credential reference. Provider identity is separate from the profile name, because profiles may share a provider and section 8 requires recording it.
+- Require a model only for the active profile, and only when inference is enabled.
+- Separate a configured profile from an implemented adapter. Disabled or unused profiles may exist as examples without making network calls or requiring keys.
+- Configuration-only setup must not instantiate a client or activate an inference execution path. While inference is not yet implemented, no configuration may falsely report it as operational. Enabling inference before an adapter is implemented must be refused with a safe message. The refusal belongs to `NexusRuntime`, which every entry point constructs, not to the command line.
+- Treat endpoint configuration as deployment-controlled, not an arbitrary per-request value. Cloud endpoints must use HTTPS. Plain HTTP is an intentional local deployment choice, accepted only for loopback, private IP addresses, single-label hostnames, `.local` and `.home.arpa`. These are checks of the URL text, without DNS; they do not establish network trust. A profile with a credential reference must use HTTPS, except on loopback (`localhost`, `127.0.0.0/8`, `::1`), whose traffic does not leave the machine. Reject embedded credentials, query/fragment components and malformed URLs. Do not send credentials to a different origin because of redirects or arbitrary configuration changes.
+- Use backend-controlled secret resolution. Do not store API key values in TOML, frontend storage, browser payloads, logs or generated example files.
+- Actual process environment values take precedence over dotenv values for referenced keys and `NEXUS_*` settings. A key that is present but empty counts as missing and does not fall through to dotenv. Missing optional dotenv file must not break existing startup.
+- Settings, including endpoints, have one source order: explicit settings > `NEXUS_*` process environment > `NEXUS_*` dotenv entries > TOML > defaults. Endpoints are overridden through their setting, such as `NEXUS_INFERENCE__PROFILES__OLLAMA__BASE_URL`; conventional names such as `OLLAMA_BASE_URL` are not read, so there is no second source for the same value. There is no default endpoint and no silent fallback to a different provider.
+- Restrict dotenv loading to expected configuration/environment references; do not import arbitrary variables into global process state. Do not execute or source dotenv as shell code. Use its values literally, without `${NAME}` interpolation.
+- Read dotenv with `python-dotenv`, already installed through `pydantic-settings` and approved as a direct dependency.
+- Resolve credentials only while activating the active profile, so not at all in this checkpoint; missing credentials for an unused cloud example must not break deterministic or local-only use.
+- Report parsing and validation failures as errors that contain only known field names, positions, error types and fixed messages. Names that Nexus does not define, including profile names, are hidden, since a secret may have been entered as a name. The original error must not be attached, because its structured form holds the rejected values. This does not extend to arbitrary operator-controlled strings, such as device names, elsewhere in the application.
+- Do not change runtime binding, authentication, rate limiting, device connection settings or existing transport semantics.
+
+### Validation, activation and credential resolution
+
+| Stage | When | Checks | Reads keys? | In 03.1A |
+| --- | --- | --- | --- | --- |
+| Validation | Every startup | Types, names, URLs, active profile, model if enabled | No | Implemented |
+| Activation | Constructing the runtime, if enabled | An adapter exists; later builds its client | Triggers resolution | Always refuses |
+| Credential resolution | During activation, for the active profile | Key is present and is printable ASCII without spaces | Yes | Function and tests only; not called |
+
+### Dotenv template
+
+Commit `.env.example` with placeholders only. Actual `.env` stays ignored.
+
+```dotenv
+OPENROUTER_API_KEY=
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+
+# NEXUS_INFERENCE__PROFILES__OLLAMA__BASE_URL=http://your-computer.local:11434
+# NEXUS_INFERENCE__PROFILES__OPENROUTER__BASE_URL=https://openrouter.ai/api/v1
+```
+
+Keys use conventional names; everything else is a Nexus setting in the `NEXUS_*` namespace. No real credentials or private hostnames are needed.
+
+### Configuration schema
+
+```toml
+[inference]
+enabled = false
+active_profile = "ollama"       # must exist if set; required when enabled
+
+[inference.profiles.ollama]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://localhost:11434"
+# model = "your-model"          # required for the active profile when enabled
+
+[inference.profiles.openrouter]
+provider = "openrouter"
+adapter = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+```
+
+- `adapter` is `ollama_native`, `openai_compatible` or `anthropic_native`. None is implemented.
+- `base_url` is required and includes any version prefix.
+- Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
+- `api_key_env` matches `^[A-Z][A-Z0-9_]*$`.
+
+OpenAI and Anthropic are documented as future profile examples. The sample must not imply that they are implemented. Do not introduce a model catalog, database or generic plugin system.
+
+### Frontend settings and persistence direction
+
+Eventually Nexus should offer a frontend settings interface for provider/model selection and safe application configuration. The backend will validate and persist non-secret changes; it will never return API key values. It may return a boolean credential-availability indicator.
+
+This is an approved product direction, not a 03.1A implementation requirement. Do not add a credential entry interface, dynamic endpoint editor, settings API, hot-reload mechanism or database in this checkpoint. The current unauthenticated API and outstanding Host-header and resource protection issues must be addressed before browser-controlled settings or paid cloud inference are exposed. A future configuration checkpoint must define persistence, precedence, concurrency and safe activation.
+
+### Proposed files and tests
+
+Inspect existing file layout first. Expected changes are limited to:
+
+- `.env.example`, relevant `.gitignore` rules
+- `config/nexus.example.toml`
+- `src/hic_svnt_nexus/core/config.py`
+- `src/hic_svnt_nexus/core/runtime.py`, for the activation refusal, and `src/hic_svnt_nexus/__main__.py`, for reporting errors
+- `pyproject.toml` and `uv.lock`, for declaring `python-dotenv` only
+- Relevant configuration, runtime and command-line tests using fake values and temporary files
+- README/configuration documentation and this specification
+
+### Acceptance criteria for 03.1A
+
+1. Existing configuration without inference settings continues to load and preserves disabled behaviour.
+2. Templates contain no secrets and actual dotenv/private configuration are ignored by Git.
+3. Typed profiles distinguish model, provider connection and adapter; invalid active configurations are rejected safely where applicable.
+4. Defined source precedence is tested, including process environment versus dotenv and TOML.
+5. Missing optional dotenv and unused cloud secrets are handled correctly.
+6. Endpoint validation and redaction are tested with synthetic values. Errors, representations and logs must not disclose secrets.
+7. No real HTTP calls, paid inference, model invocation, AgentEngine change, frontend change or device activity is introduced by this checkpoint.
+8. Ruff lint/format, Pyright and appropriate pytest checks pass; report actual results and any skipped checks.
+9. Present the exact configuration schema, source-precedence matrix, file diff and unresolved design questions for review.
+
+The schema and secret-loading mechanism were reviewed and approved before implementation. Report before any commit, push or next checkpoint.
+
+## 7. Later design constraints — not yet detailed contracts
+
+### Inference and streaming
+
+A provider will receive neutral message data and bounded generation options; it will yield neutral text fragments and an explicit completion signal. EOF alone is not success. Truncation, malformed streams, provider failure and cancellation must not commit an incomplete turn.
+
+The execution stream will distinguish model text deltas from lifecycle events. The final `run_completed` response remains authoritative. Provider cleanup must finish before the synchronous commit boundary.
+
+The existing awaitable-based `_limit()` cannot directly wrap an entire generator across outward yields. Specify streaming-safe deadlines and network inactivity handling before integration. Distinguish cancellation of the local run from interruption of upstream computation and billing.
+
+Start with at most one concurrent inference generation and a controlled busy response rather than an unbounded queue. Deterministic requests remain available.
+
+### Context and prompts
+
+Use the current message, a small system prompt and a bounded chronological selection of committed turns from the same conversation. Preserve whole turns, current request and system instruction. Do not send unrelated conversation history or partial failed responses. Defer exact context/output budgets and prompt wording to 03.3.
+
+### Observability and evaluation
+
+Instrumentation begins with the first real provider, not at the end of the project. Measure provider/model identity, time to first visible text, total generation time, token usage where reported, response completion and failures. Missing usage is unknown, not zero. Local inference has no per-request API charge but is not costless. Never log raw prompts or secret values by default.
+
+Keep conventional software tests, performance measurements and model-behaviour evaluations distinct. Use deterministic fake providers for ordinary tests. Real-provider evaluations are opt-in and separate from CI; no paid service usage without explicit authorization. Future evaluation should compare routing accuracy, multilingual answer quality, context recall, latency and cost.
+
+## 8. Milestone-wide acceptance criteria
+
+- Existing deterministic paths remain unchanged when inference is disabled; recognized requests make zero model calls even when enabled.
+- Ollama generates a streamed answer to unmatched requests, and follow-ups use only appropriate committed history.
+- Context, generation size and concurrent inference are bounded.
+- Incomplete, malformed, failed and cancelled streams are handled safely with no incorrect conversation commit; provider resources and leases are released.
+- Existing terminal event and browser unknown-outcome guarantees are preserved.
+- Provider failure, silence and saturation do not block deterministic runs or device sessions.
+- Provider identity, token usage where available and latency are recorded without exposing private data.
+- Standard tests, real-socket cancellation/streaming tests and browser tests across Chromium, Firefox and WebKit pass. Run physical-device independence checks before acceptance; do not claim unexecuted tests passed.
+- A small reproducible model evaluation set and measured results are documented.
+- Relevant ADRs, validation record and Milestone 03 handoff are completed and reviewed.
+
+## 9. Out of scope
+
+Voice pipeline integration, persistent memory/RAG, model-based routing, full iterative agentic execution, subagents, arbitrary code execution, home automation, automatic cloud fallback, production remote access, broad frontend redesign, and unrelated Milestone 02 fixes. Browser-managed provider settings are deferred until separately specified and approved.
+
+Known Milestone 02 open concerns include issue #3 (premature device readiness signal, cause unconfirmed), explicit run cancellation across proxies, authentication/Host/resource protection, persistent-store completion semantics and broader architecture documentation. Playwright remains pinned to the validated version unless separately reviewed.
+
+## 10. Decision and documentation process
+
+Record significant decisions in ADRs using the next available number. Existing retrospective ADRs may already use 0002; verify before naming new files. Reference actual sources, distinguishing documented inspiration from retrospective reasoning.
+
+Keep learning notes under `docs/learning/`, architectural references in `docs/references.md`, normative designs in specifications/ADRs, and observed outcomes in validation records.
+
+Expected milestone completion documents:
+
+- `docs/specifications/milestone-03-validation.md`
+- `docs/handoffs/milestone03.md`
+
+The project owner and principal architect approve each checkpoint; Claude implements and reports approved increments. Architectural approval does not authorize unrelated changes or imply that remaining provisional details are final.
+
+---
+
+**Current authorization:** independent review of the implemented checkpoint 03.1A. No model integration, provider implementation or AgentEngine modification yet.

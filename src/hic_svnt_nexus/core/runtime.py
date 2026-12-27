@@ -17,10 +17,21 @@ from hic_svnt_nexus.skills.registry import SkillRegistry
 _LOGGER = logging.getLogger(__name__)
 
 
+class InferenceActivationError(RuntimeError):
+    """Inference is enabled but cannot be provided."""
+
+
 class NexusRuntime:
     """Coordinates startup and shutdown of all long-lived components."""
 
     def __init__(self, settings: Settings) -> None:
+        # Every entry point needs a runtime, so none can bypass this. Checked before
+        # anything is created, and before any credential would be needed.
+        if settings.inference.enabled:
+            raise InferenceActivationError(
+                "inference is enabled, but no inference adapter is implemented yet; "
+                "set inference.enabled to false"
+            )
         self.settings = settings
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
