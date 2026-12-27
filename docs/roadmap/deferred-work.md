@@ -11,6 +11,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | **Blocker** | Must be resolved before the activation or exposure it names. Cannot be deferred past that point; see [the next section](#blockers-that-are-not-deferred) |
 | **Partly mandatory** | A basic part is still required by Milestone 03. Only the rest may wait |
 | **Enhancement** | Useful later; no current milestone depends on it |
+| **Follow-up** | An open question from an experiment. Not a feature, and no substitute for a blocker that it touches |
 
 | Item | Kind |
 | --- | --- |
@@ -21,6 +22,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D5. Model routing](#d5-model-routing) | Enhancement |
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
+| [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 
 ## Blockers that are not deferred
 
@@ -145,6 +147,21 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Dependencies:** the voice pipeline; the thinking experiment of 03.2B.4; possibly routing between profiles (D5).
 - **Reconsider:** when spoken conversations work and the experiment shows what thinking costs in waiting time.
 - **Related:** [section 6.4](../specifications/milestone-03-inference.md#stage-032b1--adapter-foundations); [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-001](../learning/experiments/EXP-001-Local-Model-Comparison.md); [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md).
+
+## Follow-up investigations
+
+The live investigations of stage 03.2B.4 are concluded, but left three questions open. All concern [section 6.4](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter). They are postponed because they need controlled conditions and better evidence, and integration does not depend on their answers. It does depend on the [blockers](#blockers-that-are-not-deferred), which stay unchanged.
+
+| | F1. Intermittent serialization | F2. After a cancellation | F3. Recovery after a timeout |
+| --- | --- | --- | --- |
+| **Issue** | [issue #5](https://github.com/kjpou1/hic_svnt_nexus/issues/5) | [issue #6](https://github.com/kjpou1/hic_svnt_nexus/issues/6) | [issue #7](https://github.com/kjpou1/hic_svnt_nexus/issues/7) |
+| **Evidence** | [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md) | [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) | [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) |
+| **To find out** | Why admitted requests were once generated one after another | Whether Ollama stops computing, and how throughput recovers | Whether a client recovers after a timeout while the model loads |
+| **Decided** | The limit of four stays, as an upper bound and not as a promise of parallel service | Nexus never claims that upstream work has stopped | `read_timeout` stays at 30 s by default; no automatic retries |
+| **Not established** | The cause | Whether computation stops | Recovery on the same client, and whether loading starts again each time |
+| **Depends on** | A way to reproduce it | Direct evidence, such as Ollama's log or GPU activity | A repetition on one client with a sufficient timeout |
+| **Reconsider when** | It happens again, or several devices share the service | Abandoned work slows down other requests | **Before activation (03.4)**, together with the blocker about exhausted connections |
+| **Related** | [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md) | [ADR 0004](../adr/0004-inference-provider-contract.md) | [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md) |
 
 ## Maintaining this register
 

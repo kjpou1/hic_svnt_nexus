@@ -54,4 +54,4 @@ The exact order and timing of the control relative to the reload is not recorded
 
 ## 7. Follow-up
 
-Find a way to reproduce the serialization, and record Ollama's state when it happens. See F1 in the [register of deferred work](../../roadmap/deferred-work.md).
+Find a way to reproduce the serialization, and record Ollama's state when it happens. See [issue #5](https://github.com/kjpou1/hic_svnt_nexus/issues/5), and F1 in the [register of deferred work](../../roadmap/deferred-work.md#follow-up-investigations).

@@ -72,5 +72,5 @@ A cold start succeeded with the default of 30 s. This closes the question from 0
 
 ## 7. Follow-up
 
-- Use direct evidence for upstream computation, such as Ollama's log or GPU activity, and measure how throughput recovers after a cancellation. See F2 in the [register of deferred work](../../roadmap/deferred-work.md).
-- Repeat a request on the *same* client after a timeout, once with a longer `read_timeout`, while recording whether the model is loaded. See F3.
+- Use direct evidence for upstream computation, such as Ollama's log or GPU activity, and measure how throughput recovers after a cancellation. See [issue #6](https://github.com/kjpou1/hic_svnt_nexus/issues/6), and F2 in the [register of deferred work](../../roadmap/deferred-work.md#follow-up-investigations).
+- Repeat a request on the *same* client after a timeout, once with a longer `read_timeout`, while recording whether the model is loaded. See [issue #7](https://github.com/kjpou1/hic_svnt_nexus/issues/7), and F3.
