@@ -55,12 +55,20 @@ def _extend(line: bytearray, chunk: bytes, start: int, end: int, limit: int) -> 
 
 def _parse(line: bytearray, error: str) -> dict[str, object] | None:
     """Return the object in ``line``, or ``None`` if the line is blank."""
-    if not line.strip(b" \t\r"):
-        return None
+    return parse_object(line, error) if line.strip(b" \t\r") else None
+
+
+def parse_object(
+    data: bytes | bytearray, error: str = "the data is not a JSON object in UTF-8"
+) -> dict[str, object]:
+    """Return the JSON object that is all of ``data``, by the rules for one record.
+
+    Raises ``NdjsonError`` with ``error``, or with a fixed text for a repeated key.
+    """
     try:
         # Decoded here, because json.loads() would also accept UTF-16 and UTF-32.
         value = json.loads(
-            line.decode("utf-8"),
+            data.decode("utf-8"),
             object_pairs_hook=_build_object,
             parse_constant=_refuse_constant,
         )

@@ -535,7 +535,7 @@ Accepting the record says nothing about the answer. The end of the input is neve
 
 `OllamaProvider` in `inference/llm/ollama.py` satisfies `InferenceProvider`. The runtime does not construct it, and enabled inference stays refused.
 
-**Construction.** `OllamaProvider(client, profile)` takes a shared `httpx.AsyncClient` and one profile, which holds the model, the endpoint and `OllamaOptions`. It refuses a profile for another adapter, or without a model.
+**Construction.** `OllamaProvider(client, profile)` takes a shared `httpx.AsyncClient` and one profile, which holds the model, the endpoint and `OllamaOptions`. It refuses a profile for another adapter, or without a model. It also validates the options again and refuses anything but valid `OllamaOptions`, because copying a profile or its options with `model_copy` skips validation. Only `None` means the defaults.
 
 **Credentials are not supported.** The configuration accepts `api_key_env` for an `ollama_native` profile, but the adapter refuses such a profile, because sending requests without the configured key would hide the problem. This stays so until a way to pass credentials to the adapter is approved and implemented.
 
@@ -555,9 +555,11 @@ Accepting the record says nothing about the answer. The end of the input is neve
 | --- | --- |
 | `error` is present | `provider_error` |
 | `message` is not an object from the role `assistant` | `invalid_response` |
-| `message.tool_calls` is not empty | `unsupported_response`; no tools are offered |
+| `message.thinking` is neither absent, `null` nor text | `invalid_response` |
+| `message.tool_calls` is neither absent, `null` nor a list of objects | `invalid_response` |
+| `message.tool_calls` is a list with at least one object | `unsupported_response`; no tools are offered. The objects are not examined |
 | `message.content` is not text, or holds half of a character | `invalid_response`, before any `TextDelta` for that record |
-| `message.thinking` is present | Dropped; `content` may then be missing |
+| `message.thinking` is text, even empty | Dropped; `content` may then be missing |
 | `content` is not empty | One `TextDelta` with the exact text, also from the terminal record |
 | `done` is `false`, without a reason | The stream goes on |
 | `done` is `true`, with the reason `stop` or `length` | The terminal record |
@@ -589,7 +591,7 @@ A missing or invalid measurement is unknown. If more input tokens are cached tha
 | Network and proxy errors, and disconnection within a response | `unavailable` |
 | Malformed NDJSON | `invalid_response` |
 
-HTTP 404 alone does not show what is missing: a wrong path in `base_url` has the same status. Only for this status, the adapter reads the body, up to 4096 bytes. It recognizes a JSON object whose `error` is text that begins with `model '<name>' not found`, as recorded in [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md); double quotes are accepted too, which is an assumption. A body that is longer, different, malformed or interrupted is not recognized. Its text is used for this decision only. It is never logged, stored or attached to an error. If Ollama changes the wording, a missing model becomes `provider_error`.
+HTTP 404 alone does not show what is missing: a wrong path in `base_url` has the same status. Only for this status, the adapter reads the body and keeps at most 4096 bytes of it. This limits what is retained for the decision, not the size of a chunk that HTTPX has already allocated; reading stops at the chunk that exceeds the limit. The body is parsed by the same rules as a record, so a repeated key makes it unrecognized. The adapter recognizes a JSON object whose `error` is text that begins with `model '<name>' not found`, as recorded in [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md); double quotes are accepted too, which is an assumption. A body that is longer, different, malformed or interrupted is not recognized. Its text is used for this decision only. It is never logged, stored or attached to an error. If Ollama changes the wording, a missing model becomes `provider_error`.
 
 Other error bodies are not read. Other exceptions propagate unchanged, because they indicate a defect.
 

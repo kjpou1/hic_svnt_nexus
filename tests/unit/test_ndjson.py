@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, read_ndjson
+from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, parse_object, read_ndjson
 
 SECRET = "skmarker5ecret"
 MALFORMED = "not a JSON object"
@@ -163,6 +163,20 @@ async def test_repeated_keys_are_refused(line: bytes, end: bytes) -> None:
 async def test_a_key_may_occur_in_different_objects() -> None:
     line = b'{"a":{"a":1},"b":[{"a":1},{"a":1}],"A":1}\n{"a":1}\n'
     assert await read(line) == [{"a": {"a": 1}, "b": [{"a": 1}, {"a": 1}], "A": 1}, {"a": 1}]
+
+
+def test_one_object_can_be_parsed_by_the_same_rules() -> None:
+    assert parse_object(b'{\n"a": 1}\n') == {"a": 1}
+    for data, message in [
+        (b"", MALFORMED),
+        (b"[]", MALFORMED),
+        (b'{"a":NaN}', MALFORMED),
+        (b'{"a":1}{}', MALFORMED),
+        (b'{"a":1,"a":1}', REPEATED),
+    ]:
+        with pytest.raises(NdjsonError, match=message) as caught:
+            parse_object(data)
+        assert caught.value.__context__ is None
 
 
 # Size

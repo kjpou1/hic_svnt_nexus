@@ -278,14 +278,28 @@ HTTPX errors refer to the request, which holds the conversation. The adapter the
 
 Error bodies are not read, with one exception. The first version reported every HTTP 404 as `model_not_found`. The review refused that: a wrong path in `base_url` also gives 404, and the message would send the operator looking for a model that is installed. The status alone does not hold the answer, so for 404 the adapter now looks at the body:
 
-- It reads at most 4096 bytes. The limit is for the whole body, because `read_ndjson` limits each line, and a body of endless blank lines would never reach that.
+- It keeps at most 4096 bytes. A chunk that has already arrived may be larger; the limit is for what we retain, and reading stops there. It counts the whole body, because `read_ndjson` limits each line, and a body of endless blank lines would never reach that.
 - It looks for the one sentence we recorded in Teachable Moment 03, `model '...' not found`.
+- It parses the body as strictly as a record. In `{"error":"x","error":"model 'a' not found"}`, Python alone would see a missing model.
 - Everything else is `provider_error`, which claims no more than we know.
 - The text decides between two codes and goes no further.
 
 Recognizing a sentence is fragile, because Ollama may change it. It then fails in the safe direction: the code becomes less specific, not wrong.
 
 Errors that the adapter does not know, such as a `RuntimeError`, pass through unchanged. They are defects, and hiding one behind `provider_error` would blame Ollama for it.
+
+### Two lessons from the review: truthiness again
+
+Section 2 warned about `if value:` in the payload. The first version of the adapter made the same mistake twice, elsewhere:
+
+| First version | What slipped through |
+|---|---|
+| `profile.ollama_options or OllamaOptions()` | `{}` and `False` became the defaults. A nonempty dictionary was accepted, and failed only at the first request |
+| `if message.get("tool_calls"):` | `false`, `0` and `""` counted as "no tool calls" |
+
+Truthiness answers "is there something?". The questions here were "is it absent?" and "is it well-formed?". Both checks now ask for `None` first and for the type second. Text is a valid shape for thinking, and a list of objects for tool calls. `42` is neither thinking nor nothing: it is a sign that we misunderstand the protocol.
+
+The configuration had already validated the options. But `model_copy(update=...)` skips validation, so a type annotation on the profile is no proof. The adapter checks again where a mistake would otherwise surface late.
 
 ### Try it
 

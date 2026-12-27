@@ -4,13 +4,13 @@ Not connected to the application yet: it has no admission limit and no overall
 deadline.
 """
 
-import json
 import logging
 import re
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 
 import httpx
+from pydantic import ValidationError
 
 from hic_svnt_nexus.core.config import InferenceProfile, OllamaOptions
 from hic_svnt_nexus.harness.inference import (
@@ -25,12 +25,13 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
-from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, read_ndjson
+from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, parse_object, read_ndjson
 
 _LOGGER = logging.getLogger(__name__)
 
 # Provisional: a safety limit, not based on the records that Ollama really sends.
 _MAX_RECORD_BYTES = 1024 * 1024
+# How much of an error body is kept. The size of the chunks that arrive is up to HTTPX.
 _MAX_ERROR_BYTES = 4096
 _COMPLETION_REASONS: dict[str, CompletionReason] = {"stop": "stop", "length": "length"}
 _STATUS_ERRORS: dict[int, InferenceErrorCode] = {
@@ -72,7 +73,7 @@ class OllamaProvider:
         self._client = client
         self._provider = profile.provider
         self._model = profile.model
-        self._options = profile.ollama_options or OllamaOptions()
+        self._options = _check_options(profile.ollama_options)
         self._url = f"{str(profile.base_url).rstrip('/')}/api/chat"
 
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
@@ -122,6 +123,18 @@ class OllamaProvider:
         yield finished
 
 
+def _check_options(options: object) -> OllamaOptions:
+    """Return valid options. Copying a profile or its options skips validation."""
+    if options is None:
+        return OllamaOptions()
+    if isinstance(options, OllamaOptions):
+        try:
+            return OllamaOptions.model_validate(dict(options))
+        except ValidationError:
+            pass  # Raised below, without the original error, which holds the values.
+    raise ValueError("ollama_options must be valid OllamaOptions")
+
+
 async def _close_after_failure(response: httpx.Response) -> None:
     """Close ``response`` without replacing the error or cancellation being handled."""
     try:
@@ -149,10 +162,10 @@ async def _reports_missing_model(response: httpx.Response) -> bool:
             if len(body) + len(chunk) > _MAX_ERROR_BYTES:
                 return False
             body += chunk
-        report = json.loads(body)
-    except (httpx.TransportError, ValueError, RecursionError):
+        # As strict as for records: a repeated key would leave open what was reported.
+        error = parse_object(body).get("error")
+    except (httpx.TransportError, NdjsonError):
         return False
-    error = report.get("error") if isinstance(report, dict) else None
     return isinstance(error, str) and _MISSING_MODEL.match(error) is not None
 
 
@@ -179,14 +192,24 @@ def _interpret(record: dict[str, object]) -> tuple[str, InferenceFinished | None
 def _read_text(message: object) -> str:
     if not isinstance(message, dict) or message.get("role") != "assistant":
         raise InferenceError("invalid_response")
-    if message.get("tool_calls"):
+    # Both are optional, and null means absent.
+    thinking, tool_calls = message.get("thinking"), message.get("tool_calls")
+    if thinking is not None and not isinstance(thinking, str):
+        raise InferenceError("invalid_response")
+    if tool_calls is not None and not _is_list_of_objects(tool_calls):
+        raise InferenceError("invalid_response")
+    if tool_calls:
         # Never requested. Ignoring them could make a request for a tool look like an answer.
         raise InferenceError("unsupported_response")
     # Thinking is dropped here, so a record with thinking may have no visible text.
-    text = message.get("content", "" if "thinking" in message else None)
+    text = message.get("content", None if thinking is None else "")
     if not isinstance(text, str) or _SURROGATES.search(text):
         raise InferenceError("invalid_response")
     return text
+
+
+def _is_list_of_objects(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, dict) for item in value)
 
 
 def _read_outcome(record: dict[str, object], reason: CompletionReason) -> InferenceFinished:

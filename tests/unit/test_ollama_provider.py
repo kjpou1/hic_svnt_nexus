@@ -233,6 +233,23 @@ async def test_thinking_is_dropped(caplog: pytest.LogCaptureFixture) -> None:
     assert SECRET not in caplog.text
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"thinking": ""},
+        {"thinking": "hm"},
+        {"thinking": None},
+        {"tool_calls": []},
+        {"tool_calls": None},
+        {"thinking": "hm", "tool_calls": []},
+    ],
+)
+async def test_harmless_optional_message_fields(fields: dict[str, object]) -> None:
+    events = await run(Service(Body(line(text("a", **fields)), line(end()))))
+    assert events == [STARTED, TextDelta("a"), InferenceFinished("stop")]
+
+
 async def test_thinking_may_use_up_the_output_limit() -> None:
     """The stream is valid and has no text. Refusing such an answer is up to the engine."""
     service = Service(Body(line(text("", thinking="hm")), line(end(done_reason="length"))))
@@ -305,6 +322,27 @@ async def test_contradictory_cached_count_is_unknown() -> None:
         ),
         pytest.param(line(end(message={"role": "assistant"})), "invalid_response", id="no content"),
         pytest.param(line(text("", tool_calls=[{}])), "unsupported_response", id="tool call"),
+        *[
+            pytest.param(
+                line(text("a", tool_calls=value)) + line(end()),
+                "invalid_response",
+                id=f"tool_calls={value}",
+            )
+            for value in (False, True, 0, "", "x", {}, {"a": 1}, [1], [{}, None])
+        ],
+        *[
+            pytest.param(
+                line(text("a", thinking=value)) + line(end()),
+                "invalid_response",
+                id=f"thinking={value}",
+            )
+            for value in (False, 0, 42, [], {})
+        ],
+        pytest.param(
+            line({"message": {"role": "assistant", "thinking": None}, "done": False}) + line(end()),
+            "invalid_response",
+            id="neither content nor thinking",
+        ),
         # Reported by the service.
         pytest.param(b'{"error":"x"}\n', "provider_error", id="error record"),
         pytest.param(line(text("a")) + b'{"error":"x"}\n', "provider_error", id="error later"),
@@ -406,13 +444,19 @@ async def test_missing_model(steps: list[bytes], caplog: pytest.LogCaptureFixtur
         # The compatible API's form, which the native API does not use.
         [b'{"error":{"message":"model \'a\' not found"}}'],
         [b'{"message":"model \'a\' not found"}'],
+        # Ambiguous: Python alone would keep the last value.
+        [b'{"error":"x","error":"model \'a\' not found"}'],
+        [b'{"error":"model \'a\' not found","error":"model \'a\' not found"}'],
+        [b'{"error":"model \'a\' not found","more":{"b":1,"b":2}}'],
+        [b'{"error":"x","\\u0065rror":"model \'a\' not found"}'],
+        [b'{"error":"model \'a\' not found"} {}'],
         [b"[1]"],
         [b"\xff"],
         [b"[" * 4000],
         [b'{"error":"model \'a\' not found"', httpx.ReadError(SECRET)],
         [b'{"error":"model \'a\' not found"}', httpx.ReadTimeout(SECRET)],
     ],
-    ids=range(13),
+    ids=range(18),
 )
 async def test_other_404(steps: list[Step], caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
@@ -424,6 +468,7 @@ async def test_other_404(steps: list[Step], caplog: pytest.LogCaptureFixture) ->
 
 @pytest.mark.parametrize("chunk", [b"\n", b" " * 1000, b"x" * 100_000])
 async def test_body_of_404_is_read_up_to_a_limit(chunk: bytes) -> None:
+    """The limit is for what is kept: the chunk that exceeds it has already arrived."""
     body = Body(*[chunk] * 10_000)
     _, error = await run_until_error(Service(body, 404))
     assert error.code == "provider_error"
@@ -565,6 +610,32 @@ def test_unusable_profile_is_refused(changes: dict[str, object], message: str) -
     with pytest.raises(ValueError, match=message) as caught:
         OllamaProvider(httpx.AsyncClient(trust_env=False), profile)
     assert SECRET not in str(caught.value).lower()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        # Without an explicit check for None, the empty ones would pass as defaults.
+        {},
+        False,
+        0,
+        "",
+        {"think": False},
+        SECRET,
+        InferenceProfile,
+        OllamaOptions().model_copy(update={"num_ctx": -1}),
+        OllamaOptions().model_copy(update={"think": 1}),
+        OllamaOptions().model_copy(update={"think": SECRET}),
+        OllamaOptions().model_copy(update={SECRET: 1}),
+    ],
+    ids=range(11),
+)
+def test_incompatible_options_are_refused(options: object) -> None:
+    profile = PROFILE.model_copy(update={"ollama_options": options})
+    with pytest.raises(ValueError, match="must be valid OllamaOptions") as caught:
+        OllamaProvider(httpx.AsyncClient(trust_env=False), profile)
+    assert SECRET not in repr(caught.value)
+    assert caught.value.__context__ is None
 
 
 async def test_options_are_optional() -> None:
