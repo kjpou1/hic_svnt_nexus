@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 and 03.2B.2 are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.3 are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -470,7 +470,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | --- | --- | --- |
 | 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
-| 03.2B.3 | Admission, timeouts, cancellation and cleanup | Implemented, awaiting review |
+| 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Planned |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned |
 
@@ -607,7 +607,7 @@ Other error bodies are not read. Other exceptions propagate unchanged, because t
 
 ### Stage 03.2B.3 — Admission, deadlines, cancellation and cleanup
 
-**Status:** implemented on 2026-12-27, awaiting independent review. The runtime still does not construct the adapter, and enabled inference stays refused. The neutral contract is unchanged.
+**Status:** accepted on 2026-12-27; see the [closure record](#closure-record-for-032b3). The runtime still does not construct the adapter, and enabled inference stays refused. The neutral contract is unchanged.
 
 **Settings.** They belong to every inference profile, because they are not specific to Ollama:
 
@@ -742,6 +742,29 @@ Accepted by Kenneth Pouncey on 2026-12-27, following independent review.
 - Profiles with `api_key_env` are refused.
 - The runtime does not construct the adapter, and enabled inference stays refused (03.4).
 
+### Closure record for 03.2B.3
+
+Accepted by Kenneth Pouncey on 2026-12-27, after completion of the independent review.
+
+| Commit | Content |
+| --- | --- |
+| `75277f819130e9121fde58c43f37d2651ef04425` | Original implementation |
+| `0f371f3debf95bc60e3bc6b0c715059b25d7b792` | Corrections from the review: use of the validated profile, deadline checks after each step, closing of late responses, `timeout` for silence within the body of a 404, and tests that end their tasks; the accepted version |
+
+**Implementation validation**, run by Claude for the corrections and not rerun for this documentation-only closure: Ruff lint and format passed, Pyright reported 0 errors, and 797 standard tests passed, with the known `audioop` deprecation warning from `wyoming`.
+
+**Independent verification**, as reported by the reviewer: an experiment had shown that an operation that never waits could cross its deadline and return successfully. Repeated against the corrected method, this regression experiment passed.
+
+**Not performed:** browser tests, validation on physical devices, and any request to Ollama.
+
+**Requirements before runtime activation.** Acceptance removes none of the limitations listed under stage 03.2B.3. These in particular must be addressed before the runtime activates inference:
+
+- **Stalled consumers.** A consumer that holds an event keeps its place and its connection without limit. With a limit of one, it blocks the provider.
+- **Exhaustion of the connection pool.** Each interrupted cleanup costs a connection of the shared client. Once all are used up, every admitted request fails with `timeout` until the client is replaced. There is no recovery.
+- **Cooperative cancellation.** Cancellation and time limits cannot stop code that blocks the event loop or keeps ignoring them. After an external cancellation or a read timeout, closing inside HTTPX's transport is limited by the overall deadline only.
+
+The runtime does not construct the adapter, and enabled inference stays refused.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -804,4 +827,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 and 03.2B.2, and the implementation of 03.2B.3, which awaits review. Stages 03.2B.4 and 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.3. Stages 03.2B.4 and 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.

@@ -3,7 +3,7 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.2B — Native Ollama adapter  
-**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1 and 03.2B.2 were accepted on 2026-12-27; stage 03.2B.3 is implemented and awaits review. See the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1) and [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
+**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1, 03.2B.2 and 03.2B.3 were accepted on 2026-12-27. See the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1), [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2) and [03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
 
 | Stage | Subject | Here |
 |---|---|---|
@@ -493,7 +493,7 @@ The review of the first version, `75277f8`, found three defects that all tests h
 
 **A check that threw its result away.** The adapter validated a copied profile, and then used the original. Pydantic does not only check, it also converts: `"4"` is a valid limit because it becomes `4`. The validated profile was fine, and the one in use still held text. Validation returns a value, and that value is the one that was validated.
 
-**Checking only at the entrance.** The adapter compared the clock before each step, but not after it. A step that never waits can start in time, end too late, and still deliver its text. Discovery 3 applies to the end of a step as much as to its beginning.
+**Checking only at the entrance.** The adapter compared the clock before each step, but not after it. A step that never waits can start in time, end too late, and still deliver its text. Discovery 3 applies to the end of a step as much as to its beginning. The reviewer had shown this by running the method on its own, and reported that the same experiment passed after the correction.
 
 The obvious correction, one more comparison, would have created a new defect. If the *response* arrives late, the step now fails after the response exists, at a point where nobody was responsible for closing it yet. The code that closes therefore had to be extended to cover the sending as well. Whoever adds a new way to fail must ask what is already held at that point.
 
@@ -506,6 +506,10 @@ The obvious correction, one more comparison, would have created a new defect. If
 To check the tests themselves, we removed one protection at a time from a copy of the adapter, such as the second limit or the comparison of the clock. At least one test failed each time. This check was done once and is not part of the suite.
 
 **Not shown:** anything about Ollama. No request was sent to it in this stage. Whether 30 seconds are enough to load a model, whether Ollama stops computing when we disconnect, and how four real generations behave through the adapter are questions for 03.2B.4.
+
+### Accepted, with open requirements
+
+The stage was accepted with its limitations, not because it has none. Three of them must be addressed before Nexus activates inference: consumers that stall while they hold an event, a client that runs out of connections after repeated interrupted cleanups, and cancellation that works only if the interrupted code cooperates. The [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b3) has the details.
 
 ### Knowledge check
 
