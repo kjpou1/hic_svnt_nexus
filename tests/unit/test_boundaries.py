@@ -36,6 +36,14 @@ def test_inference_contract_depends_on_the_standard_library_only() -> None:
         assert module.split(".")[0] in sys.stdlib_module_names, f"imports {module}"
 
 
+def test_protocol_utilities_depend_on_the_standard_library_only() -> None:
+    files = list((PACKAGE / "inference/protocols").rglob("*.py"))
+    assert files
+    for file in files:
+        for module in imported_modules(file):
+            assert module.split(".")[0] in sys.stdlib_module_names, f"{file.name} imports {module}"
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)

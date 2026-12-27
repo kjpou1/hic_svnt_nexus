@@ -122,6 +122,31 @@ class DeviceConfig(_ConfigModel):
     reconnect: ReconnectConfig = ReconnectConfig()
 
 
+class OllamaOptions(_ConfigModel):
+    """Settings that only Ollama's native API has; ``None`` leaves the choice to Ollama."""
+
+    # Without it, a model that can think may do so by default.
+    think: bool | None = None
+    # The context window in tokens, shared by the prompt and the answer.
+    num_ctx: PositiveInt | None = None
+
+    # Variables supply text, so strict types are not possible. These rules refuse
+    # what Pydantic would otherwise convert, such as think = 1 or num_ctx = true.
+    @field_validator("think", mode="before")
+    @classmethod
+    def _check_think(cls, value: object) -> object:
+        if value is not None and not isinstance(value, bool | str):
+            raise _RuleError("think must be true or false")
+        return value
+
+    @field_validator("num_ctx", mode="before")
+    @classmethod
+    def _check_num_ctx(cls, value: object) -> object:
+        if isinstance(value, bool | float):
+            raise _RuleError("num_ctx must be a positive integer")
+        return value
+
+
 class InferenceProfile(_ConfigModel):
     """One named connection to a model provider.
 
@@ -138,6 +163,8 @@ class InferenceProfile(_ConfigModel):
     model: NonEmptyStr | None = None
     # The name of the variable that holds the key, never the key itself.
     api_key_env: EnvVarName | None = None
+    # Only for the "ollama_native" adapter.
+    ollama_options: OllamaOptions | None = None
 
     @field_validator("api_key_env")
     @classmethod
@@ -146,6 +173,13 @@ class InferenceProfile(_ConfigModel):
         if name is not None and name.startswith(ENV_PREFIX):
             raise _RuleError(f"{ENV_PREFIX}* variables are reserved for settings, not keys")
         return name
+
+    @model_validator(mode="after")
+    def _check_ollama_options(self) -> Self:
+        # Refused rather than ignored: other adapters could not honor them.
+        if self.ollama_options is not None and self.adapter != "ollama_native":
+            raise _RuleError("ollama_options needs the ollama_native adapter")
+        return self
 
     @model_validator(mode="after")
     def _check_base_url(self) -> Self:

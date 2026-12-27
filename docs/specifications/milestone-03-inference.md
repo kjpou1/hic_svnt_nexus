@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A are accepted; stage 03.2B.1 is implemented and awaits review; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -91,8 +91,8 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests | Planned |
-| 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Planned |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | In progress; see section 6.4 |
+| 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Planned |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Planned |
 | 03.5 | Frontend streaming | Provisional text, terminal results, failures, stop behaviour | Planned |
@@ -180,6 +180,7 @@ api_key_env = "OPENROUTER_API_KEY"
 - `base_url` is required and includes any version prefix.
 - Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
 - `api_key_env` matches `^[A-Z][A-Z0-9_]*$` and does not start with `NEXUS_`.
+- Stage 03.2B.1 added the optional table `ollama_options`; see section 6.4.
 
 The rationale is recorded in [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md).
 
@@ -403,6 +404,8 @@ The 03.2A tests are not evidence for any adapter or for the engine.
 
 ### Open questions for 03.2B
 
+Section 6.4 records which of these have been decided since.
+
 - **Thinking.** The Qwen experiments all disabled thinking with a native option. Neither the request nor `InferenceProfile` can express that. Decide where the setting belongs, and what happens to thinking output that arrives anyway or uses up the output limit.
 - **Context window.** Decide how the native `num_ctx` setting is chosen, and how a prompt that does not fit is noticed. This also affects the context budget in 03.3.
 - **Cleanup.** Decide how long closing an HTTP stream may take, and how cleanup errors are handled without losing a cancellation.
@@ -458,6 +461,103 @@ The open questions above remain open. In addition:
 - **Engine integration (03.4).** Validation of the whole event sequence, acceptance of answers, deadlines for inactivity and in total, and slow consumers; see section 7.
 - Enabled inference stays refused by `NexusRuntime` until an adapter is implemented.
 
+## 6.4 Checkpoint 03.2B — Native Ollama adapter
+
+The adapter is built in stages. Each one is reviewed before the next begins, and needs its own authorization.
+
+| Stage | Content | Status |
+| --- | --- | --- |
+| 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Implemented; awaiting independent source-code review |
+| 03.2B.2 | Native streaming adapter and error normalization | Planned |
+| 03.2B.3 | Admission, timeouts, cancellation and cleanup | Planned |
+| 03.2B.4 | Live experiments, fixture capture and replay | Planned |
+| 03.2B.5 | Observability and optional LangSmith integration | Planned |
+
+**Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
+
+- **Required:** local instrumentation of the first provider, covering time to first visible text, duration, usage, completion and failures. It works without any external service.
+- **Optional:** LangSmith, as one possible destination for those same measurements, never a second instrumentation. It would be a new dependency and may send conversation content to a cloud service. It therefore needs separate approval under section 3, and the rule against recording raw prompts in section 7 applies to it.
+
+### Stage 03.2B.1 — Adapter foundations
+
+This stage contains no HTTP client and no `InferenceProvider`. Nothing in the application calls the new code, and enabled inference stays refused. The neutral contract is unchanged.
+
+**Options.** An `ollama_native` profile may have a table of options that only this adapter understands:
+
+```toml
+[inference.profiles.ollama.ollama_options]
+think = false
+num_ctx = 4096
+```
+
+| Option | Values | If left out |
+| --- | --- | --- |
+| `think` | `true` or `false` | Ollama and the model decide; a model that can think may do so |
+| `num_ctx` | Positive integer: the context window in tokens | Ollama decides |
+
+- The type is `OllamaOptions` in `core/config.py`, immutable like all settings. The options are part of a profile, so they are the same for every invocation of a provider.
+- A profile with another adapter must not have the table, not even an empty one. It is refused, because ignoring it would hide a mistake.
+- Values are not converted between booleans and numbers: `think = 1`, `num_ctx = true` and `num_ctx = 4096.0` are refused. Text such as `"false"` or `"4096"` is accepted, because environment variables have no other type.
+- The usual source order applies, for each option separately, for example with `NEXUS_INFERENCE__PROFILES__OLLAMA__OLLAMA_OPTIONS__THINK=false`.
+- Named thinking levels are not supported.
+
+**Request translation.** A pure, private function in `inference/llm/ollama.py` builds the body of `POST /api/chat`:
+
+| Neutral or configured value | Native field |
+| --- | --- |
+| Model of the profile | `model` |
+| Messages, in order and with their exact text | `messages` |
+| Always `true` | `stream` |
+| `max_output_tokens` | `options.num_predict` |
+| `temperature`, `seed` | `options.temperature`, `options.seed` |
+| `num_ctx` | `options.num_ctx` |
+| `think` | `think`, at the top level |
+
+`None` leaves a field out. Zero and `false` are sent. No other field is sent.
+
+**NDJSON parsing.** `read_ndjson` in `inference/protocols/ndjson.py` turns chunks of bytes into JSON objects. It imports only the standard library and knows nothing about Ollama.
+
+1. Only the byte `\n` ends a record. U+0085, U+2028 and U+2029 are text. Chunk boundaries have no meaning, even inside a character.
+2. Empty lines and lines with only JSON whitespace are skipped.
+3. Every other line must be one JSON object in UTF-8. Other JSON values, invalid UTF-8, a byte order mark, `NaN`, `Infinity` and excessive nesting are errors.
+4. The caller sets the longest permitted line in bytes, without its `\n`. The parser never keeps more than that between chunks.
+5. The last record may lack its `\n`; see the policy below. Input that ends inside a record is an error.
+6. The first violation ends the stream with `NdjsonError`, after every earlier record was delivered. The message is a fixed text, and no original error is attached.
+7. Errors and cancellation from the source of the chunks propagate unchanged. Closing that source is up to the caller.
+
+**Policy: a last record without `\n`.** NDJSON expects every record to end with `\n`. The parser nevertheless accepts a last record without it, if it is a complete and valid object, under the same rules and size limit as any other. A JSON object ends with its own closing brace, so a record that was cut off cannot be mistaken for a complete one. Refusing it would discard an answer whose content arrived in full. If the rest is not a valid object, the input ended inside a record, and `NdjsonError` is raised.
+
+Accepting the record says nothing about the answer. The end of the input is never success: the adapter must still find a valid terminal record (03.2B.2).
+
+### Concurrency policy
+
+**Approved requirement, 2026-12-27.** It replaces the earlier limit of one concurrent generation for every provider, based on [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md). **Not implemented: implementation belongs to 03.2B.3**, and no setting exists yet.
+
+- Each provider has its own limit on concurrent generations. It is configurable and does not change while Nexus runs.
+- The default is one, for a service that has not been measured.
+- The initial operational setting for the MacBook is four. This is a deployment setting that leaves headroom, not a default and not a measured optimum.
+- At the limit, a request is refused immediately with `busy`, before `InferenceStarted`. There is no queue, retry or fallback.
+- The slot is released on every path, and before `InferenceFinished`, as section 6.3 requires.
+- Deterministic requests do not depend on the limit.
+- The limit is local to a provider. Several providers that use one server can together exceed what it can handle; reconsider this before more than one is active.
+
+Stage 03.2B.3 decides the name and place of the setting. Where the closure record for 03.2A mentions one concurrent generation, this policy applies.
+
+### Status of the open questions from 03.2A
+
+| Question | Status after 03.2B.1 |
+| --- | --- |
+| Thinking | The setting is decided. What happens to thinking output that arrives anyway, or uses up the output limit, is open for 03.2B.2 |
+| Context window | The setting is decided. How a prompt that does not fit is noticed is open, and also affects 03.3 |
+| Cleanup | Open for 03.2B.3 |
+| After the terminal record | Open for 03.2B.2 and 03.2B.3 |
+| Evidence on output limits and completion reasons | Open for 03.2B.4 |
+
+Further questions for the next stages:
+
+- **Record limit (03.2B.2).** Choose the value that the adapter gives the parser. No recorded evidence shows the longest record that Ollama sends.
+- **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. Decide where such text is validated, and whether it is refused as `invalid_response`, replaced, or joined when the two halves arrive in separate records. Until then it is **not validated**. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -474,7 +574,7 @@ The existing awaitable-based `_limit()` cannot directly wrap an entire generator
 
 **Outstanding engineering question: slow consumers.** A client that reads slowly or stops reading may delay the run and keep its conversation busy without a time limit. This follows from reading the code and has not been tested; see [ADR 0002](../adr/0002-harness-execution-architecture.md). It must be reproduced over a real connection before a solution is selected.
 
-Start with at most one concurrent inference generation and a controlled busy response rather than an unbounded queue. Deterministic requests remain available.
+Limit concurrent generations for each provider, with one as the default, and answer with a controlled busy response rather than an unbounded queue. Section 6.4 has the approved policy. Deterministic requests remain available.
 
 ### Context and prompts
 
@@ -520,4 +620,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A. Checkpoint 03.2B has not started; it requires a separate architectural discussion and explicit implementation authorization. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** stage 03.2B.1 only, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A. Stages 03.2B.2 to 03.2B.5 require explicit authorization. No HTTP adapter, inference activation or AgentEngine modification yet.

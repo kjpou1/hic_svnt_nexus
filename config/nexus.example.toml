@@ -48,6 +48,11 @@ adapter = "ollama_native"       # or "openai_compatible", "anthropic_native"
 base_url = "http://localhost:11434"
 # model = "your-model"          # needed by the active profile once enabled
 
+# Optional, and only for "ollama_native". Ollama decides what is left out.
+# [inference.profiles.ollama.ollama_options]
+# think = false                 # some models think unless this is false
+# num_ctx = 4096                # context window in tokens: prompt and answer
+
 [inference.profiles.openrouter]
 provider = "openrouter"
 adapter = "openai_compatible"
