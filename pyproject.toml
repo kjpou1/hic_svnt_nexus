@@ -43,7 +43,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # tests/frontend needs browsers and runs separately; see README.md.
 testpaths = ["tests/unit", "tests/integration", "tests/end_to_end"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "scripts"]
 
 [tool.ruff]
 line-length = 100
@@ -52,7 +52,7 @@ line-length = 100
 extend-select = ["ASYNC", "B", "I", "UP"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 # Checked by its own configuration, because it needs the browser dependency group.
 exclude = ["tests/frontend"]
-extraPaths = ["tests"]
+extraPaths = ["tests", "scripts"]

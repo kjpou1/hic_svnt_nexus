@@ -1,0 +1,2 @@
+# Bytes received from real services: never convert their line endings.
+tests/fixtures/captures/** -text
