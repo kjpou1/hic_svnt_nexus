@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B and 03.1C are accepted; 03.2A is implemented and awaits review; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -90,7 +90,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Accepted 2026-12-27; see its closure record |
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
-| 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Implemented; awaiting source-code review, see section 6.3 |
+| 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
 | 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests | Planned |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Planned |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Planned |
@@ -318,7 +318,7 @@ Accepted on 2026-12-27, after documentation review and correction. This was a st
 
 ## 6.3 Checkpoint 03.2A — Inference provider contract
 
-**Status:** design approved and implemented on 2026-12-27; **awaiting source-code review, not accepted**. The contract is `src/hic_svnt_nexus/harness/inference.py`. The rationale is in [ADR 0004](../adr/0004-inference-provider-contract.md), which is proposed.
+**Status:** accepted on 2026-12-27; see the [closure record](#closure-record-for-032a). The contract is `src/hic_svnt_nexus/harness/inference.py`. The rationale is in [ADR 0004](../adr/0004-inference-provider-contract.md).
 
 This checkpoint defines types and rules. It contains no adapter, changes neither the engine nor the configuration, and leaves enabled inference refused.
 
@@ -409,6 +409,55 @@ The 03.2A tests are not evidence for any adapter or for the engine.
 - **After the terminal record.** Decide how long to wait for the end of the response, and what to do with further data.
 - **Evidence.** Verify how Ollama treats special values of its output limit, and which completion reasons it sends.
 
+### Closure record for 03.2A
+
+Accepted by Kenneth Pouncey on 2026-12-27, after independent source-code review. [ADR 0004](../adr/0004-inference-provider-contract.md) was accepted with it.
+
+| Commit | Content |
+| --- | --- |
+| `d34aaeb7621f128114aac144ae51ccf6cc8f9dfd` | Original implementation |
+| `3fcb0441a4ed519cda8f3ee5cb09f321c6230b59` | Corrections from the review, in tests and documentation only; the accepted version. The production contract is identical in both |
+
+**Implementation validation**, run by Claude on the accepted version:
+
+| Validation | Result |
+| --- | --- |
+| Ruff lint and format | Passed |
+| Pyright | 0 errors, 0 warnings |
+| Standard tests | 428 passed, with the existing `audioop` deprecation warning from `wyoming` |
+
+**Independent verification**, as reported by the reviewer. These were targeted checks; the review does not claim to have rerun the full test suite.
+
+| Subject | Result |
+| --- | --- |
+| Production source code | Unchanged by the correction commit |
+| Stream check | 4 valid sequences accepted, 21 invalid sequences rejected |
+| Concurrent consumers | Cancellation, and task cleanup when a deadline expires or an assertion fails, behaved as intended |
+| Teaching scripts | Both scripts in section 19 of [Teachable Moment 04](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md) exercised successfully |
+
+**Not performed**
+
+- Browser tests; no frontend or API code changed.
+- Validation on physical devices.
+- Validation with a real inference provider. No adapter exists, and no service was contacted.
+
+**Known limitations**
+
+- No application code uses the contract yet. The tests establish the types, the scripted provider and the stream check, not an adapter or the engine.
+- Python does not check message roles, completion reasons or that messages are a tuple; Pyright does. Consumers must therefore validate the completion reason.
+- Usage is lost when an invocation fails or ends with an unsupported outcome. Resolve this before paid providers are used.
+
+**Outstanding requirements for later checkpoints**
+
+The open questions above remain open. In addition:
+
+- **Admission control (03.2B).** The provider enforces the limit of one concurrent generation and refuses with `busy` before `InferenceStarted`. A test must show that the slot is released before `InferenceFinished`, and also after errors and cancellation. The scripted provider's counter does not show this.
+- **Cancellation (03.2B and 03.4).** The adapter closes its HTTP stream, and cleanup errors must not replace a cancellation. The engine distinguishes cancellation of the run from cancellation inside a step, commits nothing and releases the conversation.
+- **Protocol (03.2B).** The framing requirement carried forward from 03.1C, and the redirect, proxy and header-logging requirements from 03.1A, still apply.
+- **Observability (03.2C).** Instrumentation is not designed. Local measurements stay separate from durations reported by the service, and failed invocations must be represented honestly.
+- **Engine integration (03.4).** Validation of the whole event sequence, acceptance of answers, deadlines for inactivity and in total, and slow consumers; see section 7.
+- Enabled inference stays refused by `NexusRuntime` until an adapter is implemented.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -471,4 +520,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B and 03.1C, and the implementation of 03.2A, which awaits review. Checkpoint 03.2B requires separate authorization. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A. Checkpoint 03.2B has not started; it requires a separate architectural discussion and explicit implementation authorization. No model integration, provider implementation or AgentEngine modification yet.

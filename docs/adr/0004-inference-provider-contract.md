@@ -1,6 +1,6 @@
 # ADR 0004: inference provider contract
 
-Status: **proposed**, 2026-12-27. The design was approved by Kenneth Pouncey before implementation; acceptance awaits the final review of Milestone 03, checkpoint 03.2A.
+Status: accepted by Kenneth Pouncey, 2026-12-27, after independent source-code review. Implemented in Milestone 03, checkpoint 03.2A.
 
 ## Context
 

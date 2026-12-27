@@ -3,7 +3,7 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.2A — Provider abstraction  
-**Status:** Architectural discussion record, before implementation. Agreed design directions are identified below; exact implementation details still require checkpoint design review. The review has since taken place; [section 18](#18-reconciliation-with-the-implementation) lists what changed.
+**Status:** Learning record. Checkpoint 03.2A was accepted on 2026-12-27; the [specification](../specifications/milestone-03-inference.md#closure-record-for-032a) has its closure record. Sections 1 to 17 record the architectural discussion before implementation and are kept as written, so they describe decisions as open that have since been made. [Section 18](#18-reconciliation-with-the-implementation) lists what changed, section 19 records experiments with the implemented contract, and section 20 a lesson from the review.
 
 ## 1. Why this learning moment matters
 
@@ -951,7 +951,7 @@ That is how we learn harness engineering: design the boundary, state its guarant
 
 ## 18. Reconciliation with the implementation
 
-Added on 2026-12-27, after the design review. Sections 1 to 17 remain as the record of the discussion, apart from the formatting of code blocks. Where they differ from the implemented contract, the contract applies: `src/hic_svnt_nexus/harness/inference.py`, [section 6.3 of the specification](../specifications/milestone-03-inference.md#63-checkpoint-032a--inference-provider-contract) and [ADR 0004](../adr/0004-inference-provider-contract.md), which is still proposed.
+Added on 2026-12-27, after the design review. Sections 1 to 17 remain as the record of the discussion, apart from the formatting of code blocks. Where they differ from the implemented contract, the contract applies: `src/hic_svnt_nexus/harness/inference.py`, [section 6.3 of the specification](../specifications/milestone-03-inference.md#63-checkpoint-032a--inference-provider-contract) and [ADR 0004](../adr/0004-inference-provider-contract.md).
 
 ### What changed
 
