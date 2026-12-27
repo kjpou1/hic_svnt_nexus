@@ -1,0 +1,159 @@
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.169641Z","message":{"role":"assistant","content":"","thinking":"Thinking"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.18113Z","message":{"role":"assistant","content":"","thinking":" Process"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.192735Z","message":{"role":"assistant","content":"","thinking":":"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.215953Z","message":{"role":"assistant","content":"","thinking":"\n\n1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.227578Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.251008Z","message":{"role":"assistant","content":"","thinking":"  **"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.263157Z","message":{"role":"assistant","content":"","thinking":"An"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.274472Z","message":{"role":"assistant","content":"","thinking":"alyze"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.286198Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.298263Z","message":{"role":"assistant","content":"","thinking":" Request"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.309493Z","message":{"role":"assistant","content":"","thinking":":**"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.321809Z","message":{"role":"assistant","content":"","thinking":" The"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.332845Z","message":{"role":"assistant","content":"","thinking":" user"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.344863Z","message":{"role":"assistant","content":"","thinking":" is"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.356144Z","message":{"role":"assistant","content":"","thinking":" asking"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.368369Z","message":{"role":"assistant","content":"","thinking":" for"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.379827Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.391109Z","message":{"role":"assistant","content":"","thinking":" sum"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.40321Z","message":{"role":"assistant","content":"","thinking":" of"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.426548Z","message":{"role":"assistant","content":"","thinking":" 1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.437864Z","message":{"role":"assistant","content":"","thinking":"7"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.449805Z","message":{"role":"assistant","content":"","thinking":" and"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.473083Z","message":{"role":"assistant","content":"","thinking":" 2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.484345Z","message":{"role":"assistant","content":"","thinking":"5"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.496452Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.507721Z","message":{"role":"assistant","content":"","thinking":" They"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.52037Z","message":{"role":"assistant","content":"","thinking":" explicitly"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.531295Z","message":{"role":"assistant","content":"","thinking":" requested"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.542936Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.55464Z","message":{"role":"assistant","content":"","thinking":" answer"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.566883Z","message":{"role":"assistant","content":"","thinking":" to"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.577929Z","message":{"role":"assistant","content":"","thinking":" be"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.590235Z","message":{"role":"assistant","content":"","thinking":" \""},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.60135Z","message":{"role":"assistant","content":"","thinking":"the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.613463Z","message":{"role":"assistant","content":"","thinking":" number"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.624631Z","message":{"role":"assistant","content":"","thinking":" only"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.636801Z","message":{"role":"assistant","content":"","thinking":"\"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.66014Z","message":{"role":"assistant","content":"","thinking":"\n\n2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.67143Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.694882Z","message":{"role":"assistant","content":"","thinking":"  **"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.707228Z","message":{"role":"assistant","content":"","thinking":"Calculate"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.718265Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.730347Z","message":{"role":"assistant","content":"","thinking":" Sum"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.741651Z","message":{"role":"assistant","content":"","thinking":":**"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.776659Z","message":{"role":"assistant","content":"","thinking":"\n    *"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.811728Z","message":{"role":"assistant","content":"","thinking":"   1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.823435Z","message":{"role":"assistant","content":"","thinking":"7"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.835665Z","message":{"role":"assistant","content":"","thinking":" +"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.858536Z","message":{"role":"assistant","content":"","thinking":" 2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.870675Z","message":{"role":"assistant","content":"","thinking":"5"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.90531Z","message":{"role":"assistant","content":"","thinking":"\n    *"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.940882Z","message":{"role":"assistant","content":"","thinking":"   7"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.952164Z","message":{"role":"assistant","content":"","thinking":" +"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.975456Z","message":{"role":"assistant","content":"","thinking":" 5"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:49.987161Z","message":{"role":"assistant","content":"","thinking":" ="},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.011062Z","message":{"role":"assistant","content":"","thinking":" 1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.02233Z","message":{"role":"assistant","content":"","thinking":"2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.034448Z","message":{"role":"assistant","content":"","thinking":" ("},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.045684Z","message":{"role":"assistant","content":"","thinking":"write"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.057921Z","message":{"role":"assistant","content":"","thinking":" down"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.081765Z","message":{"role":"assistant","content":"","thinking":" 2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.092913Z","message":{"role":"assistant","content":"","thinking":","},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.10472Z","message":{"role":"assistant","content":"","thinking":" carry"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.116642Z","message":{"role":"assistant","content":"","thinking":" over"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.140358Z","message":{"role":"assistant","content":"","thinking":" 1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.152143Z","message":{"role":"assistant","content":"","thinking":")"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.187402Z","message":{"role":"assistant","content":"","thinking":"\n    *"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.222455Z","message":{"role":"assistant","content":"","thinking":"   1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.23418Z","message":{"role":"assistant","content":"","thinking":" +"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.257567Z","message":{"role":"assistant","content":"","thinking":" 2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.269704Z","message":{"role":"assistant","content":"","thinking":" +"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.293144Z","message":{"role":"assistant","content":"","thinking":" 1"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.304352Z","message":{"role":"assistant","content":"","thinking":" ("},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.316669Z","message":{"role":"assistant","content":"","thinking":"carry"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.327751Z","message":{"role":"assistant","content":"","thinking":")"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.339772Z","message":{"role":"assistant","content":"","thinking":" ="},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.363154Z","message":{"role":"assistant","content":"","thinking":" 4"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.39788Z","message":{"role":"assistant","content":"","thinking":"\n    *"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.421378Z","message":{"role":"assistant","content":"","thinking":"   Result"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.43328Z","message":{"role":"assistant","content":"","thinking":":"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.457321Z","message":{"role":"assistant","content":"","thinking":" 4"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.468504Z","message":{"role":"assistant","content":"","thinking":"2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.491756Z","message":{"role":"assistant","content":"","thinking":"\n\n3"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.50397Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.527313Z","message":{"role":"assistant","content":"","thinking":"  **"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.538665Z","message":{"role":"assistant","content":"","thinking":"Format"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.550933Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.562255Z","message":{"role":"assistant","content":"","thinking":" Output"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.574132Z","message":{"role":"assistant","content":"","thinking":":**"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.586149Z","message":{"role":"assistant","content":"","thinking":" The"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.598191Z","message":{"role":"assistant","content":"","thinking":" user"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.609735Z","message":{"role":"assistant","content":"","thinking":" constraint"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.621914Z","message":{"role":"assistant","content":"","thinking":" is"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.632918Z","message":{"role":"assistant","content":"","thinking":" \""},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.644992Z","message":{"role":"assistant","content":"","thinking":"Answer"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.656445Z","message":{"role":"assistant","content":"","thinking":" with"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.668141Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.679911Z","message":{"role":"assistant","content":"","thinking":" number"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.695549Z","message":{"role":"assistant","content":"","thinking":" only"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.703891Z","message":{"role":"assistant","content":"","thinking":"\"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.715178Z","message":{"role":"assistant","content":"","thinking":" This"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.727309Z","message":{"role":"assistant","content":"","thinking":" means"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.738623Z","message":{"role":"assistant","content":"","thinking":" no"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.750285Z","message":{"role":"assistant","content":"","thinking":" text"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.762101Z","message":{"role":"assistant","content":"","thinking":","},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.774505Z","message":{"role":"assistant","content":"","thinking":" no"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.785585Z","message":{"role":"assistant","content":"","thinking":" explanations"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.799434Z","message":{"role":"assistant","content":"","thinking":","},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.809827Z","message":{"role":"assistant","content":"","thinking":" no"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.822921Z","message":{"role":"assistant","content":"","thinking":" punctuation"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.833327Z","message":{"role":"assistant","content":"","thinking":" unless"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.844967Z","message":{"role":"assistant","content":"","thinking":" it"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.857224Z","message":{"role":"assistant","content":"","thinking":"'s"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.868467Z","message":{"role":"assistant","content":"","thinking":" part"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.880595Z","message":{"role":"assistant","content":"","thinking":" of"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.891817Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.903463Z","message":{"role":"assistant","content":"","thinking":" number"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.915198Z","message":{"role":"assistant","content":"","thinking":" ("},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.927376Z","message":{"role":"assistant","content":"","thinking":"which"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.938628Z","message":{"role":"assistant","content":"","thinking":" isn"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.95037Z","message":{"role":"assistant","content":"","thinking":"'t"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.962674Z","message":{"role":"assistant","content":"","thinking":" applicable"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.973867Z","message":{"role":"assistant","content":"","thinking":" here"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:50.986039Z","message":{"role":"assistant","content":"","thinking":")."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.009096Z","message":{"role":"assistant","content":"","thinking":"\n\n4"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.020895Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.044389Z","message":{"role":"assistant","content":"","thinking":"  **"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.056173Z","message":{"role":"assistant","content":"","thinking":"Final"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.067933Z","message":{"role":"assistant","content":"","thinking":" Verification"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.080708Z","message":{"role":"assistant","content":"","thinking":":**"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.091474Z","message":{"role":"assistant","content":"","thinking":" Does"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.103509Z","message":{"role":"assistant","content":"","thinking":" \""},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.114809Z","message":{"role":"assistant","content":"","thinking":"4"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.127069Z","message":{"role":"assistant","content":"","thinking":"2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.138246Z","message":{"role":"assistant","content":"","thinking":"\""},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.150432Z","message":{"role":"assistant","content":"","thinking":" meet"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.161668Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.173837Z","message":{"role":"assistant","content":"","thinking":" criteria"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.18519Z","message":{"role":"assistant","content":"","thinking":"?"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.19766Z","message":{"role":"assistant","content":"","thinking":" Yes"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.209195Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.220398Z","message":{"role":"assistant","content":"","thinking":" Is"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.232685Z","message":{"role":"assistant","content":"","thinking":" it"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.243875Z","message":{"role":"assistant","content":"","thinking":" correct"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.256087Z","message":{"role":"assistant","content":"","thinking":"?"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.267356Z","message":{"role":"assistant","content":"","thinking":" Yes"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.279687Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.303141Z","message":{"role":"assistant","content":"","thinking":"\n\n5"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.314403Z","message":{"role":"assistant","content":"","thinking":"."},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.337818Z","message":{"role":"assistant","content":"","thinking":"  **"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.350055Z","message":{"role":"assistant","content":"","thinking":"Construct"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.361331Z","message":{"role":"assistant","content":"","thinking":" Final"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.37356Z","message":{"role":"assistant","content":"","thinking":" Response"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.384769Z","message":{"role":"assistant","content":"","thinking":":**"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.408231Z","message":{"role":"assistant","content":"","thinking":" 4"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.420407Z","message":{"role":"assistant","content":"","thinking":"2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.46738Z","message":{"role":"assistant","content":"4"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.478689Z","message":{"role":"assistant","content":"2"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:51.500518Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","total_duration":2429395375,"load_duration":1395958,"prompt_eval_count":26,"prompt_eval_cached_count":1,"prompt_eval_duration":64886041,"eval_count":198,"eval_duration":2342491833}

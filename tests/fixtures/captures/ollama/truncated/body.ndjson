@@ -1,0 +1,9 @@
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.68648Z","message":{"role":"assistant","content":"The"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.697983Z","message":{"role":"assistant","content":" sky"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.709685Z","message":{"role":"assistant","content":" appears"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.721319Z","message":{"role":"assistant","content":" blue"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.732975Z","message":{"role":"assistant","content":" because"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.744569Z","message":{"role":"assistant","content":" molecules"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.756254Z","message":{"role":"assistant","content":" in"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.777604Z","message":{"role":"assistant","content":" Earth"},"done":false}
+{"model":"qwen3.5:4b","created_at":"2026-12-27T14:02:48.777614Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"length","total_duration":217131209,"load_duration":1399459,"prompt_eval_count":23,"prompt_eval_cached_count":1,"prompt_eval_duration":84771125,"eval_count":8,"eval_duration":102850000}

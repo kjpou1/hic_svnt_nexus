@@ -1,0 +1,25 @@
+{
+  "reason": "length",
+  "answer_complete": false,
+  "pieces": [
+    "The",
+    " sky",
+    " appears",
+    " blue",
+    " because",
+    " molecules",
+    " in",
+    " Earth"
+  ],
+  "usage": {
+    "input_tokens": 23,
+    "output_tokens": 8,
+    "cached_input_tokens": 1
+  },
+  "timings": {
+    "total_seconds": 0.217131209,
+    "load_seconds": 0.001399459,
+    "prompt_seconds": 0.084771125,
+    "generation_seconds": 0.10285
+  }
+}

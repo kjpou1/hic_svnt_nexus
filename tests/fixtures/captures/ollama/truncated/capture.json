@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "captured_at": "2026-12-27T14:02:48+00:00",
+  "scenario": "truncated",
+  "source": {
+    "commit": "65fcb7eb1812b873a0410b5ff1a71c58aab63e74",
+    "dirty": false,
+    "python": "3.12.1",
+    "httpx": "0.29.0"
+  },
+  "service": {
+    "provider": "ollama",
+    "adapter": "ollama_native",
+    "model": "qwen3.5:4b",
+    "version": "0.40.21",
+    "digest": "7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13"
+  },
+  "limits": {
+    "read_timeout": 30.0,
+    "overall_timeout": 120.0
+  },
+  "request": {
+    "model": "qwen3.5:4b",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Explain why the sky is blue in one sentence."
+      }
+    ],
+    "stream": true,
+    "think": false,
+    "options": {
+      "num_predict": 8,
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-ndjson",
+      "transfer-encoding": "chunked"
+    }
+  },
+  "body": {
+    "state": "complete",
+    "bytes": 1351,
+    "sha256": "38971e7d9e2cee1a15a70292613e0b7fe76bea2c93c28dd78a6c0293a7487e96",
+    "longest_record": 320,
+    "pieces": [
+      [
+        0.139166,
+        125
+      ],
+      [
+        0.149748,
+        127
+      ],
+      [
+        0.161394,
+        131
+      ],
+      [
+        0.172955,
+        128
+      ],
+      [
+        0.184611,
+        131
+      ],
+      [
+        0.19645,
+        133
+      ],
+      [
+        0.208139,
+        126
+      ],
+      [
+        0.229573,
+        129
+      ],
+      [
+        0.229806,
+        321
+      ]
+    ]
+  },
+  "outcome": {
+    "reason": "length",
+    "fragments": 8,
+    "answer_complete": false
+  }
+}

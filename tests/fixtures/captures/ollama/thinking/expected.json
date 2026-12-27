@@ -1,0 +1,19 @@
+{
+  "reason": "stop",
+  "answer_complete": true,
+  "pieces": [
+    "4",
+    "2"
+  ],
+  "usage": {
+    "input_tokens": 26,
+    "output_tokens": 198,
+    "cached_input_tokens": 1
+  },
+  "timings": {
+    "total_seconds": 2.429395375,
+    "load_seconds": 0.001395958,
+    "prompt_seconds": 0.064886041,
+    "generation_seconds": 2.342491833
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "captured_at": "2026-12-27T14:02:52+00:00",
+  "scenario": "answer",
+  "source": {
+    "commit": "65fcb7eb1812b873a0410b5ff1a71c58aab63e74",
+    "dirty": false,
+    "python": "3.12.1",
+    "httpx": "0.29.0"
+  },
+  "service": {
+    "provider": "ollama",
+    "adapter": "ollama_native",
+    "model": "no-such-model",
+    "version": "0.40.21",
+    "digest": null
+  },
+  "limits": {
+    "read_timeout": 30.0,
+    "overall_timeout": 120.0
+  },
+  "request": {
+    "model": "no-such-model",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Respond in Italian. Use a single sentence."
+      },
+      {
+        "role": "user",
+        "content": "Explain why the sky is blue in one sentence."
+      }
+    ],
+    "stream": true,
+    "think": false,
+    "options": {
+      "num_predict": 128,
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 4096
+    }
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": "43"
+    }
+  },
+  "body": {
+    "state": "complete",
+    "bytes": 43,
+    "sha256": "f5732a1e14a67774a8573d1d5fd461c8aa57a5eed68b7b05e9fff09e0745740b",
+    "longest_record": 43,
+    "pieces": [
+      [
+        0.016367,
+        43
+      ]
+    ]
+  },
+  "outcome": {
+    "error": "model_not_found",
+    "answer_complete": false
+  }
+}

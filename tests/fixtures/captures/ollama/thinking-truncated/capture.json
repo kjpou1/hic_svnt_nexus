@@ -1,0 +1,175 @@
+{
+  "format": 1,
+  "captured_at": "2026-12-27T14:02:52+00:00",
+  "scenario": "thinking-truncated",
+  "source": {
+    "commit": "65fcb7eb1812b873a0410b5ff1a71c58aab63e74",
+    "dirty": false,
+    "python": "3.12.1",
+    "httpx": "0.29.0"
+  },
+  "service": {
+    "provider": "ollama",
+    "adapter": "ollama_native",
+    "model": "qwen3.5:4b",
+    "version": "0.40.21",
+    "digest": "7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13"
+  },
+  "limits": {
+    "read_timeout": 30.0,
+    "overall_timeout": 120.0
+  },
+  "request": {
+    "model": "qwen3.5:4b",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is 17 + 25? Answer with the number only."
+      }
+    ],
+    "stream": true,
+    "think": true,
+    "options": {
+      "num_predict": 32,
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-ndjson",
+      "transfer-encoding": "chunked"
+    }
+  },
+  "body": {
+    "state": "complete",
+    "bytes": 4273,
+    "sha256": "51cb4cbdc9b2cf0584d58b1a913843fdf3bd20521ca8ff88e72a046e28119e51",
+    "longest_record": 322,
+    "pieces": [
+      [
+        0.106849,
+        145
+      ],
+      [
+        0.117421,
+        145
+      ],
+      [
+        0.129012,
+        138
+      ],
+      [
+        0.152325,
+        142
+      ],
+      [
+        0.163964,
+        138
+      ],
+      [
+        0.187644,
+        141
+      ],
+      [
+        0.199326,
+        139
+      ],
+      [
+        0.211041,
+        142
+      ],
+      [
+        0.222748,
+        140
+      ],
+      [
+        0.234623,
+        145
+      ],
+      [
+        0.246227,
+        140
+      ],
+      [
+        0.257906,
+        139
+      ],
+      [
+        0.269938,
+        142
+      ],
+      [
+        0.281541,
+        140
+      ],
+      [
+        0.29321,
+        144
+      ],
+      [
+        0.304984,
+        141
+      ],
+      [
+        0.316797,
+        141
+      ],
+      [
+        0.328035,
+        141
+      ],
+      [
+        0.340209,
+        140
+      ],
+      [
+        0.364238,
+        139
+      ],
+      [
+        0.375002,
+        136
+      ],
+      [
+        0.387315,
+        141
+      ],
+      [
+        0.410298,
+        138
+      ],
+      [
+        0.421593,
+        138
+      ],
+      [
+        0.433981,
+        138
+      ],
+      [
+        0.444917,
+        142
+      ],
+      [
+        0.457041,
+        148
+      ],
+      [
+        0.480556,
+        147
+      ],
+      [
+        0.480693,
+        323
+      ]
+    ]
+  },
+  "outcome": {
+    "reason": "length",
+    "fragments": 0,
+    "answer_complete": false
+  }
+}
