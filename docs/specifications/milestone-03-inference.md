@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B and 03.1C are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B and 03.1C are accepted; 03.2A is implemented and awaits review; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -90,7 +90,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Accepted 2026-12-27; see its closure record |
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
-| 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Planned |
+| 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Implemented; awaiting source-code review, see section 6.3 |
 | 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests | Planned |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Planned |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Planned |
@@ -316,13 +316,106 @@ Accepted on 2026-12-27, after documentation review and correction. This was a st
 - 03.2B must split native records only at `\n`, with a regression test for U+0085, U+2028 and U+2029 inside text.
 - Slow-consumer behaviour remains an open question; see section 7.
 
+## 6.3 Checkpoint 03.2A — Inference provider contract
+
+**Status:** design approved and implemented on 2026-12-27; **awaiting source-code review, not accepted**. The contract is `src/hic_svnt_nexus/harness/inference.py`. The rationale is in [ADR 0004](../adr/0004-inference-provider-contract.md), which is proposed.
+
+This checkpoint defines types and rules. It contains no adapter, changes neither the engine nor the configuration, and leaves enabled inference refused.
+
+### Terminology
+
+| Term | Meaning |
+| --- | --- |
+| Adapter | A class that speaks one wire protocol |
+| Provider | An adapter instance bound to one profile's endpoint, model and credential; satisfies `InferenceProvider` |
+| Provider identity | The configured label, such as `ollama` |
+
+This settles the question carried forward from 03.1B.
+
+### Types
+
+| Type | Content |
+| --- | --- |
+| `InferenceRequest` | Messages and `GenerationOptions`. The last message comes from the user; only the first may be a system message |
+| `GenerationOptions` | A required output limit, optional temperature and seed. `None` leaves the choice to the service |
+| `InferenceStarted` | Configured provider identity and model; not evidence of what a service used |
+| `TextDelta` | An exact, nonempty piece of visible text. Whitespace counts and is never stripped |
+| `InferenceFinished` | Completion reason `stop` or `length`, with usage and timings |
+| `TokenUsage` | Input tokens, including cached ones; output tokens; cached input tokens |
+| `InferenceTimings` | Total, load, prompt and generation time in seconds, as reported by the service |
+| `InferenceError` | One of the codes below, and nothing else |
+
+Types are immutable, and numbers are validated at runtime:
+
+- The output limit is a positive integer. Token counts are integers and not negative. The seed is an integer. Booleans are not integers here.
+- Temperature and durations are finite and not negative.
+- Cached input tokens do not exceed the input tokens, if both are known.
+- Invalid values raise `ValueError`, which means a defect in Nexus rather than a provider failure.
+
+| Error code | Meaning |
+| --- | --- |
+| `busy` | The local limit on concurrent generations is reached |
+| `invalid_request` | Rejected by the service, or an explicitly set option is not supported |
+| `unavailable` | Unreachable, disconnected or overloaded |
+| `timeout` | A deadline owned by the provider expired |
+| `authentication_failed` | Credentials rejected |
+| `rate_limited` | The service's request limit is reached |
+| `model_not_found` | The configured model does not exist at the service |
+| `invalid_response` | Malformed output, or a missing or contradictory terminal signal or completion reason |
+| `unsupported_response` | Well-formed, but outside this contract, such as an unknown completion reason |
+| `provider_error` | Any other failure reported by the service |
+
+An unrecognized code is refused with a fixed message that does not show it.
+
+### What a provider must do
+
+1. Do nothing until iteration begins.
+2. Keep the execution state of each invocation separate. Invocations may share the provider's client and admission limit. Model and connection settings do not change.
+3. Refuse locally (`busy`, unsupported options) before `InferenceStarted`. Without a start event, the service was not contacted.
+4. Yield one `InferenceStarted`, any number of `TextDelta` and one `InferenceFinished`, then end. Anything else must be an `InferenceError` or a cancellation.
+5. Validate the service's whole protocol and release the invocation's resources, including admission, before yielding `InferenceFinished`.
+6. Never report an unknown completion reason as `stop`.
+7. Report a missing or invalid optional measurement as unknown, as well as a total with an unknown part. This does not fail a valid answer, and must never hide a malformed protocol or an invalid completion outcome.
+8. Raise known failures as `InferenceError` after leaving the handler of the original error, so that it is not attached. Let programming errors propagate unchanged.
+9. Let `CancelledError` propagate, whatever its origin. Errors during cleanup must not replace it.
+10. Clean up promptly, without yielding. Never hold a timeout or task group across a `yield`.
+
+### What a consumer must do
+
+1. Consume from one task and close the generator, for example with `contextlib.aclosing`.
+2. Read to the end of the stream. Seeing `InferenceFinished` is not enough.
+3. Treat a missing, repeated or misplaced `InferenceFinished` as a failure.
+4. Commit nothing unless the reason is `stop`. A stream that ends with `stop` but without acceptable visible text must not automatically become a completed turn; 03.4 defines what is acceptable.
+
+Closing a stream does not prove that the service stopped computing or billing.
+
+### Tests
+
+`tests/fixtures/inference.py` has a scripted provider and a check for the event order, which adapter tests can reuse. The provider exists only for tests and cannot be configured.
+
+| Checkpoint | Established by its tests |
+| --- | --- |
+| 03.2A | Values, immutability, error content, typing, import boundary, and the behaviour of the scripted provider and the check |
+| 03.2B | An adapter's framing, protocol validation, error mapping, redirects, proxies, admission, and HTTP cleanup under cancellation |
+| 03.4 | The engine's stream checks, accepted answers, deadlines, commits, and no model calls for deterministic requests |
+
+The 03.2A tests are not evidence for any adapter or for the engine.
+
+### Open questions for 03.2B
+
+- **Thinking.** The Qwen experiments all disabled thinking with a native option. Neither the request nor `InferenceProfile` can express that. Decide where the setting belongs, and what happens to thinking output that arrives anyway or uses up the output limit.
+- **Context window.** Decide how the native `num_ctx` setting is chosen, and how a prompt that does not fit is noticed. This also affects the context budget in 03.3.
+- **Cleanup.** Decide how long closing an HTTP stream may take, and how cleanup errors are handled without losing a cancellation.
+- **After the terminal record.** Decide how long to wait for the end of the response, and what to do with further data.
+- **Evidence.** Verify how Ollama treats special values of its output limit, and which completion reasons it sends.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
 
 **Approved requirement, 2026-12-27.** Nexus shall expose a single asynchronous streaming inference provider contract supporting both native streaming and native non-streaming services. A complete non-streaming response may be represented as one text fragment followed by an explicit completion outcome. Complete-response consumers may collect and validate the stream. Artificial token-by-token playback of an already completed response is not required.
 
-The exact Python types, event definitions, termination semantics and error representations remain subject to 03.2A design approval.
+Section 6.3 defines the exact Python types, event definitions, termination semantics and error representations.
 
 A provider will receive neutral message data and bounded generation options; it will yield neutral text fragments and an explicit completion signal. EOF alone is not success. Truncation, malformed streams, provider failure and cancellation must not commit an incomplete turn.
 
@@ -378,4 +471,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B and 03.1C. Checkpoint 03.2A has not started and requires separate design authorization. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B and 03.1C, and the implementation of 03.2A, which awaits review. Checkpoint 03.2B requires separate authorization. No model integration, provider implementation or AgentEngine modification yet.

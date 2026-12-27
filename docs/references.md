@@ -69,6 +69,16 @@ The experiments are recorded in [Teachable Moment 03](learning/Nexus-Teachable-M
 | [Ollama: thinking](https://docs.ollama.com/capabilities/thinking) | Background on the options that disable thinking |
 | Source code of the installed HTTPX 0.29.0 | How `aiter_lines()` splits lines; read and tested during the documentation review |
 
+**Cited for checkpoint 03.2A**
+
+[Teachable Moment 04](learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md) reports that relevant passages were consulted while the provider contract was discussed. The design review did not open these pages, so their links and content were not checked again. No cloud service was called.
+
+| Source | Part used |
+|---|---|
+| [OpenRouter: API overview](https://openrouter.ai/docs/api_reference/overview) and [usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting) | Token counts and reported cost |
+| [OpenAI: Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) | Usage in a separate chunk at the end of a stream |
+| [Anthropic: streaming](https://platform.claude.com/docs/en/build-with-claude/streaming) and [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) | Cumulative usage, and separate counts for cached input |
+
 ## Voice terminal
 
 Consulted for [Milestone 01](specifications/milestone-01-validation.md).
