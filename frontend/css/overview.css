@@ -1,0 +1,87 @@
+.overview {
+  flex: 1;
+  padding: 2rem clamp(1rem, 4vw, 3rem);
+  overflow-y: auto;
+}
+
+.overview > * {
+  max-width: 68rem;
+}
+
+.overview h1 {
+  margin-bottom: 1.25rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.overview h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.overview dt,
+#devices-message {
+  color: var(--muted);
+}
+
+.overview dt {
+  font-size: 0.85rem;
+}
+
+.overview dd {
+  overflow-wrap: anywhere;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 1rem;
+}
+
+.tiles > div,
+#devices article {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tiles dd {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+#devices {
+  display: grid;
+  gap: 1rem;
+}
+
+#devices[data-stale] {
+  opacity: 0.5;
+}
+
+#devices header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+#devices header svg {
+  color: var(--accent);
+}
+
+#devices h3 {
+  flex: 1;
+}
+
+#devices .error {
+  margin-top: 0.75rem;
+}
+
+#devices dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1.25rem;
+}

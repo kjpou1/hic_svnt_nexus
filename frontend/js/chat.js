@@ -1,4 +1,5 @@
 import { Conversation } from "./conversation.js";
+import { instantiate, setStatus } from "./dom.js";
 
 const OUTCOMES = {
   answered: ["Answered", "good"],
@@ -9,16 +10,18 @@ const OUTCOMES = {
   unknown: ["Result unknown", "bad"],
 };
 
+// How close to the end, in pixels, still counts as reading the newest text.
+const NEAR_END = 80;
+
+const view = document.getElementById("view-chat");
 const form = document.getElementById("chat-form");
 const input = document.getElementById("chat-input");
 const sendButton = document.getElementById("chat-send");
 const stopButton = document.getElementById("chat-stop");
-const transcript = document.getElementById("chat-transcript");
-const empty = document.getElementById("chat-empty");
-const exchangeTemplate = document.getElementById("exchange-template");
-
-const conversation = new Conversation();
-let running = null;
+const scrollArea = document.getElementById("chat-scroll");
+const suggestions = document.getElementById("chat-suggestions");
+const chatsSection = document.getElementById("chats");
+const chatList = document.getElementById("chat-list");
 
 function describeEvent(event) {
   switch (event.type) {
@@ -37,23 +40,109 @@ function describeEvent(event) {
   }
 }
 
-function addExchange(text) {
-  const fragment = exchangeTemplate.content.cloneNode(true);
-  const field = (name) => fragment.querySelector(`[data-field="${name}"]`);
-  const exchange = {
-    status: field("status"),
-    reply: field("reply"),
-    events: field("events"),
-  };
-  field("message").textContent = text;
-  empty.hidden = true;
-  transcript.append(fragment);
+// Chats. Each has its own conversation, so one can work while another is shown.
+
+function createChat() {
+  const log = document.createElement("div");
+  log.className = "transcript";
+  log.setAttribute("role", "log");
+  log.hidden = true;
+  scrollArea.append(log);
+  return { conversation: new Conversation(), log, draft: "", running: null, item: null };
+}
+
+// The chat without messages; there is only one, so that its draft is kept.
+let blank = createChat();
+let current = blank;
+
+function showChat(chat) {
+  current.draft = input.value;
+  current.log.hidden = true;
+  current.item?.button.removeAttribute("aria-current");
+  current = chat;
+  chat.log.hidden = false;
+  if (chat.item) {
+    chat.item.button.setAttribute("aria-current", "true");
+    if (!chat.running) chat.item.state.textContent = "";
+  }
+  view.toggleAttribute("data-empty", !chat.item);
+  setInput(chat.draft);
+  updateButtons();
   scrollToEnd();
-  return exchange;
+}
+
+function openChat(chat) {
+  location.hash = "chat";
+  if (chat !== current) showChat(chat);
+  input.focus();
+}
+
+/** List a chat under its first message. */
+function listChat(chat, title) {
+  const { root, field } = instantiate("chat-item-template");
+  const button = root.querySelector("button");
+  field("title").textContent = title;
+  button.title = title;
+  button.addEventListener("click", () => openChat(chat));
+  chat.item = { button, state: field("state") };
+  chatList.prepend(root);
+  chatsSection.hidden = false;
+  blank = createChat();
+  showChat(chat);
+}
+
+function setRunning(chat, controller) {
+  chat.running = controller;
+  const finished = chat === current ? "" : "Finished";
+  chat.item.state.textContent = controller ? "Working" : finished;
+  if (chat === current) updateButtons();
+}
+
+function updateButtons() {
+  const running = Boolean(current.running);
+  // A disabled button loses keyboard focus, so move it first.
+  if (!running && document.activeElement === stopButton) input.focus();
+  sendButton.disabled = running;
+  stopButton.disabled = !running;
+}
+
+function setInput(text) {
+  input.value = text;
+  fitInput();
+}
+
+function fitInput() {
+  input.style.height = "auto";
+  input.style.height = `${input.scrollHeight}px`;
 }
 
 function scrollToEnd() {
-  transcript.scrollTop = transcript.scrollHeight;
+  scrollArea.scrollTop = scrollArea.scrollHeight;
+}
+
+/** Apply a change to a chat; follow its end unless the user has scrolled away. */
+function update(chat, change) {
+  const { scrollHeight, scrollTop, clientHeight } = scrollArea;
+  const following = scrollHeight - scrollTop - clientHeight < NEAR_END;
+  change();
+  if (chat === current && following) scrollToEnd();
+}
+
+// Exchanges
+
+function addExchange(chat, text) {
+  const { root, field } = instantiate("exchange-template");
+  field("message").textContent = text;
+  chat.log.append(root);
+  scrollToEnd();
+  return {
+    status: field("status"),
+    reply: field("reply"),
+    details: field("details"),
+    summary: field("summary"),
+    events: field("events"),
+    started: performance.now(),
+  };
 }
 
 function addEvent(exchange, event) {
@@ -61,59 +150,72 @@ function addEvent(exchange, event) {
   item.textContent = describeEvent(event);
   if (event.run_id) item.title = `Run ${event.run_id}`;
   exchange.events.append(item);
-  scrollToEnd();
+  exchange.summary.textContent = item.textContent;
+  exchange.details.hidden = false;
 }
 
 function showOutcome(exchange, { kind, text }) {
-  const [label, tone] = OUTCOMES[kind];
-  exchange.status.textContent = label;
-  exchange.status.dataset.tone = tone;
+  setStatus(exchange.status, ...OUTCOMES[kind]);
   exchange.reply.textContent = text;
-  scrollToEnd();
+  const count = exchange.events.childElementCount;
+  const elapsed = Math.round(performance.now() - exchange.started);
+  exchange.summary.textContent = `${count} ${count === 1 ? "event" : "events"} in ${elapsed} ms`;
 }
 
-function setRunning(controller) {
-  // A disabled button loses keyboard focus, so move it first.
-  if (!controller && document.activeElement === stopButton) input.focus();
-  running = controller;
-  sendButton.disabled = Boolean(controller);
-  stopButton.disabled = !controller;
-}
-
-async function submit() {
-  const text = input.value.trim();
-  if (!text || running) return;
+async function submit(text) {
+  const chat = current;
+  if (!text || chat.running) return;
   const controller = new AbortController();
-  setRunning(controller);
-  input.value = "";
-  const exchange = addExchange(text);
+  setInput("");
+  if (!chat.item) listChat(chat, text);
+  setRunning(chat, controller);
+  const exchange = addExchange(chat, text);
   try {
-    const outcome = await conversation.send(text, controller.signal, (event) =>
-      addEvent(exchange, event),
+    const outcome = await chat.conversation.send(text, controller.signal, (event) =>
+      update(chat, () => addEvent(exchange, event)),
     );
-    showOutcome(exchange, outcome);
+    update(chat, () => showOutcome(exchange, outcome));
     // Nothing was run, so offer the text again unless a new one was started.
-    if (outcome.kind === "refused" && !input.value) input.value = text;
+    if (outcome.kind === "refused") {
+      if (chat !== current) chat.draft ||= text;
+      else if (!input.value) setInput(text);
+    }
   } finally {
-    setRunning(null);
+    setRunning(chat, null);
   }
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  submit();
+  submit(input.value.trim());
 });
+
+input.addEventListener("input", fitInput);
 
 input.addEventListener("keydown", (event) => {
   // Enter also confirms text composed with an input method.
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    submit();
+    submit(input.value.trim());
   }
 });
 
 stopButton.addEventListener("click", () => {
-  running?.abort();
+  current.running?.abort();
   // Safari does not focus a clicked button, so focus would be lost here.
   input.focus();
 });
+
+suggestions.addEventListener("click", ({ target }) => {
+  const suggestion = target.closest("button");
+  if (!suggestion) return;
+  // The suggestions disappear, and a draft would be lost with a focused button.
+  input.focus();
+  submit(suggestion.textContent);
+});
+
+document.getElementById("chat-new").addEventListener("click", () => {
+  openChat(blank);
+});
+
+current.log.hidden = false;
