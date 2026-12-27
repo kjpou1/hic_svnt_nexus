@@ -150,7 +150,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## Follow-up investigations
 
-The live investigations of stage 03.2B.4 are concluded, but left three questions open. All concern [section 6.4](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter). They are postponed because they need controlled conditions and better evidence, and integration does not depend on their answers. It does depend on the [blockers](#blockers-that-are-not-deferred), which stay unchanged.
+The live investigations of stage 03.2B.4 are concluded, but left three questions open. All concern [section 6.4](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter). They are postponed until after text integration, when telemetry can provide better evidence. Integration does not depend on their answers. It does depend on the [blockers](#blockers-that-are-not-deferred), which stay unchanged.
 
 | | F1. Intermittent serialization | F2. After a cancellation | F3. Recovery after a timeout |
 | --- | --- | --- | --- |
@@ -159,8 +159,8 @@ The live investigations of stage 03.2B.4 are concluded, but left three questions
 | **To find out** | Why admitted requests were once generated one after another | Whether Ollama stops computing, and how throughput recovers | Whether a client recovers after a timeout while the model loads |
 | **Decided** | The limit of four stays, as an upper bound and not as a promise of parallel service | Nexus never claims that upstream work has stopped | `read_timeout` stays at 30 s by default; no automatic retries |
 | **Not established** | The cause | Whether computation stops | Recovery on the same client, and whether loading starts again each time |
-| **Depends on** | A way to reproduce it | Direct evidence, such as Ollama's log or GPU activity | A repetition on one client with a sufficient timeout |
-| **Reconsider when** | It happens again, or several devices share the service | Abandoned work slows down other requests | **Before activation (03.4)**, together with the blocker about exhausted connections |
+| **Depends on** | Text integration and telemetry (D1), and a way to reproduce it | Text integration and telemetry (D1), and direct evidence such as Ollama's log or GPU activity | Text integration and telemetry (D1), and a repetition on one client with a sufficient timeout |
+| **Reconsider when** | Telemetry is available; sooner if it happens again | Telemetry is available; sooner if abandoned work slows down other requests | Telemetry is available; sooner if a client fails to recover. The blocker about exhausted connections is separate, and still applies **before activation** |
 | **Related** | [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md) | [ADR 0004](../adr/0004-inference-provider-contract.md) | [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md) |
 
 ## Maintaining this register

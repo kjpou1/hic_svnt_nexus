@@ -1,0 +1,313 @@
+NEXUS — 03.2B.4 live experiments: EXP-006 and EXP-007
+Date: 2026-12-27
+Operator: Kenneth Pouncey
+Ollama version: 0.40.21 (reported by ollama --version)
+Model: qwen3.5:4b
+Source: terminal output pasted by Kenneth into ChatGPT.
+This is a consolidated evidence copy, not a new experiment or a direct shell log.
+Shell prompts are omitted; numerical output is transcribed unchanged.
+The exact revision for the experiment runs was not printed in their terminal
+output. Claude reported capture provenance at 65fcb7e separately.
+The original five response captures for EXP-005 are already in data/captures/.
+Use this evidence to document EXP-006 and EXP-007, not to infer unmeasured results.
+
+=== 1. EXP-006 initial concurrency run ===
+
+uv run python scripts/inference_experiments.py concurrency
+warm-up        stop         ttft  0.137  elapsed   0.498  tok/s   80.4  load 0.001
+
+round 1: 4 places, 5 requests at once
+request 0      length       ttft  0.104  elapsed   3.109  tok/s   85.0  load 0.001  text 0.104-3.108
+request 1      length       ttft  3.218  elapsed   6.255  tok/s   84.0  load 0.052  text 3.219-6.255
+request 2      length       ttft  6.406  elapsed  10.149  tok/s   68.2  load 0.096  text 6.407-10.149
+request 3      length       ttft 10.299  elapsed  14.313  tok/s   63.6  load 0.107  text 10.301-14.314
+request 4      busy         ttft      -  elapsed   0.000  tok/s      -  load -
+replacement    stop         ttft 11.245  elapsed  11.741  tok/s   58.9  load 0.002  text 14.354-14.818
+finished 4, busy 1, most text streams at once 1, active when the replacement was sent 3, together 71.5 tokens/s (while also serving the replacement)
+
+round 2: 4 places, 5 requests at once
+request 0      length       ttft  4.384  elapsed   8.118  tok/s   68.4  load 0.001  text 4.384-8.117
+request 1      length       ttft  0.176  elapsed   4.228  tok/s   63.0  load 0.001  text 0.176-4.228
+request 2      length       ttft  8.272  elapsed  12.095  tok/s   66.7  load 0.052  text 8.273-12.095
+request 3      length       ttft 12.249  elapsed  15.993  tok/s   68.2  load 0.101  text 12.250-15.993
+request 4      busy         ttft      -  elapsed   0.000  tok/s      -  load -
+replacement    stop         ttft 11.822  elapsed  12.263  tok/s   66.0  load 0.052  text 16.051-16.464
+finished 4, busy 1, most text streams at once 1, active when the replacement was sent 3, together 64.0 tokens/s (while also serving the replacement)
+
+round 3: 4 places, 5 requests at once
+request 0      length       ttft  0.154  elapsed   3.972  tok/s   66.9  load 0.002  text 0.154-3.971
+request 1      length       ttft  4.122  elapsed   7.954  tok/s   66.6  load 0.002  text 4.123-7.954
+request 2      length       ttft  8.116  elapsed  11.972  tok/s   66.2  load 0.054  text 8.117-11.972
+request 3      length       ttft 12.127  elapsed  16.005  tok/s   65.8  load 0.105  text 12.129-16.005
+request 4      busy         ttft      -  elapsed   0.000  tok/s      -  load -
+replacement    stop         ttft 12.106  elapsed  12.552  tok/s   65.2  load 0.053  text 16.078-16.499
+finished 4, busy 1, most text streams at once 1, active when the replacement was sent 3, together 64.0 tokens/s (while also serving the replacement)
+
+=== 2. EXP-007A initial attempt (comparison aborted) ===
+
+uv run python scripts/inference_experiments.py cancellation
+warm-up        stop         ttft  0.110  elapsed   0.473  tok/s   80.1  load 0.001
+
+round 1
+idle           stop         ttft  0.038  elapsed   0.401  tok/s   80.0  load 0.001
+beside         stop         ttft  5.515  elapsed   5.962  tok/s   65.2  load 0.007
+stopped: the long answer ended too early to be a comparison
+
+The identical output was pasted twice by Kenneth. Count it as one observed
+record; there is no evidence establishing two separate trials.
+No upstream cancellation phase was reached in this aborted comparison.
+
+=== 3. EXP-007B short inactivity timeout ===
+
+ollama stop qwen3.5:4b
+
+env NEXUS_INFERENCE__PROFILES__OLLAMA__READ_TIMEOUT=0.3 \
+  uv run python scripts/inference_experiments.py recovery
+read_timeout 0.3 s; the model should not be loaded yet
+attempt 1      timeout      ttft      -  elapsed   0.315  tok/s      -  load -
+attempt 2      timeout      ttft      -  elapsed   0.305  tok/s      -  load -
+attempt 3      timeout      ttft      -  elapsed   0.304  tok/s      -  load -
+attempt 4      timeout      ttft      -  elapsed   0.305  tok/s      -  load -
+attempt 5      timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 6      timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 7      timeout      ttft      -  elapsed   0.307  tok/s      -  load -
+attempt 8      timeout      ttft      -  elapsed   0.305  tok/s      -  load -
+attempt 9      timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 10     timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 11     timeout      ttft      -  elapsed   0.305  tok/s      -  load -
+attempt 12     timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 13     timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 14     timeout      ttft      -  elapsed   0.305  tok/s      -  load -
+attempt 15     timeout      ttft      -  elapsed   0.304  tok/s      -  load -
+attempt 16     timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+attempt 17     timeout      ttft      -  elapsed   0.304  tok/s      -  load -
+attempt 18     timeout      ttft      -  elapsed   0.304  tok/s      -  load -
+attempt 19     timeout      ttft      -  elapsed   0.304  tok/s      -  load -
+attempt 20     timeout      ttft      -  elapsed   0.306  tok/s      -  load -
+stopped: no attempt succeeded; loading may begin again each time
+
+=== 4. EXP-006 direct HTTP control ===
+
+This is the script supplied by ChatGPT for Kenneth to run. It uses the same
+request generator and payload translator as the Nexus experiment, but bypasses
+OllamaProvider.stream(), using the configured endpoint and model options.
+No extra replacement request is sent. The direct script is not a matched
+benchmark of adapter overhead; service state may have changed.
+
+uv run python - <<'PY'
+import asyncio
+import json
+import sys
+import time
+
+import httpx
+
+sys.path.insert(0, "scripts")
+
+from inference_scenarios import long_request
+from hic_svnt_nexus.core.config import (
+    DEFAULT_CONFIG_FILE,
+    DEFAULT_ENV_FILE,
+    OllamaOptions,
+    load_settings,
+)
+from hic_svnt_nexus.inference.llm.ollama import _build_payload
+
+settings = load_settings(DEFAULT_CONFIG_FILE, DEFAULT_ENV_FILE)
+profile = settings.inference.profiles["ollama"]
+
+
+async def generate(client, index, origin):
+    payload = _build_payload(
+        profile.model,
+        long_request(f"1-{index}", 256),
+        profile.ollama_options or OllamaOptions(),
+    )
+
+    first = None
+    last = None
+
+    async with client.stream(
+        "POST",
+        f"{str(profile.base_url).rstrip('/')}/api/chat",
+        json=payload,
+        headers={"Accept-Encoding": "identity"},
+    ) as response:
+        response.raise_for_status()
+
+        async for line in response.aiter_lines():
+            if not line:
+                continue
+
+            record = json.loads(line)
+
+            if record.get("message", {}).get("content"):
+                last = time.perf_counter() - origin
+
+                if first is None:
+                    first = last
+                    print(f"R{index}: first text {first:.3f}s")
+
+            if record.get("done"):
+                print(
+                    f"R{index}: finished "
+                    f"{time.perf_counter() - origin:.3f}s, "
+                    f"text interval {first} -> {last}, "
+                    f"reason={record.get('done_reason')}"
+                )
+
+
+async def main():
+    async with httpx.AsyncClient(
+        trust_env=False,
+        follow_redirects=False,
+        timeout=120,
+        limits=httpx.Limits(max_connections=8),
+    ) as client:
+
+        origin = time.perf_counter()
+
+        await asyncio.gather(
+            *(generate(client, i, origin) for i in range(4))
+        )
+
+        print(f"Wall time: {time.perf_counter() - origin:.3f}s")
+
+
+asyncio.run(main())
+PY
+R1: first text 0.861s
+R0: first text 0.972s
+R3: first text 1.088s
+R2: first text 1.203s
+R1: finished 8.062s, text interval 0.8611001241952181 -> 8.061769248917699, reason=length
+R0: finished 8.112s, text interval 0.9722502492368221 -> 8.061561208218336, reason=length
+R3: finished 8.142s, text interval 1.0883574988692999 -> 8.141994874924421, reason=length
+R2: finished 8.157s, text interval 1.203080415725708 -> 8.141835000365973, reason=length
+Wall time: 8.158s
+
+=== 5. EXP-007B default timeout cold-start follow-up ===
+
+ollama ps
+ollama stop qwen3.5:4b
+ollama ps
+
+uv run python scripts/inference_probe.py --scenario answer
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER    UNTIL
+qwen3.5:4b    7f3251fa6878    4.4 GB    100% GPU     4096       mlx       4 minutes from now
+NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL
+Il cielo appare blu perché la luce solare viene diffusa dall'atmosfera terrestre, e le molecole di azoto e ossigeno disperdono preferenzialmente i lunghezze d'onda più corte, che corrispondono al colore blu.
+completion  stop
+client      ttft 0.846 s, elapsed 1.441 s
+fragments   50
+tokens      input 37 (cached 0), output 50, 82.5 tokens/s
+service     total 1.427 s, load 0.717 s
+            prompt 0.091 s, generation 0.606 s
+
+This was a separate probe invocation, not proof of recovery on the same HTTP
+client that experienced the twenty timeouts.
+
+=== 6. EXP-006 Nexus concurrency after cold-start follow-up ===
+
+ollama ps
+
+uv run python scripts/inference_experiments.py concurrency
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER    UNTIL
+qwen3.5:4b    7f3251fa6878    4.1 GB    100% GPU     4096       mlx       4 minutes from now
+warm-up        stop         ttft  0.132  elapsed   0.493  tok/s   80.5  load 0.001
+
+round 1: 4 places, 5 requests at once
+request 0      length       ttft  0.115  elapsed   7.492  tok/s   34.7  load 0.002  text 0.115-7.490
+request 1      length       ttft  0.222  elapsed   7.522  tok/s   35.0  load 0.054  text 0.222-7.522
+request 2      length       ttft  0.351  elapsed   7.547  tok/s   35.4  load 0.105  text 0.352-7.547
+request 3      length       ttft  0.477  elapsed   7.650  tok/s   35.5  load 0.156  text 0.479-7.651
+request 4      busy         ttft      -  elapsed   0.000  tok/s      -  load -
+replacement    stop         ttft  0.160  elapsed   0.560  tok/s   69.6  load 0.028  text 7.652-8.026
+finished 4, busy 1, most text streams at once 4, active when the replacement was sent 3, together 133.8 tokens/s (while also serving the replacement)
+
+round 2: 4 places, 5 requests at once
+request 0      length       ttft  0.623  elapsed   9.092  tok/s   30.1  load 0.004  text 0.623-9.091
+request 1      length       ttft  0.145  elapsed   8.954  tok/s   29.0  load 0.003  text 0.146-8.921
+request 2      length       ttft  0.302  elapsed   8.983  tok/s   29.4  load 0.002  text 0.303-8.983
+request 3      length       ttft  0.470  elapsed   9.010  tok/s   29.9  load 0.002  text 0.472-9.011
+request 4      busy         ttft      -  elapsed   0.000  tok/s      -  load -
+replacement    stop         ttft  0.138  elapsed   0.559  tok/s   66.0  load 0.027  text 9.092-9.486
+finished 4, busy 1, most text streams at once 4, active when the replacement was sent 3, together 112.6 tokens/s (while also serving the replacement)
+
+round 3: 4 places, 5 requests at once
+request 0      length       ttft  0.144  elapsed   9.014  tok/s   28.8  load 0.001  text 0.144-9.014
+request 1      length       ttft  0.294  elapsed   9.042  tok/s   29.2  load 0.053  text 0.295-9.014
+request 2      length       ttft  0.456  elapsed   9.069  tok/s   29.6  load 0.105  text 0.457-9.068
+request 3      length       ttft  0.608  elapsed   9.151  tok/s   29.8  load 0.136  text 0.610-9.152
+request 4      busy         ttft      -  elapsed   0.000  tok/s      -  load -
+replacement    stop         ttft  0.137  elapsed   0.557  tok/s   66.6  load 0.026  text 9.152-9.544
+finished 4, busy 1, most text streams at once 4, active when the replacement was sent 3, together 111.9 tokens/s (while also serving the replacement)
+
+=== 7. EXP-007A completed cancellation comparison ===
+
+uv run python scripts/inference_experiments.py cancellation
+warm-up        stop         ttft  0.113  elapsed   0.475  tok/s   80.3  load 0.001
+
+round 1
+idle           stop         ttft  0.040  elapsed   0.400  tok/s   81.2  load 0.000
+beside         stop         ttft  0.072  elapsed   0.692  tok/s   47.2  load 0.011
+long           length       ttft  0.108  elapsed   6.709  tok/s   77.5  load 0.002
+cancelled      stop         ttft  0.082  elapsed   0.528  tok/s   65.2  load 0.009
+
+round 2
+idle           stop         ttft  0.091  elapsed   0.455  tok/s   79.8  load 0.002
+beside         stop         ttft  0.073  elapsed   0.664  tok/s   49.5  load 0.002
+long           length       ttft  0.109  elapsed   7.025  tok/s   74.0  load 0.002
+cancelled      stop         ttft  0.073  elapsed   0.532  tok/s   63.6  load 0.013
+
+round 3
+idle           stop         ttft  0.096  elapsed   0.458  tok/s   80.3  load 0.003
+beside         stop         ttft  0.070  elapsed   0.652  tok/s   50.4  load 0.006
+long           length       ttft  0.107  elapsed   7.281  tok/s   71.3  load 0.001
+cancelled      stop         ttft  0.073  elapsed   0.536  tok/s   62.7  load 0.014
+
+round 4
+idle           stop         ttft  0.091  elapsed   0.455  tok/s   79.9  load 0.002
+beside         stop         ttft  0.070  elapsed   0.660  tok/s   49.7  load 0.009
+long           length       ttft  0.106  elapsed   7.059  tok/s   73.6  load 0.002
+cancelled      stop         ttft  0.075  elapsed   0.534  tok/s   63.3  load 0.003
+
+round 5
+idle           stop         ttft  0.095  elapsed   0.459  tok/s   79.8  load 0.002
+beside         stop         ttft  0.070  elapsed   0.719  tok/s   45.3  load 0.007
+long           length       ttft  0.105  elapsed   7.162  tok/s   72.5  load 0.001
+cancelled      stop         ttft  0.077  elapsed   0.543  tok/s   62.4  load 0.010
+
+idle       median 79.9, 79.8-81.2 tok/s
+beside     median 49.5, 45.3-50.4 tok/s
+cancelled  median 63.3, 62.4-65.2 tok/s
+INCONCLUSIVE: the rates after cancelling are not clearly like either
+
+=== 8. Documentation guardrails (analysis, not terminal output) ===
+
+- EXP-006 observed local admission, immediate busy rejection and a successful
+  replacement in both sets of rounds. Four admitted invocations do not imply
+  four active upstream generations.
+- The initial visible streams did not overlap. The direct HTTP control and
+  later Nexus rounds did overlap. The cause of the earlier serialization is
+  unestablished. Model residency/context, transport, pool behavior and service
+  scheduling are hypotheses, not findings. No model residency snapshot was
+  supplied immediately before the initial serialized test.
+- The printed "together" throughput is the original admitted group's token
+  total divided by its completion interval. The replacement workload can
+  overlap that interval, but its tokens are not counted in the numerator.
+- Length completions in the long workload are intentional truncations, not
+  successful complete conversational answers.
+- EXP-007A observed successful short requests after requesting local task
+  cancellation. It does not prove upstream computation stopped. The reported
+  rates are indirect evidence and the script's verdict is inconclusive.
+- EXP-007B saw twenty timeouts and no successes at 0.3 seconds. No conclusion
+  about whether model loading restarted or continued is justified. The later
+  cold probe was a different client. Same-client recovery remains open.
+- Track intermittent serialization, upstream cancellation/throughput recovery
+  and same-client timeout recovery as follow-up investigations. Kenneth wants
+  to revisit them after text integration, with telemetry. Keep mandatory
+  runtime activation blockers distinct from deferred performance investigations.
+- No more live runs requested. The experiments should be documented with their
+  component coverage and limitations, and the checkpoint reviewed before
+  integration starts.
