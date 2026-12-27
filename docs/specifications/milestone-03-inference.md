@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A and 03.1B are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B and 03.1C are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -89,7 +89,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.0 | Understand the current async harness | Learning note, reference provenance and execution architecture review | Studied; verify documentation checkpoint |
 | 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Accepted 2026-12-27; see its closure record |
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
-| 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Planned |
+| 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Planned |
 | 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests | Planned |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Planned |
@@ -280,15 +280,57 @@ Accepted on 2026-12-27, after documentation review. This was a study checkpoint:
 - 03.3 decides whether turns that recorded an unsupported request are sent to a model.
 - 03.2A should settle one term for what this document calls provider instances and the note calls adapters.
 
+## 6.2 Checkpoint 03.1C — Closure record
+
+Accepted on 2026-12-27, after documentation review and correction. This was a study checkpoint: it changed no application code and implemented no provider contract or adapter.
+
+**Learning deliverable:** [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md), with its sources in [references](../references.md#model-inference).
+
+**Experimental evidence.** Kenneth ran the requests on a MacBook against its local Ollama server, using `qwen3.5:4b`.
+
+| Subject | Observation |
+| --- | --- |
+| Native streaming | NDJSON: 50 text records, then one terminal record with completion reason, usage and durations |
+| Python client | The same text; first visible text after 0.851 s of 1.444 s |
+| OpenAI-compatible streaming | SSE: 50 text events, a finish reason, a requested usage event with empty `choices`, then `[DONE]` |
+| Truncation | With a limit of 8 tokens, the compatible stream returned HTTP 200, `finish_reason: length` and `[DONE]` around an incomplete answer |
+| Unknown model | HTTP 404 with a JSON error from both endpoints, in different structures |
+
+**Review findings**
+
+- The first version of the note presented the choice of the first adapter as open and listed existing requirements as suggestions. Both were corrected. **Native Ollama remains the approved initial adapter** (section 3); the compatible endpoint is supplementary research.
+- HTTPX's `aiter_lines()` also splits at Unicode separators that may appear unescaped inside JSON strings. The review reproduced failures with U+0085 and U+2028.
+- Stream cleanup on cancellation belongs to the adapter (03.2B); run, ownership and commit behaviour belongs to the engine (03.4).
+
+**Validation and limitations**
+
+- The review recalculated the figures, reconstructed the text from the recorded fragments, and checked internal links, example syntax and agreement with the source, this specification and the ADRs. It ran the note's Python script only against a local stub server. It did not rerun the experiments or open the external sources.
+- The full terminal output and the original Python script are not in the repository. Fixtures based on the note are therefore partly synthetic.
+- It is unknown whether the Python measurement included construction of the HTTP client. That the run was a cold start is an unverified hypothesis, so 0.851 s is not a typical value.
+- Observed only with synthetic streams: a missing terminal signal and an error after HTTP 200. Not tested: native streaming truncation, cancellation, thinking output, an unreachable or busy service, slow clients, other inference services, a separate host or physical devices.
+- No software tests were run for this checkpoint, because no code changed. The results recorded for 03.1A still apply.
+
+**Carried forward**
+
+- 03.2A designs the provider contract from the requirement in section 7.
+- 03.2B must split native records only at `\n`, with a regression test for U+0085, U+2028 and U+2029 inside text.
+- Slow-consumer behaviour remains an open question; see section 7.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
+
+**Approved requirement, 2026-12-27.** Nexus shall expose a single asynchronous streaming inference provider contract supporting both native streaming and native non-streaming services. A complete non-streaming response may be represented as one text fragment followed by an explicit completion outcome. Complete-response consumers may collect and validate the stream. Artificial token-by-token playback of an already completed response is not required.
+
+The exact Python types, event definitions, termination semantics and error representations remain subject to 03.2A design approval.
 
 A provider will receive neutral message data and bounded generation options; it will yield neutral text fragments and an explicit completion signal. EOF alone is not success. Truncation, malformed streams, provider failure and cancellation must not commit an incomplete turn.
 
 The execution stream will distinguish model text deltas from lifecycle events. The final `run_completed` response remains authoritative. Provider cleanup must finish before the synchronous commit boundary.
 
 The existing awaitable-based `_limit()` cannot directly wrap an entire generator across outward yields. Specify streaming-safe deadlines and network inactivity handling before integration. Distinguish cancellation of the local run from interruption of upstream computation and billing.
+
+**Outstanding engineering question: slow consumers.** A client that reads slowly or stops reading may delay the run and keep its conversation busy without a time limit. This follows from reading the code and has not been tested; see [ADR 0002](../adr/0002-harness-execution-architecture.md). It must be reproduced over a real connection before a solution is selected.
 
 Start with at most one concurrent inference generation and a controlled busy response rather than an unbounded queue. Deterministic requests remain available.
 
@@ -336,4 +378,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoints 03.1A and 03.1B. Checkpoint 03.1C has not started and needs separate authorization. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B and 03.1C. Checkpoint 03.2A has not started and requires separate design authorization. No model integration, provider implementation or AgentEngine modification yet.

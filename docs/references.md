@@ -57,11 +57,17 @@ For [Milestone 03](specifications/milestone-03-inference.md), checkpoint 03.1B. 
 | [Qwen3.5 in the Ollama catalog](https://ollama.com/library/qwen3.5) and its [4B page](https://ollama.com/library/qwen3.5:4b) | Information about the model that was tested |
 | [Ollama issue #18125](https://github.com/ollama/ollama/issues/18125) | The discussion of the context length reported by the MLX runner while a model stays loaded. It is a third-party report; it does not establish whether the installed version enforces a context limit. |
 
-**Supplementary**
+**Consulted for checkpoint 03.1C**
 
-| Source | Relevant to |
+The experiments are recorded in [Teachable Moment 03](learning/Nexus-Teachable-Moment-03-Streaming-Inference.md). That note reports that the Ollama pages, or excerpts of them, were consulted during the study. The documentation review did not open them, so their links and content were not checked again.
+
+| Source | Part used |
 |---|---|
-| [Ollama: streaming](https://docs.ollama.com/capabilities/streaming) | Overview for checkpoint 03.1C, which has not started |
+| [Ollama: streaming](https://docs.ollama.com/capabilities/streaming) | Background on streamed responses |
+| [Ollama: OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility) | Background on the compatible API |
+| [Ollama: OpenAI-compatible chat completions](https://docs.ollama.com/api/openai-chat-completions) | Background on the endpoint used in the SSE experiments |
+| [Ollama: thinking](https://docs.ollama.com/capabilities/thinking) | Background on the options that disable thinking |
+| Source code of the installed HTTPX 0.29.0 | How `aiter_lines()` splits lines; read and tested during the documentation review |
 
 ## Voice terminal
 
