@@ -1,6 +1,6 @@
 # References
 
-External sources that Nexus learned from or depends on, and what was taken from each. Links and licenses were checked on 2026-12-27.
+External sources that Nexus learned from or depends on, and what was taken from each. Links and licenses were checked on 2026-12-27, except those under [Model inference](#model-inference).
 
 These are engineering references, not specifications. Nexus adopts a pattern when it solves a Nexus problem. The authoritative design is in `docs/specifications/` and `docs/adr/`.
 
@@ -33,7 +33,28 @@ Async generators were already proposed in `AGENTS.md`; the book supported that c
 - Repository: <https://github.com/coderonfleek/harness-course-build>
 - **What it is:** the project repository of a course that builds an agent harness from scratch. The course is study material for the [learning notes](learning/Nexus-Teachable-Moment-01-Async-Harness.md).
 - **Read for Milestone 02:** the README only, which does not describe the loop. The course code did not inform the engine.
+- **Used for the learning notes:** the course curriculum. [Teachable Moment 01](learning/Nexus-Teachable-Moment-01-Async-Harness.md) names sections 2, 3, 5 and 10. [Teachable Moment 02](learning/Nexus-Teachable-Moment-02-Raw-Inference.md) relates to section 3, lessons 15, 17 and 18. Those lessons were identified from the curriculum that Kenneth supplied; the full lectures were not independently inspected for the note.
 - **License:** GitHub detects none. Do not copy its code.
+
+## Model inference
+
+For [Milestone 03](specifications/milestone-03-inference.md), checkpoint 03.1B. The experiments are recorded in [Teachable Moment 02](learning/Nexus-Teachable-Moment-02-Raw-Inference.md). "Consulted" means that the relevant part was used, not that the source was read in full. No licenses were checked for these sources.
+
+**Consulted**
+
+| Source | Part used | When |
+|---|---|---|
+| [Ollama: chat API](https://docs.ollama.com/api/chat) | Documentation of the endpoint used in every experiment | During the experiments |
+| [Ollama: generate API](https://docs.ollama.com/api/generate) | Retrieved excerpts; the endpoint itself was not used | During the experiments |
+| [Ollama: Modelfile](https://docs.ollama.com/modelfile) | Sampling parameters | During the experiments |
+| [Ollama: CLI](https://docs.ollama.com/cli) | `ollama ps` and `ollama stop` | Final review of the note |
+| Source code of the installed HTTPX 0.29.0 | What `trust_env` and `follow_redirects` do | Documentation review of the note |
+
+**Supplementary**
+
+| Source | Relevant to |
+|---|---|
+| [Ollama: streaming](https://docs.ollama.com/capabilities/streaming) | Overview for checkpoint 03.1C, which has not started |
 
 ## Voice terminal
 

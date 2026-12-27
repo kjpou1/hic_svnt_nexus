@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoint 03.1A is accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A and 03.1B are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -88,7 +88,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | --- | --- | --- | --- |
 | 03.0 | Understand the current async harness | Learning note, reference provenance and execution architecture review | Studied; verify documentation checkpoint |
 | 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Accepted 2026-12-27; see its closure record |
-| 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Planned |
+| 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Planned |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Planned |
 | 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests | Planned |
@@ -248,6 +248,38 @@ Outstanding requirements for later checkpoints:
 - Each adapter must define and test its redirect and proxy behaviour, and must never log request headers.
 - Authentication, Host-header and resource protection must be addressed before browser-controlled settings or paid cloud inference are exposed.
 
+## 6.1 Checkpoint 03.1B — Closure record
+
+Accepted on 2026-12-27, after documentation review. This was a study checkpoint: it changed no application code and approved no provider contract, adapter, model or streaming design.
+
+**Learning deliverable:** [Teachable Moment 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md), with its sources in [references](../references.md#model-inference).
+
+**Experimental evidence.** Kenneth ran the requests on a MacBook against its local Ollama server, using `llama3.2:latest` and `qwen3:latest` without streaming.
+
+| Subject | Observation |
+| --- | --- |
+| Native response | Text, completion reason, token counts and durations inspected |
+| Repeatability | Four controlled Llama requests returned identical text |
+| Cold start | Model loading made up 99.5% (Llama) and 95.7% (Qwen) of the difference between a cold and a warm request |
+| System message | Both models switched to Italian; Llama's answer had language and factual errors |
+| Conversation history | A question became answerable once a prior turn was supplied in the request |
+| Completion | `done: true` also occurred with `done_reason: length` on a visibly truncated answer |
+| Asynchronous request | A simulated heartbeat kept its interval while one HTTPX request waited |
+
+**Validation and limitations**
+
+- The review checked the arithmetic, internal links, code syntax and agreement with the source, this specification and the ADRs. It did not rerun the experiments.
+- The figures were transcribed from terminal output supplied during the session. The full raw output is not in the repository.
+- The samples are small, from one computer. They support neither a choice of model nor performance predictions for other hardware.
+- Not tested: streaming, cancellation, concurrent generations, inference on a separate host, a Raspberry Pi or physical devices.
+- No software tests were run for this checkpoint, because no code changed. The results recorded for 03.1A still apply.
+
+**Carried forward**
+
+- Truncated responses must not be committed, as section 7 requires. How the provider contract represents them is open for 03.2A.
+- 03.3 decides whether turns that recorded an unsupported request are sent to a model.
+- 03.2A should settle one term for what this document calls provider instances and the note calls adapters.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -304,4 +336,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoint 03.1A. Checkpoint 03.1B has not started and needs separate authorization. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoints 03.1A and 03.1B. Checkpoint 03.1C has not started and needs separate authorization. No model integration, provider implementation or AgentEngine modification yet.
