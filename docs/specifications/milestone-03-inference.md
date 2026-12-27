@@ -375,7 +375,7 @@ An unrecognized code is refused with a fixed message that does not show it.
 4. Yield one `InferenceStarted`, any number of `TextDelta` and one `InferenceFinished`, then end. Anything else must be an `InferenceError` or a cancellation.
 5. Validate the service's whole protocol and release the invocation's resources, including admission, before yielding `InferenceFinished`.
 6. Never report an unknown completion reason as `stop`.
-7. Report a missing or invalid optional measurement as unknown, as well as a total with an unknown part. This does not fail a valid answer, and must never hide a malformed protocol or an invalid completion outcome.
+7. Report a missing or invalid optional measurement as unknown. This does not fail a valid answer, and must never hide a malformed protocol or an invalid completion outcome. A valid total that the service reports itself stays known, even if its parts are unavailable. Only a total that the adapter would have to add up from parts is unknown when one of them is missing.
 8. Raise known failures as `InferenceError` after leaving the handler of the original error, so that it is not attached. Let programming errors propagate unchanged.
 9. Let `CancelledError` propagate, whatever its origin. Errors during cleanup must not replace it.
 10. Clean up promptly, without yielding. Never hold a timeout or task group across a `yield`.
@@ -384,14 +384,14 @@ An unrecognized code is refused with a fixed message that does not show it.
 
 1. Consume from one task and close the generator, for example with `contextlib.aclosing`.
 2. Read to the end of the stream. Seeing `InferenceFinished` is not enough.
-3. Treat a missing, repeated or misplaced `InferenceFinished` as a failure.
+3. Validate the entire sequence: exactly one `InferenceStarted` first, only `TextDelta` after it, and exactly one `InferenceFinished` last, with a supported completion reason. Anything else is a failure, including an empty stream and an object of any other type. The engine's implementation belongs to 03.4.
 4. Commit nothing unless the reason is `stop`. A stream that ends with `stop` but without acceptable visible text must not automatically become a completed turn; 03.4 defines what is acceptable.
 
 Closing a stream does not prove that the service stopped computing or billing.
 
 ### Tests
 
-`tests/fixtures/inference.py` has a scripted provider and a check for the event order, which adapter tests can reuse. The provider exists only for tests and cannot be configured.
+`tests/fixtures/inference.py` has a scripted provider and a check for the event order, which adapter tests can reuse. The provider exists only for tests and cannot be configured. Its `active` counter shows which generators are still open. It does not show that an adapter releases its admission slot before `InferenceFinished`; 03.2B must test that.
 
 | Checkpoint | Established by its tests |
 | --- | --- |

@@ -2,13 +2,16 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
+from typing import get_args
 
 from hic_svnt_nexus.harness.inference import (
+    CompletionReason,
     InferenceError,
     InferenceEvent,
     InferenceFinished,
     InferenceRequest,
     InferenceStarted,
+    TextDelta,
 )
 
 
@@ -26,6 +29,8 @@ class ScriptedProvider:
     def __init__(self, *script: InferenceEvent | InferenceError | Pause) -> None:
         self._script = script
         self.requests: list[InferenceRequest] = []
+        # Generators that have started and not ended, including one suspended at its
+        # last event. This does not model when an adapter releases its admission slot.
         self.active = 0
 
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
@@ -45,11 +50,17 @@ class ScriptedProvider:
             self.active -= 1
 
 
-def check_finished_stream(events: Sequence[InferenceEvent]) -> None:
-    """Fail unless ``events`` is the complete output of a stream that ended normally."""
-    kinds = [type(event) for event in events]
-    assert kinds, "the stream must not be empty"
-    assert kinds[0] is InferenceStarted, "the stream must begin with InferenceStarted"
-    assert kinds.count(InferenceStarted) == 1, "InferenceStarted must occur once"
-    assert kinds[-1] is InferenceFinished, "the stream must end with InferenceFinished"
-    assert kinds.count(InferenceFinished) == 1, "InferenceFinished must occur once"
+def check_finished_stream(events: Sequence[object]) -> None:
+    """Fail unless ``events`` is the complete output of a stream that ended normally.
+
+    Accepts any objects, because a defective provider may yield them. A stream
+    that passes is well-formed, which does not make its answer usable.
+    """
+    assert events, "the stream must not be empty"
+    first, *between, last = events[0], *events[1:-1], events[-1]
+    assert isinstance(first, InferenceStarted), "the stream must begin with InferenceStarted"
+    assert isinstance(last, InferenceFinished), "the stream must end with InferenceFinished"
+    assert all(isinstance(event, TextDelta) for event in between), (
+        "only TextDelta may occur between the start and the finish"
+    )
+    assert last.reason in get_args(CompletionReason), "the completion reason must be supported"

@@ -45,7 +45,7 @@ An outcome outside the contract, such as an unknown completion reason, is an err
 
 ### 5. Adapters check the protocol, the consumer checks the stream
 
-An adapter validates its service's protocol and releases its resources before it reports `InferenceFinished`. The consumer still reads to the end, and rejects a stream whose finish is missing or not last, because a defective provider must not lead to a commit.
+An adapter validates its service's protocol and releases its resources before it reports `InferenceFinished`. The consumer still reads to the end and validates the entire neutral sequence, from the opening event to the completion reason, because a defective provider must not lead to a commit.
 
 There is no shared validator or collector in the application. The engine's loop depends on deadlines that are not designed yet, and a wrapping generator would be one more thing to close. Tests share a small check instead.
 

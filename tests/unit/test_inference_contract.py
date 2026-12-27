@@ -203,17 +203,35 @@ async def test_well_formed_streams_pass_the_check(script: list[InferenceEvent]) 
         ([], "must not be empty"),
         ([TEXT, STOP], "must begin"),
         ([TEXT, STARTED, STOP], "must begin"),
-        ([STARTED, STARTED, STOP], "InferenceStarted must occur once"),
+        ([STARTED, STARTED, STOP], "only TextDelta"),
         ([STARTED], "must end"),
         ([STARTED, TEXT], "must end"),
         ([STARTED, STOP, TEXT], "must end"),
-        ([STARTED, STOP, STOP], "InferenceFinished must occur once"),
-        ([STARTED, LENGTH, STOP], "InferenceFinished must occur once"),
+        ([STARTED, STOP, STOP], "only TextDelta"),
+        ([STARTED, LENGTH, STOP], "only TextDelta"),
+        ([STARTED, STOP, TEXT, STOP], "only TextDelta"),
     ],
 )
 async def test_malformed_streams_fail_the_check(script: list[InferenceEvent], problem: str) -> None:
     events = await collect(ScriptedProvider(*script))
     with pytest.raises(AssertionError, match=problem):
+        check_finished_stream(events)
+
+
+@pytest.mark.parametrize("intruder", [object(), None, "Hello", STOP.usage])
+@pytest.mark.parametrize("position", [0, 1, 2, 3])
+def test_foreign_objects_fail_the_check(intruder: object, position: int) -> None:
+    events: list[object] = [STARTED, TEXT, STOP]
+    events.insert(position, intruder)
+    with pytest.raises(AssertionError):
+        check_finished_stream(events)
+
+
+@pytest.mark.parametrize("reason", ["content_filter", "", "STOP", None])
+async def test_unsupported_completion_reason_fails_the_check(reason: Any) -> None:
+    # The type does not check its reason at runtime, so a defective provider can do this.
+    events = await collect(ScriptedProvider(STARTED, TEXT, InferenceFinished(reason)))
+    with pytest.raises(AssertionError, match="completion reason"):
         check_finished_stream(events)
 
 
@@ -257,8 +275,9 @@ async def test_leaving_early_closes_the_stream() -> None:
 async def test_cancelling_one_consumer_leaves_the_other_running() -> None:
     first_pause, second_pause = Pause(), Pause()
     provider = ScriptedProvider(STARTED, first_pause, TEXT, second_pause, STOP)
-    async with asyncio.timeout(5):
-        ahead = asyncio.create_task(collect(provider))
+    # The group ends both consumers even if this test fails or runs out of time.
+    async with asyncio.timeout(5), asyncio.TaskGroup() as consumers:
+        ahead = consumers.create_task(collect(provider))
         await first_pause.entered.wait()
         first_pause.open.set()
         await second_pause.entered.wait()
@@ -266,19 +285,50 @@ async def test_cancelling_one_consumer_leaves_the_other_running() -> None:
         # The second stream starts from the beginning, although the first is halfway.
         first_pause.entered.clear()
         first_pause.open.clear()
-        behind = asyncio.create_task(collect(provider))
+        behind = consumers.create_task(collect(provider))
         await first_pause.entered.wait()
         assert provider.active == 2
 
         ahead.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await ahead
+        # Unlike awaiting the task, this cannot confuse its cancellation with ours.
+        await asyncio.wait([ahead])
         assert ahead.cancelled()
         assert provider.active == 1
 
         first_pause.open.set()
         second_pause.open.set()
         assert await behind == [STARTED, TEXT, STOP]
+    assert provider.active == 0
+
+
+async def test_supervised_consumer_ends_when_the_deadline_expires() -> None:
+    pause = Pause()
+    provider = ScriptedProvider(STARTED, pause, STOP)
+    consumer: asyncio.Task[list[InferenceEvent]] | None = None
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(5) as deadline, asyncio.TaskGroup() as consumers:
+            consumer = consumers.create_task(collect(provider))
+            await pause.entered.wait()
+            assert provider.active == 1
+            deadline.reschedule(asyncio.get_running_loop().time())
+            await asyncio.Event().wait()  # Never set, like a signal that a defect prevents.
+    assert consumer is not None
+    assert consumer.cancelled()
+    assert provider.active == 0
+
+
+async def test_supervised_consumer_ends_when_an_assertion_fails() -> None:
+    pause = Pause()
+    provider = ScriptedProvider(STARTED, pause, STOP)
+    consumer: asyncio.Task[list[InferenceEvent]] | None = None
+    with pytest.RaisesGroup(pytest.RaisesExc(AssertionError, match="deliberate")):
+        async with asyncio.timeout(5), asyncio.TaskGroup() as consumers:
+            consumer = consumers.create_task(collect(provider))
+            await pause.entered.wait()
+            assert provider.active == 1
+            raise AssertionError("deliberate")
+    assert consumer is not None
+    assert consumer.cancelled()
     assert provider.active == 0
 
 

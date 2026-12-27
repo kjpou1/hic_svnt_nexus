@@ -994,3 +994,435 @@ Section 5 warns against changing a shared provider's model. That does not mean t
 ### Still open
 
 Where the thinking setting and the native context window belong is not decided. Both are listed as [open questions for 03.2B](../specifications/milestone-03-inference.md#open-questions-for-032b).
+
+## 19. Exercising the implemented inference contract
+
+**Date:** 2026-12-27.  
+**Checkpoint:** 03.2A, implementation review.  
+**Baseline:** The inference contract and scripted provider were published in review commit `d34aaeb7621f128114aac144ae51ccf6cc8f9dfd`. The precise working-tree revision at the time of the interactive experiments was not separately recorded.
+
+This section records the next step in our learning process. Sections 1–17 described our proposed architecture before implementation; section 18 reconciled that discussion with the implemented contract. Here we exercise the actual Python types and test fixture from our Nexus repository.
+
+Kenneth ran the following experiments from the inference worktree and supplied the terminal output in our architectural discussion. No real model, HTTP service, device, FastAPI route or AgentEngine was involved.
+
+### 19.1 A first invocation through our own contract
+
+We construct an immutable, vendor-neutral `InferenceRequest`, configure a deterministic `ScriptedProvider`, and consume its events using `aclosing` and `async for`.
+
+Run from the root of the Nexus inference worktree. The temporary `PYTHONPATH` setting makes the repository's test fixtures importable for this teaching exercise; it does not install or activate a production provider.
+
+```bash
+PYTHONPATH=tests uv run python - <<'PY'
+import asyncio
+from contextlib import aclosing
+
+from hic_svnt_nexus.harness.inference import (
+    Message,
+    GenerationOptions,
+    InferenceRequest,
+    InferenceStarted,
+    TextDelta,
+    InferenceFinished,
+    TokenUsage,
+    InferenceTimings,
+)
+from fixtures.inference import ScriptedProvider
+
+
+async def main():
+    request = InferenceRequest(
+        messages=(
+            Message("system", "You are Nexus."),
+            Message("user", "What is your name?"),
+        ),
+        options=GenerationOptions(
+            max_output_tokens=128,
+            temperature=0,
+        ),
+    )
+    provider = ScriptedProvider(
+        InferenceStarted("fake", "test-model"),
+        TextDelta("My"),
+        TextDelta(" name"),
+        TextDelta(" is"),
+        TextDelta(" Nexus."),
+        InferenceFinished(
+            reason="stop",
+            usage=TokenUsage(
+                input_tokens=12,
+                output_tokens=5,
+            ),
+            timings=InferenceTimings(
+                total_seconds=0.1,
+            ),
+        ),
+    )
+
+    print("REQUEST:")
+    print(request)
+    print("\nINFERENCE EVENTS:")
+
+    fragments = []
+    async with aclosing(provider.stream(request)) as events:
+        async for event in events:
+            print(event)
+            if isinstance(event, TextDelta):
+                fragments.append(event.text)
+
+    print("\nRECONSTRUCTED ANSWER:")
+    print("".join(fragments))
+
+
+asyncio.run(main())
+PY
+```
+
+Actual supplied terminal output (beginning at the printed request):
+
+```text
+InferenceRequest(messages=(Message(role='system', content='You are Nexus.'), Message(role='user', content='What is your name?')), options=GenerationOptions(max_output_tokens=128, temperature=0, seed=None))
+
+INFERENCE EVENTS:
+InferenceStarted(provider='fake', model='test-model')
+TextDelta(text='My')
+TextDelta(text=' name')
+TextDelta(text=' is')
+TextDelta(text=' Nexus.')
+InferenceFinished(reason='stop', usage=TokenUsage(input_tokens=12, output_tokens=5, cached_input_tokens=None), timings=InferenceTimings(total_seconds=0.1, load_seconds=None, prompt_seconds=None, generation_seconds=None))
+
+RECONSTRUCTED ANSWER:
+My name is Nexus.
+```
+
+This is the lifecycle we designed:
+
+- The request has no provider endpoint, model name or credentials.
+- `InferenceStarted` names the configured provider and model.
+- Four exact text fragments concatenate into the scripted answer.
+- An explicit terminal event carries the normalized outcome and optional metadata.
+- Unknown values are represented by `None`.
+
+The answer, counts and timing are synthetic fixture values. The reported five output tokens and four fragments demonstrate that the two concepts need not be equated in the contract; they do not measure actual tokenization or performance. The scripted answer is not evidence that a language model understood the prompt.
+
+The first script only collects and prints the events. It does not validate the terminal position or decide whether the text is acceptable. The next exercise adds that checking logic.
+
+### 19.2 Deliberately break the inference
+
+Our streaming experiments in 03.1C showed why receiving text or reaching the end of a transport stream is insufficient to establish a successful inference outcome.
+
+Using the scripted provider, we can isolate four conditions:
+
+1. A correctly terminated but truncated answer.
+2. An invalid stream missing its terminal event.
+3. An operational failure halfway through generation.
+4. A normally terminated successful control.
+
+The first three intentionally yield the same partial text. The consumer must distinguish their outcomes using the neutral contract, not the content of the sentence.
+
+The following is the complete teaching script. It uses the actual test-only sequence checker, whose implementation was still under independent review at the time of the experiment. The script's check and acceptance logic are illustrative and are **not a production stream validator**.
+
+```bash
+PYTHONPATH=tests uv run python - <<'PY'
+import asyncio
+from contextlib import aclosing
+
+from hic_svnt_nexus.harness.inference import (
+    Message,
+    GenerationOptions,
+    InferenceRequest,
+    InferenceStarted,
+    TextDelta,
+    InferenceFinished,
+    InferenceError,
+)
+from fixtures.inference import (
+    ScriptedProvider,
+    check_finished_stream,
+)
+
+
+request = InferenceRequest(
+    messages=(
+        Message("system", "You are Nexus."),
+        Message("user", "What is your name?"),
+    ),
+    options=GenerationOptions(
+        max_output_tokens=128,
+        temperature=0,
+    ),
+)
+
+
+async def run_experiment(name, provider):
+    print("\n" + "=" * 60)
+    print(name)
+    print("=" * 60)
+
+    fragments = []
+    received = []
+
+    try:
+        async with aclosing(provider.stream(request)) as events:
+            async for event in events:
+                print("EVENT:", event)
+                received.append(event)
+                if isinstance(event, TextDelta):
+                    fragments.append(event.text)
+
+        # Test-only validation helper.
+        check_finished_stream(received)
+
+        terminal = received[-1]
+        if terminal.reason != "stop":
+            print("\nOUTCOME: REJECTED")
+            print("REASON:", terminal.reason)
+        elif not "".join(fragments).strip():
+            print("\nOUTCOME: REJECTED")
+            print("REASON: No acceptable answer")
+        else:
+            print("\nOUTCOME: SUCCESS")
+
+    except InferenceError as error:
+        print("\nOUTCOME: PROVIDER FAILURE")
+        print("ERROR CODE:", error.code)
+
+    except AssertionError as error:
+        print("\nOUTCOME: INVALID STREAM")
+        print("ERROR:", error)
+
+    finally:
+        print("RECEIVED TEXT:", repr("".join(fragments)))
+        print("ACTIVE STREAMS:", provider.active)
+
+
+async def main():
+    await run_experiment(
+        "EXPERIMENT 1: Truncated generation",
+        ScriptedProvider(
+            InferenceStarted("fake", "test-model"),
+            TextDelta("My"),
+            TextDelta(" name"),
+            InferenceFinished(reason="length"),
+        ),
+    )
+
+    await run_experiment(
+        "EXPERIMENT 2: Missing terminal event",
+        ScriptedProvider(
+            InferenceStarted("fake", "test-model"),
+            TextDelta("My"),
+            TextDelta(" name"),
+        ),
+    )
+
+    await run_experiment(
+        "EXPERIMENT 3: Provider fails during generation",
+        ScriptedProvider(
+            InferenceStarted("fake", "test-model"),
+            TextDelta("My"),
+            TextDelta(" name"),
+            InferenceError("unavailable"),
+        ),
+    )
+
+    await run_experiment(
+        "EXPERIMENT 4: Successful generation (control)",
+        ScriptedProvider(
+            InferenceStarted("fake", "test-model"),
+            TextDelta("My"),
+            TextDelta(" name"),
+            TextDelta(" is Nexus."),
+            InferenceFinished(reason="stop"),
+        ),
+    )
+
+
+asyncio.run(main())
+PY
+```
+
+### 19.3 Actual experimental output
+
+```text
+============================================================
+EXPERIMENT 1: Truncated generation
+============================================================
+EVENT: InferenceStarted(provider='fake', model='test-model')
+EVENT: TextDelta(text='My')
+EVENT: TextDelta(text=' name')
+EVENT: InferenceFinished(reason='length', usage=TokenUsage(input_tokens=None, output_tokens=None, cached_input_tokens=None), timings=InferenceTimings(total_seconds=None, load_seconds=None, prompt_seconds=None, generation_seconds=None))
+
+OUTCOME: REJECTED
+REASON: length
+RECEIVED TEXT: 'My name'
+ACTIVE STREAMS: 0
+
+============================================================
+EXPERIMENT 2: Missing terminal event
+============================================================
+EVENT: InferenceStarted(provider='fake', model='test-model')
+EVENT: TextDelta(text='My')
+EVENT: TextDelta(text=' name')
+
+OUTCOME: INVALID STREAM
+ERROR: the stream must end with InferenceFinished
+RECEIVED TEXT: 'My name'
+ACTIVE STREAMS: 0
+
+============================================================
+EXPERIMENT 3: Provider fails during generation
+============================================================
+EVENT: InferenceStarted(provider='fake', model='test-model')
+EVENT: TextDelta(text='My')
+EVENT: TextDelta(text=' name')
+
+OUTCOME: PROVIDER FAILURE
+ERROR CODE: unavailable
+RECEIVED TEXT: 'My name'
+ACTIVE STREAMS: 0
+
+============================================================
+EXPERIMENT 4: Successful generation (control)
+============================================================
+EVENT: InferenceStarted(provider='fake', model='test-model')
+EVENT: TextDelta(text='My')
+EVENT: TextDelta(text=' name')
+EVENT: TextDelta(text=' is Nexus.')
+EVENT: InferenceFinished(reason='stop', usage=TokenUsage(input_tokens=None, output_tokens=None, cached_input_tokens=None), timings=InferenceTimings(total_seconds=None, load_seconds=None, prompt_seconds=None, generation_seconds=None))
+
+OUTCOME: SUCCESS
+RECEIVED TEXT: 'My name is Nexus.'
+ACTIVE STREAMS: 0
+```
+
+All four observed outcomes matched the demonstration's expected results.
+
+| Experiment | Received text | Terminal evidence | Demonstration outcome | Active streams afterward |
+|---|---|---|---|---:|
+| Truncation | My name | InferenceFinished(length) | Rejected | 0 |
+| Missing terminal | My name | EOF without InferenceFinished | Invalid stream | 0 |
+| Provider failure | My name | InferenceError(unavailable) | Provider failure | 0 |
+| Successful control | My name is Nexus. | InferenceFinished(stop), then EOF | Success | 0 |
+
+### 19.4 What we actually learned
+
+#### Identical partial text is not an identical outcome
+
+The first three experiments produced exactly the same visible text: `My name`.
+
+Their meaning is different:
+
+- Length termination is a well-formed generation outcome, but the application must not accept the incomplete answer as a completed conversation turn.
+- EOF before the terminal event is a malformed neutral stream.
+- A neutral operational exception reports a failure that interrupted the invocation.
+
+A consumer that merely accumulates fragments and accepts whatever text it received would not distinguish these conditions. That is why the neutral terminal and error semantics exist.
+
+The successful control yielded another fragment, produced a normal stop outcome, and then ended. All successful application-level checks and resource cleanup will still be required before the actual engine commits a turn.
+
+#### Resource ownership is visible
+
+Every experiment reported `ACTIVE STREAMS: 0`.
+
+This counter tracks the scripted provider's live generators. It demonstrates that these specific scripted invocations did not leave an active generator when consumption ended or raised an exception. It is not evidence of HTTP response closure or an admission-slot release before a real adapter's terminal event.
+
+The `aclosing` context makes generator closure an explicit responsibility of the consumer. It also covers early termination, which the separate exercise in section 4 illustrates. In these four runs, normal exhaustion and the propagated provider exception can themselves trigger generator finalization; the observed zero counter does not isolate `aclosing` as the sole cause of cleanup.
+
+No cancellation was injected in these four experiments. Cancellation remains a separate path tested by the scripted fixture's unit tests and the isolated teaching exercise in section 13. Real HTTP cancellation and cleanup belong to 03.2B, and conversation ownership under failure or cancellation belongs to 03.4.
+
+#### We can replace the implementation without replacing the consumer contract
+
+```text
+Current teaching experiment:
+    InferenceRequest → ScriptedProvider → InferenceEvent stream
+
+Future real-provider exercise:
+    InferenceRequest → Ollama adapter → InferenceEvent stream
+```
+
+The concrete provider changes; the caller's neutral input and event consumption pattern remain the same. This is the practical purpose of dependency inversion, rather than a requirement to use an external agent framework.
+
+A future model adapter must still satisfy the documented protocol and error contract. A fake successfully producing an event stream does not certify that the real adapter behaves correctly.
+
+### 19.5 How this will relate to AgentEngine
+
+In 03.4, the engine must translate inference activity into its own application lifecycle.
+
+```text
+RunStarted
+  │
+  ▼
+Deterministic router
+  │ no match, inference enabled
+  ▼
+Consume and validate neutral inference events
+  │
+  ├─ valid normal stop + acceptable text + cleanup
+  │      └─ complete turn, release lease, RunCompleted
+  │
+  ├─ truncation, invalid stream or operational failure
+  │      └─ no incomplete turn commit, controlled run failure
+  │
+  └─ external cancellation
+         └─ propagate cancellation, clean up, no incomplete commit
+```
+
+This diagram illustrates future integration, not the current implementation. The actual engine still uses its deterministic execution path at this review checkpoint.
+
+The demonstration's outcome checks occur after exiting the generator context, and its success label is a teaching decision. The real engine must define and enforce complete sequence validation, answer acceptance, deadlines and the established synchronous completion boundary. Browser delivery of provisional text is a separate concern.
+
+### 19.6 Evidence and limitations
+
+- The recorded outputs were provided by Kenneth from the interactive terminal session. When this section was added, Claude reran both scripts against commit `d34aaeb` and against the pending review corrections, which include a stricter checker. The output matched the recorded text exactly in both cases.
+- The scripts use the implemented contract and repository test fixtures, not a real inference adapter.
+- The teaching script catches errors and assigns the reported outcomes; those outcomes are not existing RunEvent transitions.
+- We did not exercise conversation history, leases, FastAPI, the frontend, device sessions, actual model invocation or HTTP cancellation.
+- The test-only checker was under source-code review; the four cases show its behavior on these inputs, not completeness of validation for every possible malformed sequence.
+- The script does not add a reusable production validator, activate the fake provider through configuration or implement a second provider interface.
+- These results supplement the 03.2A unit and static-analysis validation. They do not constitute checkpoint acceptance.
+
+### 19.7 Knowledge check
+
+1. Why did the same partial text result in three different failure outcomes?
+2. Why is a length-limited terminal event not necessarily a protocol error?
+3. What did ACTIVE STREAMS: 0 demonstrate, and what did it not demonstrate?
+4. Which part of the future system is responsible for committing conversation history?
+5. What must change when the scripted provider is replaced by the real Ollama adapter?
+
+**Answers:** (1) The outcome is determined by termination evidence and operational errors, not the text alone. (2) A generation may reach its defined output limit and terminate correctly while remaining incomplete. (3) The scripted generator was no longer active at the end of the exercise; this does not prove real network-resource release or engine cancellation semantics. (4) AgentEngine owns the application completion boundary and conversation commit. (5) The adapter implementation and configuration change; the neutral request and event-consumption contract remains the same.
+
+The important result is that we have now designed, implemented and experimentally exercised an inference abstraction without running a language model. Connecting a real inference service is the next engineering step, after formal acceptance of 03.2A.
+
+## 20. A lesson from the review: a test owns the tasks it starts
+
+The independent review of `d34aaeb` found a defect in one of our own tests. The test started two consumers with `asyncio.create_task`, then waited for an `asyncio.Event` under a deadline. If the deadline expired or an assertion failed, the test ended, but its consumers did not.
+
+A deadline cancels the task that is waiting. It does not know about other tasks which that task has started. Creating a task therefore creates a responsibility: something must end it on every path, not only the successful one.
+
+The corrected test uses structured concurrency. This is its shape, not the complete test:
+
+```python
+async with asyncio.timeout(5), asyncio.TaskGroup() as consumers:
+    ahead = consumers.create_task(collect(provider))
+    await pause.entered.wait()
+    ahead.cancel()
+    await asyncio.wait([ahead])
+    assert ahead.cancelled()
+```
+
+- **The group cannot be left while its tasks run.** If its body fails or is cancelled, it cancels the remaining tasks and waits for them.
+- **The order matters.** The group is inside the deadline, so an expired deadline cancels the body and the group then cleans up.
+- **Cancelling one consumer on purpose does not stop the others.** Any other exception in a task would.
+- **`asyncio.wait` reports the consumer's cancellation without raising it.** Catching `CancelledError` instead could also hide the deadline cancelling the test itself.
+- **A failure inside the group arrives as an `ExceptionGroup`**, not as the bare error.
+
+We forced the same faults in the old and the corrected test, using temporary scripts that were not kept:
+
+| Forced fault | Tasks left running before | After |
+|---|---:|---:|
+| The deadline expires while waiting for a signal | 1 | 0 |
+| An assertion fails while both consumers are open | 2 | 0 |
+
+Two permanent tests cover the pattern on a smaller example. The miniature exercise in section 13 starts its task without supervision, which is acceptable for a demonstration but not for a regression test.
+
+This is a rule for code that starts tasks. `AgentEngine` still starts none: a run executes in the task that consumes it.
