@@ -1,0 +1,61 @@
+# References
+
+External sources that Nexus learned from or depends on, and what was taken from each. Links and licenses were checked on 2026-12-27.
+
+These are engineering references, not specifications. Nexus adopts a pattern when it solves a Nexus problem. The authoritative design is in `docs/specifications/` and `docs/adr/`.
+
+## Agent harness design
+
+Consulted for [Milestone 02](specifications/milestone-02-agent-harness.md).
+
+### Claude Code From Source
+
+- Book: <https://claude-code-from-source.com/>
+- Repository: <https://github.com/alejandrobalderas/claude-code-from-source>
+- **What it is:** a third-party, reverse-engineered account of Claude Code. It is not Anthropic documentation, and its code blocks are illustrative pseudocode, so treat its details as unverified.
+- **Read so far:** chapters on [state](https://claude-code-from-source.com/ch03-state/), the [agent loop](https://claude-code-from-source.com/ch05-agent-loop/), [tools](https://claude-code-from-source.com/ch06-tools/) and [concurrency](https://claude-code-from-source.com/ch07-concurrency/). Not read: chapters 1, 2, 4, and 8 onward.
+- **License:** GitHub detects none. Use it for ideas; do not copy its text or code.
+
+How its description compares with Nexus:
+
+| Topic | Claude Code, according to the book | Nexus, Milestone 02 |
+|---|---|---|
+| Execution | An async generator that loops between model and tools | An async generator that makes one pass and executes at most one skill |
+| Result | The generator's return value | The last event, because Python async generators cannot return a value |
+| State | Loop state for each query | Local variables and an immutable `RunContext` for each run |
+| Tools | Some run concurrently, decided per call | One skill, so no concurrency within a run |
+| Cancellation | A hierarchy of abort controllers | Cancellation of the consuming `asyncio` task |
+
+Async generators were already proposed in `AGENTS.md`; the book supported that choice rather than being its only source.
+
+### Agent Harness Engineering course
+
+- Repository: <https://github.com/coderonfleek/harness-course-build>
+- **What it is:** the project repository of a course that builds an agent harness from scratch. The course is study material for the [learning notes](learning/Nexus-Teachable-Moment-01-Async-Harness.md).
+- **Read for Milestone 02:** the README only, which does not describe the loop. The course code did not inform the engine.
+- **License:** GitHub detects none. Do not copy its code.
+
+## Voice terminal
+
+Consulted for [Milestone 01](specifications/milestone-01-validation.md).
+
+| Source | Used for | License |
+|---|---|---|
+| [Echo Dot Assist](https://github.com/Gamer92000/echo-dot-assist) | Firmware of `donkey-01`. Its behavior is the model for the simulated satellite in `tests/fixtures/satellite.py`. | MIT |
+| [Wyoming](https://github.com/OHF-Voice/wyoming) | Protocol between Nexus and voice terminals, and the `wyoming` package Nexus depends on. | MIT |
+
+## Background reading
+
+Documentation for the mechanisms the harness and API rely on. These links are for study; they are not a record of what was read during implementation.
+
+| Source | Relevant to |
+|---|---|
+| [Python: coroutines and tasks](https://docs.python.org/3.12/library/asyncio-task.html) | `asyncio.timeout`, cancellation, `Task.cancelling()` and `Task.uncancel()` |
+| [Python: contextlib](https://docs.python.org/3.12/library/contextlib.html) | `aclosing` and `asynccontextmanager` in `harness/engine.py` |
+| [PEP 525: asynchronous generators](https://peps.python.org/pep-0525/) | Why they cannot return a value, and how they are finalized |
+| [FastAPI: dependencies with yield](https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/) | Claiming a conversation before the response starts ([ADR 0001](adr/0001-http-streaming-for-conversations.md)) |
+| [NDJSON](https://github.com/ndjson/ndjson-spec) | The format of the event stream |
+
+## Adding a reference
+
+Record what the source is, which parts were read, what Nexus took from it, and its license. Say so when a source was considered but not used.
