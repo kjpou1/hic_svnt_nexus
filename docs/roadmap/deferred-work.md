@@ -1,0 +1,154 @@
+# Deferred engineering work
+
+**Status:** living register, started 2026-12-27.
+
+This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
+
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). So far there is one: observability follows directly after minimal integration (D1).
+
+| Kind | Meaning |
+| --- | --- |
+| **Blocker** | Must be resolved before the activation or exposure it names. Cannot be deferred past that point; see [the next section](#blockers-that-are-not-deferred) |
+| **Partly mandatory** | A basic part is still required by Milestone 03. Only the rest may wait |
+| **Enhancement** | Useful later; no current milestone depends on it |
+
+| Item | Kind |
+| --- | --- |
+| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Partly mandatory; **rescheduled, not abandoned**: directly after minimal integration |
+| [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory |
+| [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory |
+| [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
+| [D5. Model routing](#d5-model-routing) | Enhancement |
+| [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
+| [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
+
+## Blockers that are not deferred
+
+These are listed so that nobody mistakes them for deferred work. None is waived. "Minimal integration" means fewer features, not weaker guarantees: it includes everything in the first table, and the basic context selection described in [D2](#d2-advanced-context-management).
+
+**Before the runtime activates inference (03.4)**
+
+| Requirement | Source |
+| --- | --- |
+| A stalled consumer must not hold its place, its connection and its conversation without limit. Reproduce it over a real connection before choosing a solution | Specification, [03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3) and [section 7](../specifications/milestone-03-inference.md#7-later-design-constraints--not-yet-detailed-contracts); [ADR 0002](../adr/0002-harness-execution-architecture.md) |
+| Exhaustion of the client's connection pool by interrupted cleanups must be noticed, and the client replaced without harming active invocations | Specification, [03.2B.3](../specifications/milestone-03-inference.md#stage-032b3--admission-deadlines-cancellation-and-cleanup) |
+| The limits of cooperative cancellation must be addressed | Specification, [closure record for 03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3) |
+| The runtime owns the HTTP client and gives it enough connections | Specification, sections [3](../specifications/milestone-03-inference.md#3-architectural-direction) and 6.4 |
+| The engine validates the whole event sequence and defines which answers are acceptable. Truncated, failed or cancelled answers are never committed | Specification, [section 6.3](../specifications/milestone-03-inference.md#what-a-consumer-must-do) and section 7 |
+| Deterministic requests make no model calls and stay available when inference is saturated or fails | Specification, sections [4](../specifications/milestone-03-inference.md#4-invariants-to-preserve) and 8 |
+| Context, generation size and concurrency are bounded | Specification, [section 8](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria) |
+
+**Before Milestone 03 is accepted:** all of [section 8](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria), including recorded provider identity, usage and latency, a small reproducible model evaluation, and the standard, browser and physical-device checks.
+
+**Before browser-controlled settings, paid cloud inference or external exposure**
+
+| Requirement | Source |
+| --- | --- |
+| Authentication, `Host` checks and resource protection | Specification, [section 6](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); [Milestone 02 security concerns](../specifications/milestone-02-agent-harness.md#security-concerns) |
+| Explicit cancellation of a run, before remote access | [Milestone 02 handoff](../handoffs/milestone02.md) |
+| Usage of failed invocations, before paid providers | [ADR 0004](../adr/0004-inference-provider-contract.md) |
+
+## D1. Observability and LangSmith
+
+- **Reference:** stage 03.2B.5 in [section 6.4](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter), which absorbed checkpoint 03.2C; [section 7](../specifications/milestone-03-inference.md#observability-and-evaluation).
+- **Capability:** local measurement of each invocation (first visible text, duration, usage, completion, failures), and optionally LangSmith as a destination for the same measurements.
+- **Decided:**
+  - There is one instrumentation, and it works without an external service.
+  - LangSmith is optional. It is a new dependency that may send conversations to a cloud service, so it needs separate approval.
+  - Raw prompts and secrets are not logged by default. Missing usage is unknown, not zero.
+  - Local measurements stay separate from durations that the service reports.
+- **Schedule:** on 2026-12-27, Kenneth rescheduled stage 03.2B.5 to directly after minimal integration (03.4). It is the next work after it, not optional later work.
+- **Still mandatory:** local instrumentation, with its requirements unchanged. Section 8 requires it for acceptance of Milestone 03. LangSmith and richer tracing are enhancements.
+- **Reason for rescheduling:** end-to-end integration comes first. An integrated run also shows which measurements matter.
+- **Dependencies:** minimal integration (03.4).
+- **Reconsider:** the local part is already scheduled. LangSmith, when local measurements leave a question open and its privacy terms are approved.
+- **Related:** [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md); [Teachable Moment 04, section 10](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#10-observability-value-without-unnecessary-overhead).
+
+## D2. Advanced context management
+
+- **Reference:** checkpoint 03.3; [section 7, context and prompts](../specifications/milestone-03-inference.md#context-and-prompts). Persistent memory and retrieval are out of scope in [section 9](../specifications/milestone-03-inference.md#9-out-of-scope).
+- **Capability:** choosing context by more than recency, for example with token-aware budgets, compaction or summaries, and later persistent memory or retrieval.
+- **Decided:**
+  - A request holds the current message, a small system prompt and a bounded, chronological selection of whole committed turns from the same conversation.
+  - Unrelated conversations and partial failed answers are never sent.
+  - The model's capacity, the context of a request and the output limit are three separate budgets.
+- **Still mandatory:** that basic bounded selection, before inference is activated. How a prompt that does not fit is noticed is an open question of the specification, and must not be lost with this deferral.
+- **Reason for deferral:** a simple bounded history is enough for a first conversation. Better selection needs real conversations to judge it by.
+- **Dependencies:** basic context construction (03.3) and integration (03.4); persistent storage for memory, which needs a new design of the completion boundary.
+- **Reconsider:** when real conversations lose needed information, or exceed the context window.
+- **Related:** [ADR 0002](../adr/0002-harness-execution-architecture.md); [EXP-001, section 9](../learning/experiments/EXP-001-Local-Model-Comparison.md#9-implications-for-nexus); [Teachable Moment 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md).
+
+## D3. Evaluation harness
+
+- **Reference:** checkpoint 03.6; [section 7, observability and evaluation](../specifications/milestone-03-inference.md#observability-and-evaluation); the reserved `evals/` directory.
+- **Capability:** repeatable comparison of models, prompts and routing by accuracy, multilingual quality, context recall, latency and cost.
+- **Decided:**
+  - Software tests, performance measurements and evaluations of model behaviour stay distinct.
+  - Evaluations with real providers are opt-in and separate from CI. Paid services need explicit authorization.
+  - The probe and experiments of 03.2B.4 are not an evaluation framework, and must not grow into one.
+- **Still mandatory:** the small reproducible evaluation set with documented results, before Milestone 03 is accepted. A general framework and automated scoring are enhancements.
+- **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which does not exist yet.
+- **Dependencies:** integration (03.4), basic context (03.3), and local measurements (D1).
+- **Reconsider:** the small set, once conversations work end to end. The framework, when a choice between models, prompts or routes depends on it.
+- **Related:** [EXP-001](../learning/experiments/EXP-001-Local-Model-Comparison.md); [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md); [Teachable Moment 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md).
+
+## D4. Provider discovery and settings
+
+- **Reference:** [section 6, frontend settings](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); deferred in [section 9](../specifications/milestone-03-inference.md#9-out-of-scope).
+- **Capability:** listing known providers, configured profiles and available models, testing a connection, and choosing among them in the frontend.
+- **Decided:**
+  - Describing a provider is separate from running one, and needs neither an active client nor a credential.
+  - The backend validates and persists non-secret changes. It never returns keys, only whether one is available.
+  - Until then, there is no provider registry, model catalog, settings API or hot reload.
+- **Reason for deferral:** one configured profile is enough for integration, and the API is not protected yet.
+- **Dependencies:** the security blockers above; rules for persistence, precedence, concurrency and safe activation.
+- **Reconsider:** once the API is protected, and editing the configuration file has become a real obstacle or a second provider exists.
+- **Related:** [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md); [Teachable Moment 04, section 6](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#6-provider-discovery-is-not-inference-execution).
+
+## D5. Model routing
+
+- **Reference:** sections [3](../specifications/milestone-03-inference.md#3-architectural-direction) and [9](../specifications/milestone-03-inference.md#9-out-of-scope), which exclude model-based routing and automatic cloud fallback.
+- **Capability:** choosing a provider by device, user, conversation or task.
+- **Decided:**
+  - Deterministic routing always comes first. Its failure is no reason to fall back to a model.
+  - A model belongs to its provider, so choosing a model means choosing a provider.
+  - Milestone 03 uses one selected profile, without automatic fallback.
+- **Reason for deferral:** there is no evidence yet that several models would serve users better than one.
+- **Dependencies:** evaluation results (D3), measurements (D1), several active profiles, and shared admission for profiles that use one server.
+- **Reconsider:** when evaluations show a clear benefit for a kind of request that justifies the cost of loading another model.
+- **Related:** [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-001](../learning/experiments/EXP-001-Local-Model-Comparison.md); [EXP-002, section 7](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md#7-engineering-consequences-for-nexus); [Teachable Moment 04, section 5](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#future-model-routing).
+
+## D6. Additional adapters
+
+- **Reference:** section 3 and the [configuration schema](../specifications/milestone-03-inference.md#configuration-schema), which already accepts `openai_compatible` and `anthropic_native`.
+- **Capability:** using OpenAI-compatible services such as OpenRouter, and Anthropic's native API.
+- **Decided:**
+  - Native Ollama comes first. A valid profile does not imply that its adapter exists.
+  - Every adapter satisfies the same contract, honours the profile's limits, defines and tests its redirects and proxies, and never logs request headers.
+  - Compatibility between services is tested, not assumed.
+  - New provider SDKs need approval.
+- **Reason for deferral:** one local provider is enough to prove the integration.
+- **Dependencies:** an approved way to pass credentials to an adapter; for paid services, the blockers above, including usage of failed invocations and explicit authorization.
+- **Reconsider:** after integration works with Ollama, when a specific service is needed.
+- **Related:** [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md); [ADR 0004](../adr/0004-inference-provider-contract.md); [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md); [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md).
+
+## D7. Voice-controlled thinking
+
+- **Reference:** none before this register. Kenneth asked for the proposal to be recorded on 2026-12-27. **Its behaviour is not specified**, and needs a specification before any design. Voice integration is out of scope for Milestone 03 ([section 9](../specifications/milestone-03-inference.md#9-out-of-scope)).
+- **Capability:** letting a user turn the model's thinking on or off by voice.
+- **Decided** (about thinking in general, not about voice):
+  - `think` is an option of an Ollama profile, the same for every invocation of its provider.
+  - Thinking output is dropped and never shown. If it uses up the output limit, the answer is truncated and must not be committed.
+  - Named thinking levels are not supported.
+- **Open:** the scope of a spoken choice (request, conversation or device); whether it selects another profile or becomes a neutral request option, which would change the contract; and what a user hears during a long silence.
+- **Reason for deferral:** there is no voice pipeline, and thinking has not been measured live.
+- **Dependencies:** the voice pipeline; the thinking experiment of 03.2B.4; possibly routing between profiles (D5).
+- **Reconsider:** when spoken conversations work and the experiment shows what thinking costs in waiting time.
+- **Related:** [section 6.4](../specifications/milestone-03-inference.md#stage-032b1--adapter-foundations); [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-001](../learning/experiments/EXP-001-Local-Model-Comparison.md); [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md).
+
+## Maintaining this register
+
+- Add an entry when work is deliberately postponed, with the fields used above.
+- Put the requirements in a specification or ADR first, and link to them.
+- When work resumes, link to its specification and mark the entry as resumed. Do not delete it.
+- Moving anything out of the blockers needs a change of its source, approved by Kenneth.

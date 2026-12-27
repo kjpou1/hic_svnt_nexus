@@ -472,7 +472,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Planned |
-| 03.2B.5 | Observability and optional LangSmith integration | Planned |
+| 03.2B.5 | Observability and optional LangSmith integration | Planned; rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
