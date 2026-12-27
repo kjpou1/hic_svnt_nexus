@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,21 @@ def test_serve_reports_invalid_configuration_without_its_values(
     error = capsys.readouterr().err
     assert "invalid configuration: inference.profiles.<name>.provider: missing" in error
     assert "synthetic-secret" not in error
+
+
+def test_serve_refuses_settings_debugging(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("PYDANTIC_SETTINGS_DEBUG", "1")
+    caplog.set_level(logging.DEBUG)
+    Path("nexus.toml").write_text('[inference.profiles.a]\napi_key = "synthetic-secret"')
+    with pytest.raises(SystemExit):
+        main(["serve", "--config", "nexus.toml"])
+    error = capsys.readouterr().err
+    assert "unset PYDANTIC_SETTINGS_DEBUG" in error
+    assert "synthetic-secret" not in error + caplog.text
 
 
 def test_serve_refuses_enabled_inference(

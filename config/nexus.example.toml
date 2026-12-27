@@ -43,7 +43,8 @@ provider = "ollama"
 adapter = "ollama_native"       # or "openai_compatible", "anthropic_native"
 # Plain HTTP exposes conversations to the network it crosses; choose it only for
 # a network you trust. It is refused for hosts that do not look local, and for
-# any profile with api_key_env unless the host is this computer.
+# any profile with api_key_env unless the host is this computer. Only the URL
+# counts, not the provider's name.
 base_url = "http://localhost:11434"
 # model = "your-model"          # needed by the active profile once enabled
 
@@ -51,7 +52,7 @@ base_url = "http://localhost:11434"
 provider = "openrouter"
 adapter = "openai_compatible"
 base_url = "https://openrouter.ai/api/v1"
-api_key_env = "OPENROUTER_API_KEY"  # name of the variable that holds the key
+api_key_env = "OPENROUTER_API_KEY"  # variable that holds the key; not NEXUS_*
 
 # Other providers follow the same pattern:
 # OpenAI:    "openai_compatible", https://api.openai.com/v1, OPENAI_API_KEY

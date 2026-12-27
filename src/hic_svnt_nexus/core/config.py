@@ -5,7 +5,7 @@ environment variables (nested with ``__``), ``NEXUS_*`` entries of a ``.env``
 file and a TOML file.
 
 Settings never contain credentials, only the names of the variables that hold
-them. ``resolve_api_key`` reads one when a provider is activated.
+them. ``resolve_api_key`` resolves the one that a provider needs, on activation.
 """
 
 import os
@@ -27,6 +27,7 @@ from pydantic import (
     SecretStr,
     StringConstraints,
     ValidationError,
+    field_validator,
     model_validator,
 )
 from pydantic_settings import (
@@ -40,7 +41,10 @@ from pydantic_settings import (
 
 DEFAULT_CONFIG_FILE = Path("config/nexus.toml")
 DEFAULT_ENV_FILE = Path(".env")
+# Reserved for settings; credentials use other names.
 ENV_PREFIX = "NEXUS_"
+# Makes Pydantic log every source's raw content, before anything is validated.
+SETTINGS_DEBUG_VARIABLE = "PYDANTIC_SETTINGS_DEBUG"
 
 DeviceId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]*$", max_length=64)]
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -135,8 +139,18 @@ class InferenceProfile(_ConfigModel):
     # The name of the variable that holds the key, never the key itself.
     api_key_env: EnvVarName | None = None
 
+    @field_validator("api_key_env")
+    @classmethod
+    def _check_api_key_env(cls, name: str | None) -> str | None:
+        # Otherwise one variable could be both a setting, which may be shown, and a key.
+        if name is not None and name.startswith(ENV_PREFIX):
+            raise _RuleError(f"{ENV_PREFIX}* variables are reserved for settings, not keys")
+        return name
+
     @model_validator(mode="after")
     def _check_base_url(self) -> Self:
+        # Judged by the endpoint alone: provider and adapter are labels, and say
+        # nothing about where the service runs.
         url = self.base_url
         if url.username is not None or url.password is not None:
             raise _RuleError("base_url must not contain credentials")
@@ -152,7 +166,7 @@ class InferenceProfile(_ConfigModel):
 
 
 def _is_loopback(host: str) -> bool:
-    """Whether traffic to ``host`` stays on this machine."""
+    """Whether ``host`` names this machine. A proxy could still carry the traffic elsewhere."""
     if host == "localhost":
         return True
     try:
@@ -164,7 +178,7 @@ def _is_loopback(host: str) -> bool:
 def _is_local_form(host: str) -> bool:
     """Whether ``host`` is written like a local address.
 
-    This catches cloud endpoints configured without TLS. It looks at the text
+    This catches public endpoints configured without TLS. It looks at the text
     only, without DNS, so it does not establish that the network is trusted.
     """
     try:
@@ -228,15 +242,25 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Pydantic calls this before it combines or logs the sources.
+        _refuse_settings_debugging()
         return init_settings, env_settings, TomlConfigSettingsSource(settings_cls)
+
+
+def _refuse_settings_debugging() -> None:
+    # Any value is refused, so that this does not depend on which ones Pydantic accepts.
+    if os.environ.get(SETTINGS_DEBUG_VARIABLE):
+        raise ConfigurationError(f"unset {SETTINGS_DEBUG_VARIABLE}: it logs raw settings")
 
 
 def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
     """Load settings from ``config_file``, the environment and an optional ``env_file``.
 
     Raises ``FileNotFoundError`` without a configuration file, and
-    ``ConfigurationError`` if any source is unreadable or invalid.
+    ``ConfigurationError`` if any source is unreadable or invalid, or if
+    Pydantic's debugging would log them.
     """
+    _refuse_settings_debugging()
     if not config_file.is_file():
         raise FileNotFoundError(f"configuration file not found: {config_file}")
     try:
@@ -271,7 +295,8 @@ def resolve_api_key(profile: InferenceProfile, env_file: Path | None) -> SecretS
 
 
 def _read_settings(config_file: Path, env_file: Path | None) -> Settings:
-    # Only our own entries go further, so that provider keys never reach Pydantic.
+    # The whole file is parsed, but only our own entries go further, so that
+    # provider keys never reach Pydantic.
     # Its names are in lower case.
     entries = {
         name.lower(): value

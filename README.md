@@ -91,9 +91,10 @@ Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are
 
 Inference profiles can be described under `[inference]`, but **no provider is implemented yet**: profiles are checked and otherwise unused, and Nexus refuses to start with `enabled = true`. `config/nexus.example.toml` and `.env.example` show the format.
 
-- **Keys** belong in the environment or in `.env`, which Git ignores but which is not encrypted. The configuration holds only the variable's name.
-- **HTTPS** is required for any host that does not look local. Plain HTTP is accepted for loopback, private addresses, single-label names, `.local` and `.home.arpa`. That check reads the URL only and doesn't make the network trustworthy: with HTTP, anyone on the path can read conversations, so using it is your decision. A profile with a key may use HTTP only on loopback.
-- **Configuration errors** give the location and the kind of error, but not the rejected value, and show names that Nexus doesn't define as `<name>`. This can't protect a secret put in a field meant to be displayed, such as a device name. Setting `PYDANTIC_SETTINGS_DEBUG` can make Pydantic log raw settings; don't use it where logs are shared.
+- **Keys** belong in the environment or in `.env`, which Git ignores but which is not encrypted. The configuration holds only the variable's name. Nexus parses the whole `.env` file, but resolves only the key of the profile being activated.
+- **Names** starting with `NEXUS_` are reserved for settings, so `api_key_env` can't refer to one.
+- **HTTPS** is required for any host that does not look local, whatever the profile's `provider` is called. Plain HTTP is accepted for loopback, private addresses, single-label names, `.local` and `.home.arpa`. That check reads the URL only and doesn't make the network trustworthy: with HTTP, anyone on the path can read conversations, so using it is your decision. A profile with a key may use HTTP only on loopback.
+- **Configuration errors** give the location and the kind of error, but not the rejected value, and show names that Nexus doesn't define as `<name>`. This can't protect a secret put in a field meant to be displayed, such as a device name. Nexus refuses to load its configuration while `PYDANTIC_SETTINGS_DEBUG` has any value, because Pydantic would log raw settings.
 
 Echo Dot Assist serves one Wyoming client at a time, so disconnect any other client, such as Home Assistant, first.
 

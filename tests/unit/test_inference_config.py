@@ -91,6 +91,8 @@ def test_profiles_may_share_provider_and_adapter() -> None:
         {"provider": "Open Router"},
         {"model": " "},
         {"api_key_env": "lower_case"},
+        {"api_key_env": "NEXUS_OPENROUTER_API_KEY"},
+        {"api_key_env": "NEXUS_INFERENCE__ENABLED"},
         {"api_key": "x"},
         {"base_url": "not a url"},
         {"base_url": "ftp://localhost"},
@@ -156,6 +158,14 @@ def test_allows_http_with_key_on_loopback(host: str) -> None:
 def test_requires_https_with_key_elsewhere(host: str) -> None:
     with pytest.raises(ValidationError, match="must use https"):
         InferenceProfile.model_validate(CLOUD | {"base_url": f"http://{host}"})
+
+
+@pytest.mark.parametrize("provider", ["openai", "ollama"])
+def test_http_depends_on_the_endpoint_not_the_provider(provider: str) -> None:
+    profile = OLLAMA | {"provider": provider, "adapter": "openai_compatible"}
+    InferenceProfile.model_validate(profile | {"base_url": "http://192.168.1.2:8080"})
+    with pytest.raises(ValidationError, match="must use https"):
+        InferenceProfile.model_validate(profile | {"base_url": "http://example.com"})
 
 
 # Source precedence
@@ -382,16 +392,100 @@ def test_errors_locate_the_problem(files: tuple[Path, Path]) -> None:
         load_settings(*files)
 
 
-def test_settings_never_hold_keys(
-    files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_reserved_key_name_is_rejected_without_showing_it(
+    files: tuple[Path, Path], caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Even Pydantic's own debug output, which shows raw settings, has no provider keys."""
+    files[0].write_text(
+        '[inference.profiles.a]\nprovider = "a"\nadapter = "openai_compatible"\n'
+        f'base_url = "https://example.com"\napi_key_env = "NEXUS_{SECRET.upper()}"'
+    )
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(*files)
+    assert str(caught.value) == (
+        "inference.profiles.<name>.api_key_env: "
+        "NEXUS_* variables are reserved for settings, not keys"
+    )
+    assert_hidden(caught.value, caplog)
+
+
+# Where a key might be entered by mistake: configuration file, dotenv file, process variables.
+MISPLACED_KEYS = [
+    (f'[inference.profiles.a]\napi_key = "{SECRET}"', "", {}),
+    (f'[inference.profiles.{SECRET}]\nmodel = "x"', "", {}),
+    ("", f"NEXUS_INFERENCE__PROFILES__A__API_KEY={SECRET}", {}),
+    ("", f"NEXUS_INFERENCE__PROFILES__{SECRET.upper()}__MODEL=x", {}),
+    ("", "", {"NEXUS_INFERENCE__PROFILES__A__API_KEY": SECRET}),
+    ("", "", {f"NEXUS_INFERENCE__PROFILES__{SECRET.upper()}__MODEL": "x"}),
+]
+
+
+@pytest.mark.parametrize(("toml", "dotenv", "process"), MISPLACED_KEYS)
+@pytest.mark.parametrize("guarded", [False, True])
+def test_settings_debugging_is_refused_before_it_logs(
+    files: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    toml: str,
+    dotenv: str,
+    process: dict[str, str],
+    guarded: bool,
+) -> None:
+    """Without the guard, Pydantic logs the key. If that ever stops, the guard can go."""
+    files[0].write_text(toml)
+    files[1].write_text(dotenv)
+    for name, value in process.items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("PYDANTIC_SETTINGS_DEBUG", "1")
+    caplog.set_level(logging.DEBUG)
+    if not guarded:
+        monkeypatch.setattr(config, "_refuse_settings_debugging", lambda: None)
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(*files)
+    assert (SECRET in caplog.text.lower()) is not guarded
+    if guarded:
+        assert "unset PYDANTIC_SETTINGS_DEBUG" in str(caught.value)
+        assert_hidden(caught.value, caplog)
+
+
+def test_settings_debugging_is_refused_when_constructing_settings(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("PYDANTIC_SETTINGS_DEBUG", "1")
+    monkeypatch.setenv("NEXUS_APP_NAME", SECRET)
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(ConfigurationError, match="unset PYDANTIC_SETTINGS_DEBUG"):
+        Settings()
+    assert SECRET not in caplog.text
+
+
+@pytest.mark.parametrize(("value", "refused"), [("true", True), ("0", True), ("", False)])
+def test_any_settings_debugging_value_is_refused(
+    files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, value: str, refused: bool
+) -> None:
+    monkeypatch.setenv("PYDANTIC_SETTINGS_DEBUG", value)
+    if refused:
+        with pytest.raises(ConfigurationError, match="unset PYDANTIC_SETTINGS_DEBUG"):
+            load_settings(*files)
+    else:
+        load_settings(*files)
+
+
+def test_settings_debugging_in_dotenv_has_no_effect(
+    files: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    files[1].write_text(f"PYDANTIC_SETTINGS_DEBUG=1\nNEXUS_APP_NAME={SECRET}")
+    load_settings(*files)
+    assert SECRET not in caplog.text
+
+
+def test_settings_never_hold_keys(
+    files: tuple[Path, Path], caplog: pytest.LogCaptureFixture
+) -> None:
     caplog.set_level(logging.DEBUG)
     files[1].write_text(f"OPENROUTER_API_KEY={SECRET}\nUNRELATED={SECRET}\nmalformed '{SECRET}")
     settings = load_settings(*files)
     logging.getLogger("test").info("%s %r", settings, settings)
-    assert "Resolving settings" in caplog.text
     shown = caplog.text + settings.model_dump_json() + repr(settings.model_dump())
     assert SECRET not in shown
 

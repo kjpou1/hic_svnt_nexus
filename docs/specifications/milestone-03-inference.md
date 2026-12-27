@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoint 03.1A is implemented and awaits independent review; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoint 03.1A is implemented, with corrections from its first independent review, and awaits acceptance; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -87,7 +87,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | Checkpoint | Learning objective | Deliverable | Status |
 | --- | --- | --- | --- |
 | 03.0 | Understand the current async harness | Learning note, reference provenance and execution architecture review | Studied; verify documentation checkpoint |
-| 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Implemented; awaiting independent review |
+| 03.1A | Provider configuration and secrets | Typed settings, environment policy, safe templates and tests | Implemented; corrections awaiting review |
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Planned |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Planned |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Planned |
@@ -121,19 +121,21 @@ Understand how provider connections are configured independently of the models a
 - Require a model only for the active profile, and only when inference is enabled.
 - Separate a configured profile from an implemented adapter. Disabled or unused profiles may exist as examples without making network calls or requiring keys.
 - Configuration-only setup must not instantiate a client or activate an inference execution path. While inference is not yet implemented, no configuration may falsely report it as operational. Enabling inference before an adapter is implemented must be refused with a safe message. The refusal belongs to `NexusRuntime`, which every entry point constructs, not to the command line.
-- Treat endpoint configuration as deployment-controlled, not an arbitrary per-request value. Cloud endpoints must use HTTPS. Plain HTTP is an intentional local deployment choice, accepted only for loopback, private IP addresses, single-label hostnames, `.local` and `.home.arpa`. These are checks of the URL text, without DNS; they do not establish network trust. A profile with a credential reference must use HTTPS, except on loopback (`localhost`, `127.0.0.0/8`, `::1`), whose traffic does not leave the machine. Reject embedded credentials, query/fragment components and malformed URLs. Do not send credentials to a different origin because of redirects or arbitrary configuration changes.
+- Treat endpoint configuration as deployment-controlled, not an arbitrary per-request value. The HTTPS policy depends on the configured endpoint, not on the provider label: a provider or adapter name says nothing about where a service runs. HTTPS is required unless the host has a local form. Plain HTTP is an intentional local deployment choice, accepted only for loopback, private IP addresses, single-label hostnames, `.local` and `.home.arpa`. These are checks of the URL text, without DNS; they do not establish network trust. A profile with a credential reference must use HTTPS, except on loopback (`localhost`, `127.0.0.0/8`, `::1`), which names the machine itself. Reject embedded credentials, query/fragment components and malformed URLs. Do not send credentials to a different origin because of redirects or arbitrary configuration changes. Validation cannot ensure that: redirects and proxies, including proxies set through the environment, decide where a request really goes, even for a loopback URL. Each adapter checkpoint must define and test both.
 - Use backend-controlled secret resolution. Do not store API key values in TOML, frontend storage, browser payloads, logs or generated example files.
 - Actual process environment values take precedence over dotenv values for referenced keys and `NEXUS_*` settings. A key that is present but empty counts as missing and does not fall through to dotenv. Missing optional dotenv file must not break existing startup.
 - Settings, including endpoints, have one source order: explicit settings > `NEXUS_*` process environment > `NEXUS_*` dotenv entries > TOML > defaults. Endpoints are overridden through their setting, such as `NEXUS_INFERENCE__PROFILES__OLLAMA__BASE_URL`; conventional names such as `OLLAMA_BASE_URL` are not read, so there is no second source for the same value. There is no default endpoint and no silent fallback to a different provider.
 - Restrict dotenv loading to expected configuration/environment references; do not import arbitrary variables into global process state. Do not execute or source dotenv as shell code. Use its values literally, without `${NAME}` interpolation.
+- Reserve `NEXUS_*` for settings. Reject an `api_key_env` in that namespace, without showing it, so that no variable is both a setting and a credential.
+- Refuse to load configuration while `PYDANTIC_SETTINGS_DEBUG` has any value, since Pydantic would log the raw content of every source before validation. This applies to `load_settings` and to constructing `Settings` directly.
 - Read dotenv with `python-dotenv`, already installed through `pydantic-settings` and approved as a direct dependency.
-- Resolve credentials only while activating the active profile, so not at all in this checkpoint; missing credentials for an unused cloud example must not break deterministic or local-only use.
+- Resolve credentials only while activating the active profile, so not at all in this checkpoint. The dotenv file is parsed as a whole, both for settings and for a key; what is limited is which credential is resolved and passed on. Missing credentials for an unused cloud example must not break deterministic or local-only use.
 - Report parsing and validation failures as errors that contain only known field names, positions, error types and fixed messages. Names that Nexus does not define, including profile names, are hidden, since a secret may have been entered as a name. The original error must not be attached, because its structured form holds the rejected values. This does not extend to arbitrary operator-controlled strings, such as device names, elsewhere in the application.
 - Do not change runtime binding, authentication, rate limiting, device connection settings or existing transport semantics.
 
 ### Validation, activation and credential resolution
 
-| Stage | When | Checks | Reads keys? | In 03.1A |
+| Stage | When | Checks | Resolves a key? | In 03.1A |
 | --- | --- | --- | --- | --- |
 | Validation | Every startup | Types, names, URLs, active profile, model if enabled | No | Implemented |
 | Activation | Constructing the runtime, if enabled | An adapter exists; later builds its client | Triggers resolution | Always refuses |
@@ -177,7 +179,9 @@ api_key_env = "OPENROUTER_API_KEY"
 - `adapter` is `ollama_native`, `openai_compatible` or `anthropic_native`. None is implemented.
 - `base_url` is required and includes any version prefix.
 - Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
-- `api_key_env` matches `^[A-Z][A-Z0-9_]*$`.
+- `api_key_env` matches `^[A-Z][A-Z0-9_]*$` and does not start with `NEXUS_`.
+
+The rationale is recorded in [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md), which is proposed.
 
 OpenAI and Anthropic are documented as future profile examples. The sample must not imply that they are implemented. Do not introduce a model catalog, database or generic plugin system.
 
@@ -269,4 +273,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** independent review of the implemented checkpoint 03.1A. No model integration, provider implementation or AgentEngine modification yet.
+**Current authorization:** independent review of the corrected checkpoint 03.1A. No model integration, provider implementation or AgentEngine modification yet.
