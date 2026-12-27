@@ -597,6 +597,8 @@ Other error bodies are not read. Other exceptions propagate unchanged, because t
 
 **Resources.** The response is closed before `InferenceFinished`, and after failure, cancellation or an early stop by the consumer. An error while closing after a failure or cancellation is logged by type and does not replace it.
 
+**Live evidence.** In [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md), Kenneth ran the adapter against a local Ollama with `qwen3.5:4b`. Three sequential requests, one cold and two warm, ended with `stop`, text and complete measurements. This supplements the automated tests, which use scripted responses only. It covers the successful path, without truncation, thinking, errors, cancellation or concurrency, and is not part of any automated check. The executed revision was not recorded.
+
 **Limitations until later stages**
 
 - No admission limit and no overall deadline (03.2B.3). A service that keeps sending something, such as blank lines, can hold an invocation open.
@@ -740,4 +742,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** stage 03.2B.2, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1. It is committed as a review checkpoint and not accepted yet. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference, inference activation or AgentEngine modification yet.
+**Current authorization:** stage 03.2B.2, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1. It is committed as a review checkpoint and not accepted yet. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.

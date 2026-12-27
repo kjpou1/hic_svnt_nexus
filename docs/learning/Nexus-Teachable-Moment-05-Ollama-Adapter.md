@@ -303,7 +303,7 @@ The configuration had already validated the options. But `model_copy(update=...)
 
 ### Try it
 
-**Not run by Claude against Ollama.** It was run only against a local stub server, with another port. It needs a running Ollama with `qwen3.5:4b`. Run it from the repository, for example as a temporary file with `uv run python example.py`.
+**Not run by Claude against Ollama**, only against a local stub server with another port. Kenneth ran a longer version against Ollama; see [the first real responses](#the-first-real-responses). It needs a running Ollama with `qwen3.5:4b`. Run it from the repository, for example as a temporary file with `uv run python example.py`.
 
 ```python
 import asyncio
@@ -368,11 +368,25 @@ The example has two time limits. `read=30` ends a silence of 30 seconds, and `wa
 
 The first run may have to load the model, during which Ollama may be silent. If it ends with `InferenceError: timeout`, run it again and note both times: this is evidence for the first limit.
 
+### The first real responses
+
+In [EXP-004](experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md), Kenneth ran the adapter against his local Ollama: one cold request and two warm ones with the same input. All three ended with `stop`, 50 pieces of text and complete measurements.
+
+| | Cold | Warm 1 | Warm 2 |
+|---|---:|---:|---:|
+| First text | 1347 ms | 140 ms | 37 ms |
+| Whole invocation, measured by the client | 1938 ms | 736 ms | 633 ms |
+| Model load, reported by Ollama | 1218 ms | 1 ms | 1 ms |
+
+This is a different kind of evidence from the automated tests. The tests prove that the adapter follows its rules, also in situations that are hard to provoke. They cannot prove that Ollama sends what we scripted. The experiment shows that it does, for one successful kind of request. It says nothing about truncation, thinking, errors or cancellation.
+
+The normalized timings already explain something: the cold request was slow because of loading, not because of generation, which took about 0.6 s each time.
+
 ### What is implemented, and what is not
 
 | Subject | Now | Later |
 |---|---|---|
-| Request, stream, outcome, errors | Implemented; tested with scripted responses | Real responses: 03.2B.4 |
+| Request, stream, outcome, errors | Implemented; tested with scripted responses, and the successful path also live (EXP-004) | Captured real responses and failures: 03.2B.4 |
 | Closing the response | On every path; an error while closing at the normal end is not translated yet | Translated and limited in time, both mandatory: 03.2B.3 |
 | Time limits | Network timeouts of the client | Read inactivity (30 s proposed) and whole invocation (120 s proposed): 03.2B.3 |
 | Credentials | Profiles with `api_key_env` are refused | Not planned yet |
