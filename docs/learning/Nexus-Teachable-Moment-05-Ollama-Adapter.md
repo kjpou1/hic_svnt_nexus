@@ -154,7 +154,7 @@ What to notice:
 
 - **Split first, decode later.** In UTF-8, the byte `\n` never occurs inside another character. Splitting bytes is therefore safe, and each complete line can be decoded at once. Decoding chunks would need extra care for characters cut in two.
 - **The second case has no error.** The text stops between two records, and every record is valid. Only the missing `done` shows that the answer is incomplete, and only the adapter knows what `done` means. Framing and completion are separate questions.
-- **Without a limit, a line without an end fills the memory.** The parser checks before it stores, so it never keeps more than the limit.
+- **Without a limit, a line without an end fills the memory.** The parser checks before it copies, so it never keeps more than the limit. See [the review](#corrections-from-the-independent-review) for how the first version got this wrong.
 - **The result does not depend on the chunks.** Records before an error are always delivered. A function that returned a list for each chunk would lose them if they happened to share a chunk with the error.
 
 ### Why `json.loads()` is not strict enough
@@ -165,6 +165,7 @@ Trying it with Python 3.12 showed:
 |---|---|---|
 | Bytes in UTF-16, or with a byte order mark | Accepted | Refused; the bytes are decoded as UTF-8 first |
 | `NaN`, `Infinity` | Accepted, although they are not JSON | Refused |
+| `{"done":false,"done":true}` | Accepted; the last value wins | Refused |
 | 50,000 nested objects | `RecursionError`, which is not a `ValueError` | Refused like other malformed records |
 
 A `JSONDecodeError` also keeps the whole record in its `doc` attribute. The parser raises its own error after leaving the `except` block, so that no conversation text travels with it. This is the same lesson as in Teachable Moment 04.
@@ -175,11 +176,23 @@ The parser could have been an object with `feed()` and `finish()`. That is easie
 
 The price is one more generator to close. The adapter owns the HTTP response, so the adapter must close it. Closing the parser does not.
 
+### Corrections from the independent review
+
+The review and an experiment by Kenneth (EXP-003) found two defects in the first version. Both had passed all tests.
+
+**A check that came too late.** The first version called `_extend(line, chunk[start:end], limit)`, and `_extend` checked the length. This looks like "check, then store". But Python evaluates arguments first, and a slice of `bytes` is a copy. With a limit of 64 bytes and an input of 8 MiB, the review measured 8,389,613 bytes of additional allocation, and Kenneth 8,390,077. The record was refused correctly, after it had been copied.
+
+The corrected version passes the positions and slices only after the check. The regression test measures memory with `tracemalloc`, because the result alone never showed the problem. It also covers an oversized record that follows a valid one. A chunk that consists only of the oversized record, without `\n`, did not show the defect: Python returns the same object for a slice of a whole `bytes` object.
+
+The limit applies to what the parser copies. The network library has already allocated the chunk.
+
+**A record with two answers.** `{"done":false,"done":true}` is accepted by Python, which keeps the last value. Another program may keep the first. For the field that decides whether an answer is complete, guessing is not acceptable. The parser now refuses repeated keys at any depth, also when one is written with an escape, such as `"\u0061"` for `"a"`.
+
 ### What this stage does not show
 
 - No request was sent. The payload matches the one recorded in Teachable Moment 03, but its variants were not tried with Ollama.
 - The parser was tested with synthetic input. Whether Ollama sends blank lines, unescaped separators or a last line without `\n` is unknown.
-- Half of a character, written as the escape `"\ud83d"`, passes the parser, although the text cannot be encoded as UTF-8 later. Where to validate it is an open question for 03.2B.2.
+- Half of a character, written as the escape `"\ud83d"`, passes the parser, although the text cannot be encoded as UTF-8 later. The adapter must reject such text before it yields a `TextDelta`; that belongs to 03.2B.2.
 - Nothing here interprets a record, maps an error, limits concurrency or releases a connection.
 
 ### Knowledge check

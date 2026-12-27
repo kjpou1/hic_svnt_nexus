@@ -519,8 +519,8 @@ num_ctx = 4096
 
 1. Only the byte `\n` ends a record. U+0085, U+2028 and U+2029 are text. Chunk boundaries have no meaning, even inside a character.
 2. Empty lines and lines with only JSON whitespace are skipped.
-3. Every other line must be one JSON object in UTF-8. Other JSON values, invalid UTF-8, a byte order mark, `NaN`, `Infinity` and excessive nesting are errors.
-4. The caller sets the longest permitted line in bytes, without its `\n`. The parser never keeps more than that between chunks.
+3. Every other line must be one JSON object in UTF-8. Other JSON values, invalid UTF-8, a byte order mark, `NaN`, `Infinity` and excessive nesting are errors. So is an object that repeats a key, at any depth, even with equal values: `{"done":false,"done":true}` is ambiguous, and Python would silently keep the last value. Keys are compared after their escapes are resolved.
+4. The caller sets the longest permitted line in bytes, without its `\n`. The length is checked before anything is copied, so the parser never copies more than that from a chunk for one record, or keeps more between chunks. The chunk itself was already allocated by its source, so its size is not limited here.
 5. The last record may lack its `\n`; see the policy below. Input that ends inside a record is an error.
 6. The first violation ends the stream with `NdjsonError`, after every earlier record was delivered. The message is a fixed text, and no original error is attached.
 7. Errors and cancellation from the source of the chunks propagate unchanged. Closing that source is up to the caller.
@@ -553,10 +553,10 @@ Stage 03.2B.3 decides the name and place of the setting. Where the closure recor
 | After the terminal record | Open for 03.2B.2 and 03.2B.3 |
 | Evidence on output limits and completion reasons | Open for 03.2B.4 |
 
-Further questions for the next stages:
+Further questions and requirements for the next stages:
 
 - **Record limit (03.2B.2).** Choose the value that the adapter gives the parser. No recorded evidence shows the longest record that Ollama sends.
-- **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. Decide where such text is validated, and whether it is refused as `invalid_response`, replaced, or joined when the two halves arrive in separate records. Until then it is **not validated**. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
+- **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. **Decided:** the adapter must reject invalid visible text before it yields a `TextDelta`. This is deferred to 03.2B.2 on purpose, because only the adapter knows which field holds visible text. Until then it is **not validated**. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
 
 ## 7. Later design constraints — not yet detailed contracts
 

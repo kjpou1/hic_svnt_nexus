@@ -1,6 +1,7 @@
 """Framing and record validation of newline-delimited JSON."""
 
 import json
+import tracemalloc
 from collections.abc import AsyncIterator
 
 import pytest
@@ -11,6 +12,7 @@ SECRET = "skmarker5ecret"
 MALFORMED = "not a JSON object"
 TRUNCATED = "ended inside a record"
 TOO_LONG = "too long"
+REPEATED = "repeats a key"
 
 
 async def send(*chunks: bytes) -> AsyncIterator[bytes]:
@@ -125,12 +127,42 @@ async def test_malformed_record_ends_the_stream(line: bytes, size: int) -> None:
     assert MALFORMED in str(error)
 
 
-@pytest.mark.parametrize("data", [f'{{"{SECRET}'.encode(), f'{{"a":"{SECRET}"\n'.encode()])
+@pytest.mark.parametrize(
+    "data",
+    [
+        f'{{"{SECRET}'.encode(),
+        f'{{"a":"{SECRET}"\n'.encode(),
+        f'{{"{SECRET}":1,"{SECRET}":2}}\n'.encode(),
+    ],
+)
 async def test_errors_do_not_hold_the_content(data: bytes) -> None:
     _, error = await read_until_error(data)
     assert SECRET not in f"{error!r}"
     assert error.__cause__ is None
     assert error.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b'{"done":false,"done":true}',
+        b'{"done":true,"done":true}',
+        b'{"message":{"content":"a","content":"b"}}',
+        b'{"list":[{"a":1,"a":2}]}',
+        # The same key, once written as an escape.
+        b'{"a":1,"\\u0061":2}',
+    ],
+)
+@pytest.mark.parametrize("end", [b"\n", b""])
+async def test_repeated_keys_are_refused(line: bytes, end: bytes) -> None:
+    records, error = await read_until_error(b'{"first":1}\n' + line + end)
+    assert records == [{"first": 1}]
+    assert REPEATED in str(error)
+
+
+async def test_a_key_may_occur_in_different_objects() -> None:
+    line = b'{"a":{"a":1},"b":[{"a":1},{"a":1}],"A":1}\n{"a":1}\n'
+    assert await read(line) == [{"a": {"a": 1}, "b": [{"a": 1}, {"a": 1}], "A": 1}, {"a": 1}]
 
 
 # Size
@@ -144,6 +176,22 @@ async def test_record_size_is_bounded_in_bytes(size: int) -> None:
     records, error = await read_until_error(*data, limit=len(line) - 1)
     assert records == []
     assert TOO_LONG in str(error)
+
+
+@pytest.mark.parametrize("before", [b"", b'{"a":1}\n', b'{"a":'])
+@pytest.mark.parametrize("end", [b"\n", b""])
+async def test_oversized_record_is_refused_without_copying_it(before: bytes, end: bytes) -> None:
+    size = 8 * 1024 * 1024
+    chunk = before + b"x" * size + end
+    tracemalloc.start()
+    try:
+        _, error = await read_until_error(chunk, limit=64)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert TOO_LONG in str(error)
+    # The chunk itself was allocated before. The margin is for the test's own objects.
+    assert peak < size / 8
 
 
 async def test_endless_record_is_refused_without_reading_on() -> None:
