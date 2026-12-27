@@ -3,7 +3,7 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.2B — Native Ollama adapter  
-**Status:** Living learning document, extended as each stage is completed. Stage 03.2B.1 is implemented and awaits independent review. The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
+**Status:** Living learning document, extended as each stage is completed. Stage 03.2B.1 was accepted on 2026-12-27; see its [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b1). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
 
 | Stage | Subject | Here |
 |---|---|---|

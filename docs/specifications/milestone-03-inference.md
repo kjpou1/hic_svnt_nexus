@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A are accepted; stage 03.2B.1 is implemented and awaits review; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1 are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -467,8 +467,8 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 
 | Stage | Content | Status |
 | --- | --- | --- |
-| 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Implemented; awaiting independent source-code review |
-| 03.2B.2 | Native streaming adapter and error normalization | Planned |
+| 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
+| 03.2B.2 | Native streaming adapter and error normalization | Authorized 2026-12-27 |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Planned |
 | 03.2B.4 | Live experiments, fixture capture and replay | Planned |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned |
@@ -560,6 +560,37 @@ Further questions and requirements for the next stages:
 - **Record limit (03.2B.2).** Choose the value that the adapter gives the parser. No recorded evidence shows the longest record that Ollama sends.
 - **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. **Decided:** the adapter must reject invalid visible text before it yields a `TextDelta`. This is deferred to 03.2B.2 on purpose, because only the adapter knows which field holds visible text. Until then it is **not validated**. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
 
+### Closure record for 03.2B.1
+
+Accepted by Kenneth Pouncey on 2026-12-27, after the final independent review of `189c104aaa32851de6c6efeefae71571e7d19a70`, which had no blocking findings.
+
+| Commit | Content |
+| --- | --- |
+| `4fc43920efdf0089a412dae78e0b99891b5972da` | Original implementation |
+| `a9c81c6d9c638c18531d35769c52274461b92e79` | Corrections from the review: length check before copying, and refusal of repeated keys; the accepted source code |
+| `189c104aaa32851de6c6efeefae71571e7d19a70` | [EXP-003](../learning/experiments/EXP-003-Request-Translation-and-NDJSON-Framing.md) and links to it; the reviewed version |
+
+**Implementation validation**, run by Claude on the reviewed version: Ruff lint and format passed, Pyright reported 0 errors and 0 warnings, and 525 standard tests passed, with the existing `audioop` deprecation warning from `wyoming`.
+
+**Independent verification**, as reported by the reviewer. It was targeted; the full test suite was not rerun.
+
+| Subject | Result |
+| --- | --- |
+| Repeated keys | All 10 rejection cases passed |
+| Oversized input | Over six cases, peak additional allocation fell from 8,390,715 bytes to 2,853 bytes |
+| Behaviour to preserve | Valid Unicode, fragmented records and complete final objects without a newline remained supported |
+
+**Experiment.** Kenneth ran the script of EXP-003 before and after the corrections. Peak additional allocation fell from 8,390,077 to 1,468 bytes. These figures come from a different probe than the reviewer's.
+
+**Not performed:** browser tests, validation on physical devices, and any request to an inference service.
+
+**Known limitations**
+
+- The code is not used by the application. The tests use synthetic input, not bytes captured from Ollama.
+- Escaped surrogates in visible text are not validated until 03.2B.2.
+- The parser limits what it copies, not the size of the chunks it receives.
+- Options are immutable at runtime, but Pyright does not report assignments to them.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -622,4 +653,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** stage 03.2B.1 only, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A. Stages 03.2B.2 to 03.2B.5 require explicit authorization. No HTTP adapter, inference activation or AgentEngine modification yet.
+**Current authorization:** stage 03.2B.2, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1. Its implementation stays uncommitted until it has been reviewed. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference, inference activation or AgentEngine modification yet.

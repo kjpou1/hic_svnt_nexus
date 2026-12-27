@@ -587,4 +587,4 @@ Both peaks are 312 bytes lower than Kenneth's. The cause was not determined. The
 
 **Not checked:** ChatGPT's separate measurement and its Python 3.13 environment. This rerun is by the author of the corrections and does not replace the independent review.
 
-Checkpoint 03.2B.1 has no closure record yet, because it has not been accepted. The specification therefore links this experiment from its section on the stage.
+Stage 03.2B.1 was accepted after this review; its [closure record](../../specifications/milestone-03-inference.md#closure-record-for-032b1) refers to this experiment.
