@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.3 are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.4 are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -97,6 +97,14 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Planned |
 | 03.5 | Frontend streaming | Provisional text, terminal results, failures, stop behaviour | Planned |
 | 03.6 | Evaluation and validation | Repeatable language/behaviour evaluations, regression suite and hardware independence | Planned |
+
+**Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
+
+1. **Next: minimal frontend and AgentEngine integration.** It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
+2. **Directly afterwards: telemetry and observability**, stage 03.2B.5.
+3. **Deferred:** advanced context management and other enhancements, as recorded in the [register of deferred work](../roadmap/deferred-work.md).
+
+Each step still needs its own design, authorization and review. The acceptance criteria in section 8 are unchanged.
 
 Checkpoint order is provisional after 03.1A. Security and reliability required by a component are to be implemented with that component, not deferred merely because a later checkpoint covers integration.
 
@@ -471,7 +479,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
-| 03.2B.4 | Live experiments, fixture capture and replay | In final review, not accepted. See [EXP-005](../learning/experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md), [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md) and [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) |
+| 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned; rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
@@ -766,6 +774,51 @@ Accepted by Kenneth Pouncey on 2026-12-27, after completion of the independent r
 
 The runtime does not construct the adapter, and enabled inference stays refused.
 
+### Closure record for 03.2B.4
+
+Accepted by Kenneth Pouncey on 2026-12-27.
+
+| Commit | Content |
+| --- | --- |
+| `c88244ecee9ad6e8460b50590153252260f200c0` | Tooling: configuration-driven inference probe, response capture, reviewed promotion of captures, and live experiments, with their tests |
+| `65fcb7eb1812b873a0410b5ff1a71c58aab63e74` | [Register of deferred work](../roadmap/deferred-work.md), and the rescheduling of observability |
+| `cf6d40c6002461c8390ee51ab78f67359ac65d68` | Five approved fixtures from real responses, and deterministic replay tests |
+| `59e6854f21cc30013c206544179783d866f6d03b`, `ce6d01dcf2b275ff4edeaf08572b2de1db085883` | First version of the experiment records, and follow-up investigations |
+| `8592d5ed6e2edd97c8e95af3cf31bd4a6704fee1` | Terminal evidence, and the measurements of EXP-006 and EXP-007; the accepted version |
+
+The stage changed no production source: `src/` is identical to its baseline, `bbc9b70e4c9914483cbf181c9249eea496ed8b4f`. The tooling is in `scripts/`. It reads the configuration through `load_settings()` and does not start the runtime.
+
+**Fixtures:** `answer`, `truncated`, `thinking`, `thinking-truncated` and `missing-model`, in `tests/fixtures/captures/ollama/`. Each has the exact body bytes, its provenance, and an expected result that was derived without the adapter and approved by Kenneth. The synthetic tests remain.
+
+**Live evidence.** Kenneth ran all requests, against Ollama 0.40.21 with `qwen3.5:4b`.
+
+| Record | Established | Not established |
+| --- | --- | --- |
+| [EXP-005](../learning/experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md) | How thinking, truncation and a missing model appear in real responses. Thinking can use up the output limit | A comparison of thinking modes; the longest record that Ollama sends |
+| [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md) | Admission, immediate refusal and reuse of a place work live. Four admitted requests were generated one after another in one run, and together in a later one | The cause of the serialization |
+| [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) | A cold start succeeded with the default `read_timeout`. With 0.3 s, 20 attempts in a row timed out. New requests succeeded after a cancellation | Whether Ollama stops computing after a cancellation; recovery on the same client after a timeout |
+
+**Implementation validation**, as reported by Claude and not rerun for this documentation-only closure: Ruff lint and format passed, Pyright reported 0 errors, and 919 standard tests passed, with the known `audioop` deprecation warning from `wyoming`. The figures of EXP-006 and EXP-007 were compared with the terminal evidence again for this closure, without a discrepancy.
+
+**Not performed:** browser tests, validation on physical devices, and an `overall_timeout` during a real answer.
+
+**Known limitations**
+
+- The live evidence comes from one computer, one model and one session. It is not a benchmark.
+- The terminal evidence is a consolidated copy, not a direct shell log. The revision of the runs for EXP-006 and EXP-007 was not printed.
+- Tool calls, malformed records and errors within a stream are still tested with synthetic records only. The tooling cannot turn an error within a stream into a fixture.
+- The record limit of 1 MiB remains provisional.
+
+**Open follow-up issues.** Acceptance resolves none of them. They are scheduled after integration, with telemetry; see the [register](../roadmap/deferred-work.md#follow-up-investigations).
+
+| Issue | Subject |
+| --- | --- |
+| [#5](https://github.com/kjpou1/hic_svnt_nexus/issues/5) | Intermittent serialization of generations |
+| [#6](https://github.com/kjpou1/hic_svnt_nexus/issues/6) | Throughput and upstream computation after a cancellation |
+| [#7](https://github.com/kjpou1/hic_svnt_nexus/issues/7) | Recovery on the same client after a timeout |
+
+**Requirements before runtime activation** are unchanged. All those in the [closure record for 03.2B.3](#closure-record-for-032b3) remain in force: stalled consumers, exhaustion of the connection pool, and cooperative cancellation. Issue #7 does not replace the one about the connection pool. The runtime does not construct the adapter, and enabled inference stays refused.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -828,4 +881,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.3. Stages 03.2B.4 and 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.4. Minimal integration is next in the delivery order, but it and stage 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.

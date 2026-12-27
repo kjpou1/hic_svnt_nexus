@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Checkpoint:** Milestone 03, stage 03.2B.4
-- **Status:** Live investigation concluded. **Whether Ollama stops computing after a cancellation is not established, and recovery on the same client was not demonstrated.** This record does not accept the checkpoint.
+- **Status:** Live investigation concluded. **Whether Ollama stops computing after a cancellation is not established, and recovery on the same client was not demonstrated.** Acceptance of the checkpoint is recorded in the [specification](../../specifications/milestone-03-inference.md#closure-record-for-032b4), and does not resolve this.
 - **Operator:** Kenneth Pouncey. Analysis: Claude, without further requests.
 - **Evidence:** [Terminal evidence](EXP-006-007-Terminal-Evidence.txt), sections 2, 3, 5 and 7: a consolidated copy of the output, not a direct shell log. The revision of these runs was not printed.
 

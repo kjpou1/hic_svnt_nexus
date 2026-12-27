@@ -1,8 +1,8 @@
 # EXP-005 — Thinking, Truncation and Captured Responses
 
 - **Date:** 2026-12-27
-- **Checkpoint:** Milestone 03, stage 03.2B.4, which is still in progress
-- **Status:** Captures performed, reviewed and approved as fixtures by Kenneth. This record does not accept the checkpoint.
+- **Checkpoint:** Milestone 03, stage 03.2B.4
+- **Status:** Captures performed, reviewed and approved as fixtures by Kenneth. Acceptance of the checkpoint is recorded in the [specification](../../specifications/milestone-03-inference.md#closure-record-for-032b4).
 - **Operator:** Kenneth Pouncey. Analysis: Claude, from the stored captures and without further requests.
 - **Revision:** `65fcb7eb1812b873a0410b5ff1a71c58aab63e74`, clean working tree, recorded by the capture tool
 - **Evidence:** [`tests/fixtures/captures/ollama/`](../../../tests/fixtures/captures/ollama/), with the exact body bytes and their provenance

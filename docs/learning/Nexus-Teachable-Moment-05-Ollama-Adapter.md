@@ -3,15 +3,15 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.2B — Native Ollama adapter  
-**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1, 03.2B.2 and 03.2B.3 were accepted on 2026-12-27. See the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1), [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2) and [03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
+**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1 to 03.2B.4 were accepted on 2026-12-27. See the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1), [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2), [03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3) and [03.2B.4](../specifications/milestone-03-inference.md#closure-record-for-032b4). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
 
 | Stage | Subject | Here |
 |---|---|---|
 | 03.2B.1 | Options, request translation, NDJSON parsing | [Section 2](#2-stage-032b1--foundations-without-a-network) |
 | 03.2B.2 | Streaming adapter and error normalization | [Section 3](#3-stage-032b2--the-streaming-adapter) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | [Section 4](#4-stage-032b3--limits-cancellation-and-cleanup) |
-| 03.2B.4 | Live experiments, fixture capture and replay | In final review: [EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) |
-| 03.2B.5 | Observability and optional LangSmith integration | Not started |
+| 03.2B.4 | Live experiments, fixture capture and replay | [What the live experiments added](#stage-032b4--what-the-live-experiments-added); [EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) |
+| 03.2B.5 | Observability and optional LangSmith integration | Not started; follows directly after minimal integration |
 
 > **The overarching lesson is that an agent harness is as much about resource and execution lifecycle management as it is about interacting with language models.**
 >
@@ -518,6 +518,17 @@ The stage was accepted with its limitations, not because it has none. Three of t
 3. Why does each step have two limits?
 4. An answer is complete, but closing fails. Why is this not a success?
 5. A consumer stops reading for an hour. Which resources are held, and who can release them?
+
+### Stage 03.2B.4 — what the live experiments added
+
+This stage was accepted on 2026-12-27. It changed nothing in the adapter. It added a [probe](../../scripts/inference_probe.py), a way to capture real responses, and tests that replay five of them.
+
+- **A valid stream may hold no answer.** In [EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md), thinking used up the output limit. The response was complete, and there was nothing to show.
+- **Admitted does not mean served.** In [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), four admitted requests once waited for each other at the service, and later ran together. We do not know why.
+- **Letting go does not prove that the other side stops.** [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) could not decide whether Ollama goes on computing after a cancellation. An inconclusive result is a result, and is recorded as one.
+- **An expected result needs its own source.** The replay tests compare the adapter with results that were derived without it. Otherwise it would only agree with itself.
+
+Three questions remain open as issues [#5](https://github.com/kjpou1/hic_svnt_nexus/issues/5), [#6](https://github.com/kjpou1/hic_svnt_nexus/issues/6) and [#7](https://github.com/kjpou1/hic_svnt_nexus/issues/7), and all requirements before activation still apply. Next comes a minimal integration with the engine and the frontend, then observability.
 
 ## 5. The overarching lesson
 

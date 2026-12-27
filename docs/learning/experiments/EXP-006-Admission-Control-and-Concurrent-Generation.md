@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Checkpoint:** Milestone 03, stage 03.2B.4
-- **Status:** Live investigation concluded. **The cause of the serialization is not established.** This record does not accept the checkpoint.
+- **Status:** Live investigation concluded. **The cause of the serialization is not established.** Acceptance of the checkpoint is recorded in the [specification](../../specifications/milestone-03-inference.md#closure-record-for-032b4), and does not resolve this.
 - **Operator:** Kenneth Pouncey. Analysis: Claude, without further requests.
 - **Evidence:** [Terminal evidence](EXP-006-007-Terminal-Evidence.txt), sections 1, 4 and 6: a consolidated copy of the output, not a direct shell log. The revision of these runs was not printed.
 
