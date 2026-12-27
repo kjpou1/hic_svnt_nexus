@@ -180,6 +180,7 @@ api_key_env = "OPENROUTER_API_KEY"
 - `base_url` is required and includes any version prefix.
 - Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
 - `api_key_env` matches `^[A-Z][A-Z0-9_]*$` and does not start with `NEXUS_`.
+- Stage 03.2B.3 added `max_concurrent_generations`, `read_timeout`, `overall_timeout` and `cleanup_timeout`; see section 6.4.
 - Stage 03.2B.1 added the optional table `ollama_options`; see section 6.4.
 
 The rationale is recorded in [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md).
@@ -469,7 +470,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | --- | --- | --- |
 | 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
-| 03.2B.3 | Admission, timeouts, cancellation and cleanup | Planned |
+| 03.2B.3 | Admission, timeouts, cancellation and cleanup | Implemented, awaiting review |
 | 03.2B.4 | Live experiments, fixture capture and replay | Planned |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned |
 
@@ -542,7 +543,7 @@ Accepting the record says nothing about the answer. The end of the input is neve
 **The client's owner** creates and closes it, and decides its policies. The adapter never closes it.
 
 - **Proxies:** the client must be created with `trust_env=False`. Otherwise a proxy from the environment could carry even loopback traffic elsewhere. The adapter cannot check this.
-- **Timeouts:** the client's network timeouts apply. They limit each wait for the network, not the whole invocation; the requirements for 03.2B.3 below have the proposed defaults. HTTPX's default of 5 seconds may be too short for reading, because Ollama can be silent while it loads a model.
+- **Timeouts:** the client's network timeouts apply. They limit each wait for the network, not the whole invocation. Since 03.2B.3, the profile sets the one for reading.
 - **Redirects:** never followed, whatever the client's default is.
 
 **Request.** The body is built before `InferenceStarted` is yielded, and sent after it. `Accept-Encoding: identity` asks for an uncompressed response, because decompression could delay text or expand a small chunk into a large one.
@@ -599,30 +600,65 @@ Other error bodies are not read. Other exceptions propagate unchanged, because t
 
 **Live evidence.** In [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md), Kenneth ran the adapter against a local Ollama with `qwen3.5:4b`. Three sequential requests, one cold and two warm, ended with `stop`, text and complete measurements. This supplements the automated tests, which use scripted responses only. It covers the successful path, without truncation, thinking, errors, cancellation or concurrency, and is not part of any automated check. The executed revision was not recorded.
 
-**Limitations until later stages**
+**Limitations until later stages.** Stage 03.2B.3 removed the missing limits on admission, duration and closing.
 
-- No admission limit and no overall deadline (03.2B.3). A service that keeps sending something, such as blank lines, can hold an invocation open.
-- Closing has no time limit, and an error at the normal end of a response is not translated. Correcting this is mandatory in 03.2B.3; see below.
 - The rules follow the recorded responses, which had thinking disabled. Thinking, tool calls and errors within a stream are tested with synthetic records only (03.2B.4).
 
-### Requirements for stage 03.2B.3
+### Stage 03.2B.3 — Admission, deadlines, cancellation and cleanup
 
-These are mandatory for that stage, in addition to the concurrency policy below and the requirements in section 6.3. None is implemented.
+**Status:** implemented on 2026-12-27, awaiting independent review. The runtime still does not construct the adapter, and enabled inference stays refused. The neutral contract is unchanged.
 
-1. **Cleanup failure at the normal end.** HTTPX closes a response itself once its body has been read. If that fails, the original error, such as an `OSError`, currently reaches the consumer untranslated. This breaks rule 8 for providers in section 6.3. The stage must define the outcome, keep the original error unattached, and add a regression test. An invocation must not report `InferenceFinished` if it is unknown whether its resources were released.
-2. **Bounded cleanup.** Closing must not take unlimited time, and must not replace a cancellation.
-3. **Two separate time limits**, both configurable, with these proposed defaults:
+**Settings.** They belong to every inference profile, because they are not specific to Ollama:
 
-| Limit | Proposed default | Ends an invocation when |
+| Setting | Default | Meaning |
 | --- | --- | --- |
-| Read inactivity | 30 seconds | Nothing arrives from the service for that long |
-| Overall inference deadline | 120 seconds | The whole invocation takes that long, even if data keeps arriving |
+| `max_concurrent_generations` | 1 | Active invocations of the provider; see the [concurrency policy](#concurrency-policy) |
+| `read_timeout` | 30 seconds | Longest wait for bytes from the service, including its headers and loading a model. Any bytes restart it. Replaces the client's read timeout; the client's other timeouts still apply |
+| `overall_timeout` | 120 seconds | The deadline of a whole invocation, counted from its admission, even if data keeps arriving |
+| `cleanup_timeout` | 5 seconds | Longest time for closing a response |
 
-Neither replaces the other. A service that keeps sending blank lines or thinking never becomes inactive, and a short inactivity limit notices a silent service long before the deadline. No timeout may be held across a `yield`. Loading a model counts as inactivity, so check the first value with a cold model in 03.2B.4.
+The adapter validates the profile again, because copying one skips validation. Adapters that do not exist yet must honour these settings when they are built.
+
+**Admission.** The place is taken when iteration begins, before `InferenceStarted`, and given back on every path. On success, the order is: close the response, check the deadline, give the place back, yield `InferenceFinished`.
+
+**Deadline**
+
+- It is a point in time. Each step that waits for the service gets its own timeout, which ends before anything is yielded.
+- The clock is also compared before each step, because a timeout does not interrupt code that never waits.
+- Time during which the consumer holds an event counts. After the deadline, the next step fails with `timeout`, even if the rest of the answer has already arrived.
+- Success requires that the response was closed before the deadline. The deadline does not interrupt closing at the normal end, but the result is then `timeout`.
+
+**Closing**
+
+- The adapter reads `response.stream`: undecoded bytes in chunks as they arrive, as before. Unlike `aiter_raw()`, it does not close the response at its end. HTTPX would mark the response as closed before closing succeeds, and so hide a failure.
+- Each explicit close may take `cleanup_timeout`.
+- When a step is interrupted, HTTPX's transport closes its connection within that step. This may last until `cleanup_timeout` after the deadline.
+
+| Closing fails after a valid terminal record | Result |
+| --- | --- |
+| It exceeds its limit, or HTTPX reports a timeout | `timeout` |
+| `OSError`, or a network error of HTTPX | `unavailable` |
+| Any other exception | Propagates unchanged, as a defect |
+
+No case yields `InferenceFinished`, and no original error is attached to an `InferenceError`. **This also changes stage 03.2B.2:** an `OSError` while sending or reading is now `unavailable`, and a `TimeoutError` is `timeout`, instead of propagating. After another failure, an error while closing is logged by type and does not replace it.
+
+**Cancellation** always propagates, also when it coincides with one of the limits or arrives during cleanup.
+
+**Limitations**
+
+- **A consumer that holds an event is not limited.** The invocation keeps its connection and its place until the consumer continues or closes the generator. With a limit of one, a single stalled consumer blocks the provider. This must be resolved with the question of slow consumers in section 7, before inference is activated.
+- **Limits are cooperative.** They cannot interrupt code that blocks the event loop or keeps ignoring cancellation. After an external cancellation or a read timeout, closing inside HTTPX's transport is limited by the deadline, not by `cleanup_timeout`. The installed `httpcore` does not wait for the network there.
+- **The deadline is not the longest possible duration.** After it, releasing resources may take up to two more cleanup periods.
+- **Interrupted cleanup costs a connection.** HTTPX's pool keeps an entry until its client is closed. The place is free again, and later requests use another connection. If the client has none left, they fail with `timeout`. The adapter never closes the client to recover.
+- **The client needs enough connections:** at least `max_concurrent_generations`, and some to spare for the previous point. HTTPX allows 100 by default. With fewer, admitted requests would wait for a connection. The runtime must ensure this in 03.4.
+- **Disconnecting does not prove that Ollama stops generating.**
+- The defaults were not tested with a model. Check `read_timeout` with a cold one in 03.2B.4.
+
+**Tests.** `tests/unit/test_ollama_limits.py` moves the clock of the event loop instead of waiting. `tests/integration/test_ollama_http.py` uses HTTPX's real transport and a stub server on loopback. Neither contacts Ollama. [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md#4-stage-032b3--limits-cancellation-and-cleanup) separates these tests from the discoveries that led to the design.
 
 ### Concurrency policy
 
-**Approved requirement, 2026-12-27.** It replaces the earlier limit of one concurrent generation for every provider, based on [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md). **Not implemented: implementation belongs to 03.2B.3**, and no setting exists yet.
+**Approved requirement, 2026-12-27.** It replaces the earlier limit of one concurrent generation for every provider, based on [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md). Implemented in 03.2B.3 as `max_concurrent_generations`.
 
 - Each provider has its own limit on concurrent generations. It is configurable and does not change while Nexus runs.
 - The default is one, for a service that has not been measured.
@@ -632,16 +668,16 @@ Neither replaces the other. A service that keeps sending blank lines or thinking
 - Deterministic requests do not depend on the limit.
 - The limit is local to a provider. Several providers that use one server can together exceed what it can handle; reconsider this before more than one is active.
 
-Stage 03.2B.3 decides the name and place of the setting. Where the closure record for 03.2A mentions one concurrent generation, this policy applies.
+Where the closure record for 03.2A mentions one concurrent generation, this policy applies.
 
 ### Status of the open questions from 03.2A
 
-| Question | Status after 03.2B.2 |
+| Question | Status after 03.2B.3 |
 | --- | --- |
 | Thinking | Decided. Thinking output is dropped. If it uses up the output limit, the stream ends with `length`, which consumers must not commit |
 | Context window | The setting is decided. How a prompt that does not fit is noticed is open, and also affects 03.3 |
-| Cleanup | Open for 03.2B.3 |
-| After the terminal record | Further records are refused. How long to wait for the end is limited only by the network timeouts; open for 03.2B.3 |
+| Cleanup | Decided; limited by `cleanup_timeout`, and a cancellation is kept |
+| After the terminal record | Further records are refused. The wait for the end is limited by `read_timeout` and `overall_timeout` |
 | Evidence on output limits and completion reasons | Open for 03.2B.4 |
 
 Further questions and requirements for the next stages:
@@ -766,4 +802,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 and 03.2B.2. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 and 03.2B.2, and the implementation of 03.2B.3, which awaits review. Stages 03.2B.4 and 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.

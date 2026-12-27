@@ -3,15 +3,19 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.2B — Native Ollama adapter  
-**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1 and 03.2B.2 were accepted on 2026-12-27; see the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1) and [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
+**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1 and 03.2B.2 were accepted on 2026-12-27; stage 03.2B.3 is implemented and awaits review. See the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1) and [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
 
 | Stage | Subject | Here |
 |---|---|---|
 | 03.2B.1 | Options, request translation, NDJSON parsing | [Section 2](#2-stage-032b1--foundations-without-a-network) |
 | 03.2B.2 | Streaming adapter and error normalization | [Section 3](#3-stage-032b2--the-streaming-adapter) |
-| 03.2B.3 | Admission, timeouts, cancellation and cleanup | Not started |
+| 03.2B.3 | Admission, timeouts, cancellation and cleanup | [Section 4](#4-stage-032b3--limits-cancellation-and-cleanup) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Not started |
 | 03.2B.5 | Observability and optional LangSmith integration | Not started |
+
+> **The overarching lesson is that an agent harness is as much about resource and execution lifecycle management as it is about interacting with language models.**
+>
+> [Section 5](#5-the-overarching-lesson) explains how the adapter demonstrates this, and what it does not demonstrate.
 
 ## 1. Where we are
 
@@ -245,7 +249,7 @@ Compression has a similar effect, so the request asks for none.
 | Response | One call of `stream()` | One invocation |
 | Text, outcome | Local variables of that call | One invocation |
 
-The provider itself holds only settings that do not change. Two invocations can therefore run at the same time, and cancelling one does not touch the other.
+The provider itself holds settings that do not change and, since 03.2B.3, a count of active invocations. Two invocations can therefore run at the same time, and cancelling one does not touch the other.
 
 The response is closed on every path. The order matters on the successful one: first close, then `InferenceFinished`. Otherwise the engine could commit an answer while its connection is still in use.
 
@@ -364,7 +368,7 @@ Things to observe:
 - With `max_output_tokens=8`, the last event says `length`.
 - With an unknown model, the program should end with `InferenceError: model_not_found`.
 
-The example has two time limits. `read=30` ends a silence of 30 seconds, and `wait_for(..., timeout=120)` ends the whole attempt. These are the defaults proposed for 03.2B.3. Here, the program sets them itself, around its own loop and not inside a generator.
+The example has two time limits. `read=30` ends a silence of 30 seconds, and `wait_for(..., timeout=120)` ends the whole attempt. Since 03.2B.3, the adapter has both limits itself, with the same defaults, and its own read timeout replaces the one of the client. The outer limit remains useful as a guard for the whole program.
 
 The first run may have to load the model, during which Ollama may be silent. If it ends with `InferenceError: timeout`, run it again and note both times: this is evidence for the first limit.
 
@@ -389,10 +393,10 @@ The normalized timings already explain something: the cold request was slow beca
 | Subject | Now | Later |
 |---|---|---|
 | Request, stream, outcome, errors | Implemented; tested with scripted responses, and the successful path also live (EXP-004) | Captured real responses and failures: 03.2B.4 |
-| Closing the response | On every path; an error while closing at the normal end is not translated yet | Translated and limited in time, both mandatory: 03.2B.3 |
-| Time limits | Network timeouts of the client | Read inactivity (30 s proposed) and whole invocation (120 s proposed): 03.2B.3 |
+| Closing the response | On every path, limited in time; an error at the normal end is translated (03.2B.3) | |
+| Time limits | Read inactivity (30 s) and whole invocation (120 s), both configurable (03.2B.3) | Check against a cold model: 03.2B.4 |
 | Credentials | Profiles with `api_key_env` are refused | Not planned yet |
-| Concurrent invocations | Independent, without a limit | Limit and `busy`: 03.2B.3 |
+| Concurrent invocations | Independent, with a limit and `busy` (03.2B.3) | Live test: 03.2B.4 |
 | Measurements | Passed on as Ollama reports them | Own measurements: 03.2B.5 |
 | Use by Nexus | None; the runtime still refuses inference | 03.4 |
 
@@ -404,3 +408,122 @@ The normalized timings already explain something: the cold request was slow beca
 4. An answer has no text and ends with `length`. What may have happened?
 5. Why is a limit of 4096 bytes for each line not enough for an error body?
 6. Why does an invalid token count not fail the answer, while an invalid `done` does?
+
+## 4. Stage 03.2B.3 — Limits, cancellation and cleanup
+
+The adapter now refuses work it has no room for, ends work that takes too long, and gives everything back afterwards. All of this happens in the task that consumes the events. There is no background task that watches over an invocation, and this explains most of what follows.
+
+### One invocation, from admission to release
+
+```text
+place free? --no--> busy, nothing sent
+   | yes: take it, and note the deadline as a point in time
+   v
+InferenceStarted ........ consumer holds the event: nothing is limited
+   v
+send, wait for headers    limited step
+   v
+read one record           limited step  <--+
+   v                                       |
+TextDelta ............... consumer ........+
+   v  end of the response, valid outcome
+close the response        cleanup limit, then: still before the deadline?
+   v
+give the place back
+   v
+InferenceFinished ....... nothing is held any more
+```
+
+The deadline is only a number. A timeout object cannot stay open across a `yield`, but a point in time can be compared again in every step.
+
+### Engineering discoveries
+
+We found these by reading the installed libraries and by running a prototype **before** the implementation. They describe Python 3.12.1, HTTPX 0.29.0 and httpcore 1.0.9, and could change with other versions. They explain why the code looks as it does. The acceptance tests, listed further below, are something else: they check that our code keeps its rules.
+
+**1. Cancellation is cooperative.** `task.cancel()` does not stop a task. It raises `CancelledError` where the task is waiting, once. The task may then run cleanup code that waits again, and that wait is not interrupted by the same request. Code that never waits is not interrupted at all.
+
+**2. A timeout is not necessarily a hard bound on elapsed time.** `asyncio.timeout()` is a cancellation at a certain time, so it inherits all of this. In the prototype, a transport hung while it reacted to the expired deadline. The deadline had done its work, and the invocation waited until the test gave up. The adapter therefore puts a second, slightly later limit around each step, which interrupts once more. Code that ignores that as well, or blocks the event loop, still cannot be stopped from within the same task.
+
+**3. An expired timeout may not fire if nothing waits.** This program enters a timeout whose deadline is already in the past:
+
+```python
+import asyncio
+
+
+async def buffered():
+    yield "a record that has already arrived"
+
+
+async def main() -> None:
+    expired = asyncio.get_running_loop().time() - 1
+    async with asyncio.timeout_at(expired):
+        print(await anext(buffered()))
+
+
+asyncio.run(main())
+```
+
+Output:
+
+```text
+a record that has already arrived
+```
+
+`await` does not mean "wait here". `anext()` had its result at once, so the event loop never got the chance to interrupt anything. A slow consumer with a full buffer would thus receive text long after the deadline. The adapter compares the clock before every step, and once more before it reports success.
+
+**4. HTTPX closes a response by itself, and says so too early.** `aiter_raw()` closes the response at the end of the body. It marks the response as closed *before* it tries. If closing then fails, a second `aclose()` does nothing and reports no error. Our explicit call looked like a safeguard and could never have noticed the problem. The adapter now reads `response.stream`, which yields the same bytes and leaves closing to us: once, in one place, with its own limit.
+
+**5. Interrupted cleanup leaves something behind.** If closing is interrupted, HTTPX's connection pool still counts the connection as busy, and does not try again. Limiting cleanup is therefore a trade: we prefer a lost connection to an invocation that never ends. Later requests use another connection, as long as the client may open one. We must not close the client to repair this, because other invocations are using it.
+
+**6. A generator that is suspended at a `yield` does nothing.** No timer runs in it, and cancelling the consumer's task does not reach it, because the task is waiting somewhere else. Time passes, but only the next step notices. Until then, the connection and the place stay taken. With a limit of one, a single stalled consumer blocks all inference of the provider. This is a known limitation, not a solved problem: it belongs to the work on slow consumers, before inference is activated.
+
+### Decisions that follow
+
+| Question | Decision | Reason |
+|---|---|---|
+| Does a pause of the consumer count towards the deadline? | Yes | A deadline that stops counting is not absolute. The price: a slow consumer may get `timeout` from a healthy service |
+| May an answer succeed if only closing passed the deadline? | No | The extra time for cleanup is for giving back resources, not for success |
+| Does the deadline interrupt closing at the normal end? | No | It would leave a dead connection and gain nothing. Closing keeps its own limit, and the result is `timeout` |
+| What if closing fails after a complete answer? | `unavailable` or `timeout` | We do not know whether the resources were released, so we do not claim success |
+| Why a counter and not a semaphore? | Nobody ever waits for a place | Without an `await` between check and change, no other task can come in between |
+
+### What the acceptance tests show
+
+`tests/unit/test_ollama_limits.py` uses scripted responses and moves the clock of the event loop, so that 120 seconds pass at once. `tests/integration/test_ollama_http.py` uses HTTPX's real transport with a small server on this computer.
+
+To check the tests themselves, we removed one protection at a time from a copy of the adapter, such as the second limit or the comparison of the clock. At least one test failed each time. This check was done once and is not part of the suite.
+
+**Not shown:** anything about Ollama. No request was sent to it in this stage. Whether 30 seconds are enough to load a model, whether Ollama stops computing when we disconnect, and how four real generations behave through the adapter are questions for 03.2B.4.
+
+### Knowledge check
+
+1. Why does the adapter store a point in time instead of keeping one timeout open?
+2. The deadline has passed, and the next record is already in memory. What happens without the comparison of the clock?
+3. Why does each step have two limits?
+4. An answer is complete, but closing fails. Why is this not a success?
+5. A consumer stops reading for an hour. Which resources are held, and who can release them?
+
+## 5. The overarching lesson
+
+> **The overarching lesson is that an agent harness is as much about resource and execution lifecycle management as it is about interacting with language models.**
+
+The part of the adapter that knows Ollama's language is small: a pure function builds the request, and another one interprets a record. Most of the difficult decisions of 03.2B.3 would be the same if the service returned weather reports. Who may start? Who owns the work? When does it end, and what must be true before we say that it ended well?
+
+The table separates a principle, which holds for many systems, from what we have actually seen in this one. A principle is not proven by our tests, and a passing test does not turn our solution into a general rule.
+
+| Subject | General principle | Demonstrated here |
+|---|---|---|
+| **Admission control and resource contention** | Shared capacity is finite. Decide at the entrance who gets it, and refuse early rather than collect work that cannot be done | *Experiment:* in EXP-002, more simultaneous generations raised the total throughput and slowed each one down. *Tests:* a request over the limit gets `busy` without anything being sent, and every kind of ending frees exactly one place |
+| **Cooperative scheduling and execution ownership** | In cooperative concurrency, work can only be interrupted where it waits. Every piece of work needs one owner | *Discovery:* a transport that waits again after its cancellation outlives a single timeout. *Tests:* the second limit ends it. The adapter creates no tasks, so the consuming task owns the invocation |
+| **Streaming-safe deadlines** | A stream alternates between producer and consumer. A limit must survive the change without interrupting the wrong side | *Tests:* a silent response, endless blank lines and buffered text after a pause all end with `timeout`. While the consumer holds an event, nothing is enforced |
+| **Cancellation propagation** | A request to stop comes from someone who is waiting for it. It must not be mistaken for a failure | *Tests:* cancellation wins if it coincides with the deadline, the read timeout or the cleanup limit, in either order, and if it arrives during cleanup |
+| **Bounded resource cleanup** | Cleanup is work too, and can fail or hang. Limiting it means accepting that something may be left behind | *Tests:* a hanging close ends after its limit, and a failed one never becomes a success. *Discovery:* the interrupted connection stays in the pool |
+| **Shared connection management** | A shared resource must not be sacrificed to repair one user's problem | *Tests, on loopback:* successful requests reuse one connection. After an interrupted cleanup, later requests work on another one and the client stays open. If the client may open only one connection, they fail with `timeout` instead |
+| **Failure isolation** | The failure of one piece of work should cost the others as little as possible | *Tests:* of two simultaneous invocations, one is cancelled and the other finishes. Two providers have separate limits. The isolation has a gap: a stalled consumer keeps its place |
+| **Correct completion boundaries** | "The last data arrived" and "the work is done" are different statements. Report success only when nothing can go wrong any more | *Tests:* `InferenceFinished` comes after a valid outcome, the end of the response, a successful close, a check of the deadline and the release of the place |
+
+What we have **not** demonstrated:
+
+- The tests use scripted responses and a local stub server. The behaviour of Ollama under limits, cancellation and concurrency through the adapter is untested. EXP-002 measured Ollama directly, without the adapter.
+- The engine does not use the adapter yet. That a failed invocation commits no conversation turn, and leaves deterministic requests and devices alone, is a requirement for 03.4 and not a result.
+- One adapter is not evidence for a general design. Whether these rules fit another service will show when there is a second one.

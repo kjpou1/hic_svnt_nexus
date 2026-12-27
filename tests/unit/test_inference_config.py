@@ -130,6 +130,45 @@ def test_rejects_unusable_active_profile(config: dict[str, object], message: str
         InferenceConfig.model_validate(config)
 
 
+# Limits of invocations
+
+
+def test_limits_have_conservative_defaults() -> None:
+    profile = InferenceProfile.model_validate(OLLAMA)
+    assert profile.max_concurrent_generations == 1
+    assert profile.read_timeout == 30
+    assert profile.overall_timeout == 120
+    assert profile.cleanup_timeout == 5
+
+
+def test_limits_come_from_the_usual_sources(files: tuple[Path, Path]) -> None:
+    config_file, env_file = files
+    config_file.write_text(OLLAMA_TOML + "read_timeout = 10\ncleanup_timeout = 0.5\n")
+    prefix = "NEXUS_INFERENCE__PROFILES__OLLAMA__"
+    env_file.write_text(f"{prefix}MAX_CONCURRENT_GENERATIONS=4\n{prefix}READ_TIMEOUT=60\n")
+    profile = load_settings(*files).inference.profiles["ollama"]
+    assert profile.max_concurrent_generations == 4
+    assert profile.read_timeout == 60
+    assert profile.overall_timeout == 120
+    assert profile.cleanup_timeout == 0.5
+
+
+@pytest.mark.parametrize("value", [0, -1, "", "many", None])
+@pytest.mark.parametrize(
+    "name", ["max_concurrent_generations", "read_timeout", "overall_timeout", "cleanup_timeout"]
+)
+def test_rejects_invalid_limits(name: str, value: object) -> None:
+    with pytest.raises(ValidationError):
+        InferenceProfile.model_validate(OLLAMA | {name: value})
+
+
+@pytest.mark.parametrize("name", ["read_timeout", "overall_timeout", "cleanup_timeout"])
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_rejects_endless_timeouts(name: str, value: float) -> None:
+    with pytest.raises(ValidationError):
+        InferenceProfile.model_validate(OLLAMA | {name: value})
+
+
 # Plain HTTP
 
 LOOPBACK = ["localhost", "127.0.0.1", "127.8.8.8", "[::1]"]

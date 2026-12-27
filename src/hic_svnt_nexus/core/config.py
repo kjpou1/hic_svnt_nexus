@@ -163,6 +163,14 @@ class InferenceProfile(_ConfigModel):
     model: NonEmptyStr | None = None
     # The name of the variable that holds the key, never the key itself.
     api_key_env: EnvVarName | None = None
+    # Further requests are refused, not queued. One is safe for an unmeasured service.
+    max_concurrent_generations: PositiveInt = 1
+    # Longest silence of the service, including the time it needs to load a model.
+    read_timeout: Seconds = 30.0
+    # For a whole invocation, even if data keeps arriving.
+    overall_timeout: Seconds = 120.0
+    # For releasing the resources of an invocation, in addition to its deadline.
+    cleanup_timeout: Seconds = 5.0
     # Only for the "ollama_native" adapter.
     ollama_options: OllamaOptions | None = None
 

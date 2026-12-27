@@ -1,125 +1,41 @@
 """The Ollama adapter against scripted HTTP responses. No network is used."""
 
 import asyncio
+import gzip
 import json
 import logging
-from collections.abc import AsyncIterator
 from contextlib import aclosing
 
 import httpx
 import pytest
 from fixtures.inference import Pause, check_finished_stream
+from fixtures.ollama import (
+    PROFILE,
+    REQUEST,
+    SECRET,
+    STARTED,
+    Body,
+    Service,
+    Step,
+    end,
+    line,
+    run,
+    run_until_error,
+    text,
+    without,
+)
 
 from hic_svnt_nexus.core.config import InferenceProfile, OllamaOptions
 from hic_svnt_nexus.harness.inference import (
-    GenerationOptions,
     InferenceError,
     InferenceEvent,
     InferenceFinished,
     InferenceProvider,
-    InferenceRequest,
-    InferenceStarted,
     InferenceTimings,
-    Message,
     TextDelta,
     TokenUsage,
 )
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
-
-SECRET = "skmarker5ecret"
-PROFILE = InferenceProfile.model_validate(
-    {
-        "provider": "ollama",
-        "adapter": "ollama_native",
-        "base_url": "http://localhost:11434",
-        "model": "qwen3.5:4b",
-        "ollama_options": {"think": False, "num_ctx": 4096},
-    }
-)
-REQUEST = InferenceRequest((Message("user", "Hello"),), GenerationOptions(max_output_tokens=64))
-STARTED = InferenceStarted("ollama", "qwen3.5:4b")
-Step = bytes | Exception | Pause
-
-
-class Body(httpx.AsyncByteStream):
-    """A response body that arrives step by step and records what happens to it."""
-
-    def __init__(self, *steps: Step, close_error: Exception | None = None) -> None:
-        self._steps = steps
-        self._close_error = close_error
-        self.sent = 0
-        self.closed = False
-
-    async def __aiter__(self) -> AsyncIterator[bytes]:
-        for step in self._steps:
-            self.sent += 1
-            if isinstance(step, Pause):
-                step.entered.set()
-                await step.open.wait()
-            elif isinstance(step, Exception):
-                raise step
-            else:
-                yield step
-
-    async def aclose(self) -> None:
-        self.closed = True
-        if self._close_error is not None:
-            raise self._close_error
-
-
-class Service:
-    """Answers every request with the same response, and records the requests."""
-
-    def __init__(self, body: Body, status: int = 200, headers: dict[str, str] | None = None):
-        self.body = body
-        self.requests: list[httpx.Request] = []
-
-        def handle(request: httpx.Request) -> httpx.Response:
-            self.requests.append(request)
-            return httpx.Response(status, stream=body, headers=headers)
-
-        # Following redirects by default, to show that the adapter does not depend on it.
-        self.client = httpx.AsyncClient(
-            transport=httpx.MockTransport(handle), follow_redirects=True, trust_env=False
-        )
-        self.provider = OllamaProvider(self.client, PROFILE)
-
-
-def line(record: dict[str, object]) -> bytes:
-    return json.dumps(record).encode() + b"\n"
-
-
-def text(content: str, **message: object) -> dict[str, object]:
-    return {"message": {"role": "assistant", "content": content, **message}, "done": False}
-
-
-def end(**fields: object) -> dict[str, object]:
-    message = {"role": "assistant", "content": ""}
-    return {"message": message, "done": True, "done_reason": "stop", **fields}
-
-
-def without(record: dict[str, object], name: str) -> dict[str, object]:
-    return {key: value for key, value in record.items() if key != name}
-
-
-async def run(service: Service) -> list[InferenceEvent]:
-    async with aclosing(service.provider.stream(REQUEST)) as events:
-        return [event async for event in events]
-
-
-async def run_until_error(service: Service) -> tuple[list[InferenceEvent], InferenceError]:
-    received: list[InferenceEvent] = []
-    with pytest.raises(InferenceError) as caught:
-        async for event in service.provider.stream(REQUEST):
-            received.append(event)
-    # Whatever failed: the response is closed, the shared client is not, and the
-    # original error, which may hold content, is not attached.
-    assert service.body.closed
-    assert not service.client.is_closed
-    assert caught.value.__cause__ is None
-    assert caught.value.__context__ is None
-    return received, caught.value
-
 
 # A successful generation
 
@@ -191,6 +107,20 @@ async def test_text_is_exact() -> None:
     service = Service(Body(*(line(text(piece)) for piece in pieces), line(end())))
     events = await run(service)
     assert [event.text for event in events if isinstance(event, TextDelta)] == pieces
+
+
+async def test_bytes_may_be_split_anywhere() -> None:
+    data = line(text("è😀")) + line(end())
+    chunks = [data[i : i + 1] for i in range(len(data))]
+    events = await run(Service(Body(b"", *chunks, b"")))
+    assert events == [STARTED, TextDelta("è😀"), InferenceFinished("stop")]
+
+
+async def test_compressed_body_is_not_decoded() -> None:
+    """Compression was refused in the request, so a service that uses it is at fault."""
+    body = Body(gzip.compress(line(end())))
+    _, error = await run_until_error(Service(body, headers={"Content-Encoding": "gzip"}))
+    assert error.code == "invalid_response"
 
 
 async def test_text_is_delivered_without_waiting_for_more() -> None:
@@ -571,7 +501,8 @@ async def test_invocations_are_independent() -> None:
     remaining = iter(bodies)
     transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=next(remaining)))
     async with httpx.AsyncClient(transport=transport) as client:
-        provider = OllamaProvider(client, PROFILE)
+        profile = PROFILE.model_copy(update={"max_concurrent_generations": 2})
+        provider = OllamaProvider(client, profile)
 
         async def collect() -> list[InferenceEvent]:
             async with aclosing(provider.stream(REQUEST)) as events:
@@ -633,6 +564,25 @@ def test_unusable_profile_is_refused(changes: dict[str, object], message: str) -
 def test_incompatible_options_are_refused(options: object) -> None:
     profile = PROFILE.model_copy(update={"ollama_options": options})
     with pytest.raises(ValueError, match="must be valid OllamaOptions") as caught:
+        OllamaProvider(httpx.AsyncClient(trust_env=False), profile)
+    assert SECRET not in repr(caught.value)
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"max_concurrent_generations": 0},
+        {"read_timeout": -1.0},
+        {"overall_timeout": float("nan")},
+        {"cleanup_timeout": SECRET},
+        {SECRET: 1},
+    ],
+    ids=range(5),
+)
+def test_invalid_copy_of_a_profile_is_refused(changes: dict[str, object]) -> None:
+    profile = PROFILE.model_copy(update=changes)
+    with pytest.raises(ValueError, match="must be a valid InferenceProfile") as caught:
         OllamaProvider(httpx.AsyncClient(trust_env=False), profile)
     assert SECRET not in repr(caught.value)
     assert caught.value.__context__ is None

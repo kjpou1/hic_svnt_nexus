@@ -47,6 +47,11 @@ adapter = "ollama_native"       # or "openai_compatible", "anthropic_native"
 # counts, not the provider's name.
 base_url = "http://localhost:11434"
 # model = "your-model"          # needed by the active profile once enabled
+# Any profile may set these limits; the values shown are the defaults.
+# max_concurrent_generations = 1  # more are refused, not queued; raise after measuring
+# read_timeout = 30.0           # seconds of silence, including loading a model
+# overall_timeout = 120.0       # seconds for a whole answer
+# cleanup_timeout = 5.0         # further seconds for closing the connection
 
 # Optional, and only for "ollama_native". Ollama decides what is left out.
 # [inference.profiles.ollama.ollama_options]

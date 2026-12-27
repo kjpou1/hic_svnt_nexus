@@ -1,13 +1,13 @@
 """Provider for Ollama's native chat API.
 
-Not connected to the application yet: it has no admission limit and no overall
-deadline.
+Not connected to the application yet.
 """
 
+import asyncio
 import logging
 import re
-from collections.abc import AsyncGenerator
-from contextlib import aclosing
+from collections.abc import AsyncGenerator, AsyncIterable
+from contextlib import aclosing, asynccontextmanager
 
 import httpx
 from pydantic import ValidationError
@@ -56,9 +56,13 @@ class OllamaProvider:
     """An ``InferenceProvider`` for the model of one ``ollama_native`` profile.
 
     ``client`` is shared and stays open; its owner closes it, and decides about
-    proxies and network timeouts. Create it with ``trust_env=False``, because a
-    proxy from the environment could carry even loopback traffic elsewhere.
+    proxies and all network timeouts except for reading, which the profile sets.
+    Create it with ``trust_env=False``, because a proxy from the environment could
+    carry even loopback traffic elsewhere. Allow it at least as many connections as
+    the profile allows generations; otherwise, admitted requests wait for one.
     Redirects are never followed, whatever the client's default is.
+
+    Use a provider from one event loop only.
     """
 
     def __init__(self, client: httpx.AsyncClient, profile: InferenceProfile) -> None:
@@ -70,57 +74,149 @@ class OllamaProvider:
         if profile.api_key_env is not None:
             # Refused rather than ignored: requests would silently lack the key.
             raise ValueError("credentials are not supported by the ollama_native adapter")
+        self._options = _check_options(profile.ollama_options)
+        _check_profile(profile)
         self._client = client
         self._provider = profile.provider
         self._model = profile.model
-        self._options = _check_options(profile.ollama_options)
         self._url = f"{str(profile.base_url).rstrip('/')}/api/chat"
+        self._network_timeouts = httpx.Timeout(
+            connect=client.timeout.connect,
+            read=profile.read_timeout,
+            write=client.timeout.write,
+            pool=client.timeout.pool,
+        )
+        self._overall_timeout = profile.overall_timeout
+        self._cleanup_timeout = profile.cleanup_timeout
+        self._max_active = profile.max_concurrent_generations
+        self._active = 0
 
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
-        """Run one invocation; see ``InferenceProvider``."""
-        http_request = self._client.build_request(
-            "POST",
-            self._url,
-            json=_build_payload(self._model, request, self._options),
-            # Decompression could buffer text, or turn a small chunk into a huge one.
-            headers={"Accept-Encoding": "identity"},
-        )
-        yield InferenceStarted(self._provider, self._model)
+        """Run one invocation; see ``InferenceProvider``.
 
-        finished: InferenceFinished | None = None
-        failure: InferenceErrorCode | None = None
+        Nothing is limited while the consumer holds an event: the deadline goes on,
+        but is noticed only at the next step. Until then, the invocation keeps its
+        connection and its place in the admission limit.
+        """
+        # No await between the check and the change, so no other task can interfere.
+        if self._active >= self._max_active:
+            raise InferenceError("busy")
+        self._active += 1
         try:
-            response = await self._client.send(http_request, stream=True, follow_redirects=False)
+            deadline = _now() + self._overall_timeout
+            http_request = self._client.build_request(
+                "POST",
+                self._url,
+                json=_build_payload(self._model, request, self._options),
+                # Decompression could buffer text, or turn a small chunk into a huge one.
+                headers={"Accept-Encoding": "identity"},
+                timeout=self._network_timeouts,
+            )
+            yield InferenceStarted(self._provider, self._model)
+
+            finished: InferenceFinished | None = None
+            failure: InferenceErrorCode | None = None
             try:
-                if response.status_code != 200:
-                    raise InferenceError(await _describe_failure(response))
-                # Without a chunk size, because HTTPX would hold text back to fill chunks.
-                chunks = response.aiter_raw()
-                async with aclosing(
-                    read_ndjson(chunks, max_record_bytes=_MAX_RECORD_BYTES)
-                ) as records:
-                    async for record in records:
-                        if finished is not None:
-                            raise InferenceError("invalid_response")
-                        text, finished = _interpret(record)
-                        if text:
-                            yield TextDelta(text)
-            except BaseException:
-                await _close_after_failure(response)
-                raise
-            await response.aclose()
-        except NdjsonError:
-            failure = "invalid_response"
-        except httpx.TimeoutException:
-            failure = "timeout"
-        except (httpx.NetworkError, httpx.ProxyError, httpx.RemoteProtocolError):
-            failure = "unavailable"
-        # Raised outside the handlers, because the original errors hold the request.
-        if failure is not None:
-            raise InferenceError(failure)
-        if finished is None:
-            raise InferenceError("invalid_response")
+                async with self._limit_step(deadline):
+                    response = await self._client.send(
+                        http_request, stream=True, follow_redirects=False
+                    )
+                try:
+                    if response.status_code != 200:
+                        async with self._limit_step(deadline):
+                            code = await _describe_failure(response)
+                        raise InferenceError(code)
+                    async with aclosing(
+                        read_ndjson(_raw_body(response), max_record_bytes=_MAX_RECORD_BYTES)
+                    ) as records:
+                        while True:
+                            # Left before any yield; the next step gets a new one.
+                            async with self._limit_step(deadline):
+                                record = await anext(records, None)
+                            if record is None:
+                                break
+                            if finished is not None:
+                                raise InferenceError("invalid_response")
+                            text, finished = _interpret(record)
+                            if text:
+                                yield TextDelta(text)
+                    if finished is None:
+                        raise InferenceError("invalid_response")
+                except BaseException:
+                    await self._close_after_failure(response)
+                    raise
+                async with asyncio.timeout(self._cleanup_timeout):
+                    await response.aclose()
+                # Closing may take longer than the deadline, but success may not.
+                if _now() >= deadline:
+                    raise TimeoutError
+            except NdjsonError:
+                failure = "invalid_response"
+            except (TimeoutError, httpx.TimeoutException):
+                failure = "timeout"
+            except (OSError, httpx.NetworkError, httpx.ProxyError, httpx.RemoteProtocolError):
+                # HTTPX does not translate errors while closing, hence OSError.
+                failure = "unavailable"
+            # Raised outside the handlers, because the original errors hold the request.
+            if failure is not None:
+                raise InferenceError(failure)
+            assert finished is not None  # Checked before the response was closed.
+        finally:
+            self._active -= 1
         yield finished
+
+    @asynccontextmanager
+    async def _limit_step(self, deadline: float) -> AsyncGenerator[None]:
+        """Limit one step of an invocation, which must not yield to the consumer."""
+        # A timeout interrupts only code that waits. Without this check, data that has
+        # already arrived would still be delivered after the deadline.
+        if _now() >= deadline:
+            raise TimeoutError
+        # The transport closes its connection when it is interrupted, still within this
+        # step. The outer limit ends that too, because each limit interrupts only once.
+        async with (
+            asyncio.timeout_at(deadline + self._cleanup_timeout),
+            asyncio.timeout_at(deadline),
+        ):
+            yield
+
+    async def _close_after_failure(self, response: httpx.Response) -> None:
+        """Close ``response`` without replacing the error or cancellation being handled.
+
+        A new cancellation does propagate.
+        """
+        try:
+            async with asyncio.timeout(self._cleanup_timeout):
+                await response.aclose()
+        except Exception as error:  # noqa: BLE001 -- any would replace the first one
+            _LOGGER.warning("closing a response failed: %s", type(error).__name__)
+
+
+def _now() -> float:
+    """The time of the event loop, which is also the one that its timeouts use."""
+    return asyncio.get_running_loop().time()
+
+
+def _raw_body(response: httpx.Response) -> AsyncIterable[bytes]:
+    """Return the undecoded body, in chunks as they arrive.
+
+    Unlike ``aiter_raw()``, it does not close the response at its end. That would
+    mark the response as closed even if closing fails, and hide it from us.
+    """
+    if not isinstance(response.stream, httpx.AsyncByteStream):
+        raise TypeError("the response has no asynchronous body")
+    return response.stream
+
+
+def _check_profile(profile: InferenceProfile) -> None:
+    """Refuse an invalid profile. Copying one skips validation."""
+    try:
+        InferenceProfile.model_validate(dict(profile))
+    except ValidationError:
+        pass  # Raised below, without the original error, which holds the values.
+    else:
+        return
+    raise ValueError("the profile must be a valid InferenceProfile")
 
 
 def _check_options(options: object) -> OllamaOptions:
@@ -133,14 +229,6 @@ def _check_options(options: object) -> OllamaOptions:
         except ValidationError:
             pass  # Raised below, without the original error, which holds the values.
     raise ValueError("ollama_options must be valid OllamaOptions")
-
-
-async def _close_after_failure(response: httpx.Response) -> None:
-    """Close ``response`` without replacing the error or cancellation being handled."""
-    try:
-        await response.aclose()
-    except Exception as error:  # noqa: BLE001 -- any would replace the first one
-        _LOGGER.warning("closing a response failed: %s", type(error).__name__)
 
 
 async def _describe_failure(response: httpx.Response) -> InferenceErrorCode:
@@ -158,7 +246,7 @@ async def _reports_missing_model(response: httpx.Response) -> bool:
     """Whether the body is Ollama's report of a missing model. Its text goes no further."""
     body = bytearray()
     try:
-        async for chunk in response.aiter_raw():
+        async for chunk in _raw_body(response):
             if len(body) + len(chunk) > _MAX_ERROR_BYTES:
                 return False
             body += chunk
