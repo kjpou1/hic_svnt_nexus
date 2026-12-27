@@ -1,0 +1,220 @@
+.chat-view {
+  --column: min(46rem, 100% - 2rem);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-view > :not(#chat-scroll) {
+  width: var(--column);
+  margin-inline: auto;
+}
+
+#chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline-offset: -2px;
+}
+
+/* A new chat has its input in the middle, with suggestions below. */
+.chat-view[data-empty] {
+  justify-content: center;
+}
+
+.chat-view[data-empty] #chat-scroll,
+.chat-view:not([data-empty]) :is(#chat-empty, #chat-suggestions) {
+  display: none;
+}
+
+#chat-empty {
+  margin-bottom: 1.75rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+#chat-empty img {
+  filter: drop-shadow(0 0 1.5rem light-dark(#0a667333, #67cbd640));
+}
+
+#chat-empty h2 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+#chat-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+#chat-suggestions button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 2rem;
+  font-size: 0.9rem;
+  background: var(--surface);
+}
+
+#chat-suggestions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Transcript */
+
+.transcript {
+  display: grid;
+  gap: 2rem;
+  width: var(--column);
+  margin: 0 auto;
+  padding: 2rem 0;
+}
+
+.exchange {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.message,
+.reply-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.message {
+  justify-self: end;
+  max-width: 85%;
+  padding: 0.6rem 1rem;
+  border-radius: 1.25rem 1.25rem 0.35rem;
+  background: var(--accent-soft);
+}
+
+.reply {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.875rem;
+}
+
+.avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  /* Centered on the first line of text. */
+  margin-top: -0.375rem;
+  background: url("../assets/logo-small.webp") center / contain;
+}
+
+.reply-text:not(:empty) {
+  margin-bottom: 0.5rem;
+}
+
+.reply-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.reply-meta summary {
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.reply-meta summary:hover {
+  color: var(--text);
+}
+
+.events {
+  margin: 0.5rem 0 0 0.25rem;
+  padding-left: 0.875rem;
+  border-left: 2px solid var(--border);
+}
+
+/* Composer */
+
+#chat-form {
+  padding-bottom: 1rem;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 12rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Both buttons share one place, and only the enabled one is visible. */
+.composer-action {
+  display: grid;
+}
+
+.composer-action button {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.composer-action button:disabled {
+  opacity: 0;
+}
+
+.composer-action button:enabled {
+  z-index: 1;
+}
+
+#chat-stop {
+  color: var(--surface);
+  background: var(--text);
+}
+
+#chat-hint {
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reply-text:empty + .reply-meta .status::before {
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.25;
+    }
+  }
+}
