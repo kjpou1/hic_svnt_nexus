@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1 are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1 are accepted; stage 03.2B.2 is implemented and awaits review; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -176,7 +176,7 @@ base_url = "https://openrouter.ai/api/v1"
 api_key_env = "OPENROUTER_API_KEY"
 ```
 
-- `adapter` is `ollama_native`, `openai_compatible` or `anthropic_native`. None is implemented.
+- `adapter` is `ollama_native`, `openai_compatible` or `anthropic_native`. Only `ollama_native` has an adapter, and it cannot be activated yet; see section 6.4.
 - `base_url` is required and includes any version prefix.
 - Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
 - `api_key_env` matches `^[A-Z][A-Z0-9_]*$` and does not start with `NEXUS_`.
@@ -468,7 +468,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | Stage | Content | Status |
 | --- | --- | --- |
 | 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
-| 03.2B.2 | Native streaming adapter and error normalization | Authorized 2026-12-27 |
+| 03.2B.2 | Native streaming adapter and error normalization | Implemented; awaiting independent source-code review |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Planned |
 | 03.2B.4 | Live experiments, fixture capture and replay | Planned |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned |
@@ -531,6 +531,91 @@ num_ctx = 4096
 
 Accepting the record says nothing about the answer. The end of the input is never success: the adapter must still find a valid terminal record (03.2B.2).
 
+### Stage 03.2B.2 — Streaming adapter
+
+`OllamaProvider` in `inference/llm/ollama.py` satisfies `InferenceProvider`. The runtime does not construct it, and enabled inference stays refused.
+
+**Construction.** `OllamaProvider(client, profile)` takes a shared `httpx.AsyncClient` and one profile, which holds the model, the endpoint and `OllamaOptions`. It refuses a profile for another adapter, or without a model.
+
+**Credentials are not supported.** The configuration accepts `api_key_env` for an `ollama_native` profile, but the adapter refuses such a profile, because sending requests without the configured key would hide the problem. This stays so until a way to pass credentials to the adapter is approved and implemented.
+
+**The client's owner** creates and closes it, and decides its policies. The adapter never closes it.
+
+- **Proxies:** the client must be created with `trust_env=False`. Otherwise a proxy from the environment could carry even loopback traffic elsewhere. The adapter cannot check this.
+- **Timeouts:** the client's network timeouts apply. They limit each wait for the network, not the whole invocation; the requirements for 03.2B.3 below have the proposed defaults. HTTPX's default of 5 seconds may be too short for reading, because Ollama can be silent while it loads a model.
+- **Redirects:** never followed, whatever the client's default is.
+
+**Request.** The body is built before `InferenceStarted` is yielded, and sent after it. `Accept-Encoding: identity` asks for an uncompressed response, because decompression could delay text or expand a small chunk into a large one.
+
+**Reading.** Bytes go to `read_ndjson` as HTTPX receives them, without a requested chunk size, because HTTPX would hold text back to fill such chunks. The installed `httpcore` reads at most 64 KiB at a time. A record may have at most 1 MiB. **This is a provisional safety limit**, not derived from real responses.
+
+**Records.** Unknown fields are ignored.
+
+| Condition | Result |
+| --- | --- |
+| `error` is present | `provider_error` |
+| `message` is not an object from the role `assistant` | `invalid_response` |
+| `message.tool_calls` is not empty | `unsupported_response`; no tools are offered |
+| `message.content` is not text, or holds half of a character | `invalid_response`, before any `TextDelta` for that record |
+| `message.thinking` is present | Dropped; `content` may then be missing |
+| `content` is not empty | One `TextDelta` with the exact text, also from the terminal record |
+| `done` is `false`, without a reason | The stream goes on |
+| `done` is `true`, with the reason `stop` or `length` | The terminal record |
+| `done` is `true`, with another reason | `unsupported_response` |
+| Any other combination of `done` and `done_reason` | `invalid_response` |
+
+Reading continues to the end of the response. Anything but blank lines after the terminal record is `invalid_response`, and so is an end without a terminal record.
+
+| Native field | Neutral value |
+| --- | --- |
+| `prompt_eval_count`, `eval_count`, `prompt_eval_cached_count` | `input_tokens`, `output_tokens`, `cached_input_tokens` |
+| `total_duration`, `load_duration`, `prompt_eval_duration`, `eval_duration` | `total_seconds`, `load_seconds`, `prompt_seconds`, `generation_seconds`; Ollama reports nanoseconds |
+
+A missing or invalid measurement is unknown. If more input tokens are cached than there are, the cached count is unknown.
+
+**Failures**
+
+| Cause | Code |
+| --- | --- |
+| HTTP 400, 413, 422 | `invalid_request` |
+| HTTP 401, 403 | `authentication_failed` |
+| HTTP 404 with Ollama's report of a missing model | `model_not_found` |
+| Any other HTTP 404 | `provider_error` |
+| HTTP 429 | `rate_limited` |
+| HTTP 408, 502, 503, 504 | `unavailable` |
+| Other statuses from 400 | `provider_error` |
+| Other statuses below 400 except 200, including redirects | `unsupported_response` |
+| A network timeout of the client | `timeout` |
+| Network and proxy errors, and disconnection within a response | `unavailable` |
+| Malformed NDJSON | `invalid_response` |
+
+HTTP 404 alone does not show what is missing: a wrong path in `base_url` has the same status. Only for this status, the adapter reads the body, up to 4096 bytes. It recognizes a JSON object whose `error` is text that begins with `model '<name>' not found`, as recorded in [Teachable Moment 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md); double quotes are accepted too, which is an assumption. A body that is longer, different, malformed or interrupted is not recognized. Its text is used for this decision only. It is never logged, stored or attached to an error. If Ollama changes the wording, a missing model becomes `provider_error`.
+
+Other error bodies are not read. Other exceptions propagate unchanged, because they indicate a defect.
+
+**Resources.** The response is closed before `InferenceFinished`, and after failure, cancellation or an early stop by the consumer. An error while closing after a failure or cancellation is logged by type and does not replace it.
+
+**Limitations until later stages**
+
+- No admission limit and no overall deadline (03.2B.3). A service that keeps sending something, such as blank lines, can hold an invocation open.
+- Closing has no time limit, and an error at the normal end of a response is not translated. Correcting this is mandatory in 03.2B.3; see below.
+- The rules follow the recorded responses, which had thinking disabled. Thinking, tool calls and errors within a stream are tested with synthetic records only (03.2B.4).
+
+### Requirements for stage 03.2B.3
+
+These are mandatory for that stage, in addition to the concurrency policy below and the requirements in section 6.3. None is implemented.
+
+1. **Cleanup failure at the normal end.** HTTPX closes a response itself once its body has been read. If that fails, the original error, such as an `OSError`, currently reaches the consumer untranslated. This breaks rule 8 for providers in section 6.3. The stage must define the outcome, keep the original error unattached, and add a regression test. An invocation must not report `InferenceFinished` if it is unknown whether its resources were released.
+2. **Bounded cleanup.** Closing must not take unlimited time, and must not replace a cancellation.
+3. **Two separate time limits**, both configurable, with these proposed defaults:
+
+| Limit | Proposed default | Ends an invocation when |
+| --- | --- | --- |
+| Read inactivity | 30 seconds | Nothing arrives from the service for that long |
+| Overall inference deadline | 120 seconds | The whole invocation takes that long, even if data keeps arriving |
+
+Neither replaces the other. A service that keeps sending blank lines or thinking never becomes inactive, and a short inactivity limit notices a silent service long before the deadline. No timeout may be held across a `yield`. Loading a model counts as inactivity, so check the first value with a cold model in 03.2B.4.
+
 ### Concurrency policy
 
 **Approved requirement, 2026-12-27.** It replaces the earlier limit of one concurrent generation for every provider, based on [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md). **Not implemented: implementation belongs to 03.2B.3**, and no setting exists yet.
@@ -547,18 +632,18 @@ Stage 03.2B.3 decides the name and place of the setting. Where the closure recor
 
 ### Status of the open questions from 03.2A
 
-| Question | Status after 03.2B.1 |
+| Question | Status after 03.2B.2 |
 | --- | --- |
-| Thinking | The setting is decided. What happens to thinking output that arrives anyway, or uses up the output limit, is open for 03.2B.2 |
+| Thinking | Decided. Thinking output is dropped. If it uses up the output limit, the stream ends with `length`, which consumers must not commit |
 | Context window | The setting is decided. How a prompt that does not fit is noticed is open, and also affects 03.3 |
 | Cleanup | Open for 03.2B.3 |
-| After the terminal record | Open for 03.2B.2 and 03.2B.3 |
+| After the terminal record | Further records are refused. How long to wait for the end is limited only by the network timeouts; open for 03.2B.3 |
 | Evidence on output limits and completion reasons | Open for 03.2B.4 |
 
 Further questions and requirements for the next stages:
 
-- **Record limit (03.2B.2).** Choose the value that the adapter gives the parser. No recorded evidence shows the longest record that Ollama sends.
-- **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. **Decided:** the adapter must reject invalid visible text before it yields a `TextDelta`. This is deferred to 03.2B.2 on purpose, because only the adapter knows which field holds visible text. Until then it is **not validated**. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
+- **Record limit (03.2B.4).** The adapter uses 1 MiB provisionally. No recorded evidence shows the longest record that Ollama sends.
+- **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. **Decided and implemented in 03.2B.2:** the adapter refuses such visible text with `invalid_response` before it yields a `TextDelta`. The parser stays unchanged, because only the adapter knows which field holds visible text. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
 
 ### Closure record for 03.2B.1
 
@@ -653,4 +738,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** stage 03.2B.2, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1. Its implementation stays uncommitted until it has been reviewed. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference, inference activation or AgentEngine modification yet.
+**Current authorization:** stage 03.2B.2, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1. It is committed as a review checkpoint and not accepted yet. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference, inference activation or AgentEngine modification yet.
