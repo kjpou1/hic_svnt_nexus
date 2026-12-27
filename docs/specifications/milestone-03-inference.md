@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1 are accepted; stage 03.2B.2 is implemented and awaits review; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 and 03.2B.2 are accepted; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -468,7 +468,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | Stage | Content | Status |
 | --- | --- | --- |
 | 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
-| 03.2B.2 | Native streaming adapter and error normalization | Implemented; awaiting independent source-code review |
+| 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Planned |
 | 03.2B.4 | Live experiments, fixture capture and replay | Planned |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned |
@@ -647,6 +647,7 @@ Stage 03.2B.3 decides the name and place of the setting. Where the closure recor
 Further questions and requirements for the next stages:
 
 - **Record limit (03.2B.4).** The adapter uses 1 MiB provisionally. No recorded evidence shows the longest record that Ollama sends.
+- **Configuration of live scripts (from 03.2B.4).** Approved requirement, 2026-12-27: future live inference and capture scripts should consume the existing configuration through `load_settings()`, rather than define their own profile, endpoint or model. The script in EXP-004 predates this and stays as the record of what was run.
 - **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. **Decided and implemented in 03.2B.2:** the adapter refuses such visible text with `invalid_response` before it yields a `TextDelta`. The parser stays unchanged, because only the adapter knows which field holds visible text. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
 
 ### Closure record for 03.2B.1
@@ -679,6 +680,29 @@ Accepted by Kenneth Pouncey on 2026-12-27, after the final independent review of
 - Escaped surrogates in visible text are not validated until 03.2B.2.
 - The parser limits what it copies, not the size of the chunks it receives.
 - Options are immutable at runtime, but Pyright does not report assignments to them.
+
+### Closure record for 03.2B.2
+
+Accepted by Kenneth Pouncey on 2026-12-27, following independent review.
+
+| Commit | Content |
+| --- | --- |
+| `a55f55288cc494752fd1b0c8bd9e3a7b0a6e9188` | Original implementation |
+| `c935ba057970ab1d5c5c024c39a7433408c52014` | Corrections from the review; the accepted source code |
+| `e7a8572761cc0ea6e3f9f93d19e84c20bf15d7c1` | [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md) and links to it; documentation only |
+
+**Validation**, as stated in the acceptance; not rerun for this documentation-only closure: Ruff lint and format passed, Pyright reported 0 errors and 0 warnings, and 693 standard tests passed, with the known `audioop` deprecation warning from `wyoming`.
+
+**Live evidence.** Kenneth ran three successful requests against a local Ollama, documented in EXP-004. They cover the successful path only, and the executed revision was not recorded.
+
+**Not performed:** browser tests and validation on physical devices.
+
+**Known limitations.** Acceptance removes none of them. The limitations listed under stage 03.2B.2, the mandatory requirements for 03.2B.3, the concurrency policy and the open questions above all remain in force. In particular:
+
+- There is no admission limit and no overall deadline, closing has no time limit, and an error at the normal end of a response is not translated (03.2B.3).
+- Truncation, thinking, tool calls, failures, cancellation and concurrency have not been observed live through the adapter. The record limit of 1 MiB is provisional (03.2B.4).
+- Profiles with `api_key_env` are refused.
+- The runtime does not construct the adapter, and enabled inference stays refused (03.4).
 
 ## 7. Later design constraints — not yet detailed contracts
 
@@ -742,4 +766,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** stage 03.2B.2, beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stage 03.2B.1. It is committed as a review checkpoint and not accepted yet. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.
+**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 and 03.2B.2. Stages 03.2B.3 to 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.

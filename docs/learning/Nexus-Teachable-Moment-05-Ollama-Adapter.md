@@ -3,12 +3,12 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.2B — Native Ollama adapter  
-**Status:** Living learning document, extended as each stage is completed. Stage 03.2B.1 was accepted on 2026-12-27; see its [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b1). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
+**Status:** Living learning document, extended as each stage is completed. Stages 03.2B.1 and 03.2B.2 were accepted on 2026-12-27; see the closure records for [03.2B.1](../specifications/milestone-03-inference.md#closure-record-for-032b1) and [03.2B.2](../specifications/milestone-03-inference.md#closure-record-for-032b2). The [specification](../specifications/milestone-03-inference.md#64-checkpoint-032b--native-ollama-adapter) is authoritative.
 
 | Stage | Subject | Here |
 |---|---|---|
 | 03.2B.1 | Options, request translation, NDJSON parsing | [Section 2](#2-stage-032b1--foundations-without-a-network) |
-| 03.2B.2 | Streaming adapter and error normalization | [Section 3](#3-stage-032b2--the-streaming-adapter); awaiting review |
+| 03.2B.2 | Streaming adapter and error normalization | [Section 3](#3-stage-032b2--the-streaming-adapter) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Not started |
 | 03.2B.4 | Live experiments, fixture capture and replay | Not started |
 | 03.2B.5 | Observability and optional LangSmith integration | Not started |
@@ -379,6 +379,8 @@ In [EXP-004](experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Pe
 | Model load, reported by Ollama | 1218 ms | 1 ms | 1 ms |
 
 This is a different kind of evidence from the automated tests. The tests prove that the adapter follows its rules, also in situations that are hard to provoke. They cannot prove that Ollama sends what we scripted. The experiment shows that it does, for one successful kind of request. It says nothing about truncation, thinking, errors or cancellation.
+
+The example above and the script of EXP-004 define their own profile. Future live inference and capture scripts should instead consume the existing configuration through `load_settings()`, so that an experiment uses the same validated settings as Nexus.
 
 The normalized timings already explain something: the cold request was slow because of loading, not because of generation, which took about 0.6 s each time.
 
