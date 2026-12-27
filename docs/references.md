@@ -38,7 +38,7 @@ Async generators were already proposed in `AGENTS.md`; the book supported that c
 
 ## Model inference
 
-For [Milestone 03](specifications/milestone-03-inference.md), checkpoint 03.1B. The experiments are recorded in [Teachable Moment 02](learning/Nexus-Teachable-Moment-02-Raw-Inference.md). "Consulted" means that the relevant part was used, not that the source was read in full. No licenses were checked for these sources.
+For [Milestone 03](specifications/milestone-03-inference.md), checkpoint 03.1B. The experiments are recorded in [Teachable Moment 02](learning/Nexus-Teachable-Moment-02-Raw-Inference.md). A supplementary comparison is in [EXP-001](learning/experiments/EXP-001-Local-Model-Comparison.md). "Consulted" means that the relevant part was used, not that the source was read in full. No licenses were checked for these sources.
 
 **Consulted**
 
@@ -47,8 +47,15 @@ For [Milestone 03](specifications/milestone-03-inference.md), checkpoint 03.1B. 
 | [Ollama: chat API](https://docs.ollama.com/api/chat) | Documentation of the endpoint used in every experiment | During the experiments |
 | [Ollama: generate API](https://docs.ollama.com/api/generate) | Retrieved excerpts; the endpoint itself was not used | During the experiments |
 | [Ollama: Modelfile](https://docs.ollama.com/modelfile) | Sampling parameters | During the experiments |
-| [Ollama: CLI](https://docs.ollama.com/cli) | `ollama ps` and `ollama stop` | Final review of the note |
+| [Ollama: CLI](https://docs.ollama.com/cli) | `ollama ps` and `ollama stop`, checked by ChatGPT | Final review of the note |
 | Source code of the installed HTTPX 0.29.0 | What `trust_env` and `follow_redirects` do | Documentation review of the note |
+
+**Consulted for EXP-001**
+
+| Source | Part used |
+|---|---|
+| [Qwen3.5 in the Ollama catalog](https://ollama.com/library/qwen3.5) and its [4B page](https://ollama.com/library/qwen3.5:4b) | Information about the model that was tested |
+| [Ollama issue #18125](https://github.com/ollama/ollama/issues/18125) | The discussion of the context length reported by the MLX runner while a model stays loaded. It is a third-party report; it does not establish whether the installed version enforces a context limit. |
 
 **Supplementary**
 
