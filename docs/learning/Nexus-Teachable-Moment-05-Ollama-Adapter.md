@@ -10,7 +10,7 @@
 | 03.2B.1 | Options, request translation, NDJSON parsing | [Section 2](#2-stage-032b1--foundations-without-a-network) |
 | 03.2B.2 | Streaming adapter and error normalization | [Section 3](#3-stage-032b2--the-streaming-adapter) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | [Section 4](#4-stage-032b3--limits-cancellation-and-cleanup) |
-| 03.2B.4 | Live experiments, fixture capture and replay | Not started |
+| 03.2B.4 | Live experiments, fixture capture and replay | In final review: [EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) |
 | 03.2B.5 | Observability and optional LangSmith integration | Not started |
 
 > **The overarching lesson is that an agent harness is as much about resource and execution lifecycle management as it is about interacting with language models.**
@@ -392,11 +392,11 @@ The normalized timings already explain something: the cold request was slow beca
 
 | Subject | Now | Later |
 |---|---|---|
-| Request, stream, outcome, errors | Implemented; tested with scripted responses, and the successful path also live (EXP-004) | Captured real responses and failures: 03.2B.4 |
+| Request, stream, outcome, errors | Implemented; tested with scripted responses, and the successful path also live (EXP-004) | Real responses are replayed since 03.2B.4 ([EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md)) |
 | Closing the response | On every path, limited in time; an error at the normal end is translated (03.2B.3) | |
-| Time limits | Read inactivity (30 s) and whole invocation (120 s), both configurable (03.2B.3) | Check against a cold model: 03.2B.4 |
+| Time limits | Read inactivity (30 s) and whole invocation (120 s), both configurable (03.2B.3) | A cold start succeeded with the default ([EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md)) |
 | Credentials | Profiles with `api_key_env` are refused | Not planned yet |
-| Concurrent invocations | Independent, with a limit and `busy` (03.2B.3) | Live test: 03.2B.4 |
+| Concurrent invocations | Independent, with a limit and `busy` (03.2B.3) | Observed live, with one unexplained serialized run ([EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md)) |
 | Measurements | Passed on as Ollama reports them | Own measurements: 03.2B.5 |
 | Use by Nexus | None; the runtime still refuses inference | 03.4 |
 
@@ -540,6 +540,6 @@ The table separates a principle, which holds for many systems, from what we have
 
 What we have **not** demonstrated:
 
-- The tests use scripted responses and a local stub server. The behaviour of Ollama under limits, cancellation and concurrency through the adapter is untested. EXP-002 measured Ollama directly, without the adapter.
+- The tests use scripted responses and a local stub server. Live experiments followed in 03.2B.4, and left open why Ollama once served requests one after another ([EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md)), and whether it stops computing after a cancellation ([EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md)).
 - The engine does not use the adapter yet. That a failed invocation commits no conversation turn, and leaves deterministic requests and devices alone, is a requirement for 03.4 and not a result.
 - One adapter is not evidence for a general design. Whether these rules fit another service will show when there is a second one.

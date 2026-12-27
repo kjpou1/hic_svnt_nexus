@@ -471,7 +471,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.1 | Adapter foundations: options, request translation, NDJSON parsing | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b1) |
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
-| 03.2B.4 | Live experiments, fixture capture and replay | Planned |
+| 03.2B.4 | Live experiments, fixture capture and replay | In final review, not accepted. See [EXP-005](../learning/experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md), [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md) and [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md) |
 | 03.2B.5 | Observability and optional LangSmith integration | Planned; rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
@@ -603,7 +603,7 @@ Other error bodies are not read. Other exceptions propagate unchanged, because t
 
 **Limitations until later stages.** Stage 03.2B.3 removed the missing limits on admission, duration and closing.
 
-- The rules follow the recorded responses, which had thinking disabled. Thinking, tool calls and errors within a stream are tested with synthetic records only (03.2B.4).
+- The rules follow the recorded responses, which had thinking disabled. Tool calls and errors within a stream are tested with synthetic records only. Thinking and truncation have since been captured and are replayed; see [EXP-005](../learning/experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md).
 
 ### Stage 03.2B.3 — Admission, deadlines, cancellation and cleanup
 
@@ -653,8 +653,9 @@ No case yields `InferenceFinished`, and no original error is attached to an `Inf
 - **Interrupted cleanup costs a connection.** HTTPX's pool keeps an entry until its client is closed. The place is free again, and later requests use another connection. If the client has none left, they fail with `timeout`. The adapter never closes the client to recover.
 - **The client needs enough connections:** at least `max_concurrent_generations`, and some to spare for the previous point. HTTPX allows 100 by default. With fewer, admitted requests would wait for a connection. The runtime must ensure this in 03.4.
 - **To resolve before activation (03.4): repeated interruptions use up the client.** Each one costs another connection. After as many as the client allows, every admitted request waits for the pool timeout and fails with `timeout`, until the client is replaced. The admission limit does not prevent this, because the places are given back. With 100 connections and a transport that does not wait while closing, this is unlikely but not impossible, and Nexus is meant to run for a long time. Whoever owns the client must be able to notice this and replace it without harming active invocations. No recovery is implemented, and 03.2B.3 proposes none.
-- **Disconnecting does not prove that Ollama stops generating.**
-- The defaults were not tested with a model. Check `read_timeout` with a cold one in 03.2B.4.
+- **Disconnecting does not prove that Ollama stops generating.** An experiment was inconclusive; see [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md).
+- **Admitted requests may still be generated one after another.** This was observed once, for an unknown reason; see [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md). The wait counts towards the time limits.
+- A cold start succeeded with the default `read_timeout`, on one computer with one model. With 300 ms, 20 attempts in a row timed out, so the limit must exceed the time to load the model; see [EXP-007](../learning/experiments/EXP-007-Cancellation-and-Timeout-Recovery.md). An `overall_timeout` during a real answer was not tested.
 
 **Tests.** `tests/unit/test_ollama_limits.py` moves the clock of the event loop instead of waiting. `tests/integration/test_ollama_http.py` uses HTTPX's real transport and a stub server on loopback. Neither contacts Ollama. [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md#4-stage-032b3--limits-cancellation-and-cleanup) separates these tests from the discoveries that led to the design.
 
@@ -680,11 +681,11 @@ Where the closure record for 03.2A mentions one concurrent generation, this poli
 | Context window | The setting is decided. How a prompt that does not fit is noticed is open, and also affects 03.3 |
 | Cleanup | Decided; limited by `cleanup_timeout`, and a cancellation is kept |
 | After the terminal record | Further records are refused. The wait for the end is limited by `read_timeout` and `overall_timeout` |
-| Evidence on output limits and completion reasons | Open for 03.2B.4 |
+| Evidence on output limits and completion reasons | `stop` and `length` observed in native streams, also when thinking uses up the limit ([EXP-005](../learning/experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md)). Special values of the limit are untested |
 
 Further questions and requirements for the next stages:
 
-- **Record limit (03.2B.4).** The adapter uses 1 MiB provisionally. No recorded evidence shows the longest record that Ollama sends.
+- **Record limit (03.2B.4).** The adapter uses 1 MiB provisionally. The largest record captured so far has 322 bytes ([EXP-005](../learning/experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md)), from short answers. The longest record that Ollama sends is still unknown.
 - **Configuration of live scripts (from 03.2B.4).** Approved requirement, 2026-12-27: future live inference and capture scripts should consume the existing configuration through `load_settings()`, rather than define their own profile, endpoint or model. The script in EXP-004 predates this and stays as the record of what was run.
 - **Escaped Unicode surrogates (03.2B.2).** JSON writes characters such as 😀 as two escapes, `"\ud83d\ude00"`, which the parser joins correctly. One half alone, such as `"\ud83d"`, is also accepted by Python's JSON parser, by `read_ndjson` and by `TextDelta`, but the resulting text cannot be encoded as UTF-8. It would fail only later, outside the adapter, when the text is sent to a client. **Decided and implemented in 03.2B.2:** the adapter refuses such visible text with `invalid_response` before it yields a `TextDelta`. The parser stays unchanged, because only the adapter knows which field holds visible text. The same bytes without an escape are invalid UTF-8 and already refused. No recorded response shows either case.
 
