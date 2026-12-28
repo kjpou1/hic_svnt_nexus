@@ -1,11 +1,11 @@
 # EXP-010 — Playback, Acknowledgement and Recovery of the Donkey
 
 - **Date:** 2026-12-28
-- **Checkpoint:** Milestone 04, 04.1a; part F belongs to 04.1b
-- **Status:** Complete within its [limitations](#9-limitations). **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
-- **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran part C and listened; nobody listened to the others
-- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`. Part F used the code of 04.1b that is committed together with it
-- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt); [`nexus_with_page.py`](EXP-010/nexus_with_page.py) with its [output](EXP-010/nexus_with_page-output.txt)
+- **Checkpoint:** Milestone 04, 04.1a; parts F and G belong to 04.1b
+- **Status:** Complete within its [limitations](#10-limitations). **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
+- **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran parts C and G and listened; nobody listened to the others
+- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`. Part F used the code of 04.1b that is committed together with it (`cc50127`). Part G ran after `1631f5f` was committed; see its [note](#9-part-g-the-page-with-a-person)
+- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt); [`nexus_with_page.py`](EXP-010/nexus_with_page.py) with its [output](EXP-010/nexus_with_page-output.txt); the five results that Kenneth saved [from the page](EXP-010/page-with-person/)
 
 ## 1. Research questions
 
@@ -144,15 +144,37 @@ One run of a demonstration, whose outcome follows from how `asyncio` works.
 
 Connected after 0.33 s does not mean that the device was silent: Nexus without voice prepares a connection only for an experiment. That is why the boundary belongs to the experiment here. From 04.3 on, it belongs to the start of Nexus.
 
-## 9. Limitations
+## 9. Part G: the page with a person
 
-- **Acknowledged is not heard.** Only part C has a listener. Capture and interruption were not run from the page here, because they need a person.
+Kenneth ran all five experiments from the Lab page and saved each result with *Save result*. The files are [unedited](EXP-010/page-with-person/), only renamed. **All five passed.**
+
+| Experiment | Started (UTC) | Measured by Nexus | Observed by Kenneth |
+|---|---|---|---|
+| [Connection](EXP-010/page-with-person/connection.jsonl) | 09:31:01 | Ready after 1.053 s; three heartbeats, slowest 7 ms | |
+| [Playback](EXP-010/page-with-person/playback.jsonl), 3 s | 09:32:13 | `played`, acknowledged 0.192 s after the end | The tone was complete |
+| [Capture](EXP-010/page-with-person/capture.jsonl) | 09:32:47 | 5.008 s at 16 kHz, -17.7 dBFS, peak -1.1 dBFS; no piece after closing; **largest gap between arrivals 0.619 s** | |
+| [Interruption](EXP-010/page-with-person/interruption.jsonl) | 09:33:40 | `cut`: acknowledged 3.5 s after a tone of 15 s was sent; the new request came 0.020 s after the acknowledgement | **The tone stopped at once** |
+| [Recovery](EXP-010/page-with-person/recovery.jsonl) | 09:34:19 | Boundary 6.153 s with two acknowledgements; the next sound `played`, acknowledged 0.223 s after its end | Both tones were complete, the short second one too |
+
+Without a saved file, reported by Kenneth:
+
+| Step | Observed by Kenneth |
+|---|---|
+| *Stop* during a sound, then the wake word once the device was online | "Last request" showed the new request |
+| The page closed during a sound, then the wake word once the device had recovered | "Last request" showed the new request, after the page was opened again |
+
+- **The gap of 0.619 s does not mean that audio was lost:** 160,256 bytes are the full 5.008 s. Pieces arrived late and then together. Endpointing in 04.3 must therefore count the duration of the audio, and not the time of its arrival, or such a gap could look like silence.
+- **The files do not name the revision that ran,** only version 0.1.0. They began two minutes after the commit of `1631f5f`. Whether Nexus had been restarted in between was not recorded.
+
+## 10. Limitations
+
+- **Acknowledged is not heard.** Only parts C and G have a listener.
 - One device, one firmware version, one network, few repetitions. The times are observations and not limits.
 - Nexus was killed once, and with a device that is not used for voice. Its start with voice enabled is **open** until 04.3.
-- Part F used Chromium only. The automated tests of the page use three browsers, with a simulated device.
+- Part F used Chromium only, and the browser of part G was not recorded. The automated tests of the page use three browsers, with a simulated device.
 - Part B used a small server and not Nexus.
 
-## 10. What we learned
+## 11. What we learned
 
 - **Teachable Moment candidate: "Reading the source gives a hypothesis; the device gives the answer."** Everything measured agreed with the source. Only the measurement without the boundary showed that the problem really occurs, and when.
 - **An early acknowledgement proves nothing by itself.** A stale one looks exactly like an interruption until the real one arrives. A test of the Lab found this: the first version reported `cut`. Experiments now wait until the sound would have ended.

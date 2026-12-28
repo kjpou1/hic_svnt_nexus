@@ -3,7 +3,7 @@
 **Date:** 2026-12-28  
 **Milestone:** 04 — Voice conversation  
 **Checkpoint:** 04.1a — Device audio runtime; evidence over HTTP from 04.1b  
-**Status:** Describes the implementation of 04.1a, accepted after two independent source-code reviews. What 04.1b added to sections 9 and 10 **awaits review**. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
+**Status:** Describes the implementation of 04.1a, accepted after two independent source-code reviews. What 04.1b added to sections 9 and 10 was accepted with its follow-up review, at `1631f5f`. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
 
 **Kind of evidence:** automated tests with a simulated device, a small program without Nexus, and runs on the physical Donkey, some with a listener, among them a controlled test of a wake word during the recovery; see [EXP-010](experiments/EXP-010-Device-Audio.md).
 
