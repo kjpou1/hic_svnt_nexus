@@ -153,6 +153,13 @@ class OllamaOptions(_ConfigModel):
         return value
 
 
+def _check_key_name(name: str) -> str:
+    # Otherwise one variable could be both a setting, which may be shown, and a key.
+    if name.startswith(ENV_PREFIX):
+        raise _RuleError(f"{ENV_PREFIX}* variables are reserved for settings, not keys")
+    return name
+
+
 class InferenceProfile(_ConfigModel):
     """One named connection to a model provider.
 
@@ -184,10 +191,7 @@ class InferenceProfile(_ConfigModel):
     @field_validator("api_key_env")
     @classmethod
     def _check_api_key_env(cls, name: str | None) -> str | None:
-        # Otherwise one variable could be both a setting, which may be shown, and a key.
-        if name is not None and name.startswith(ENV_PREFIX):
-            raise _RuleError(f"{ENV_PREFIX}* variables are reserved for settings, not keys")
-        return name
+        return None if name is None else _check_key_name(name)
 
     @model_validator(mode="after")
     def _check_ollama_options(self) -> Self:
@@ -276,10 +280,29 @@ class JsonlConfig(_ConfigModel):
     max_files: Annotated[int, Field(ge=2)] = 4
 
 
+class LangSmithConfig(_ConfigModel):
+    """Export of the same records to LangSmith's European cloud service."""
+
+    enabled: bool = False
+    # The name of the variable that holds a tracing-only key, never the key itself.
+    api_key_env: EnvVarName = "LANGSMITH_API_KEY"
+    # Must have been registered in LangSmith.
+    agent_id: Annotated[str, StringConstraints(pattern=r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")] = (
+        "hic-svnt-nexus"
+    )
+    environment: Literal["local", "development", "staging", "production"] = "local"
+
+    @field_validator("api_key_env")
+    @classmethod
+    def _check_api_key_env(cls, name: str) -> str:
+        return _check_key_name(name)
+
+
 class ObservabilityConfig(_ConfigModel):
     """Optional destinations for request records; the log is always written."""
 
     jsonl: JsonlConfig = JsonlConfig()
+    langsmith: LangSmithConfig = LangSmithConfig()
 
 
 class Settings(BaseSettings):
@@ -349,10 +372,12 @@ def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
     raise ConfigurationError(message)
 
 
-def resolve_api_key(profile: InferenceProfile, env_file: Path | None) -> SecretStr | None:
+def resolve_api_key(
+    profile: InferenceProfile | LangSmithConfig, env_file: Path | None
+) -> SecretStr | None:
     """Return the key that ``profile`` refers to, or ``None`` if it needs no key.
 
-    Meant for activating a provider, not for validating configuration. The
+    Meant for activating a service, not for validating configuration. The
     process environment wins over ``env_file``, even with an empty value.
     """
     if profile.api_key_env is None:

@@ -91,7 +91,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted; stage 5, telemetry, has begun. See sections 6.4 and [6.6](#66-checkpoint-032b5a--request-records) |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoint A accepted, B and C await independent review. See sections 6.4 and 6.6 to [6.8](#68-checkpoint-032b5c--export-to-langsmith) |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest follows as enhanced context management |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
@@ -482,7 +482,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), is implemented and awaits independent review; LangSmith is planned. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are implemented and await independent review. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -999,7 +999,7 @@ All these criteria are met. The remaining criteria of section 8 belong to the mi
 
 ## 6.6 Checkpoint 03.2B.5A — Request records
 
-Accepted on 2026-12-28; see its [closure record](#closure-record-for-032b5a). The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records is [checkpoint B](#67-checkpoint-032b5b--stored-records). LangSmith is a later checkpoint that needs its own approval.
+Accepted on 2026-12-28; see its [closure record](#closure-record-for-032b5a). The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records is [checkpoint B](#67-checkpoint-032b5b--stored-records). Sending them to LangSmith is [checkpoint C](#68-checkpoint-032b5c--export-to-langsmith).
 
 **One record for each request.** `AgentEngine` accepts an optional `observer`, a function that receives a `RunRecord` or a `RefusedRequest` when the request has ended. The types are in `harness/records.py`. The runtime passes `log_record` from `observability/log.py`, which writes the operational log. Run events, the HTTP API, the provider contract and the commit boundary are unchanged.
 
@@ -1141,6 +1141,119 @@ The types of Python are not enforced when the program runs, so a defective provi
 
 `test_observability_jsonl.py` covers the form, defective providers through the real engine, rotation, damaged lines, failing and recovering storage, and a disk that does not answer. `test_inference_api.py` covers the running application: one line for each request, an unusable disk, and nothing stored by default. Services are scripted; no model was contacted.
 
+## 6.8 Checkpoint 03.2B.5C — Export to LangSmith
+
+Implemented on 2026-12-28 and awaiting independent review. Kenneth carried out the [acceptance demonstration](#acceptance-demonstration) successfully on the same day. The decisions are in [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
+
+```toml
+[observability.langsmith]
+enabled = false                     # the default
+api_key_env = "LANGSMITH_API_KEY"   # the name of the variable, in the environment or .env
+agent_id = "hic-svnt-nexus"         # as registered in LangSmith
+environment = "local"               # or development, staging, production
+```
+
+It is independent of `[observability.jsonl]`: either, both or none may be enabled. Install the SDK with `uv sync --extra langsmith`.
+
+### What is sent
+
+The input is the line that the file would get, so the table in section 6.7 on what cannot enter a record applies here too.
+
+| Trace | Content |
+| --- | --- |
+| `request` | One for each run. Its identifier is the `run_id` of the file and the log, written with hyphens. Start, duration, outcome, and all measurements of the run |
+| `route` | Child: the search for a skill |
+| The skill's name | Child, if a skill was used |
+| The model's name | Child, if a model was called: duration, time to first text, outcome, and what the service reported |
+| `refused request` | A request that did not become a run, with the reason |
+
+- **Conversations:** `thread_id` is the conversation's identifier, so LangSmith can show the requests of one conversation together.
+- **Tokens:** only verified usage goes into the field that LangSmith adds up, and only if both counts are known. Unverified usage is visible in the details of the model call, under that name.
+- **Inputs and outputs** are always empty. There is no setting that adds text.
+- **Costs:** none are sent. LangSmith may estimate some if it knows a model by that name.
+
+### Protection
+
+- The address is the European service, fixed in the code. Redirects are refused, because they would take the key along.
+- Only keys that begin with `lsv2_tr_` are accepted. They can submit traces, but not read them.
+- The environment variables of the SDK cannot change the destination, the sampling or the content. Its description of the computer is left out.
+
+### Failures
+
+- The export has its own queue of at most 1000 records and its own thread, so it delays neither requests nor the file.
+- The SDK makes up to three attempts for a record. What cannot be sent is lost, not kept for later. The log says so once, and when it works again.
+- Shutdown takes at most 5 s for what is waiting; the file's 2 s run at the same time.
+- Without a key or the package, Nexus starts, and the log says why nothing is sent.
+
+### Isolation of the tests
+
+`tests/conftest.py` applies to every test, including the browser tests:
+
+- Connections and name lookups for other computers are refused inside the test process, and also fail the test afterwards. Browsers are separate processes, which this does not cover; their tests use no export.
+- Variables beginning with `NEXUS_`, `LANGSMITH_` and `LANGCHAIN_` are removed.
+- The working directory is a temporary one, so `data/requests.jsonl` and `.env` of the project are out of reach.
+- The pytest plugin that the SDK installs is not loaded.
+
+A test activates the export with a well-formed key and the real address, and expects the attempt to be stopped.
+
+### Acceptance demonstration
+
+One complete request, followed by four that overlap, shown in LangSmith. It needs an account in the EU region and is for a person to carry out. The [evidence](#evidence-for-032b5c) follows below.
+
+1. In LangSmith, choose *Connect an existing agent* and give it the ID `hic-svnt-nexus`. A tracing-only key cannot do this.
+2. Under *Settings > API Keys*, create a key of the kind *Tracing Only*, for one workspace. Put it into `.env` as `LANGSMITH_API_KEY=…`.
+3. The active profile needs `max_concurrent_generations = 4`; with less, some of the four are refused. Then start Nexus with a separate file, so that the demonstration does not mix with everyday records:
+
+   ```bash
+   NEXUS_OBSERVABILITY__LANGSMITH__ENABLED=true \
+   NEXUS_OBSERVABILITY__JSONL__PATH=data/langsmith-demo.jsonl \
+   uv run --extra langsmith nexus serve --port 8001
+   ```
+
+4. In another terminal: `uv run python scripts/langsmith_demo.py`. It prints five identifiers.
+5. In LangSmith, open the agent's traces in the environment *Local*. Expect five traces with these identifiers, each with `route` and the model as children. The four model calls overlap. If Ollama answers them one after the other, their times to first text grow; that is the service's queue, and not an error of the export.
+
+### Limitations
+
+- The real service has received five successful runs without a skill. Traces of failures, refusals and skills have only reached the fake service.
+- `thread_id` makes the requests of a conversation linkable, in LangSmith and with local data. The records are pseudonymous, not anonymous; see [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
+- A record is lost if the service is unreachable, but remains in the file if that is enabled. There is no later transfer.
+- One record is sent at a time. If they arrive faster for long, the queue fills and records are lost.
+- `route` and skills have no outcome of their own; the record does not hold one.
+
+### Evidence for 03.2B.5C
+
+**Live, 2026-12-28.** Kenneth ran the demonstration with `qwen3.5:9b` on local Ollama. It was an integration demonstration, not a controlled performance benchmark.
+
+| Request | Run | Duration | Outcome |
+| --- | --- | ---: | --- |
+| Single | `0c84be28` | 3.789 s | Completed |
+| Parallel 1 | `6b6d9809` | 4.045 s | Completed |
+| Parallel 2 | `a6511e25` | 4.166 s | Completed |
+| Parallel 3 | `fe113bf9` | 3.918 s | Completed |
+| Parallel 4 | `2dbcc1d8` | 4.137 s | Completed |
+
+| Claim | Source |
+| --- | --- |
+| The four parallel runs began within 9.419 ms, were over within 4.173 s, and were all active for 3.916 s | Calculated from the stored records |
+| All usage is verified: 420 input tokens, 316 of them cached, and 550 output tokens | Stored records |
+| All five run identifiers printed by the demonstration match the records | Kenneth's report |
+| LangSmith shows five successful traces, no failures, and five calls of the model | [Overview](../learning/images/TM07-langsmith-overview.webp) and [list](../learning/images/TM07-langsmith-traces.webp) |
+| One request has routing and the model call as children, and no inputs and outputs. Its latency and tokens, including cached ones, equal the stored record of Parallel 4 | [Detail](../learning/images/TM07-langsmith-trace-detail.webp) |
+
+**This shows overlapping execution in the harness, not simultaneous computation on the GPU,** which was not measured. The records stay in `data/`, outside Git. [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#9-a-second-session-five-traces-in-langsmith) has the calculation.
+
+**Automated, with a fake service on this computer.** Only these tests cover empty inputs and outputs in every part of a trace, defective providers, unverified usage, failures, refused requests, skills, redirects, rejected keys, and a service that does not answer.
+
+| Check, 2026-12-28 | Result |
+| --- | --- |
+| Ruff lint and format, Pyright | No findings |
+| Standard tests | 1095 passed. Two warnings: the known one about `audioop`, and one that a test provokes with contradictory variables |
+| Browser tests, with checkpoints A, B and C together | 186 passed on Chromium, Firefox and WebKit |
+| Tests with export and storage enabled in the environment, and a well-formed key | 1095 passed; the files in `data/` were unchanged |
+| Physical devices | Not run |
+| Independent source-code review of B and C | **Not done yet** |
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -1203,4 +1316,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. Checkpoint B is authorized for implementation and awaits independent review. The rest of the stage requires explicit authorization. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. Checkpoints B and C are implemented and await independent review. Nothing of the stage may be merged into `main` before that review is complete and Kenneth has accepted it. No further work on observability is authorized. No live inference by Claude.

@@ -15,7 +15,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import get_args
+from typing import Protocol, get_args
 
 from hic_svnt_nexus.harness.context import Outcome
 from hic_svnt_nexus.harness.events import FailureCode
@@ -161,6 +161,14 @@ def _number(value: object) -> int | float | None:
     return value if 0 <= value <= _MAX_NUMBER else None
 
 
+class LineSink(Protocol):
+    """Where the lines go. It is used by one thread, and may block."""
+
+    def append(self, line: bytes) -> None:
+        """Deliver ``line`` completely or raise an exception."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class BoundedFile:
     """Appends lines to a file, and replaces the oldest of several when it is full.
@@ -215,19 +223,21 @@ class JsonlWriter:
     """A ``RunObserver`` that stores records without making anyone wait for the disk.
 
     Files offer no asynchronous access, so one thread writes. It is a daemon: a disk that
-    never answers must not keep Nexus from ending. Records that do not fit into the queue,
+    never answers must not keep Nexus from ending. The same holds for a remote ``sink``. Records that do not fit into the queue,
     or cannot be written, are lost, counted and mentioned in the log.
     """
 
     def __init__(
         self,
-        file: BoundedFile,
+        sink: LineSink,
         names: Collection[str],
         *,
+        subject: str = "request records",
         queue_size: int = _QUEUE_SIZE,
         stop_timeout: float = _STOP_TIMEOUT,
     ) -> None:
-        self._file = file
+        self._sink = sink
+        self._subject = subject
         self._names = frozenset(names)
         self._queue_size = queue_size
         self._stop_timeout = stop_timeout
@@ -239,12 +249,12 @@ class JsonlWriter:
         """Begin to store records. If no thread is available, they are lost."""
         lines: queue.Queue[bytes | None] = queue.Queue(self._queue_size)
         thread = threading.Thread(
-            target=self._write_all, args=(lines,), name="request-records", daemon=True
+            target=self._write_all, args=(lines,), name=self._subject, daemon=True
         )
         try:
             thread.start()
         except RuntimeError:
-            _LOGGER.error("Request records are not stored: no thread is available")
+            _LOGGER.error("Storing %s is impossible: no thread is available", self._subject)
             return
         self._queue, self._thread = lines, thread
 
@@ -267,9 +277,9 @@ class JsonlWriter:
             return
         await asyncio.to_thread(self._finish, lines, thread)
         if thread.is_alive():
-            _LOGGER.error("Storage of request records did not end in time; some may be lost")
+            _LOGGER.error("Storing %s did not end in time; some may be lost", self._subject)
         if self._dropped:
-            _LOGGER.error("%d request record(s) were not stored in total", self._dropped)
+            _LOGGER.error("Storing %s: %d were not stored in total", self._subject, self._dropped)
 
     def _finish(self, lines: queue.Queue[bytes | None], thread: threading.Thread) -> None:
         try:
@@ -282,26 +292,27 @@ class JsonlWriter:
         self._dropped += 1
         # Once, because the cause may last.
         if self._dropped == 1:
-            _LOGGER.error("Request records are being lost: %s", reason)
+            _LOGGER.error("Storing %s: some are being lost: %s", self._subject, reason)
 
     def _write_all(self, lines: queue.Queue[bytes | None]) -> None:
         """Run in the thread, until it receives ``None``."""
         lost = 0
         while (line := lines.get()) is not None:
             try:
-                self._file.append(line)
+                self._sink.append(line)
             except Exception as error:  # noqa: BLE001 -- the thread must survive anything
                 lost += 1
                 if lost == 1:
                     code = error.errno if isinstance(error, OSError) else None
                     _LOGGER.error(
-                        "Storing request records failed: %s%s",
+                        "Storing %s failed: %s%s",
+                        self._subject,
                         type(error).__name__,
                         f" ({os.strerror(code)})" if code else "",
                     )
             else:
                 if lost:
-                    _LOGGER.warning("Storing request records works again; %d were lost", lost)
+                    _LOGGER.warning("Storing %s works again; %d were lost", self._subject, lost)
                     lost = 0
         if lost:
-            _LOGGER.error("%d request record(s) could not be written", lost)
+            _LOGGER.error("Storing %s: %d could not be written", self._subject, lost)

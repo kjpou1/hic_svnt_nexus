@@ -21,6 +21,11 @@ dependencies = [
 [project.scripts]
 nexus = "hic_svnt_nexus.__main__:main"
 
+[project.optional-dependencies]
+langsmith = [
+    "langsmith>=0.18.3,<0.19",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -31,6 +36,7 @@ browser = [
     "playwright==1.64.1",
 ]
 dev = [
+    "langsmith>=0.18.3,<0.19",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
@@ -39,6 +45,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+# The LangSmith SDK registers a plugin for uploading test results.
+addopts = "-p no:langsmith_plugin"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # tests/frontend needs browsers and runs separately; see README.md.

@@ -331,7 +331,7 @@ async def test_disk_that_does_not_answer_delays_nobody(
         assert loop.time() - began < 2
     finally:
         StuckFile.released.set()
-    assert caplog.text.count("Request records are being lost") == 1
+    assert caplog.text.count("some are being lost") == 1
     assert "did not end in time" in caplog.text
     assert "were not stored in total" in caplog.text
 

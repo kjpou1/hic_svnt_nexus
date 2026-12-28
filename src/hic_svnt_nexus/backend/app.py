@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -14,9 +15,12 @@ from hic_svnt_nexus.core.runtime import NexusRuntime
 _LOGGER = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings) -> FastAPI:
-    """Build the application and the runtime it exposes."""
-    runtime = NexusRuntime(settings)
+def create_app(settings: Settings, env_file: Path | None = None) -> FastAPI:
+    """Build the application and the runtime it exposes.
+
+    ``env_file`` may hold the keys that ``settings`` refer to.
+    """
+    runtime = NexusRuntime(settings, env_file)
     app = FastAPI(
         title=settings.app_name, version=settings.app_version, lifespan=runtime_lifespan(runtime)
     )

@@ -59,7 +59,7 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
         level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
     )
     try:
-        app = create_app(settings)
+        app = create_app(settings, DEFAULT_ENV_FILE)
     except InferenceActivationError as err:
         parser.error(str(err))
     # One process owns the runtime, so that each device has a single connection.

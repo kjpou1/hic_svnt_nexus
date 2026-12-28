@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from fixtures.inference import Pause
+from fixtures.langsmith_server import KEY, langsmith_serving
 from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.satellite import device_config, eventually, running_satellite
 from fixtures.server import serving
@@ -28,6 +29,7 @@ from hic_svnt_nexus.core.config import (
     BackendConfig,
     DeviceConfig,
     JsonlConfig,
+    LangSmithConfig,
     ObservabilityConfig,
     Settings,
 )
@@ -107,6 +109,7 @@ async def running_nexus(
     send_timeout: float = 30,
     devices: tuple[DeviceConfig, ...] = (),
     records: Path | None = None,
+    export: bool = False,
     **limits: object,
 ) -> AsyncGenerator[Nexus]:
     async with ollama_serving(ollama):
@@ -115,7 +118,8 @@ async def running_nexus(
             devices=devices,
             inference=ollama.settings(**limits),
             observability=ObservabilityConfig(
-                jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig()
+                jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig(),
+                langsmith=LangSmithConfig(enabled=export),
             ),
         )
         app = create_app(settings)
@@ -353,7 +357,60 @@ async def test_nexus_works_without_a_usable_disk(
             assert (await nexus.ask(conversation))[-1]["type"] == "run_completed"
         await nexus.nothing_is_held(conversation)
     assert caplog.text.count("Storing request records failed: NotADirectoryError") == 1
-    assert "3 request record(s) could not be written" in caplog.text
+    assert "3 could not be written" in caplog.text
+
+
+async def test_overlapping_requests_become_separate_traces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One request, and then four at once, as in the demonstration with LangSmith."""
+    monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    path = tmp_path / "requests.jsonl"
+    ollama = OllamaServer("Hello")
+    with langsmith_serving(monkeypatch) as service:
+        async with running_nexus(
+            ollama, records=path, export=True, max_concurrent_generations=4
+        ) as nexus:
+            await nexus.ask(await nexus.create(), "private words")
+            pause = Pause()
+            ollama.pieces = ("Hello", pause)
+            conversations = [await nexus.create() for _ in range(4)]
+            async with asyncio.TaskGroup() as group:
+                for conversation in conversations:
+                    group.create_task(nexus.ask(conversation, "private words"))
+                await eventually(lambda: len(ollama.requests) == 5)
+                pause.open.set()
+        roots = service.named("request")
+        models = service.named("scripted")
+    stored = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert len(roots) == len(models) == len(stored) == 5
+    # The file and LangSmith hold the same requests.
+    assert [root["id"].replace("-", "") for root in roots] == [run["run_id"] for run in stored]
+    assert {model["parent_run_id"] for model in models} == {root["id"] for root in roots}
+    assert len({root["extra"]["metadata"]["thread_id"] for root in roots}) == 5
+    single, *overlapping = models
+    assert single["end_time"] < min(model["start_time"] for model in overlapping)
+    assert max(model["start_time"] for model in overlapping) < min(
+        model["end_time"] for model in overlapping
+    )
+    for body in service.bodies:
+        assert b"private words" not in body
+        assert b"Hello" not in body
+
+
+async def test_nexus_works_while_langsmith_fails(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    with langsmith_serving(monkeypatch) as service:
+        service.status = 500
+        async with running_nexus(OllamaServer("Hello"), export=True) as nexus:
+            conversation = await nexus.create()
+            for _ in range(3):
+                assert (await nexus.ask(conversation))[-1]["type"] == "run_completed"
+            await nexus.nothing_is_held(conversation)
+    assert caplog.text.count("Storing request records in LangSmith failed") == 1
+    assert KEY not in caplog.text
 
 
 async def test_nothing_is_stored_by_default(

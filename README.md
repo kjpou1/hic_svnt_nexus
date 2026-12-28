@@ -95,7 +95,7 @@ model = "your-model"    # a name from `ollama list`
 - Text appears muted while it arrives. Only a complete answer becomes part of the conversation.
 - **For now, everything must stay on this computer:** Nexus refuses to start if Ollama is elsewhere, or with `--lan`. It also refuses requests under other host names than local ones.
 - For each answer, the log has the durations and token counts, but no text of the conversation.
-- Nexus can also store one record for each request, without that text. This is off by default; see `[observability.jsonl]` in `config/nexus.example.toml`.
+- Nexus can also store one record for each request, without that text. This is off by default; see `[observability.jsonl]` in `config/nexus.example.toml`. The same records can be sent to LangSmith, a cloud service; see [section 6.8](docs/specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith).
 
 ### Configuration
 

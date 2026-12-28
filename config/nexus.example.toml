@@ -41,6 +41,14 @@ enabled = false
 # max_bytes = 5000000           # for each file
 # max_files = 4                 # so at most 20 MB in total
 
+# Optional export of the same records to LangSmith's European cloud service, which shows
+# them as traces. Needs `uv sync --extra langsmith` and a tracing-only key.
+[observability.langsmith]
+enabled = false
+# api_key_env = "LANGSMITH_API_KEY"  # the variable that holds the key, never the key itself
+# agent_id = "hic-svnt-nexus"        # as registered in LangSmith
+# environment = "local"
+
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
 # Nexus itself use a loopback address.

@@ -1,11 +1,20 @@
 """Application runtime: owns components and their lifecycle."""
 
+import asyncio
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 
-from hic_svnt_nexus.core.config import InferenceConfig, InferenceProfile, Settings, is_loopback
+from hic_svnt_nexus.core.config import (
+    ConfigurationError,
+    InferenceConfig,
+    InferenceProfile,
+    Settings,
+    is_loopback,
+    resolve_api_key,
+)
 from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
@@ -16,13 +25,15 @@ from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
-from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter
+from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
 
 _LOGGER = logging.getLogger(__name__)
+# Longer than for a file: the last record may need a new connection.
+_EXPORT_STOP_TIMEOUT = 5.0
 
 
 class InferenceActivationError(RuntimeError):
@@ -32,9 +43,9 @@ class InferenceActivationError(RuntimeError):
 class NexusRuntime:
     """Coordinates startup and shutdown of all long-lived components."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, env_file: Path | None = None) -> None:
         # Every entry point needs a runtime, so none can bypass these checks. They come
-        # before anything is created, and no credential is read.
+        # before anything is created, and before any credential is read.
         self._inference_client: httpx.AsyncClient | None = None
         provider: OllamaProvider | None = None
         if settings.inference.enabled:
@@ -51,7 +62,9 @@ class NexusRuntime:
             max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
         )
         skills = [DateTimeSkill(assistant.timezone)]
-        self._record_writer = _create_record_writer(settings, [skill.name for skill in skills])
+        self._record_writers = _create_record_writers(
+            settings, [skill.name for skill in skills], env_file
+        )
         self.agent = AgentEngine(
             PhraseRouter(PHRASES),
             SkillRegistry(skills),
@@ -76,8 +89,8 @@ class NexusRuntime:
         if self._inference_client is not None and self._inference_client.is_closed:
             raise RuntimeError("a runtime with inference cannot be started again")
         self._started_at = datetime.now(UTC)
-        if self._record_writer is not None:
-            self._record_writer.start()
+        for writer in self._record_writers:
+            writer.start()
         self._supervisor.start("event-log", self._log_events)
         self.devices.start()
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
@@ -94,15 +107,14 @@ class NexusRuntime:
                 if self._inference_client is not None:
                     await self._inference_client.aclose()
             finally:
-                if self._record_writer is not None:
-                    await self._record_writer.stop()
+                await asyncio.gather(*(writer.stop() for writer in self._record_writers))
         self._started_at = None
         _LOGGER.info("Runtime stopped")
 
     def _observe(self, record: RequestRecord) -> None:
         try:
-            if self._record_writer is not None:
-                self._record_writer(record)
+            for writer in self._record_writers:
+                writer(record)
         finally:
             log_record(record)
 
@@ -151,15 +163,51 @@ def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> Ol
         raise InferenceActivationError(str(err)) from err
 
 
-def _create_record_writer(settings: Settings, skills: list[str]) -> JsonlWriter | None:
-    config = settings.observability.jsonl
-    if not config.enabled:
-        return None
+def _create_record_writers(
+    settings: Settings, skills: list[str], env_file: Path | None
+) -> list[JsonlWriter]:
     names = set(skills)
     profile = settings.inference.profiles.get(settings.inference.active_profile or "")
     if profile is not None:
         names |= {profile.provider, profile.model or profile.provider}
-    return JsonlWriter(BoundedFile(config.path, config.max_bytes, config.max_files), names)
+    writers: list[JsonlWriter] = []
+    file = settings.observability.jsonl
+    if file.enabled:
+        writers.append(JsonlWriter(BoundedFile(file.path, file.max_bytes, file.max_files), names))
+    if settings.observability.langsmith.enabled:
+        exporter = _create_exporter(settings, env_file)
+        if exporter is not None:
+            writers.append(
+                JsonlWriter(
+                    exporter,
+                    names,
+                    subject="request records in LangSmith",
+                    stop_timeout=_EXPORT_STOP_TIMEOUT,
+                )
+            )
+    return writers
+
+
+def _create_exporter(settings: Settings, env_file: Path | None) -> LineSink | None:
+    """Prepare the export, or explain in the log why Nexus runs without it."""
+    config = settings.observability.langsmith
+    try:
+        # Imported only here, because the dependency is optional.
+        from hic_svnt_nexus.observability.langsmith import LangSmithExporter
+
+        key = resolve_api_key(config, env_file)
+        exporter = LangSmithExporter(config, key.get_secret_value() if key else "")
+    except ImportError:
+        reason = "install the optional dependency with: uv sync --extra langsmith"
+    except ConfigurationError as error:
+        reason = str(error)
+    except Exception as error:  # noqa: BLE001 -- the SDK also judges its own variables
+        reason = type(error).__name__
+    else:
+        _LOGGER.info("Request records, without conversations, are sent to LangSmith (EU)")
+        return exporter
+    _LOGGER.error("Nothing is sent to LangSmith: %s", reason)
+    return None
 
 
 def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
