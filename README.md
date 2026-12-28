@@ -117,7 +117,19 @@ Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are
 
 **The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
 
-**The Settings page** shows all settings, and edits those of voice and the speech services. *Save* writes them to `config/nexus.toml` and keeps its comments; the previous version stays beside it as `nexus.toml.bak`. *Reload* activates changed voice settings from the next voice turn on, without a restart, also if you edited the file yourself. The page says which other changes need a restart. It works only on the computer that runs Nexus. See the [specification](docs/specifications/settings-page.md).
+**Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. For now, the history can only be read as files.
+
+**Exclude the folder from Time Machine before you turn them on,** because Nexus can't delete what a backup has copied:
+
+```bash
+mkdir -p -m 700 data/voice-diagnostics
+tmutil addexclusion data/voice-diagnostics
+tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
+```
+
+See the [specification](docs/specifications/voice-diagnostics.md).
+
+**The Settings page** shows all settings, and edits those of voice and the speech services. *Save* writes them to `config/nexus.toml` and keeps its comments; the previous version stays beside it as `nexus.toml.bak`. *Reload* activates changed settings of voice and its diagnostics without a restart, also if you edited the file yourself. The page says which other changes need a restart. It works only on the computer that runs Nexus. See the [specification](docs/specifications/settings-page.md).
 
 Inference profiles are described under `[inference]`. Only the `ollama_native` adapter is implemented; other profiles are checked and otherwise unused. `config/nexus.example.toml` and `.env.example` show the format.
 

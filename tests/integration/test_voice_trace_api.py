@@ -7,10 +7,12 @@ from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import Settings
 from hic_svnt_nexus.core.events import DeviceControlEvent
 from hic_svnt_nexus.core.runtime import NexusRuntime
-from hic_svnt_nexus.voice.trace import TurnProgress
+from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
+from hic_svnt_nexus.voice.content import TurnProgress
 
 URL = "/api/voice/trace"
 EVENTS = "/api/devices/test/events"
+DIAGNOSTICS = "/api/voice/diagnostics"
 
 
 def client(
@@ -60,11 +62,15 @@ async def test_only_this_computer_and_this_page() -> None:
             assert (await session.get(URL)).status_code == 403
             assert (await session.post(f"{URL}/start")).status_code == 403
             assert (await session.get(EVENTS)).status_code == 403
+            assert (await session.get(DIAGNOSTICS)).status_code == 403
+            assert (await session.post(f"{DIAGNOSTICS}/clear")).status_code == 403
     session, _ = client(settings)
     async with session:
         foreign = {"Origin": "http://evil.example"}
         assert (await session.get(URL, headers=foreign)).status_code == 403
         assert (await session.post(f"{URL}/stop", headers=foreign)).status_code == 403
+        cleared = await session.post(f"{DIAGNOSTICS}/clear", headers=foreign)
+        assert cleared.status_code == 403
 
 
 async def test_device_events() -> None:
@@ -79,3 +85,27 @@ async def test_device_events() -> None:
         assert events[0]["type"] == "DeviceControlEvent"
         assert events[0]["details"] == {"type": "event-249"}
         assert (await session.get("/api/devices/other/events")).status_code == 404
+
+
+async def test_diagnostics_state_and_clearing() -> None:
+    session, runtime = client(Settings())
+    async with session:
+        response = await session.get(DIAGNOSTICS)
+        assert response.headers["cache-control"] == "no-store"
+        assert (response.json()["enabled"], response.json()["used_bytes"]) == (False, 0)
+        # Without a thread, nothing can be deleted, and nothing else is claimed.
+        failed = await session.post(f"{DIAGNOSTICS}/clear")
+        assert failed.status_code == 503
+        assert "not cleared" in failed.json()["detail"]
+
+        runtime.diagnostics.configure(DiagnosticsPolicy(enabled=True))
+        runtime.diagnostics.start()
+        runtime.voice_trace.start()
+        await runtime.diagnostics.settle()
+        assert (await session.get(DIAGNOSTICS)).json()["used_bytes"] > 0
+        assert (await session.post(f"{URL}/stop")).status_code == 200
+        # Stopping the trace deletes nothing from the disk.
+        assert (await session.get(DIAGNOSTICS)).json()["used_bytes"] > 0
+        cleared = (await session.post(f"{DIAGNOSTICS}/clear")).json()
+        assert (cleared["enabled"], cleared["used_bytes"]) == (True, 0)
+        await runtime.diagnostics.stop()

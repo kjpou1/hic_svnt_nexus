@@ -245,12 +245,12 @@ The history answers "what did the Donkey just do?", and the record answers "how 
 
 ### Live Voice Trace
 
-Approved by Kenneth on 2026-12-28, before the rest of this section, to make trials on the Donkey explainable. **It is the only exception to "no text":** it shows what was said and answered, for as long as somebody has turned it on.
+Approved by Kenneth on 2026-12-28, before the rest of this section, to make trials on the Donkey explainable. **It is an exception to "no text",** beside the [persistent diagnostics](voice-diagnostics.md) that came later and are independent of it: it shows what was said and answered, for as long as somebody has turned it on.
 
 | | |
 |---|---|
 | **Shows** | For each turn: wake word; length and format of the audio, and why listening ended; whether Whisper got it; transcript, language, confidence; accepted or rejected, and why; the text for the harness; skill or model; the text and language for TTS; playback. Each stage has its time and outcome: `completed`, `rejected`, `failed` or `interrupted` |
-| **Also shows** | Rejected transcripts, which are kept nowhere else |
+| **Also shows** | Rejected transcripts, which are otherwise kept only by the persistent diagnostics, if those are on |
 | **Names** | Turn, run and settings revision. The log names the same turn |
 | **Off by default** | *Start trace* in Activity. A turn that began before is not part of it |
 | **Limits** | 30 minutes, the latest 20 turns, 4000 characters for each text. In memory only. No audio |
@@ -264,7 +264,7 @@ Approved by Kenneth on 2026-12-28, before the rest of this section, to make tria
 - **Every turn that was not answered has a stage and a reason,** also without a trace: `no_speech_detected`, `no_words`, `language_uncertain`, `language_not_configured`, `newer_request`, `request_closed`, `nexus_stopped`, `earlier_turn_unfinished`, `not_acknowledged`, or the code of the failure. The log shows it as `reason`.
 - The device event history is shown below the trace for now. If a wake word is missing there, the request did not reach Nexus.
 
-**Proposed next:** [Persistent Voice Diagnostics](voice-diagnostics.md), so that a failure can also be explained hours later. It would change the order of the remaining steps in [section 9](#9-order-and-acceptance).
+**Beside it:** [Persistent Voice Diagnostics](voice-diagnostics.md), off by default, so that a failure can also be explained hours later. They change the order of the remaining steps in [section 9](#9-order-and-acceptance).
 
 ### In the frontend
 

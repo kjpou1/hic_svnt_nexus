@@ -104,6 +104,25 @@ def test_pipeline_knows_contracts_and_no_adapters() -> None:
     assert not any("detectors" in module for module in modules)
 
 
+def test_what_was_said_reaches_two_places_only() -> None:
+    """The separation of records from content is one of types, and not of filters."""
+    content = "hic_svnt_nexus.voice.content"
+    trace = "hic_svnt_nexus.voice.trace"
+    diagnostics = "hic_svnt_nexus.observability.diagnostics"
+    allowed = {
+        content: {"voice/pipeline.py", "voice/trace.py", "observability/diagnostics.py"},
+        trace: {"core/runtime.py"},
+        diagnostics: {"core/runtime.py", "backend/routes/voice.py"},
+    }
+    for module, users in allowed.items():
+        found = {
+            str(file.relative_to(PACKAGE))
+            for file in PACKAGE.rglob("*.py")
+            if module in imported_modules(file)
+        }
+        assert found == users, module
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)

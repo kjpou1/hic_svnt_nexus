@@ -6,6 +6,7 @@ import {
   ApiError,
   getDeviceEvents,
   getDevices,
+  getDiagnostics,
   getVoiceTrace,
   startVoiceTrace,
   stopVoiceTrace,
@@ -291,6 +292,7 @@ function showProblem(text) {
 
 function showUnknown(error) {
   clear();
+  element("voice-stored").hidden = true;
   setStatus(status, "Unknown", "pending");
   buttons.start.disabled = true;
   if (error instanceof ApiError && error.status === 403) {
@@ -313,6 +315,21 @@ const EVENTS = {
     REASONS[d.reason] ?? d.reason?.replaceAll("_", " "),
   ],
 };
+
+/** Always visible while something is stored, whether the trace is on or not. */
+async function refreshStored() {
+  const { enabled, retention_hours: hours, problem: reason } = await getDiagnostics();
+  const notice = element("voice-stored");
+  notice.hidden = !enabled;
+  setText(
+    notice.querySelector("span"),
+    !enabled
+      ? ""
+      : reason
+        ? `Voice diagnostics are on, but nothing is stored: ${reason}.`
+        : `Voice diagnostics are on: what is said and answered is stored on this computer for ${hours} hours.`,
+  );
+}
 
 async function refreshEvents() {
   if (!element("voice-events-section").open) return;
@@ -362,7 +379,7 @@ async function refresh() {
       if (!stopFailed) showProblem("");
     }
     if (state.active) interval = ACTIVE_INTERVAL_MS;
-    await refreshEvents();
+    await Promise.all([refreshEvents(), refreshStored()]);
   } catch (error) {
     if (current !== actions) return;
     showUnknown(error);

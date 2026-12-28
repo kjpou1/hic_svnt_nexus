@@ -4,9 +4,12 @@ Speech services, detector and model are simulated. No recording leaves the proce
 """
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
 
 import pytest
 from fixtures.detector import LoudnessDetector
@@ -17,12 +20,18 @@ from fixtures.voice import shorten_limits
 
 from hic_svnt_nexus.core import runtime as module
 from hic_svnt_nexus.core import speech as speech_module
-from hic_svnt_nexus.core.config import Settings, VoiceConfig
+from hic_svnt_nexus.core.config import (
+    JsonlConfig,
+    ObservabilityConfig,
+    Settings,
+    VoiceConfig,
+)
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import DeviceState
 from hic_svnt_nexus.harness.context import ClientId, RunRequest
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceStarted, TextDelta
+from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
 
 
 class Home:
@@ -45,6 +54,7 @@ async def home(
     monkeypatch: pytest.MonkeyPatch,
     provider: ScriptedProvider | None = None,
     enabled: bool = True,
+    **options: Any,
 ) -> AsyncGenerator[Home]:
     shorten_limits(monkeypatch)
     speech = ScriptedSpeech()
@@ -54,7 +64,7 @@ async def home(
     async with running_satellite() as satellite:
         satellite.plays = True
         settings = Settings(
-            devices=(device_config(satellite.port),), voice=VoiceConfig(enabled=enabled)
+            devices=(device_config(satellite.port),), voice=VoiceConfig(enabled=enabled), **options
         )
         monkeypatch.setattr(
             NexusRuntime,
@@ -136,6 +146,53 @@ async def test_failure_is_heard_unless_somebody_interrupts(
             ("failed", "unavailable"),
         ]
         assert "What time" not in repr(history) + caplog.text
+
+
+def _files(folder: Path) -> list[Path]:
+    return list(folder.iterdir())
+
+
+def _text(file: Path) -> str:
+    return file.read_text(encoding="utf-8")
+
+
+async def test_morning_failure_can_be_explained_in_the_evening(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Without any page or live trace. And what was said is nowhere else."""
+    caplog.set_level(logging.DEBUG)
+    records = ObservabilityConfig(jsonl=JsonlConfig(enabled=True))
+    async with home(monkeypatch, observability=records) as nexus:
+        await nexus.say("What time is it?")  # Not collected yet.
+        await eventually(lambda: "Voice turn on test: answered" in caplog.text)
+        nexus.runtime.diagnostics.configure(DiagnosticsPolicy(enabled=True))
+        assert not nexus.runtime.voice_trace.state().active
+        nexus.speech.language = "fr"
+        await nexus.say("Quelle heure est-il ?")
+        await eventually(lambda: "Voice turn on test: not_understood" in caplog.text)
+        nexus.speech.language = "en"
+        await nexus.say("What day is it?")
+        await eventually(lambda: caplog.text.count("Voice turn on test: answered") == 2)
+    [file] = _files(Path("data/voice-diagnostics"))
+    lines = [json.loads(line) for line in _text(file).splitlines()]
+    rejected, answered = (line for line in lines if line["kind"] == "turn")
+    assert rejected["texts"] == {
+        "transcript": "Quelle heure est-il ?",
+        "detected_language": "fr",
+    }
+    assert rejected["turn"]["failure"] == "language_not_configured"
+    assert rejected["turn"]["failure_tone"] == "played"
+    assert rejected["turn"]["speech_share"] > 0
+    assert answered["texts"]["submitted"] == "What day is it?"
+    assert answered["texts"]["reply"] == nexus.speech.requested[-1][0]
+    assert answered["turn"]["skill"] == "datetime"
+    types = [line["type"] for line in lines if line["kind"] == "device_event"]
+    assert types.count("PipelineRequested") == 2
+
+    stored = _text(Path("data/requests.jsonl"))
+    assert answered["turn"]["run_id"] in stored  # The two can be joined.
+    for words in ("heure", "What day", answered["texts"]["reply"]):
+        assert words not in stored + caplog.text
 
 
 async def test_disabled_voice_has_no_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -40,6 +40,15 @@ export const getDeviceEvents = (id) => getJson(`/api/devices/${encodeURIComponen
 /** The live trace of voice turns. It holds what was said, so do not keep it. */
 export const getVoiceTrace = () => getJson("/api/voice/trace");
 
+/** Whether voice turns are stored on the disk, and how much there is. */
+export const getDiagnostics = () => getJson("/api/voice/diagnostics");
+
+export async function clearDiagnostics() {
+  // Nexus waits for its disk for up to 10 s.
+  const signal = AbortSignal.timeout(TIMEOUT_MS * 3);
+  return (await request("/api/voice/diagnostics/clear", { method: "POST", signal })).json();
+}
+
 async function changeVoiceTrace(action) {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   return (await request(`/api/voice/trace/${action}`, { method: "POST", signal })).json();

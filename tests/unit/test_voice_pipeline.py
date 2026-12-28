@@ -36,7 +36,7 @@ from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
 from hic_svnt_nexus.voice.texts import FIXED_REPLIES, FixedReply
 from hic_svnt_nexus.voice.tone import FAILURE_TONE, TONE_FORMAT
-from hic_svnt_nexus.voice.trace import MAX_TURNS, VoiceTrace
+from hic_svnt_nexus.voice.trace import MAX_TURNS, TurnTrace, VoiceTrace
 from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 SPOKEN = silence(0.8) + speech(1.5) + silence(1)
@@ -135,7 +135,7 @@ class Voice:
             engine,
             self.conversations.create,
             self._observe,
-            self.trace,
+            [self.trace],
         )
         self.device = self.pipeline._devices["donkey"]
 
@@ -441,21 +441,21 @@ async def test_stopped_trace_takes_nothing_from_a_running_turn() -> None:
         assert (turn.running, turn.stage, turn.decided) == (True, "tts", False)
         assert turn.texts["submitted"] == "What time is it?"
         assert voice.device.turn is not None
-        kept = voice.device.turn.trace
+        [kept] = voice.device.turn.contents
         voice.trace.stop()
         assert voice.trace.state().turns == ()
         voice.trace.start()  # A new one, which the old turn is no part of.
         pause.open.set()
         await eventually(lambda: voice.records)
         assert voice.trace.state().turns == ()
-        assert kept is not None and kept._texts == {}
+        assert isinstance(kept, TurnTrace) and kept._texts == {}
     assert voice.last.outcome == "answered"
 
 
 async def test_trace_is_bounded_and_ends_by_itself() -> None:
     trace = VoiceTrace(seconds=0.05)
     voice = Voice()
-    voice.trace = voice.pipeline._trace = trace
+    voice.pipeline._sinks = [trace]
     trace.start()
     voice.device.accepting = True
     for _ in range(MAX_TURNS + 5):
@@ -465,6 +465,37 @@ async def test_trace_is_bounded_and_ends_by_itself() -> None:
     await eventually(lambda: not trace.state().active)
     assert trace.state().turns == ()
     assert not trace._turns
+
+
+async def test_failing_sink_disturbs_no_turn(caplog: pytest.LogCaptureFixture) -> None:
+    class Failing:
+        def __init__(self, step: str) -> None:
+            self.step = step
+
+        def begin(self, _: object) -> "Failing":
+            return self._fail_at("begin")
+
+        def note(self, _: object, text: str) -> None:
+            self._fail_at("note", text)
+
+        def finish(self, _: object) -> None:
+            self._fail_at("finish")
+
+        def _fail_at(self, step: str, text: str = "") -> "Failing":
+            if step == self.step:
+                raise RuntimeError(f"defect {text}")
+            return self
+
+    voice = Voice()
+    voice.pipeline._sinks = [Failing("begin"), Failing("note"), Failing("finish"), voice.trace]
+    async with serving(voice):
+        voice.trace.start()
+        assert (await voice.ask()).sent[-1] == "reply"
+        [turn] = voice.trace.state().turns
+        assert turn.texts["transcript"] == "What time is it?"
+    assert voice.last.outcome == "answered"
+    assert "content of a voice turn failed: RuntimeError" in caplog.text
+    assert "What time" not in caplog.text
 
 
 def test_failure_tone_is_short_and_begins_and_ends_silently() -> None:

@@ -15,8 +15,8 @@ from playwright.async_api import Browser, Locator, Page, expect
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import BackendConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.voice.content import TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
-from hic_svnt_nexus.voice.trace import TextName, TurnProgress
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 

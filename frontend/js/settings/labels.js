@@ -4,6 +4,7 @@ export const GROUPS = [
   ["general", "General"],
   ["devices", "Devices"],
   ["voice", "Voice"],
+  ["diagnostics", "Voice Diagnostics"],
   ["speech", "Speech Services"],
   ["inference", "Inference"],
   ["observability", "Observability"],
@@ -37,6 +38,20 @@ const SETTINGS = {
     "Pause after the lead-in",
     "How long your request may then take to follow. Together with the lead-in, at most 4.5 s.",
     "s",
+  ],
+  "voice.diagnostics.enabled": [
+    "Store voice turns",
+    "Stores what Whisper understood and what Nexus answered, as readable text in data/voice-diagnostics on this computer, to explain failures later. This includes everybody in the room. Exclude that folder from backups first, because Nexus cannot delete copies; see the README. Never stores audio.",
+  ],
+  "voice.diagnostics.retention_hours": [
+    "Keep for",
+    "Older turns are deleted by the hour, so they may stay for about an hour longer. A shorter time deletes them as soon as it is active.",
+    "hours",
+  ],
+  "voice.diagnostics.max_megabytes": [
+    "Maximum storage",
+    "The oldest turns are deleted first. A smaller size deletes them as soon as it is active.",
+    "MiB",
   ],
   "voice.vad.detector": ["Speech detector"],
   "voice.vad.webrtc.mode": [

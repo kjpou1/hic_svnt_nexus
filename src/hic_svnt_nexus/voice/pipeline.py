@@ -7,7 +7,7 @@ earlier work has ended, requests are refused with an error, and no second turn b
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -30,6 +30,7 @@ from hic_svnt_nexus.harness.events import (
     RunStarted,
     SkillStarted,
 )
+from hic_svnt_nexus.voice.content import ContentSink, TextName, TurnContent, TurnProgress
 from hic_svnt_nexus.voice.listening import Heard, listen
 from hic_svnt_nexus.voice.models import (
     Playback,
@@ -49,7 +50,6 @@ from hic_svnt_nexus.voice.speech import (
 )
 from hic_svnt_nexus.voice.texts import FIXED_REPLIES
 from hic_svnt_nexus.voice.tone import FAILURE_TONE, TONE_FORMAT
-from hic_svnt_nexus.voice.trace import TextName, TurnProgress, TurnTrace, VoiceTrace
 from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +86,15 @@ _ENDED_BY: dict[TurnOutcome, str] = {
 }
 
 
+@contextmanager
+def _isolated() -> Generator[None]:
+    """Observing a turn must not end it. The log gets no details, which may hold text."""
+    try:
+        yield
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.error("Observing the content of a voice turn failed: %s", type(err).__name__)
+
+
 class _TurnFailure(Exception):
     """An expected way for a turn to end without an answer, with a fixed code."""
 
@@ -109,7 +118,7 @@ class _NothingToAnswer(_TurnFailure):
 class _Turn:
     """What is known about one turn so far."""
 
-    def __init__(self, request: VoiceRequest, trace: VoiceTrace) -> None:
+    def __init__(self, request: VoiceRequest, sinks: Sequence[ContentSink]) -> None:
         self.request = request
         self.outcome: TurnOutcome | None = None
         self.failed_stage: StageName | None = None
@@ -133,7 +142,11 @@ class _Turn:
         self._began = time.monotonic()
         self._stage: StageName | None = None
         self._stages: list[StageRecord] = []
-        self.trace: TurnTrace | None = trace.begin(self._describe)
+        self.contents: list[TurnContent] = []
+        for sink in sinks:
+            with _isolated():
+                if (content := sink.begin(self._describe)) is not None:
+                    self.contents.append(content)
 
     @contextmanager
     def stage(self, name: StageName) -> Generator[None]:
@@ -158,9 +171,15 @@ class _Turn:
             self.mark("failed" if outcome == "failed" else "rejected")
 
     def note(self, name: TextName, text: str) -> None:
-        """Leave text for the live trace, if there is one. It is kept nowhere else."""
-        if self.trace is not None:
-            self.trace.note(name, text)
+        """Leave text for the sinks that take part. It is kept nowhere else."""
+        for content in self.contents:
+            with _isolated():
+                content.note(name, text)
+
+    def finish(self, record: VoiceTurnRecord) -> None:
+        for content in self.contents:
+            with _isolated():
+                content.finish(record)
 
     @property
     def only_lead_in(self) -> bool:
@@ -194,6 +213,7 @@ class _Turn:
             failure=failure,
             run_id=self.run_id,
             settings_revision=self.tuning.revision if self.tuning else None,
+            settings=self.tuning.values if self.tuning else None,
             language=self.language,
             language_probability=self.language_probability,
             min_language_probability=(
@@ -211,6 +231,7 @@ class _Turn:
             recording_seconds=(
                 len(heard.recording) / SPEECH_FORMAT.bytes_per_second if heard else None
             ),
+            speech_share=heard.speech_share if heard else None,
             reply_language=self.reply_language,
             reply_seconds=seconds,
             reply_characters=characters,
@@ -257,7 +278,7 @@ class VoicePipeline:
         engine: AgentEngine,
         create_conversation: Callable[[], ConversationId],
         observer: VoiceTurnObserver,
-        trace: VoiceTrace,
+        sinks: Sequence[ContentSink] = (),
     ) -> None:
         self._devices = {device_id: _Device() for device_id in device_ids}
         self._current_tuning = current_tuning
@@ -266,7 +287,7 @@ class VoicePipeline:
         self._engine = engine
         self._create_conversation = create_conversation
         self._observer = observer
-        self._trace = trace
+        self._sinks = sinks
         self._stopping = False
 
     # Requests
@@ -276,7 +297,7 @@ class VoicePipeline:
         if self._stopping:
             return
         device = self._devices[request.device_id]
-        turn = _Turn(request, self._trace)
+        turn = _Turn(request, self._sinks)
         if not device.accepting:
             self._refuse(device, turn)
             return
@@ -401,8 +422,7 @@ class VoicePipeline:
         self, turn: _Turn, otherwise: TurnOutcome, *, cleanup_unknown: bool = False
     ) -> None:
         record = turn.record(otherwise, cleanup_unknown)
-        if turn.trace is not None:
-            turn.trace.finish(record)
+        turn.finish(record)
         try:
             self._observer(record)
         except Exception:

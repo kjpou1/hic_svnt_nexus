@@ -36,7 +36,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 | 7 | [Context management](#7-context-management) | Experimental, basic | Rest of 03.3, after voice |
 | 8 | [Persistent memory](#8-persistent-memory) | **Pending** | Not scheduled |
 | 9 | [Environment, permissions and sandbox](#9-environment-permissions-and-sandbox) | **Pending**, except local-only access | Before tools with side effects |
-| 10 | [Observability](#10-observability) | Validated within its approved scope | Stages for voice |
+| 10 | [Observability](#10-observability) | Validated for requests. For voice: live trace and persistent diagnostics implemented, not yet tried on the Donkey | History and filters in Activity, [step C](../specifications/voice-diagnostics.md#10-steps) |
 | 11 | [Evaluation](#11-evaluation) | **Pending**; only experiments and one benchmark | 03.6, after voice |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not scheduled |
 | 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Review of 04.2b, then the pipeline (04.3) |
@@ -129,13 +129,18 @@ It connects what we study with what Nexus really does. It is **not the product r
 
 ## 10. Observability
 
-- **Principle:** record once how a request was processed, never what was said, and let every view use that record.
+- **Principle:** record once how a request was processed, never what was said, and let every view use that record. What was said is kept apart by its type, for local diagnosis only, and only if somebody turns that on.
 - **Sources:** course, section 10 [curriculum]. Book: unverified; no chapter is devoted to it.
 - **Nexus:** [records.py](../../src/hic_svnt_nexus/harness/records.py) and [observability/](../../src/hic_svnt_nexus/observability/): log, local file, Activity page, and optional export to LangSmith.
-- **Study:** [Teachable Moment 07](Nexus-Teachable-Moment-07-Observability.md); [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
+- **Study:** [Teachable Moment 07](Nexus-Teachable-Moment-07-Observability.md); [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [ADR 0008](../adr/0008-local-diagnostic-content.md).
 - **Evidence:** `test_observability_*.py`, `test_activity*.py`, live use, two independent static reviews, and the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5d).
 - **Beside the records:** the Lab shows the messages of one device with the times at which they occurred. It answers no request, so it creates no record and does not appear in Activity.
-- **Remaining:** history, trends and costs are deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). Voice will need stages of its own.
+- **Remaining:** history, trends and costs are deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). For voice, the list with its filters, trials on the Donkey and an independent review of the diagnostics.
+- **Learned with voice diagnostics,** from the design and its tests, and not yet from a real failure:
+  - **Deleting is harder than storing.** What waits in a queue, and a turn that is still running, would bring deleted text back. A number for each period of collection solves both.
+  - **A retention is only as exact as the unit that is deleted.** Files for each hour make "24 hours" mean 24 to 25.
+  - **A deletion ends at the border of the program.** Backups keep what Nexus has deleted.
+  - **A revision that restarts at 1 proves nothing later.** The values have to be stored with it.
 
 ## 11. Evaluation
 

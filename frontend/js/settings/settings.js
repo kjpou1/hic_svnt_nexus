@@ -1,5 +1,6 @@
 import { ApiError, getSettings, getVoices, reloadSettings, saveSettings } from "../shared/api.js";
 import { setStatus, setText } from "../shared/dom.js";
+import { diagnosticsPanel, refreshDiagnostics } from "./diagnostics.js";
 import {
   GROUPS,
   describeReason,
@@ -121,9 +122,17 @@ function languagesControl(setting) {
   return [group, (value) => boxes.forEach((box) => (box.checked = value?.includes(box.value)))];
 }
 
+function switchControl(setting) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.addEventListener("change", () => edit(setting.path, box.checked));
+  return [box, (value) => (box.checked = Boolean(value))];
+}
+
 function createControl(setting) {
   if (setting.path === VOICE) return voiceControl(setting);
   if (setting.limits.type === "array") return languagesControl(setting);
+  if (setting.limits.type === "boolean") return switchControl(setting);
   return setting.limits.type === "string" ? textControl(setting) : numberControl(setting);
 }
 
@@ -209,6 +218,8 @@ function build() {
         current = name;
         content.append(createRow(setting));
       }
+      // Its state is no setting, and is the same element after every rebuild.
+      if (group === "diagnostics") content.append(diagnosticsPanel);
       return section;
     }),
   );
@@ -335,6 +346,7 @@ async function refresh() {
     if (busy || before !== actions) return false;
     voices = names;
     accept(next);
+    refreshDiagnostics();
     return true;
   } catch (error) {
     if (busy || before !== actions) return false;
@@ -390,11 +402,16 @@ function showProblems(error, sent) {
   return `${effect} ${general.length ? general.join(". ") : error.message}`;
 }
 
-function describeResult({ saved, activated, problem, state: next }) {
+/** `before` is the revision that was active until now. */
+function describeResult({ saved, activated, problem, state: next }, before) {
   const waits = next.settings.some(({ differs, applies }) => differs && applies === "restart");
   const parts = [];
   if (saved) parts.push("Saved.");
-  if (activated) parts.push(`Active from the next voice turn, as revision ${next.revision}.`);
+  if (activated) {
+    parts.push(
+      next.revision === before ? "Active now." : `Active from the next voice turn, as revision ${next.revision}.`,
+    );
+  }
   if (problem) parts.push(`Not activated, and the previous settings stay active: ${problem}`);
   if (waits && (saved || activated)) parts.push("Some settings need a restart.");
   return parts.join(" ") || "Nothing had to be activated.";
@@ -415,12 +432,14 @@ async function act(work, sent = null) {
   let changed = false;
   try {
     const answer = await work();
+    const before = state?.revision;
     // Only what was sent: somebody may have gone on typing.
     for (const [path, value] of sent ?? []) if (same(drafts.get(path), value)) drafts.delete(path);
     // A reload says nothing about the drafts, so they stay based on what they were.
     if (sent) draftedOn = answer.state.file;
     state = answer.state;
-    text = describeResult(answer);
+    text = describeResult(answer, before);
+    refreshDiagnostics();
     failed = Boolean(answer.problem);
   } catch (error) {
     text = showProblems(error, sent);

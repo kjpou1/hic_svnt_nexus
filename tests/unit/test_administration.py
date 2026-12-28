@@ -121,7 +121,7 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
     assert (state.problem, state.revision, differing(state)) == (None, 1, set())
     assert not state.voice_still_active
     assert {setting.group for setting in state.settings} == {
-        "general", "devices", "voice", "speech", "inference", "observability", "advanced",
+        "general", "devices", "voice", "diagnostics", "speech", "inference", "observability", "advanced",
     }  # fmt: skip
     assert find(state, "voice.tts.timeout").group == "speech"
     assert {s.path for s in state.settings if s.applies == "reload"} == set(RELOADABLE)
@@ -305,6 +305,29 @@ async def test_reload_of_another_version_is_refused(files: Files) -> None:
     assert administration._runtime.tuning.revision == 1
 
 
+async def test_diagnostics_are_activated_without_a_new_revision(
+    files: Files, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    administration = files.start()
+    runtime = administration._runtime
+    assert not runtime.diagnostics.status().enabled
+    names = {"enabled": True, "retention_hours": 48, "max_megabytes": 2}
+    changes = {f"voice.diagnostics.{name}": value for name, value in names.items()}
+    await administration.change(await identity(administration), changes, False)
+    assert not runtime.diagnostics.status().enabled  # Saved, but not active.
+    assert (await administration.reload(await identity(administration))).activated
+    status = runtime.diagnostics.status()
+    assert (status.enabled, status.retention_hours, status.max_bytes) == (True, 48, 2 * 1024**2)
+    assert runtime.tuning.revision == 1  # Voice behaves as before.
+    assert "store what is said" in caplog.text
+
+    off = {"voice.diagnostics.enabled": False, END: 0.6}
+    await administration.change(await identity(administration), off, True)
+    assert not runtime.diagnostics.status().enabled
+    assert runtime.tuning.revision == 2
+
+
 # Saving
 
 
@@ -398,6 +421,8 @@ async def test_a_voice_is_chosen_by_name(files: Files) -> None:
         ({"voice.languages": []}, "voice.languages"),
         ({"voice.languages": ["fr"]}, "voice.languages.0"),
         ({"voice.vad.webrtc.mode": 1.0}, "voice.vad.webrtc.mode"),
+        ({"voice.diagnostics.enabled": 1}, "voice.diagnostics.enabled"),
+        ({"voice.diagnostics.max_megabytes": 51}, "voice.diagnostics.max_megabytes"),
         ({"voice.stt.base_url": None}, "voice.stt.base_url"),
         ({"voice.stt.base_url": "http://192.168.1.5:5001"}, ""),
         ({"voice.stt.base_url": f"http://me:{SECRET}@127.0.0.1"}, "voice.stt.base_url"),

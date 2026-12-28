@@ -1,5 +1,6 @@
 """The Settings page, with a real backend and a real file."""
 
+import asyncio
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
@@ -100,7 +101,16 @@ async def view(
 
 async def test_all_groups_are_shown(view: SettingsPage) -> None:
     await expect(view.page.locator("#settings-form h2")).to_have_text(
-        ["General", "Devices", "Voice", "Speech Services", "Inference", "Observability", "Advanced"]
+        [
+            "General",
+            "Devices",
+            "Voice",
+            "Voice Diagnostics",
+            "Speech Services",
+            "Inference",
+            "Observability",
+            "Advanced",
+        ]
     )
     await expect(view.end).to_have_value("0.8")
     await expect(view.end).to_have_attribute("min", "0.2")
@@ -278,6 +288,45 @@ async def test_lab_names_the_settings_it_uses(view: SettingsPage) -> None:
     await expect(view.page.locator("#lab-settings")).to_have_text(
         "Uses revision 1. Saved changes are waiting for a reload. Settings"
     )
+
+
+async def test_diagnostics_are_turned_on_and_cleared(view: SettingsPage) -> None:
+    state = view.page.locator("#diagnostics-state")
+    folder = view.config.parent / "data" / "voice-diagnostics"
+    await expect(state).to_contain_text("Off")
+    await expect(state).to_contain_text("No history")
+    switch = view.page.get_by_label("Store voice turns")
+    await expect(switch).not_to_be_checked()
+    await switch.check()
+    await view.page.get_by_label("Keep for").fill("48")
+    await view.button("Save").click()
+    await expect(view.result).to_have_text("Saved.")
+    await expect(state).to_contain_text("Off")  # Saved is not active.
+    assert not folder.exists()
+    await view.button("Reload").click()
+    await expect(view.result).to_have_text("Active now.")
+    await expect(state).to_contain_text("Storing what is said")
+    await expect(state).to_contain_text("KiB of 10.0 MiB used")
+    assert list(folder.iterdir())
+
+    await view.page.get_by_role("link", name="Activity").click()
+    await expect(view.page.locator("#voice-stored")).to_contain_text("for 48 hours")
+    await view.page.get_by_role("link", name=re.compile("^Settings")).first.click()
+
+    view.page.once("dialog", lambda dialog: asyncio.ensure_future(dialog.dismiss()))
+    await view.button("Clear history").click()
+    assert list(folder.iterdir())
+    view.page.once("dialog", lambda dialog: asyncio.ensure_future(dialog.accept()))
+    await view.button("Clear history").click()
+    await expect(state).to_contain_text("The history was deleted.")
+    await expect(state).to_contain_text("Storing what is said")  # Not turned off.
+    assert not list(folder.iterdir())
+
+    await switch.uncheck()
+    await view.button("Save and Reload").click()
+    await expect(state).to_contain_text("Off")
+    await view.page.get_by_role("link", name="Activity").click()
+    await expect(view.page.locator("#voice-stored")).to_be_hidden()
 
 
 async def test_narrow_screen(view: SettingsPage) -> None:

@@ -1,6 +1,6 @@
 """What is recorded about a voice turn. Never its audio, transcript or reply."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -65,6 +65,8 @@ class VoiceTurnRecord:
     run_id: str | None = None
     # Which settings it used; see ``VoiceTuning``. None if it never began.
     settings_revision: int | None = None
+    # Their values, because revisions are counted from 1 after every start of Nexus.
+    settings: Mapping[str, object] | None = None
     # A configured one, or "other".
     language: str | None = None
     language_probability: float | None = None
@@ -84,6 +86,8 @@ class VoiceTurnRecord:
     only_lead_in: bool = False
     # What was sent to be recognized, with a little from before the speech.
     recording_seconds: float | None = None
+    # Of all frames, those that the detector took for speech; from 0 to 1.
+    speech_share: float | None = None
     reply_language: str | None = None
     reply_seconds: float | None = None
     reply_characters: int | None = None

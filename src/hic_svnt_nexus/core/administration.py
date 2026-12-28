@@ -1,7 +1,8 @@
 """Reading, saving and reloading the configuration while Nexus runs.
 
 The file stays the only place where settings are kept. Only a few settings of voice can
-be activated without a restart, by replacing ``NexusRuntime.tuning``.
+be activated without a restart: by replacing ``NexusRuntime.tuning``, and the policy of the
+voice diagnostics.
 """
 
 import asyncio
@@ -30,6 +31,7 @@ from hic_svnt_nexus.core.config import (
     SpeechToTextConfig,
     TextToSpeechConfig,
     VoiceConfig,
+    VoiceDiagnosticsConfig,
     WebRtcConfig,
     is_key_available,
     load_settings,
@@ -39,6 +41,7 @@ from hic_svnt_nexus.core.runtime import (
     InferenceActivationError,
     NexusRuntime,
     check_activation,
+    create_diagnostics_policy,
 )
 from hic_svnt_nexus.core.speech import VoiceActivationError, create_tuning
 
@@ -51,7 +54,7 @@ _REFERENCE_VOICE = "voice.tts.reference_voice"
 _REFERENCE_FILES = ("voice.tts.reference_audio", "voice.tts.reference_text")
 
 type Group = Literal[
-    "general", "devices", "voice", "speech", "inference", "observability", "advanced"
+    "general", "devices", "voice", "diagnostics", "speech", "inference", "observability", "advanced"
 ]
 _GROUPS: dict[str, Group] = {
     "app_name": "general",
@@ -59,6 +62,7 @@ _GROUPS: dict[str, Group] = {
     "assistant": "general",
     "devices": "devices",
     "voice": "voice",
+    "voice.diagnostics": "diagnostics",
     "voice.stt": "speech",
     "voice.tts": "speech",
     "inference": "inference",
@@ -66,7 +70,8 @@ _GROUPS: dict[str, Group] = {
     "backend": "advanced",
 }
 
-# Used only through ``VoiceTuning``. They own nothing and do not decide where data is sent.
+# Used only through ``VoiceTuning`` or ``DiagnosticsPolicy``. They own nothing and do not
+# decide where data is sent.
 RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.languages": (VoiceConfig, "languages"),
     "voice.min_language_probability": (VoiceConfig, "min_language_probability"),
@@ -74,6 +79,9 @@ RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.listening.lead_in": (ListeningConfig, "lead_in"),
     "voice.listening.lead_in_pause": (ListeningConfig, "lead_in_pause"),
     "voice.vad.webrtc.mode": (WebRtcConfig, "mode"),
+    "voice.diagnostics.enabled": (VoiceDiagnosticsConfig, "enabled"),
+    "voice.diagnostics.retention_hours": (VoiceDiagnosticsConfig, "retention_hours"),
+    "voice.diagnostics.max_megabytes": (VoiceDiagnosticsConfig, "max_megabytes"),
 }
 EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.stt.base_url": (SpeechToTextConfig, "base_url"),
@@ -227,7 +235,9 @@ class SettingsAdministration:
             if _identify(_read(self._source.config_file)) != file:
                 raise SettingsConflictError  # It may have been read half changed.
             merged = _with_reloadable(active, pending)
-            return merged, create_tuning(merged, previous.revision + 1)
+            tuning = create_tuning(merged, previous.revision + 1)
+            # A revision says how voice behaves, which diagnostics do not change.
+            return merged, previous if tuning.values == previous.values else tuning
 
         try:
             merged, tuning = await asyncio.to_thread(prepare)
@@ -243,6 +253,8 @@ class SettingsAdministration:
         # From here on, nothing waits: all new turns see the new values, and no turn a mixture.
         self._active = merged
         self._runtime.tuning = tuning
+        diagnostics = create_diagnostics_policy(merged)
+        self._runtime.diagnostics.configure(diagnostics)
         changed = [name for name, value in tuning.values.items() if previous.values[name] != value]
         _LOGGER.info(
             "Settings were reloaded from file %s: %s; changed: %s",
@@ -250,6 +262,15 @@ class SettingsAdministration:
             tuning.describe(),
             ", ".join(f"{name} (was {previous.values[name]})" for name in changed),
         )
+        if merged.voice.diagnostics != active.voice.diagnostics:
+            # Permitting that speech is stored is worth a line of its own.
+            _LOGGER.info(
+                "Voice diagnostics are %s: %s",
+                "on, and store what is said" if diagnostics.enabled else "off",
+                merged.voice.diagnostics,
+            )
+            if not await self._runtime.diagnostics.settle():
+                _LOGGER.warning("The disk does not answer, and may still finish one record")
         return ChangeResult(saved=False, activated=True)
 
     def _load(self, copy: Path | None = None) -> Settings:
@@ -488,6 +509,7 @@ def _with_reloadable(active: Settings, pending: Settings) -> Settings:
         "languages": pending.voice.languages,
         "min_language_probability": pending.voice.min_language_probability,
         "listening": pending.voice.listening,
+        "diagnostics": pending.voice.diagnostics,
     }
     # A detector cannot appear or disappear without a restart.
     if active.voice.vad is not None and pending.voice.vad is not None:
@@ -526,6 +548,8 @@ def _has_type(value: Json, limits: Mapping[str, object] | None) -> bool:
             return isinstance(value, int) and not isinstance(value, bool)
         case "number":
             return isinstance(value, int | float) and not isinstance(value, bool)
+        case "boolean":
+            return isinstance(value, bool)
         case "array":
             return isinstance(value, list)
         case _:

@@ -1,0 +1,269 @@
+# Persistent Voice Diagnostics
+
+**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A and B** (storage, settings, clearing). **Not implemented: step C,** the list and filters in Activity, so until then the history can only be read as files. Not yet tried on the Donkey, and not yet reviewed independently.
+**Purpose:** an engineering tool that somebody turns on deliberately, to investigate failures afterwards while Nexus is developed. It is no part of normal operation.
+**Belongs to:** checkpoint [04.3](milestone-04-conversation.md). The decision to store what was said is [ADR 0008](../adr/0008-local-diagnostic-content.md).
+
+## 1. Goal
+
+The Donkey does not answer a question in the morning. In the evening, Kenneth opens Activity and sees what Whisper understood, what Nexus decided and why, whether or not a page was open in the morning.
+
+## 2. Three levels
+
+| | Standard observability | Live Voice Trace | **Persistent Voice Diagnostics** |
+|---|---|---|---|
+| **Question** | How well does it work? | What is happening now? | What happened this morning? |
+| **What was said** | Never | Yes | **Yes** |
+| **Where** | `data/requests.jsonl`, log | Memory | **`data/voice-diagnostics/`** |
+| **Kept** | Until its size limit | 30 minutes, 20 turns | **24 hours and 10 MiB by default** |
+| **Turned on by** | Configuration | A button in Activity | **A setting, off by default** |
+| **LangSmith** | Runs only, if enabled | Never | **Never** |
+
+They are independent: each works without the others, and stopping the trace deletes nothing from the disk.
+
+## 3. One description, several destinations
+
+The pipeline already produces both parts at the end of a turn. No second instrumentation is needed.
+
+```text
+                    ┌─ VoiceTurnRecord (no text field) ─┬─> log
+VoicePipeline ──────┤                                   ├─> standard records   (never LangSmith)
+ one turn           │                                   └─> device events
+                    └─ ContentSink: record + texts ─────┬─> Live Voice Trace   (memory)
+                                                        └─> DiagnosticStore    (disk)
+```
+
+**The separation is one of types and imports, and not of filters:**
+
+- `VoiceTurnRecord` has no field for text. The log, the standard records and LangSmith get nothing else, so nothing has to be removed for them.
+- Only `core/runtime.py` connects the store. A test of import rules lists every module that may import the store, the trace or the type for texts (`voice/content.py`). `log.py`, `jsonl.py`, `langsmith.py`, `activity.py` and `harness/` are not among them.
+- The store has its own directory. No reader of standard records opens it.
+
+## 4. What is stored
+
+One JSON object for each line, with `schema_version` and a time. Three kinds:
+
+| Kind | Content |
+|---|---|
+| **`turn`** | Everything below, written once when the turn has ended |
+| **`device_event`** | The events that Activity shows today: wake word, audio began and ended, connection, messages of the device |
+| **`nexus`** | Nexus or the collection was started or stopped, and how many records were lost. It explains gaps |
+
+**A turn has:**
+
+| Asked for | Source | State |
+|---|---|---|
+| Turn, device, run, times | `VoiceTurnRecord` | Exists |
+| Configuration | Revision, **the values themselves**, and an identifier of this start of Nexus | Exists, see below |
+| Endpointing | Length, beginning and end of speech, reason, only lead-in | Exists |
+| VAD | Share of frames taken for speech | Exists |
+| Sent to Whisper, transcript also if rejected, language, confidence | Record and texts | Exists |
+| Decision and reason | Stage, outcome, code | Exists |
+| Text for the harness, skill or model, reply | Record and texts | Exists |
+| Text and language for TTS, synthesis, playback | Record and texts | Exists |
+| Interruption, cancellation, failure | Outcome of each stage | Exists |
+| Failure feedback | `failure_tone` | Exists |
+| Recovery | `device_event` | Exists |
+
+- **Not reached is not failed.** Each turn lists all stages. One that never began is `not_reached`, and one that began has its outcome.
+- **A revision alone proves little in the evening.** It counts from 1 after each start, so "revision 3" of the morning may be another one than that of the evening. Each turn therefore has the six voice values that it used, taken from its own snapshot. What applies until a restart is stored with the identifier of the start: version, detector, time limits, seed, and the names of the voice and the model.
+- **A turn that Nexus did not survive** has no `turn` line. The wake word is there as an event, and the next `nexus` line shows the restart, so that Activity can say "never finished" (step C).
+- **Never stored:** audio, the recording and the words of the reference voice, keys, the system prompt, the history of the conversation. The text for the harness is the transcript and nothing else.
+
+## 5. Storage
+
+### Investigated: the existing rotating files
+
+| Part of `observability/jsonl.py` | Reuse |
+|---|---|
+| Appending: complete lines, repair after a crash, mode `0600` | **Yes** |
+| Queue, one thread, counted losses, stop with a time limit | **Yes,** now `BackgroundWriter` in `observability/background.py`, which both use |
+| **Rotation by size** | **No.** It knows no time. With little use, a file of 5 MB fills in months, so a sentence from the first day would stay for months, although 24 hours were promised |
+
+### One file for each hour
+
+```text
+data/voice-diagnostics/2026-12-28T07.jsonl      hours in UTC
+                       2026-12-28T08.jsonl
+```
+
+| Rule | |
+|---|---|
+| **Expiry** | A file is deleted when its hour ended more than the retention ago. What is older than the retention is not to be shown (step C), and is gone from the disk at most one hour and one check later. See [below](#what-24-hours-means) |
+| **Size** | If a new line would exceed the limit, the oldest files go first. If only the current one is left, it is replaced too |
+| **When** | At the start, before each write and every 10 minutes, **also while collection is off** |
+| **Access** | Directory `0700`, files `0600`. The path is fixed, so that no setting can write elsewhere. `data/` is ignored by Git |
+| **Records** | 64 KiB at most. A text over 4000 characters is cut and marked. If the record is still too large, its texts are cut to 1000 |
+
+A turn takes 2 to 3 KB [estimate], so 10 MiB hold about 4,000 turns. Within 24 hours, the size should never matter.
+
+### What "24 hours" means
+
+**A file is deleted as a whole, so the setting is the shortest time, and not the longest.** With a retention of 24 hours, and hours in UTC:
+
+| Said at | Its file ends at | Deleted |
+|---|---|---|
+| 07:00 | 08:00 | The next day from 08:00 on: after **25 hours** |
+| 07:59 | 08:00 | The next day from 08:00 on: after **24 hours** |
+
+- **Up to 10 minutes are added** if no turn happens meanwhile, because the check runs that often.
+- **While Nexus is off, nothing is deleted.** The next start does it first.
+- **More if the disk fails.** Settings then names the problem.
+
+One file for each minute would be more exact, but 1,440 files a day are not worth that.
+
+### Turning off, and clearing
+
+Both end an **epoch**, a number that each record carries from its beginning. The thread writes a record only if its epoch is still the current one.
+
+| At that moment | What happens to it |
+|---|---|
+| A turn is running | It is not stored, also not if collection is turned on again before it ends |
+| Records wait for the disk | They are withdrawn. They do not count as lost |
+| **One record is being written** | An operation of the disk cannot be interrupted, so this one may be completed. *Reload* waits for it, for 2 s at most. *Clear* deletes it, because it comes after it |
+
+- ***Clear* answers when the files are gone,** or names the reason. If the disk does not answer for 10 s, it says so, and the files are deleted as soon as the disk answers, before anything new is written.
+- The folder itself stays, because its exclusion from backups belongs to it.
+
+### Backups
+
+**Time Machine copies this folder unless it is excluded.** Checked on Kenneth's Mac on 2026-12-28: `data` is included, and one destination is on the network. A copy stays there for as long as the backup exists. Nexus cannot delete it and never changes the configuration of backups, so do this **before turning diagnostics on**, in the project's directory:
+
+```bash
+mkdir -p -m 700 data/voice-diagnostics
+tmutil addexclusion data/voice-diagnostics
+tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
+```
+
+- The exclusion belongs to the folder and moves with it. **If you delete the folder, exclude the new one again.** *Clear history* keeps it.
+- It concerns future backups only. If diagnostics were on before, their text may be in older ones.
+- Local snapshots of the disk may contain deleted files for some time too. Other backup programs and synchronized folders need an exclusion of their own.
+
+### It cannot delay or break a turn
+
+| Situation | Effect on the turn | Effect on diagnostics |
+|---|---|---|
+| Normal | Hands over one object, without waiting. Converting and writing happen in the thread | Stored |
+| Disk full, read-only or slow | **None** | Lost and counted. One message in the log, without content |
+| 100 records are waiting | **None** | The new one is lost and counted |
+| The thread ends | **None** | As above, and Settings says that nothing is stored |
+| Nexus stops | None: the turns end first | 2 s for what is waiting; the rest is lost and counted |
+| Nexus crashes | | What was waiting is lost. An incomplete line is skipped when reading |
+
+**Losses are visible:** Settings shows how many since the start, and the next `nexus` line stores the number.
+
+**For a Raspberry Pi:** one short write for each turn, one sleeping thread, 6.4 MB of memory in the worst case [calculated], no new dependency. Reading is limited to the hours that were asked for. **Not measured on one.** A Pi has no clock while it is off: until its time is set, new files may lie in the past. They are then deleted early, and nothing is kept too long.
+
+## 6. Settings
+
+```toml
+[voice.diagnostics]
+enabled = false          # true stores what is said to Nexus and what it answers
+retention_hours = 24     # 1 to 168
+max_megabytes = 10       # 1 to 50
+```
+
+A new part *Voice Diagnostics* on the Settings page, with the same draft, *Save* and *Reload*:
+
+| Shown | |
+|---|---|
+| The three settings | Editable |
+| Used, and since when | "1.2 MiB of 10.0 MiB used · since …", with the hour in which the oldest file begins |
+| State | "Storing what is said", "Off", or "On, but not storing" with the reason; records lost |
+| ***Clear history*** | Asks first. No setting, so it needs no save, and works while collection is off |
+
+**Activity shows it too:** while collection is on, a notice says that what is said is stored, for how long, or why it is not, whether or not a trace is running.
+
+**All three are reloadable,** found in the code: the runtime owns the store from its start to its end, and only replaces the immutable `DiagnosticsPolicy` that it uses, as with `VoiceTuning`. No queue, thread or file has a second owner.
+
+| Change | From when |
+|---|---|
+| **On** | The next turn. A running one is not stored in part |
+| **Off** | **At once,** also for the running turn: it is stored only if collection was on from its beginning to its end. What exists stays until it expires or is cleared |
+| **Shorter or smaller** | At once. **This deletes files,** and the page says so before |
+| *Save* without *Reload* | Nothing |
+
+- `administration.py` knows two kinds of reloadable settings. **The voice revision counts only if a voice value changed,** so that it keeps its meaning.
+- **A reload is refused as a whole if the file is invalid** or the detector cannot be created. Then collection is not turned off either, and the page says that the active settings stay.
+- ***Clear*** deletes neither the trace nor standard records.
+
+## 7. API
+
+All with the access rules of the settings: this computer, this page, not cached. **The first two belong to step C and do not exist yet.**
+
+| | |
+|---|---|
+| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=` | The latest 200 matching turns, **without text**, how many match, and whether everything was read |
+| `GET /api/voice/turns/{turn_id}` | One turn with its texts and the device events around it |
+| `GET /api/voice/diagnostics` | State, use, losses |
+| `POST /api/voice/diagnostics/clear` | Deletes the history |
+
+Reading happens in a thread, one at a time, as Activity does today.
+
+## 8. Activity
+
+**Step C, not implemented,** except for the notice of section 6.
+
+- **A list *Voice turns*,** the current ones first, with filters for device, period, outcome and reason. It works without a trace and without requests.
+- **Each turn has its stages** in the view that exists for the trace. With diagnostics, the texts are there; without, it says why they are missing: not collected, expired or cleared.
+- **The list needs no text, so it also works with standard records only.** They get the planned `voice_turn` for this. If a turn is in both, `turn_id` joins them and it is listed once.
+- The page forgets texts as it does for the trace. They are loaded only for the turn that is open.
+- The trace stays as it is, for watching a turn while it happens.
+
+## 9. Trade-offs
+
+| # | Question | Recommendation | Price |
+|---|---|---|---|
+| 1 | **Rotate by size or by hour?** | By hour | About 60 lines instead of reusing `_rotate` [estimate]. Without it, "24 hours" would not be true |
+| 2 | **Encrypt the files?** | No | Whoever can use this account can read them. A key beside the files would not change that |
+| 3 | **Backups** | Exclude `data/voice-diagnostics` from Time Machine by hand, see [Backups](#backups) | **Nexus cannot delete what a backup has copied,** so 24 hours hold for the original only. If the backup is on another computer, the text has also left this one. So this comes before turning it on. Deleting is also no secure erasing |
+| 4 | **Everyone in the room** | Off by default, with a clear text beside the switch | The privacy gate was confirmed for *processing* speech, not for *storing* it. Turning it on is a new decision, also for guests, and for a television after a false wake word |
+| 5 | **Expiry while Nexus is off** | At the next start | Old files stay on the disk while Nexus does not run |
+| 6 | **SQLite?** | No | It is in Python and would filter faster, but 24 hours are a few files, and lines can be read by anyone. To reconsider if the history should cover months |
+| 7 | **Diagnostics and standard records say the same twice** | Accept | A few hundred bytes for each turn. In return, each works alone |
+
+## 10. Steps
+
+| | Contains | Then |
+|---|---|---|
+| **A** | Done: reasons, tone, Live Voice Trace, device events | Trials on the Donkey |
+| **B** | Done, before its review: store, settings, clearing | Kenneth turns it on. From here on, nothing is lost, even without a list |
+| **C** | List and filters in Activity, `voice_turn` in the standard records | The question of section 1, on the Donkey |
+| **D** | `speaking` in the Lab, remaining criteria of 04.3 | Review |
+
+**B before C,** because what was not stored cannot be shown later.
+
+## 11. Acceptance
+
+**B,** in `test_voice_diagnostics.py` if nothing else is named:
+
+- [x] Automated: off by default, and then no directory and no file exist.
+- [x] Automated: turns are stored without a page and without a trace, also a rejected one with its transcript (`test_voice_conversation.py`, with a simulated device). Stopping the trace changes nothing on the disk (`test_voice_trace_api.py`).
+- [x] Automated: a disk that fails or never answers, and a full queue, make nobody wait, and each loss is counted. This is measured at the store. A sink that raises errors does not disturb a turn (`test_voice_pipeline.py`).
+- [x] Automated: expiry with a simulated clock, also without new turns and while collection is off. The limit of size is never exceeded.
+- [x] Automated: turning off or clearing stores nothing of a running turn and of waiting records, also while the disk is busy. *Clear* leaves no file, and names a failure.
+- [x] Automated: synthetic sentences are found in the store, and in neither the log nor the request records (`test_voice_conversation.py`), nor in the errors and `repr` of the store. For LangSmith, this follows from the import rules, and from getting the same lines as the request records; there is no test of its own.
+- [x] Automated: import rules of section 3 (`test_boundaries.py`).
+- [x] Automated: another computer and another website do not get the state and cannot clear (`test_voice_trace_api.py`).
+- [x] Automated: turning it on, seeing it in Settings and Activity, clearing and turning it off in a browser (`test_settings.py`, Chromium only).
+- [ ] Independent source-code review.
+- [ ] Kenneth: exclude the folder from backups, turn it on, and find a real turn of the Donkey in the file.
+
+**C:**
+
+- [ ] Automated: each filter, alone and combined; a turn in both stores is listed once; `not_reached` and `failed` look different.
+- [ ] On the Donkey: ten requests without an open page, among them a wake word alone, an interruption and a stopped Whisper. Hours later, and after a restart of Nexus, Activity explains each of them.
+
+## 12. What this teaches
+
+| Topic | Where |
+|---|---|
+| Live and retrospective debugging | Section 2 |
+| Separation of execution and observability | 3 and 5: the turn hands over and never waits |
+| Bounded storage | 5: by time, size, record and queue |
+| Provenance of a configuration | 4: a number that restarts proves nothing, values do |
+| Correlation across boundaries | 4: turn, run, start of Nexus |
+| Privacy by structure | 3: types and imports instead of filters |
+| Graceful degradation | 5: diagnostics may fail, a conversation may not |
+
+A Teachable Moment follows once a real failure was explained with it, and not before.

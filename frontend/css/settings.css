@@ -141,6 +141,34 @@ h3 + .setting {
   accent-color: var(--accent);
 }
 
+.setting-value > input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+}
+
+.diagnostics-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.55rem 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.diagnostics-state p:first-of-type {
+  margin-right: auto;
+}
+
+.diagnostics-state .error {
+  flex: 1 0 100%;
+}
+
+.diagnostics-state p:empty {
+  display: none;
+}
+
 .setting-state {
   font-size: 0.8rem;
   font-weight: 600;

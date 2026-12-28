@@ -66,6 +66,12 @@ enabled = false
 # end_silence = 0.8             # a request has ended after this much silence
 # lead_in = 1.8                 # speech that ends before this may be only the wake sound
 # lead_in_pause = 2.0           # so the request may follow within this time; 0 turns it off
+# [voice.diagnostics]           # for explaining failures later; exclude the folder from
+#                               # backups first, see "Persistent Voice Diagnostics" in README
+# enabled = false               # true stores what is said and answered, as readable text in
+#                               # data/voice-diagnostics; never audio
+# retention_hours = 24          # 1 to 168; deleted by the hour, so up to an hour more
+# max_megabytes = 10            # 1 to 50, for all files; the oldest are deleted first
 # [voice.vad]                   # tells speech from silence; needs `uv sync --extra vad-webrtc`
 # detector = "webrtc"
 # [voice.vad.webrtc]

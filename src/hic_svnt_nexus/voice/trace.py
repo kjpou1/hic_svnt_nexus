@@ -1,7 +1,7 @@
 """Live Voice Trace: what was said and answered, for a short time and in memory only.
 
-It is off until somebody starts it. Only here is text of a conversation shown outside of
-it. It must reach no log, no record and no other service, so nothing here is written
+It is off until somebody starts it, and independent of the diagnostics on the disk. Its
+text must reach no log, no record and no other service, so nothing here is written
 anywhere, and no ``repr`` contains it.
 
 A turn never waits for the trace. It leaves a few words here, and everything else is
@@ -13,25 +13,12 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
+from hic_svnt_nexus.voice.content import MAX_TEXT_CHARACTERS, TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageName, VoiceTurnRecord
 
 TRACE_SECONDS = 30 * 60.0
 MAX_TURNS = 20
-_MAX_CHARACTERS = 4000
-
-TextName = Literal["detected_language", "transcript", "submitted", "reply"]
-
-
-@dataclass(frozen=True, slots=True)
-class TurnProgress:
-    """What is known about a turn that has not ended."""
-
-    # Its outcome and its failure mean nothing yet, unless ``decided``.
-    record: VoiceTurnRecord
-    stage: StageName | None
-    decided: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +52,7 @@ class TurnTrace:
 
     def note(self, name: TextName, text: str) -> None:
         if self._progress is not None:
-            self._texts[name] = text[:_MAX_CHARACTERS]
+            self._texts[name] = text[:MAX_TEXT_CHARACTERS]
 
     def finish(self, record: VoiceTurnRecord) -> None:
         if self._progress is not None:
@@ -85,7 +72,7 @@ class TurnTrace:
 
 
 class VoiceTrace:
-    """The one trace of a runtime. Use it in the event loop only."""
+    """The one trace of a runtime; a ``ContentSink``. Use it in the event loop only."""
 
     def __init__(self, seconds: float = TRACE_SECONDS) -> None:
         self._seconds = seconds

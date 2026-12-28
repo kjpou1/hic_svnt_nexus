@@ -3,9 +3,10 @@
 import asyncio
 import logging
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 
@@ -34,6 +35,7 @@ from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.activity import ActivityLog
 from hic_svnt_nexus.observability.devices import DeviceHistory
+from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy, DiagnosticStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
@@ -117,6 +119,9 @@ class NexusRuntime:
         self.device_history = DeviceHistory(device.id for device in settings.devices)
         # Off until somebody starts it.
         self.voice_trace = VoiceTrace()
+        self.diagnostics = DiagnosticStore(
+            create_diagnostics_policy(settings), _describe_start(settings)
+        )
         self._voice: VoicePipeline | None = None
         if settings.voice.enabled:
             # Checked above.
@@ -129,7 +134,8 @@ class NexusRuntime:
                 create_engine(generation=_voice_policy(settings.inference)),
                 self.conversations.create,
                 self._observe_voice_turn,
-                self.voice_trace,
+                # The only places that get what was said.
+                (self.voice_trace, self.diagnostics),
             )
         self.devices = DeviceManager(
             settings.devices,
@@ -153,6 +159,7 @@ class NexusRuntime:
         self._started_at = datetime.now(UTC)
         for writer in self._record_writers:
             writer.start()
+        self.diagnostics.start()
         self._supervisor.start("event-log", self._log_events)
         self._supervisor.start("device-history", self._keep_events)
         if self._voice is not None:
@@ -185,7 +192,10 @@ class NexusRuntime:
                     if self._voice is not None and not turns_ended:
                         turns_ended = await self._voice.stop()
                 finally:
-                    await asyncio.gather(*(writer.stop() for writer in self._record_writers))
+                    # Last, so that the turns that were just ended are stored too.
+                    await asyncio.gather(
+                        self.diagnostics.stop(), *(w.stop() for w in self._record_writers)
+                    )
         self._started_at = None
         if stopped and turns_ended:
             _LOGGER.info("Runtime stopped")
@@ -209,12 +219,37 @@ class NexusRuntime:
     async def _keep_events(self) -> None:
         with self.events.subscribe() as queue:
             while True:
-                self.device_history.add(await queue.get())
+                event = await queue.get()
+                self.device_history.add(event)
+                self.diagnostics.add_event(event)
 
     async def _log_events(self) -> None:
         with self.events.subscribe() as queue:
             while True:
                 _LOGGER.info("%s", await queue.get())
+
+
+def create_diagnostics_policy(settings: Settings) -> DiagnosticsPolicy:
+    config = settings.voice.diagnostics
+    return DiagnosticsPolicy(
+        config.enabled, timedelta(hours=config.retention_hours), config.max_megabytes * 1024 * 1024
+    )
+
+
+def _describe_start(settings: Settings) -> dict[str, object]:
+    """What applies to every voice turn until Nexus is restarted. No keys and no paths."""
+    voice, inference = settings.voice, settings.inference
+    profile = inference.profiles.get(inference.active_profile or "") if inference.enabled else None
+    return {
+        "start_id": uuid4().hex,
+        "version": settings.app_version,
+        "detector": voice.vad.detector if voice.vad else None,
+        "stt_timeout": voice.stt.timeout if voice.stt else None,
+        "tts_timeout": voice.tts.timeout if voice.tts else None,
+        "tts_seed": voice.tts.seed if voice.tts else None,
+        "reference_voice": voice.tts.reference_audio.stem if voice.tts else None,
+        "model": profile.model if profile else None,
+    }
 
 
 def check_activation(settings: Settings) -> None:

@@ -61,7 +61,9 @@ Determined from the code, and not assumed:
 | **Reconnecting a device** | `devices[].*` | A session keeps its settings for life and owns the only connection. The old one must have ended completely before the new one begins. Adding or removing a device also concerns the registry and the voice workers | Restart |
 | **Restart** | `backend.*`, `app_name`, `voice.enabled`, whether `vad`, `stt` and `tts` exist, `inference.enabled`, `observability.*`, `assistant.max_conversations`, `max_turns` | They decide what is created at the start: the server and its `Host` check, the pipeline, the HTTP client, the writers, and the store that holds the conversations | Restart |
 
-So **six settings** can be reloaded at first: languages, confidence, end silence, both lead-in times and the detector's mode. None owns a connection, a task or a file, and none decides where data is sent. They are one fixed list in the code. A test demands that every setting has a boundary, so a new one cannot be forgotten.
+**Added on 2026-12-28:** `voice.diagnostics.*` can be reloaded too. The runtime owns the store all the time, and a reload replaces only its immutable policy. See [Persistent Voice Diagnostics](voice-diagnostics.md#6-settings).
+
+So **six settings of voice** can be reloaded at first: languages, confidence, end silence, both lead-in times and the detector's mode. None owns a connection, a task or a file, and none decides where data is sent. They are one fixed list in the code. A test demands that every setting has a boundary, so a new one cannot be forgotten.
 
 **`voice.enabled = false` in the file does not stop voice until the restart.** Because this concerns privacy, the page never shows the saved value alone. It says "Voice is still active. Restart Nexus to turn it off", at the top and until that has happened. Every other setting that needs a restart shows its active value beside the saved one.
 
@@ -69,7 +71,7 @@ So **six settings** can be reloaded at first: languages, confidence, end silence
 
 **One immutable snapshot, and no framework.**
 
-1. `VoiceTuning` is a frozen value with the six settings, the detector factory and a **revision**: 1 at the start, one more after each reload.
+1. `VoiceTuning` is a frozen value with the six settings, the detector factory and a **revision**: 1 at the start, one more after each reload that changes one of them. Diagnostics do not change how voice behaves, so they do not count.
 2. `NexusRuntime` holds the current one. A reload replaces it with one assignment on the event loop.
 3. **A turn takes the snapshot once, at its beginning.** Today, the pipeline reads the limits when listening begins and the confidence after recognition, so replacing single values would mix old and new ones within a turn. An experiment of the Lab takes the snapshot when it is requested.
 4. Old snapshots disappear when the last turn that uses them ends. Nothing is interrupted, counted or closed.
@@ -167,7 +169,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 
 **Other programs and users of this computer are not kept out.** The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) demands authentication before settings can be controlled by a browser, and [decision 1](#12-decisions) is a limited exception to that.
 
-**Recorded in the log:** each save and reload with its result, the short hash of the file, the revision, and the names of the changed settings. Old and new values only for the six of section 4, which are numbers and language codes. **Each `voice_turn` and each Lab experiment that uses the settings names its revision,** also in a saved result. A revision number begins again at 1 with each start, so the saved result of the Lab also contains the six values, and the log has them at the start and at each reload.
+**Recorded in the log:** each save and reload with its result, the short hash of the file, the revision, and the names of the changed settings. Old and new values only for the settings of section 4 that can be reloaded, which are numbers, language codes and one switch. **Each `voice_turn` and each Lab experiment that uses the settings names its revision,** also in a saved result. A revision number begins again at 1 with each start, so the saved result of the Lab also contains the six values, and the log has them at the start and at each reload.
 
 ## 10. Settings, Lab and Activity
 

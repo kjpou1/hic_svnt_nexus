@@ -341,6 +341,16 @@ class ListeningConfig(_ConfigModel):
         return self
 
 
+class VoiceDiagnosticsConfig(_ConfigModel):
+    """Storage of voice turns with what was said, on this computer; see ADR 0008."""
+
+    enabled: bool = False
+    # Files are deleted by the hour, so the last ones may stay for about an hour longer.
+    retention_hours: Annotated[int, Field(ge=1, le=168)] = 24
+    # For all files together, in units of 1024 * 1024 bytes.
+    max_megabytes: Annotated[int, Field(ge=1, le=50)] = 10
+
+
 class VoiceConfig(_ConfigModel):
     """Speech detection and speech services; each is used if it is configured."""
 
@@ -356,6 +366,7 @@ class VoiceConfig(_ConfigModel):
     # invents words for sounds without speech. 0 accepts everything.
     min_language_probability: Annotated[float, Field(ge=0, le=1)] = 0.85
     listening: ListeningConfig = ListeningConfig()
+    diagnostics: VoiceDiagnosticsConfig = VoiceDiagnosticsConfig()
     vad: VoiceActivityConfig | None = None
     stt: SpeechToTextConfig | None = None
     tts: TextToSpeechConfig | None = None
