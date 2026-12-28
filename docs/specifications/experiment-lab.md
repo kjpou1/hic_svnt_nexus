@@ -14,7 +14,7 @@ It is for engineering and learning. It is **not** part of answering a request, a
 | Checkpoint | Adds |
 |---|---|
 | **04.1** | Connection, capture, playback, interruption, acknowledgement and recovery of a device |
-| 04.2 | STT and TTS on their own, with their times. [Designed](milestone-04-speech-services.md#7-experiments-in-the-lab), awaiting review |
+| 04.2 | STT and TTS on their own, with their times. [Designed](milestone-04-speech-services.md#7-experiments-in-the-lab) and approved, for 04.2b |
 | 04.3 | Speech detection, endpointing and the voice pipeline |
 | [D10](../roadmap/deferred-work.md#d10-second-speech-detector-and-comparison) | WebRTC against Silero, also on the Raspberry Pi |
 

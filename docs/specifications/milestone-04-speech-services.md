@@ -1,6 +1,6 @@
 # Checkpoint 04.2: speech service integration
 
-**Status:** detailed design, 2026-12-28, **submitted for independent architectural review.** Nothing of it is implemented, and no implementation begins before its approval.
+**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. 04.2a is authorized. 04.2b begins only after the review of 04.2a.
 **Code baseline:** `1631f5f`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md), whose [section 9](milestone-04-voice.md#9-speech-services) is approved and stays authoritative. This document makes it precise. Where it differs, [section 11](#11-differences-and-decisions) says so.
 
@@ -54,7 +54,7 @@ Nexus can turn a recording into text and a text into speech, with the two servic
 | Several requests | A lock. Others wait without being told | The same |
 | Client leaves | Computes to the end | Ends after the current piece. **While it waits for the lock, or before the first piece, only once that piece is computed** |
 | Languages | Detected | 10, among them `en`, `it` and `es`, which are also the codes that Whisper returns |
-| **422** | | **Returns the rejected input,** which contains the text or the reference voice |
+| **422** | Lists the invalid fields | **Returns the rejected input,** which contains the text or the reference voice |
 
 Consequences for the adapters:
 
@@ -80,7 +80,7 @@ class SpeechError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Transcript:
-    text: str  # without surrounding blanks; may be empty
+    text: str = field(repr=False)  # without surrounding blanks; may be empty
     language: str  # as reported by the service, such as "en"
 
 
@@ -103,10 +103,10 @@ class TextToSpeech(Protocol):
 | The contract speaks **PCM16 only.** WAV, base64 and 32-bit floats belong to one service each | Another service may want something else |
 | `synthesize` yields pieces, although the first consumer collects them | Playing them at once later changes only the consumer ([decision of section 3](milestone-04-voice.md#3-decision-speech-synthesis)) |
 | Whoever uses `synthesize` closes it, with `aclosing` | Closing it ends the exchange, as for a provider |
-| **No deadline in the arguments.** The caller limits a call with `asyncio.timeout_at`, which cancels it | One mechanism. The adapter has its own limit in addition |
-| Wrong arguments raise `ValueError`: an empty recording, half a sample, a blank text | They are defects of the caller, and not answers of a service |
+| **No deadline in the arguments.** The caller limits a call with `asyncio.timeout_at`, which cancels it; see [streaming](#streaming-and-ownership) | One mechanism. The adapter has its own limit in addition |
+| Wrong arguments raise `ValueError`, before a place is taken: whatever breaks the [bounds](#bounds), half a sample, a blank text, halves of characters | They are defects of the caller, and not answers of a service |
 | An **empty transcript is a result,** as is a language that Nexus does not support | Only the pipeline knows what they mean |
-| A `Transcript` does not show its text in `repr` | So that it cannot get into a log by accident |
+| `repr` never shows content: not the text of a `Transcript`, not the PCM of a `Speech`, not the reference voice or its text | So that it cannot get into a log by accident |
 
 ### Collecting a reply
 
@@ -115,7 +115,7 @@ One function decides whether a reply may be played. The Lab uses it now, and the
 ```python
 @dataclass(frozen=True, slots=True)
 class Speech:
-    pcm: bytes
+    pcm: bytes = field(repr=False)
     audio_format: AudioFormat
 
 
@@ -123,6 +123,34 @@ async def collect_speech(tts: TextToSpeech, text: str, language: str) -> Speech:
 ```
 
 It refuses a reply longer than 60 s before keeping the piece that exceeds it, one shorter than 0.1 s, and one of zeros only, always with `invalid_response`. It closes the exchange on every path. These three rules hold for every service. Those about headers, framing and values belong to the [adapter](#text-to-speech).
+
+### Streaming and ownership
+
+The rules of `OllamaProvider` apply unchanged to `synthesize`:
+
+1. **No time limit spans a `yield`.** Each step, such as waiting for the next piece, has its own limit up to the common deadline, and leaves it before a piece is handed out. A limit that stayed active would interrupt the consumer's code instead of the exchange.
+2. **While the consumer holds a piece, nothing is limited.** The deadline goes on, but is noticed only at the next step, which then raises `timeout` and delivers nothing more. Until then, the connection and the place stay taken.
+3. **Therefore the consumer owns three things:** a deadline of its own, if it needs a shorter one; asking for the next piece without waiting for anybody else; and closing the generator, with `aclosing`. A generator that is dropped without being closed is a defect.
+4. A consumer's own `asyncio.timeout` must not span a `yield` of the consumer either. Around `await collect_speech(…)` it is safe, because that is not a generator.
+
+**A browser never holds a place.** `collect_speech` asks for the pieces without a break, and returns only after the exchange was closed and the place given back. Whoever reports to a browser, such as an experiment, **collects first and yields afterwards.** A slow or stalled browser then holds its own response, which `send_timeout` ends, and no speech service. Handing pieces of `synthesize` on to a client directly is not allowed.
+
+### Bounds
+
+All are checked before a place is taken and before a connection exists, except those of an answer.
+
+| What | Limit | Checked by | Otherwise |
+|---|---|---|---|
+| Recording for STT | More than 0 and at most 30 s, which is 960,000 bytes. Requests of a device end after 20 s; Whisper works in windows of 30 s | Contract | `ValueError` |
+| Text for TTS | 1 to 1000 characters | Contract | `ValueError` |
+| Language | Two or three lower-case letters | Contract | `ValueError`; `invalid_response` if a service reports it |
+| Reference recording | More than 0 and at most 7,000,000 bytes. Base64 keeps it below the 10,000,000 characters that the server accepts | Start of Nexus | `VoiceActivationError` |
+| Reference text | 1 to 1000 characters, in at most 4,000 bytes of UTF-8 | Start of Nexus | `VoiceActivationError` |
+| Time limits | More than 0 and at most 60 s, finite | Configuration, and again by the adapter, because copying settings skips validation | Nexus does not start |
+| Answer of STT | 64 KiB, counted while reading; its text at most 4000 characters | Adapter | `invalid_response` |
+| Reply of TTS | 0.1 to 60 s | `collect_speech` | `invalid_response` |
+
+Files are read only up to one byte more than their limit, so a wrong path cannot fill the memory.
 
 ### Boundaries
 
@@ -244,7 +272,9 @@ The task that calls an adapter owns the exchange. There are no tasks in the back
 
 `OllamaProvider` contains what both adapters need too: a deadline for each step, a limited cleanup, and the undecoded body [code]. A third and fourth copy of this difficult code would be wrong.
 
-**Proposal:** these helpers move to `inference/exchange.py`, unchanged in behaviour, in a **commit of their own** before the adapters. The tests of the Ollama adapter must pass without being edited. Admission, codes and validation stay in each adapter, because they differ. There is no common base class.
+**Approved:** these helpers move to `inference/exchange.py`, unchanged in behaviour, in a **commit of their own** before the adapters. The tests of the Ollama adapter must pass without being edited. The only visible difference is the name of the logger that reports a failed cleanup. There is no common base class.
+
+The two speech adapters share more than that, because their admission and their codes are the same. `inference/speech.py` holds one exchange with a speech service: the place, the deadline, the translation of errors and the cleanup. The adapters add only what differs, which is the request and the meaning of the answer.
 
 ## 6. Configuration and activation
 
@@ -270,7 +300,7 @@ reference_text = "assets/donkey-reference-v5.txt"
 |---|---|
 | The address is on loopback, `http` or `https`, without credentials, query or fragment | Refused. Loopback says where Nexus sends, and **not who else can reach the service;** that is the [privacy gate](#9-privacy-validation) |
 | Nexus itself listens on loopback | Refused with `--lan`, as for inference |
-| Both files of the voice are readable; the recording is at most 7 MB, which base64 keeps below the 10,000,000 characters that the server accepts; the text is UTF-8 and not blank | Refused |
+| Both files of the voice are readable and within their [bounds](#bounds); the text is UTF-8 and not blank | Refused |
 
 The services are **not contacted** at the start. An unreachable one is reported by whoever needs it. The runtime owns the HTTP client, and closes it after the requests have ended, as for inference.
 
@@ -376,8 +406,11 @@ The [privacy gate](milestone-04-voice.md#privacy) stays as approved. State on 20
 | Who listens | `lsof` for the ports of the three services: every address is loopback |
 | What runs | The start of each process is later than the last change of its file |
 | Success leaves nothing | A sentence with a rare phrase goes through TTS and STT. Then the phrase, and a sequence of the recording's bytes, are searched in the logs, and in the files in the temporary folders that are newer than the check |
-| Failure leaves nothing | The same after a damaged recording for STT, and after a request with a damaged reference voice for TTS |
-| Cancellation leaves nothing | The same after requests that were abandoned |
+| **Refused requests (422) leave nothing** | A request without its recording for STT, and one with the phrase and an unknown field for TTS. The TTS answer contains the phrase, which is known; the logs must not |
+| **Internal errors leave nothing** | A damaged recording for STT, and a damaged reference voice for TTS, each with the phrase where the request has a text |
+| **Cancellation leaves nothing** | Requests abandoned before the first byte of the answer, and in the middle of it |
+| **The reference voice leaves nothing** | Its text, and sequences of its bytes and of their base64, are searched after each of the cases above |
+| **Recordings are not kept** | After each case, and after the time a request takes to end in the server, no new file with the recording exists in the temporary folders |
 | Nexus itself | The same search in its log and in `data/` |
 
 It prints which places it searched, and fails if a log is missing, because a search that found no file proves nothing.
@@ -385,7 +418,11 @@ It prints which places it searched, and fails if a log is missing, because a sea
 **What it cannot show:**
 
 - A failure **inside** the TTS model cannot be provoked from outside. The tests of that server cover it.
-- If Whisper is killed during a request, its temporary file with the recording stays. This is known, and Kenneth accepts it or not when confirming item 1.
+- **If Whisper is killed during a request, its temporary file with the recording stays.** No test can remove this limitation, so the gate stays closed until Kenneth has **decided explicitly** between:
+  - accepting it, with the rule that the temporary folder is searched and cleaned after every forced end; or
+  - a correction of the server, so that a WAV recording is decoded in memory and never written to a file.
+
+  **Decision: open.** It does not block 04.2a, which uses synthetic speech only.
 - Memory, swap and backups are not examined.
 
 **The gate applies again** after a server is changed or started differently. 04.3 may not send speech of a person before every item is confirmed.
@@ -399,10 +436,13 @@ Simulated services on real loopback sockets, like the existing one for Ollama. T
 - [ ] STT: the exact request; every rule for an answer; an answer of 64 KiB and one byte more.
 - [ ] TTS: the exact request; every row of the [checks](milestone-04-voice.md#checks-of-synthesized-audio); samples divided at every possible position; left-over bytes; NaN and both infinities; values outside the range; a cut connection; more than 60 s; empty, too short and silent audio.
 - [ ] Every row of the [translation of errors](#translation-of-errors).
+- [ ] Streaming: a consumer that holds a piece beyond the deadline gets `timeout` with its next step, and nothing more; closing it instead gives the place back; code of the consumer is never interrupted. While a client does not accept events, the place of a collected reply is free.
+- [ ] Every row of the [bounds](#bounds), at the limit and beyond. What breaks them takes no place and opens no connection.
 - [ ] Admission: a second call gets `busy` and opens no connection. The place is free again after success, every error, a cancellation at each step of the [table](#cancellation), and a cancellation of the cleanup.
 - [ ] Time limits: before the headers, between pieces, and with a service that sends slowly but steadily. A caller's shorter limit works.
-- [ ] No content in errors, their causes and contexts, `repr`, or logs, for all of the above, also with the log level `DEBUG` for Nexus, HTTPX and HTTPCore.
+- [ ] No text, transcript, recording or reference voice in errors, their causes and contexts, `repr`, or logs, for all of the above, among them a 422 that returns its input, an internal error and a cancellation, also with the log level `DEBUG` for Nexus, HTTPX and HTTPCore.
 - [ ] Every row of the [activation](#6-configuration-and-activation). Without the sections, no client is created, and the device behaves as before.
+- [ ] A browser that stops reading an experiment does not keep a service `busy`, tested over a real connection.
 - [ ] The experiments: success, each code, closing early, both services absent. The page in three browsers.
 - [ ] The boundaries of section 3. `harness/` is unchanged, and the tests of the Ollama adapter are not edited.
 
@@ -418,8 +458,8 @@ Simulated services on real loopback sockets, like the existing one for Ollama. T
 
 | Commit | Contains |
 |---|---|
-| 1 | `core/audio.py` and `inference/exchange.py`: moved code only |
-| 2 | Contracts, `collect_speech`, both adapters, their simulated services |
+| 1 | `inference/exchange.py`: moved code only, with the tests of the Ollama adapter unedited |
+| 2 | `core/audio.py`, moved code; contracts, `collect_speech`, both adapters, their simulated services |
 | 3 | Configuration, activation, ownership by the runtime |
 | 4 | Experiments, route, scripts, page, and the README of the Lab |
 | 5 | EXP-011 with benchmarks and the result of the gate; the documents |
@@ -436,14 +476,25 @@ Simulated services on real loopback sockets, like the existing one for Ollama. T
 | `[voice]` is off by default | `enabled` is added in 04.3; until then, the sections alone decide | It would switch on nothing |
 | "The script can print a transcript and write a reply" | The same, for the fixed samples only | No way for household speech before the gate |
 
-### For the review
+### Decided by the review
 
-| # | Question | Recommendation |
+| # | Question | Decision, as recommended |
 |---|---|---|
 | 1 | Move the shared code out of the accepted Ollama adapter, or write it a second time? | **Move it,** in a separate commit with unchanged tests |
 | 2 | Transcribe the microphone in the Lab already in 04.2? | **No.** 04.3 adds it after the gate |
 | 3 | Play a synthesized reply on the Donkey in 04.2? | **No,** the file is enough to judge the voice, and 04.3 needs it anyway. It would combine two existing parts, so it is cheap if wanted |
 | 4 | Two reviews, 04.2a and 04.2b? | **Yes** |
+
+### Clarifications of the review
+
+| Asked for | Resolved in |
+|---|---|
+| Time limits must not span the yields of a generator; ownership of deadlines and closing; suspended consumers; slow browsers | [Streaming and ownership](#streaming-and-ownership) |
+| Privacy for 422, internal errors, cancellation, reference voice, transcripts and temporary recordings; no PCM in `repr`; an explicit decision about a killed Whisper | [Contracts](#3-contracts), [what the script checks](#what-the-script-checks) |
+| Bounds for recordings, texts, reference voice, transcripts and time limits, before admission | [Bounds](#bounds) |
+| The shared exchange as a refactoring of its own | [Shared exchange](#shared-exchange) |
+
+Synthetic experiments, the complete privacy gate and EXP-011 stay as they were. Device event history and the observability of the voice pipeline stay in 04.3.
 
 ## 12. Known limitations
 

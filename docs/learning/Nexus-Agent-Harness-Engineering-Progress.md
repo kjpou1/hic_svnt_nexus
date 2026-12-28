@@ -39,7 +39,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 | 10 | [Observability](#10-observability) | Validated within its approved scope | Stages for voice |
 | 11 | [Evaluation](#11-evaluation) | **Pending**; only experiments | 03.6, after voice |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not scheduled |
-| 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Speech services (04.2), design in review |
+| 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Speech services (04.2), design approved |
 
 **In one sentence:** Nexus has a sound engine for one pass, which either executes one skill or asks one model. It is not yet an agent that decides, acts and observes repeatedly.
 
@@ -159,7 +159,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Nexus:** the link to a device is validated: [devices/wyoming/](../../src/hic_svnt_nexus/devices/wyoming/) connects, reconnects, plays sounds, matches their acknowledgements and recovers. Audio of the microphone is measured and discarded. The [Lab](../../src/hic_svnt_nexus/lab/README.md) exercises all of it. **Speech recognition, synthesis and the path to the harness do not exist.** The modules in `voice/`, `inference/stt/` and `inference/tts/` are empty.
 - **Study:** [Milestone 01 validation](../specifications/milestone-01-validation.md); [EXP-010](experiments/EXP-010-Device-Audio.md), on turn-taking and acknowledgement; [EXP-009](experiments/EXP-009-Voice-Design-Measurements.md), on the speech services.
 - **Evidence:** `test_wyoming_*.py`, and a physical Donkey in Milestones [01](../specifications/milestone-01-validation.md) and [02](../specifications/milestone-02-validation.md).
-- **Remaining:** speech services (04.2, [design](../specifications/milestone-04-speech-services.md) in review), conversation (04.3), and records (04.4), all in the [specification](../specifications/milestone-04-voice.md#11-checkpoints); also [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3).
+- **Remaining:** speech services (04.2, [design](../specifications/milestone-04-speech-services.md) approved), conversation (04.3), and records (04.4), all in the [specification](../specifications/milestone-04-voice.md#11-checkpoints); also [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3).
 
 ## Maintaining this document
 

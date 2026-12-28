@@ -1,6 +1,6 @@
 # Milestone 04: voice conversation with a Donkey
 
-**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Checkpoint 04.1 is closed.** The [detailed design of 04.2](milestone-04-speech-services.md) awaits its independent review. Nothing after 04.1 is implemented.
+**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Checkpoint 04.1 is closed.** The [detailed design of 04.2](milestone-04-speech-services.md) is approved, and 04.2a is being implemented.
 **Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
 
 ## 1. Goal

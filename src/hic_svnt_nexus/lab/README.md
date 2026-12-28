@@ -5,7 +5,7 @@ A permanent place to try single parts of Nexus, and to see what really happens. 
 | State | What |
 |---|---|
 | **Implemented and accepted** (checkpoint 04.1) | Five experiments with a device, their page in the frontend with its HTTP route, and their script for the terminal |
-| **Designed, not implemented** (04.2) | Experiments with speech recognition and speech synthesis; see the [design](../../../docs/specifications/milestone-04-speech-services.md#7-experiments-in-the-lab), which awaits review |
+| **Designed, not implemented** (04.2) | Experiments with speech recognition and speech synthesis; see the [design](../../../docs/specifications/milestone-04-speech-services.md#7-experiments-in-the-lab) |
 | **Planned, not designed in detail** (04.3) | Experiments with speech detection and the voice pipeline |
 | **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); **access from other computers**, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
 
