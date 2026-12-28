@@ -23,6 +23,11 @@ const STATUS = {
   stopped: ["Stopped", "pending"],
   unknown: ["Result unknown", "bad"],
 };
+// The device already has the audio, and no message can take it back.
+const STILL_AUDIBLE =
+  "Audio that the device had already received may go on playing. The device is available again after it has recovered.";
+const AFTER_STOP =
+  "Stop ends the experiment, but audio that was already delivered may go on until the device has recovered.";
 const DIRECTIONS = { sent: "Nexus → device", received: "Device → Nexus" };
 
 const element = (id) => document.getElementById(id);
@@ -73,7 +78,7 @@ function whyUnavailable() {
   if (!devices) return "Whether a device can be used is unknown while the backend is unavailable.";
   const device = chosenDevice();
   if (!device) return "No devices configured.";
-  if (running) return `${device.name} does not answer normally until the experiment ends.`;
+  if (running) return `${device.name} does not answer normally until the experiment ends. ${AFTER_STOP}`;
   if (outdated) return `Checking whether ${device.name} is available again…`;
   if (device.borrowed) {
     return `${device.name} is in use by the Lab, and does not answer normally until that experiment ends.`;
@@ -213,7 +218,7 @@ function conclude(run, outcome, explanation) {
 
 function concludeWithout(run, signal, error) {
   if (signal.aborted) {
-    conclude(run, "stopped", "You ended the experiment, so it has no result. The device recovers on its own.");
+    conclude(run, "stopped", `You ended the experiment, so it has no result. ${STILL_AUDIBLE}`);
   } else if (error instanceof ApiError) {
     const known = error.message === "device_busy" ? BUSY : REFUSALS[error.status];
     conclude(run, "refused", known ?? error.message);

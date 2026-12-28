@@ -15,6 +15,7 @@ from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import (
     BorrowedDevice,
     DeviceBusyError,
+    DeviceConnectionError,
     DeviceState,
     DeviceUnavailableError,
     LoanEnd,
@@ -27,6 +28,7 @@ from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.devices.wyoming import loan as loans
 from hic_svnt_nexus.devices.wyoming.client import WyomingClient
 from hic_svnt_nexus.devices.wyoming.session import WyomingSession
+from hic_svnt_nexus.devices.wyoming.voice import VoiceLink
 
 
 @pytest.fixture(autouse=True)
@@ -366,6 +368,75 @@ async def test_too_many_messages_end_the_loan(monkeypatch: pytest.MonkeyPatch) -
             await eventually(lambda: device.ended)
             await assert_ended(device, "too_many_messages")
             assert len(device.messages()) == 20
+            await assert_recovers(satellite, session)
+
+
+@pytest.mark.parametrize("error", [DeviceConnectionError("gone"), LookupError("a defect")])
+async def test_failed_connection_is_unavailable_from_the_same_step(
+    error: Exception, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused: list[bool] = []
+
+    async def fail(session: WyomingSession, client: WyomingClient) -> None:
+        await eventually(lambda: session.status().state is DeviceState.CONNECTED)
+
+        def try_to_borrow() -> None:
+            try:
+                session.borrow(5).release()
+            except DeviceUnavailableError:
+                refused.append(True)
+            else:
+                refused.append(False)
+
+        # The next thing that the event loop does after this task has failed.
+        asyncio.get_running_loop().call_soon(try_to_borrow)
+        raise error
+
+    monkeypatch.setattr(WyomingSession, "_read_events", fail)
+    async with running_satellite() as satellite:
+        satellite.plays = False
+        async with voice_session(satellite, voice=False):
+            await eventually(lambda: refused)
+    assert refused[0]
+
+
+async def test_failed_connection_cannot_become_available_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The boundary passes in the moment in which the reader fails."""
+    failing, asked = asyncio.Event(), asyncio.Event()
+    states: list[DeviceState] = []
+
+    async def fail(session: WyomingSession, client: WyomingClient) -> None:
+        failing.set()  # Wakes the other task, which runs before anything is cancelled.
+        raise DeviceConnectionError("gone")
+
+    async def pass_boundary(link: VoiceLink, on_connected: Callable[[], None]) -> None:
+        await failing.wait()
+        on_connected()
+        states.append(session.status().state)
+        asked.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(WyomingSession, "_read_events", fail)
+    monkeypatch.setattr(VoiceLink, "run", pass_boundary)
+    async with (
+        running_satellite() as satellite,
+        voice_session(satellite, voice=False) as (session, _),
+    ):
+        await asyncio.wait_for(asked.wait(), 3)
+    assert states[0] is DeviceState.RECONNECTING
+
+
+async def test_contradiction_without_a_loan_makes_the_device_unavailable_at_once() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, _):
+            link = session._voice
+            assert link is not None
+            link._contradiction("seen by the test")
+            with pytest.raises(DeviceUnavailableError):
+                session.borrow(5)
             await assert_recovers(satellite, session)
 
 

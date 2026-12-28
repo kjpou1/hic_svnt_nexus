@@ -1,6 +1,6 @@
 # Agent harness engineering — study progress
 
-**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1 was added afterwards, to sections 1, 6, 9, 10 and 11. Its part 04.1a is accepted; 04.1b, the Lab page, **awaits review**. Neither changes a maturity.
+**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1 was added afterwards, to sections 1, 6, 9, 10 and 11. Its part 04.1a is accepted; 04.1b, the Lab page, was reviewed and **awaits the follow-up review** of two corrections. Neither changes a maturity.
 
 It connects what we study with what Nexus really does. It is **not the product roadmap**: priorities are in the [Milestone 03 specification](../specifications/milestone-03-inference.md#5-checkpoint-plan), and postponed work is in the [register](../roadmap/deferred-work.md). If they disagree with this document, they apply.
 
@@ -96,7 +96,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Nexus:** leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py), admission in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py), and [supervisor.py](../../src/hic_svnt_nexus/core/supervisor.py). Time-limited loans of a device, in [session.py](../../src/hic_svnt_nexus/devices/wyoming/session.py) and [loan.py](../../src/hic_svnt_nexus/devices/wyoming/loan.py).
 - **Study:** **[Teachable Moment 08: ownership, borrowing and leasing](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md)**; [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md), [EXP-010](experiments/EXP-010-Device-Audio.md); ADRs [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and [0007](../adr/0007-lending-devices-to-experiments.md).
 - **Evidence:** `test_ollama_limits.py`, `test_conversations.py`, `test_device_loan.py`, `test_lab_api.py`, and [four overlapping live runs](Nexus-Teachable-Moment-07-Observability.md#overlap-calculated-from-the-records).
-- **Remaining:** review of 04.1b; [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
+- **Remaining:** follow-up review of 04.1b; [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
 
 ## 7. Context management
 

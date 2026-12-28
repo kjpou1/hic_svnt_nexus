@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections.abc import Awaitable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -128,12 +129,11 @@ class WyomingSession:
                 except DeviceError as err:
                     if self._was_connected:
                         delay = policy.initial_delay
-                    self._fail(err)
+                    self._fail(err)  # Again, if a connection failed that was in use.
                 await asyncio.sleep(delay)
                 delay = policy.next_delay(delay)
         except Exception as err:
-            self._record_error(f"internal error: {err!r}")
-            self._set_state(DeviceState.ERROR, self._last_error)
+            self._fail(err)
             raise
         except asyncio.CancelledError:
             self._set_state(DeviceState.DISCONNECTED)
@@ -189,6 +189,10 @@ class WyomingSession:
         out_of_step = isinstance(error, PlaybackOutOfStepError)
         self._end_loan("out_of_step" if out_of_step else "connection_lost")
 
+    def _fail_voice(self, error: DeviceError) -> None:
+        self._fail_loan(error)
+        self._fail(error)
+
     async def _run_connection(self) -> None:
         """Serve one connection; always ends by raising."""
         self._was_connected = False
@@ -204,7 +208,7 @@ class WyomingSession:
             client,
             loan.offer if loan is not None else self._on_voice_request,
             lambda: self._end_capture("listening ended"),
-            self._fail_loan,
+            self._fail_voice,
             settled=self._settled,
         )
         try:
@@ -243,25 +247,47 @@ class WyomingSession:
 
     async def _serve(self, client: WyomingClient, voice: VoiceLink, loan: Loan | None) -> None:
         def connected() -> None:
+            if any(task.done() for task in tasks):
+                return  # Another one has just failed, and the end of this one follows.
             self._was_connected = True
             self._set_state(DeviceState.CONNECTED)
             if loan is not None:
                 loan.attach(voice)
 
         tasks = [
-            asyncio.create_task(self._read_events(client), name=f"{self.device_id}:reader"),
-            asyncio.create_task(self._heartbeat(client), name=f"{self.device_id}:heartbeat"),
-            asyncio.create_task(voice.run(connected), name=f"{self.device_id}:voice"),
-            asyncio.create_task(voice.watch(), name=f"{self.device_id}:watch"),
+            asyncio.create_task(self._refuse_after(work), name=f"{self.device_id}:{name}")
+            for name, work in (
+                ("reader", self._read_events(client)),
+                ("heartbeat", self._heartbeat(client)),
+                ("voice", voice.run(connected)),
+                ("watch", voice.watch()),
+            )
         ]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()
+        except asyncio.CancelledError:
+            self._set_state(DeviceState.DISCONNECTED)
+            raise
         finally:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _refuse_after(self, work: Awaitable[None]) -> None:
+        """Make the device unavailable in the same step in which its connection fails.
+
+        Everything after that waits: for the other tasks, and for the connection to close.
+        Meanwhile, nobody may borrow the device.
+        """
+        try:
+            await work
+        except Renewal:
+            raise  # Whoever renews a connection has made the device unavailable.
+        except Exception as err:
+            self._fail(err)
+            raise
 
     async def _read_events(self, client: WyomingClient) -> None:
         while True:
@@ -361,14 +387,12 @@ class WyomingSession:
     def _touch(self) -> None:
         self._last_communication = datetime.now(UTC)
 
-    def _fail(self, err: DeviceError) -> None:
-        self._record_error(str(err))
-        reached = isinstance(err, DeviceProtocolError)
-        self._set_state(DeviceState.ERROR if reached else DeviceState.RECONNECTING, str(err))
-
-    def _record_error(self, message: str) -> None:
+    def _fail(self, err: Exception) -> None:
+        message = str(err) if isinstance(err, DeviceError) else f"internal error: {err!r}"
         self._last_error = message
         self._last_error_at = datetime.now(UTC)
+        unreachable = isinstance(err, DeviceError) and not isinstance(err, DeviceProtocolError)
+        self._set_state(DeviceState.RECONNECTING if unreachable else DeviceState.ERROR, message)
 
     def _set_state(self, state: DeviceState, error: str | None = None) -> None:
         if state is self._state:

@@ -72,6 +72,8 @@ The review also asked that a released device must not become available before it
 
 Steps 3 and 4 were written down together in `8f699de`, before any code of the loan existed. **Testing then found one more gap of the same kind:** after a lost connection, the loan had ended, but the session still reported `connected` for a moment. A new borrower could have been accepted on a dying connection. The state now changes together with the end of the loan (`_require_recovery`).
 
+**The review of 04.1b found the same gap once more, without a loan.** If a connection failed that nobody had borrowed, the device stayed `connected` until its tasks had ended and its socket was closed. We had tied the state to the end of the loan, and not to its real cause, the failure. It now changes in the same step in which a task of the connection fails (`_refuse_after`). **A state that others decide by must change before the first `await` of the cleanup.**
+
 ### Step 5: fencing at the write
 
 The review of the source code (`515d474`) found that ending a loan did not stop an operation that had already passed its check and was waiting to send. Authority is now examined when an event is committed; see [section 7](#fencing-a-check-is-valid-only-at-the-moment-of-the-write).
@@ -316,6 +318,7 @@ In these tests, the slow reader is simulated by not asking for events. **With re
 | A client that stops reading loses the device | `test_client_that_stops_reading_loses_the_device` |
 | Released, although the experiment never began and could not clean up | `test_cancellation_between_the_claim_and_the_first_event` |
 | Refused before the status is sent, also while recovering | `test_busy_and_recovering_devices_are_refused` |
+| Refused while a failed connection is still being cleaned up | `test_device_is_refused_while_a_failed_connection_is_cleaned_up` |
 
 ## 11. Where these ideas come from
 

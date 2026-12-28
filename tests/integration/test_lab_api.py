@@ -6,7 +6,7 @@ import logging
 import socket
 import time
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,8 @@ from hic_svnt_nexus.core import supervisor
 from hic_svnt_nexus.core.config import BackendConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import BorrowedDevice, DeviceState, DeviceStatus
+from hic_svnt_nexus.devices.wyoming.client import WyomingClient
+from hic_svnt_nexus.devices.wyoming.voice import VoiceLink
 from hic_svnt_nexus.lab import device as lab
 from hic_svnt_nexus.lab.events import ExperimentEvent, Measurement
 
@@ -358,6 +360,53 @@ async def test_connection_to_the_device_is_lost() -> None:
         await nexus.is_available_again()
 
 
+@pytest.mark.parametrize("cleanup", ["of the tasks", "of the connection"])
+async def test_device_is_refused_while_a_failed_connection_is_cleaned_up(
+    cleanup: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody has borrowed it, so there is no loan whose end would make it unavailable."""
+    reached, permission = asyncio.Event(), asyncio.Event()
+
+    async def hold() -> None:
+        reached.set()
+        await permission.wait()
+
+    if cleanup == "of the tasks":
+        watch = VoiceLink.watch
+
+        async def held_watch(link: VoiceLink) -> None:
+            try:
+                await watch(link)
+            finally:
+                await hold()
+
+        monkeypatch.setattr(VoiceLink, "watch", held_watch)
+    else:
+        close = WyomingClient.close
+
+        async def held_close(client: WyomingClient) -> None:
+            await hold()
+            await close(client)
+
+        monkeypatch.setattr(WyomingClient, "close", held_close)
+
+    async with running_nexus() as nexus:
+        nexus.satellite.drop()
+        await asyncio.wait_for(reached.wait(), 3)
+        try:
+            response = await nexus.client.post(PLAYBACK, json=SHORT)
+            assert (response.status_code, response.json()) == (
+                409,
+                {"detail": "device_unavailable"},
+            )
+            [device] = (await nexus.client.get("/api/devices")).json()
+            assert device["state"] == "reconnecting"
+            assert device["last_error"]
+        finally:
+            permission.set()
+        await nexus.is_available_again()
+
+
 async def test_shutdown_during_an_experiment(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     async with running_nexus() as nexus:
@@ -378,12 +427,14 @@ async def test_shutdown_names_a_task_that_ignores_its_cancellation(
     monkeypatch.setattr(supervisor, "_STOP_TIMEOUT", 0.2)
     released = asyncio.Event()
 
+    starts = 0
+
     async def stubborn() -> None:
+        nonlocal starts
+        starts += 1
         while not released.is_set():
-            try:
+            with suppress(asyncio.CancelledError):
                 await released.wait()
-            except asyncio.CancelledError:
-                continue
 
     async with running_nexus() as nexus:
         nexus.runtime._supervisor.start("stubborn", stubborn)
@@ -396,10 +447,10 @@ async def test_shutdown_names_a_task_that_ignores_its_cancellation(
     assert "shutdown of the runtime is incomplete" in caplog.text
     assert "Runtime stopped" not in caplog.text
     [task] = nexus.runtime._supervisor._tasks.values()
-    released.set()
-    await asyncio.sleep(0.01)  # It returns, and the supervisor would restart it later.
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
+    released.set()  # It may end now, and must not begin again.
+    done, _ = await asyncio.wait([task], timeout=1)
+    assert done
+    assert starts == 1
 
 
 async def test_script_and_route_yield_the_same_events(

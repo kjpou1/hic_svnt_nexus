@@ -184,8 +184,11 @@ async def test_stop_releases_the_device(view: LabPage) -> None:
     await expect(view.action).to_be_visible()
     await expect(view.start).to_be_disabled()
     assert view.status.borrowed
+    hint = view.page.locator("#lab-availability")
+    await expect(hint).to_contain_text("audio that was already delivered may go on")
     await view.stop.click()
     await expect(view.result).to_have_text("Stopped")
+    await expect(view.page.locator("#lab-explanation")).to_contain_text("may go on playing")
     await expect(view.page.locator("#lab-explanation")).to_contain_text("no result")
     await eventually(lambda: not view.status.borrowed)
     await expect(view.start).to_be_enabled()

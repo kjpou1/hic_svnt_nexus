@@ -66,7 +66,7 @@ with devices.borrow(device_id, MAX_LOAN_SECONDS) as device:
 **While Nexus runs:** open the *Lab* page, choose an experiment and press *Start*.
 
 - The page says what to expect from the device, and asks for wake words at the right moment. During a recovery, **a red light after a wake word is expected:** the device heard it, and is not allowed to start anything.
-- *Stop*, closing and reloading the page end the experiment. Other pages of Nexus can be used meanwhile, and the chat answers.
+- *Stop*, closing and reloading the page end the experiment, **but not a sound that the device already has.** It may go on until the device has recovered. Other pages of Nexus can be used meanwhile, and the chat answers.
 - Every page, also in other browser tabs, shows the device as "In use by the Lab", and then as "Recovering" until it is available again.
 - *Save result* writes the events to a file on your computer. Nexus stores nothing, and the page forgets results when it is reloaded.
 - It works only in a browser on the computer that runs Nexus.
