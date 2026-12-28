@@ -16,6 +16,7 @@ from hic_svnt_nexus.inference.tts.qwen import (
 )
 from hic_svnt_nexus.voice.endpointing import ListeningLimits
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
+from hic_svnt_nexus.voice.tuning import VoiceTuning
 from hic_svnt_nexus.voice.vad import DetectorFactory, VoiceActivityDetector
 
 
@@ -76,6 +77,26 @@ def listening_limits(settings: Settings) -> ListeningLimits:
         end_silence=round(config.end_silence * 1000),
         lead_in=round(config.lead_in * 1000),
         lead_in_pause=round(config.lead_in_pause * 1000),
+    )
+
+
+def create_tuning(settings: Settings, revision: int = 1) -> VoiceTuning:
+    """Create what a voice turn uses, after trying the detector."""
+    voice = settings.voice
+    values: dict[str, object] = {
+        "languages": list(voice.languages),
+        "min_language_probability": voice.min_language_probability,
+        **voice.listening.model_dump(),
+    }
+    if voice.vad is not None:
+        values["webrtc_mode"] = voice.vad.webrtc.mode
+    return VoiceTuning(
+        create_detector_factory(settings),
+        frozenset(voice.languages),
+        listening_limits(settings),
+        voice.min_language_probability,
+        revision,
+        values,
     )
 
 

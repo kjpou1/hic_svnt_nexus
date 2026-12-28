@@ -1,6 +1,6 @@
 # Settings: page, saving and reload
 
-**Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below; independent review is pending. **Nothing is implemented,** and it does not delay the three languages of checkpoint 04.3.
+**Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below; independent review is pending. **S1 and S2 are implemented,** and tested with simulated devices; the trials on the Donkey are open.
 **Changed from the second version:** a change is activated only by an explicit action, and no longer automatically. *Save* and *Reload* are separate.
 **Builds on:** the [direction of Milestone 03](milestone-03-inference.md#frontend-settings-and-persistence-direction), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) and [D4](../roadmap/deferred-work.md#d4-provider-discovery-and-settings).
 
@@ -150,6 +150,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 - Limits and defaults come from the models. The page has only labels and explanations.
 - 409: the file has changed. 422: setting and reason for each problem. 403: see section 9.
 - Only editable settings are accepted. Everything else is refused, and not ignored.
+- `PATCH` and `reload` answer with `saved`, `activated`, `problem` and the new state.
 - An invalid file does not break the page. It shows the active values and the message of `load_settings`, and allows no saving until the file is corrected.
 
 ## 9. Protection and records
@@ -178,7 +179,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 
 The Lab does not get settings of its own. Otherwise, a value could be proven there that Nexus does not use.
 
-The page is `#settings` in the navigation, with modules in `frontend/js/settings/` and the existing styles. Groups are sections of one page. States are distinguished by text, and not only by colour. Leaving with a draft asks first.
+The page is `#settings` in the navigation, with modules in `frontend/js/settings/` and the existing styles. Groups are sections of one page. States are distinguished by text, and not only by colour. Groups that can only be read are folded. A draft is kept while another page of Nexus is shown, and the navigation says "Unsaved". The browser asks before the page is closed or loaded again.
 
 ## 11. Order and acceptance
 
@@ -190,28 +191,30 @@ The page is `#settings` in the navigation, with modules in `frontend/js/settings
 
 **S1:**
 
-- [ ] Automated: each of the six settings applies from the next turn. A turn that is listening during a reload keeps all its old values until its end, the confidence included.
-- [ ] Automated: two devices, one in a turn during the reload, use their own snapshot each. No connection, conversation or running request is affected.
-- [ ] Automated: a changed file is shown and **not** activated until *Reload*.
-- [ ] Automated: an invalid value, invalid TOML, a missing file and a detector that cannot be created leave the active configuration and revision as they are.
-- [ ] Automated: while `voice.enabled` is false in the file and voice still runs, the page says that voice is active.
-- [ ] Automated: a file with changes of both kinds activates the six and lists the others.
-- [ ] Automated: values from the file, a variable, `.env` and an option have the right source, and an override never demands a reload.
-- [ ] Automated: every setting belongs to exactly one group and one boundary.
-- [ ] Automated: keys in the environment, `.env`, the file and `api_key_env`, and the words and paths of the voice, appear in no answer, page or log.
-- [ ] Automated: other computers, foreign origins and other content types are refused.
+- [x] Automated: each of the six settings applies from the next turn. A turn that is listening during a reload keeps all its old values until its end, the confidence included.
+- [x] Automated: two devices, one in a turn during the reload, use their own snapshot each. No connection, conversation or running request is affected.
+- [x] Automated: a changed file is shown and **not** activated until *Reload*.
+- [x] Automated: an invalid value, invalid TOML, a missing file and a detector that cannot be created leave the active configuration and revision as they are.
+- [x] Automated: while `voice.enabled` is false in the file and voice still runs, the page says that voice is active.
+- [x] Automated: a file with changes of both kinds activates the six and lists the others.
+- [x] Automated: values from the file, a variable, `.env` and an option have the right source, and an override never demands a reload.
+- [x] Automated: every setting belongs to exactly one group and one boundary.
+- [x] Automated: keys in the environment, `.env`, the file and `api_key_env`, and the words and paths of the voice, appear in no answer, page or log.
+- [x] Automated: other computers, foreign origins and other content types are refused.
 - [ ] On the Donkey: Kenneth changes the end silence in an editor, presses *Reload*, and the next `listening` experiment and voice turn use it and name the new revision.
 
 **S2:**
 
-- [ ] Automated: a saved change keeps every comment and every other line of the example configuration.
-- [ ] Automated: an old hash, an invalid value, a broken rule between two settings, a missing voice file and a setting that is not editable change nothing in the file.
-- [ ] Automated: an error at each step of saving leaves the old or the new file, and never a part of one.
-- [ ] Automated: *Save* activates nothing. *Save and Reload* with a failing activation reports saved and not activated.
-- [ ] Automated: a draft survives a change of the file by an editor, and *Discard* shows the saved values.
+- [x] Automated: a saved change keeps every comment and every other line of the example configuration.
+- [x] Automated: an old hash, an invalid value, a broken rule between two settings, a missing voice file and a setting that is not editable change nothing in the file.
+- [x] Automated: an error at each step of saving leaves the old or the new file, and never a part of one.
+- [x] Automated: *Save* activates nothing. *Save and Reload* with a failing activation reports saved and not activated.
+- [x] Automated: a draft survives a change of the file by an editor, and *Discard* shows the saved values.
 - [ ] On the Donkey: Kenneth does the same with *Save and Reload* only, and changes the voice with a restart.
 
-ADR 0003 says that settings are fixed at startup. S1 needs an addition for the snapshot.
+ADR 0003 has an addition for the snapshot.
+
+**In the code:** `voice/tuning.py` has the snapshot, `core/administration.py` the comparison, saving and reloading, `backend/routes/administration.py` the API, and `frontend/js/settings/` the page.
 
 **What this teaches:** authority and precedence (sections 1 and 2), snapshot isolation and consistency of concurrent executions (5), ownership of resources during a change (4), atomic persistence (6), and failure and traceability (6 and 9). A Teachable Moment follows once S1 is measured on the Donkey, and not before.
 
@@ -224,6 +227,7 @@ Made by Kenneth on 2026-12-28:
 | 1 | **Access from this computer only, without a login, is accepted during initial development.** It is an explicit, limited exception to the requirement of authentication, for the editable settings of section 7. It reuses the protections of the Lab. Remote administration stays unauthorized |
 | 2 | Voice and Speech Services are editable first. The other groups may start read-only |
 | 3 | S1, the minimal page with an explicit *Reload*, comes before the remaining tuning and diagnostics of voice. It does not delay the three languages, which are implemented |
-| 4 | `tomlkit` is accepted, for S2. Nothing uses it yet |
+| 4 | `tomlkit` is accepted, for S2 |
 | 5 | Results of the Lab and the records of voice turns name the active revision, so that an experiment can be repeated with known settings |
 | 6 | Reload begins with the six settings of section 4, without a general framework |
+| 7 | S1 and S2 are implemented one after the other. The feature is complete only when values can be edited and saved on the page |

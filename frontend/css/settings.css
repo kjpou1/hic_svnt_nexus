@@ -1,0 +1,163 @@
+/* The settings: one panel for each group, and the actions always in view. */
+
+.settings-actions {
+  position: sticky;
+  top: -1.25rem;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  box-shadow: var(--shadow);
+}
+
+.settings-actions .status {
+  margin-right: auto;
+}
+
+.settings-actions #settings-result {
+  flex: 1 0 100%;
+  font-size: 0.875rem;
+}
+
+.settings-actions #settings-result.error {
+  font-weight: 600;
+}
+
+.settings-actions #settings-result:empty {
+  display: none;
+}
+
+.settings-actions .quiet-button:disabled {
+  opacity: 0.45;
+  border-color: var(--border);
+  color: inherit;
+}
+
+.settings-actions .primary:enabled {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.console .notice.waiting {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.settings-form {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.settings-group {
+  min-width: 0;
+  padding: 1rem;
+}
+
+.settings-group h2 {
+  margin-bottom: 0.25rem;
+  font-size: 1.1rem;
+}
+
+.settings-group summary {
+  cursor: pointer;
+}
+
+.settings-group summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+.settings-group details > .note {
+  margin: 0.5rem 0;
+}
+
+.settings-group h3 {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 17rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.55rem 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+h2 + .setting,
+h3 + .setting {
+  border-top: 0;
+}
+
+.setting-label {
+  font-weight: 550;
+}
+
+.setting-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.setting-value > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+}
+
+.setting-value > input[type="number"] {
+  width: 7rem;
+}
+
+.setting[data-draft] .setting-value > :is(input, select) {
+  border-color: var(--accent);
+}
+
+.settings-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.settings-choices label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.settings-choices input {
+  accent-color: var(--accent);
+}
+
+.setting-state {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--pending);
+}
+
+.setting-notes .error {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.setting-notes p:empty {
+  display: none;
+}
+
+@media (max-width: 64rem) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

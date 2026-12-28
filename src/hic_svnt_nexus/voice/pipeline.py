@@ -22,7 +22,6 @@ from hic_svnt_nexus.harness.context import (
 )
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed, RunStarted
-from hic_svnt_nexus.voice.endpointing import LISTENING_LIMITS, ListeningLimits
 from hic_svnt_nexus.voice.listening import Heard, listen
 from hic_svnt_nexus.voice.models import (
     Playback,
@@ -40,7 +39,7 @@ from hic_svnt_nexus.voice.speech import (
     collect_speech,
 )
 from hic_svnt_nexus.voice.texts import FIXED_REPLIES
-from hic_svnt_nexus.voice.vad import DetectorFactory
+from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -80,6 +79,7 @@ class _Turn:
         self.failed_stage: StageName | None = None
         self.failure: str | None = None
         self.run_id: str | None = None
+        self.tuning: VoiceTuning | None = None
         self.language: str | None = None
         self.language_probability: float | None = None
         self.heard: Heard | None = None
@@ -121,6 +121,7 @@ class _Turn:
             failed_stage=self.failed_stage,
             failure=self.failure,
             run_id=self.run_id,
+            settings_revision=self.tuning.revision if self.tuning else None,
             language=self.language,
             language_probability=self.language_probability,
             stages=tuple(self._stages),
@@ -164,27 +165,20 @@ class VoicePipeline:
     def __init__(
         self,
         device_ids: Iterable[str],
-        create_detector: DetectorFactory,
+        current_tuning: Callable[[], VoiceTuning],
         stt: SpeechToText,
         tts: TextToSpeech,
         engine: AgentEngine,
         create_conversation: Callable[[], ConversationId],
-        languages: Iterable[str],
         observer: VoiceTurnObserver,
-        *,
-        limits: ListeningLimits = LISTENING_LIMITS,
-        min_language_probability: float = 0.0,
     ) -> None:
         self._devices = {device_id: _Device() for device_id in device_ids}
-        self._create_detector = create_detector
+        self._current_tuning = current_tuning
         self._stt = stt
         self._tts = tts
         self._engine = engine
         self._create_conversation = create_conversation
-        self._languages = frozenset(languages)
         self._observer = observer
-        self._limits = limits
-        self._min_language_probability = min_language_probability
         self._stopping = False
 
     # Requests
@@ -350,9 +344,12 @@ class VoicePipeline:
 
     async def _converse(self, device: _Device, turn: _Turn) -> None:
         request = turn.request
+        # Taken once: a reload during this turn applies to the next one.
+        turn.tuning = tuning = self._current_tuning()
+        assert tuning.create_detector is not None  # The runtime has checked it.
         with turn.stage("listening"):
             turn.heard = heard = await listen(
-                request.audio(), self._create_detector(), self._limits
+                request.audio(), tuning.create_detector(), tuning.limits
             )
             if heard.last_speech_at is None:
                 await request.end_quietly()
@@ -364,11 +361,11 @@ class VoicePipeline:
             async with limit:
                 with turn.stage("stt"):
                     transcript = await self._stt.transcribe(heard.recording)
-                known = transcript.language in self._languages
+                known = transcript.language in tuning.languages
                 turn.language = transcript.language if known else "other"
                 turn.language_probability = probability = transcript.language_probability
                 # Whisper invents words for sounds without speech, but unsure of their language.
-                unsure = probability is not None and probability < self._min_language_probability
+                unsure = probability is not None and probability < tuning.min_language_probability
                 if unsure or not known or not transcript.text:
                     await request.end_quietly()
                     turn.outcome = "not_understood"

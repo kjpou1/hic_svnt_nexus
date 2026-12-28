@@ -39,6 +39,7 @@ from hic_svnt_nexus.lab.events import (
 from hic_svnt_nexus.lab.report import ExperimentError, dbfs, measured, report
 from hic_svnt_nexus.voice.listening import Heard, ListeningLimits, listen
 from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText
+from hic_svnt_nexus.voice.tuning import VoiceTuning
 from hic_svnt_nexus.voice.vad import VoiceActivityDetector
 
 type Sound = Literal["tone", "silence"]
@@ -157,26 +158,32 @@ def recovery(device: BorrowedDevice) -> AsyncGenerator[ExperimentEvent]:
     return _report("recovery", steps, {}, _recovery(steps))
 
 
-def listening(
-    device: BorrowedDevice, detector: VoiceActivityDetector, limits: ListeningLimits
-) -> AsyncGenerator[ExperimentEvent]:
-    """Find speech after a wake word. This shows that somebody speaks, and not what."""
+def listening(device: BorrowedDevice, tuning: VoiceTuning) -> AsyncGenerator[ExperimentEvent]:
+    """Find speech after a wake word. This shows that somebody speaks, and not what.
+
+    ``tuning`` needs a detector. The result names its values.
+    """
     steps = _Steps(device)
-    return _report("listening", steps, {}, _listening(steps, detector, limits))
+    events = _listening(steps, _create_detector(tuning), tuning.limits)
+    return _report("listening", steps, tuning.describe(), events)
 
 
 def live_recognition(
-    device: BorrowedDevice,
-    detector: VoiceActivityDetector,
-    limits: ListeningLimits,
-    stt: SpeechToText,
+    device: BorrowedDevice, tuning: VoiceTuning, stt: SpeechToText
 ) -> AsyncGenerator[ExperimentEvent]:
     """Let ``stt`` transcribe what a person says after a wake word.
 
     The caller has to make sure that speech of a person may be sent to the service.
     """
     steps = _Steps(device)
-    return _report("live-recognition", steps, {}, _live_recognition(steps, detector, limits, stt))
+    events = _live_recognition(steps, _create_detector(tuning), tuning.limits, stt)
+    return _report("live-recognition", steps, tuning.describe(), events)
+
+
+def _create_detector(tuning: VoiceTuning) -> VoiceActivityDetector:
+    if tuning.create_detector is None:
+        raise ValueError("the experiment needs a detector")
+    return tuning.create_detector()
 
 
 def _report(

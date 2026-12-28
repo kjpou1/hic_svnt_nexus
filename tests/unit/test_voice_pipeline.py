@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import get_args
 from zoneinfo import ZoneInfo
 
@@ -34,6 +35,7 @@ from hic_svnt_nexus.voice import pipeline as module
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
 from hic_svnt_nexus.voice.texts import FIXED_REPLIES, FixedReply
+from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 SPOKEN = silence(0.8) + speech(1.5) + silence(1)
 
@@ -117,16 +119,19 @@ class Voice:
             provider=provider,
         )
         self.create_detector: Callable[[], LoudnessDetector] = LoudnessDetector
-        self.pipeline = VoicePipeline(
-            ["donkey"],
+        self.tuning = VoiceTuning(
             lambda: self.create_detector(),
+            frozenset({"en", "it", "es"}),
+            min_language_probability=0.85,
+        )
+        self.pipeline = VoicePipeline(
+            ["donkey", "mule"],
+            lambda: self.tuning,
             self.stt,
             self.tts,
             engine,
             self.conversations.create,
-            ["en", "it", "es"],
             self._observe,
-            min_language_probability=0.85,
         )
         self.device = self.pipeline._devices["donkey"]
 
@@ -598,3 +603,66 @@ async def test_stop_names_a_turn_that_does_not_end(
     assert len(voice.records) == 1
     worker.cancel()
     await asyncio.wait([worker])
+
+
+# Settings
+
+
+class _PausingRequest(Request):
+    """Somebody who stops in the middle of a word until told to go on."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.goes_on = asyncio.Event()
+
+    async def audio(self) -> AsyncGenerator[bytes]:
+        yield silence(0.8) + speech(1.5)
+        await self.goes_on.wait()
+        yield silence(1)
+
+
+async def test_a_turn_keeps_its_settings_during_a_reload() -> None:
+    """Every value is taken once, also those that are used only after listening."""
+    async with serving(Voice()) as voice:
+        old = voice.tuning
+        voice.stt.language_probability = 0.9
+        request = _PausingRequest()
+        voice.pipeline.accept(request)
+        await eventually(lambda: voice.device.turn is not None and voice.device.turn.tuning is old)
+        # Would refuse the language, the confidence, and never hear anything.
+        voice.tuning = VoiceTuning(
+            lambda: LoudnessDetector(fails=True),
+            frozenset({"es"}),
+            min_language_probability=0.99,
+            revision=2,
+        )
+        request.goes_on.set()
+        await eventually(lambda: len(voice.records) == 1)
+        assert (voice.last.outcome, voice.last.settings_revision) == ("answered", 1)
+
+        voice.tuning = replace(old, min_language_probability=0.99, revision=3)
+        await voice.ask()
+        assert (voice.last.outcome, voice.last.settings_revision) == ("not_understood", 3)
+
+
+async def test_devices_keep_their_own_settings_during_a_reload() -> None:
+    async with serving(Voice()) as voice:
+        other = asyncio.create_task(voice.pipeline.run("mule"))
+        try:
+            busy = _PausingRequest()
+            voice.pipeline.accept(busy)
+            await eventually(lambda: voice.device.turn is not None and voice.device.turn.tuning)
+            voice.tuning = replace(voice.tuning, revision=2)
+            following = Request()
+            following.device_id = "mule"
+            voice.pipeline.accept(following)
+            await eventually(lambda: len(voice.records) == 1)
+            busy.goes_on.set()
+            await eventually(lambda: len(voice.records) == 2)
+        finally:
+            other.cancel()
+            await asyncio.wait([other])
+    assert [(r.device_id, r.outcome, r.settings_revision) for r in voice.records] == [
+        ("mule", "answered", 2),
+        ("donkey", "answered", 1),
+    ]

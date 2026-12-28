@@ -114,6 +114,7 @@ def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
                 "hic_svnt_nexus.devices.base",
                 "hic_svnt_nexus.voice.speech",
                 "hic_svnt_nexus.voice.listening",
+                "hic_svnt_nexus.voice.tuning",
                 "hic_svnt_nexus.voice.vad",
                 "hic_svnt_nexus.core.audio",
             )

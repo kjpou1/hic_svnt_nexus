@@ -53,6 +53,7 @@ export const EXPERIMENTS = {
   },
   listening: {
     label: "Listening",
+    usesSettings: true,
     wakeWords: "Wake word",
     question: "Does Nexus notice when speech begins and ends?",
     expected: [
@@ -65,11 +66,12 @@ export const EXPERIMENTS = {
   },
   "live-recognition": {
     label: "Live recognition",
+    usesSettings: true,
     wakeWords: "Wake word",
     service: "speech recognition",
     question: "What does the service understand of what you say?",
     expected: [
-      "Nexus sends what you say to the speech recognition service. It is allowed only with voice.enabled in the configuration.",
+      "Nexus sends what you say to the speech recognition service. It is allowed only while voice is enabled.",
       "The transcript is shown on this page only, until the page is reloaded. Save result leaves its words out.",
       "The device only listens, and then becomes quiet. Nobody answers.",
       RENEWAL,

@@ -16,6 +16,7 @@ from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
 
 from hic_svnt_nexus.core import runtime as module
+from hic_svnt_nexus.core import speech as speech_module
 from hic_svnt_nexus.core.config import Settings, VoiceConfig
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import DeviceState
@@ -49,7 +50,7 @@ async def home(
     speech = ScriptedSpeech()
     speech.pieces = [b"\x00\x20" * 2400]  # 0.1 s
     monkeypatch.setattr(module, "check_voice", lambda _: None)
-    monkeypatch.setattr(module, "create_detector_factory", lambda _: LoudnessDetector)
+    monkeypatch.setattr(speech_module, "create_detector_factory", lambda _: LoudnessDetector)
     async with running_satellite() as satellite:
         satellite.plays = True
         settings = Settings(

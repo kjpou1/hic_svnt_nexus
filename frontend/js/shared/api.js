@@ -7,6 +7,8 @@ export class ApiError extends Error {
     super(typeof detail === "string" ? detail : `${path} returned HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
+    /** What the backend said, which may be more than a text. */
+    this.detail = detail;
   }
 }
 
@@ -31,6 +33,27 @@ export const getDevices = () => getJson("/api/devices");
 /** Recent requests; `filters` are the parameters of the API. */
 export const getActivity = (filters, signal) =>
   getJson(`/api/activity?${new URLSearchParams(filters)}`, [signal]);
+
+/** The saved and the active settings. Only on the computer that runs Nexus. */
+export const getSettings = () => getJson("/api/settings");
+export const getVoices = () => getJson("/api/settings/voices");
+
+async function sendSettings(path, method, body) {
+  const response = await request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+  });
+  return response.json();
+}
+
+/** Save `changes`, by path; `file` is the version on which they are based. */
+export const saveSettings = (file, changes, reload) =>
+  sendSettings("/api/settings", "PATCH", { file, changes, reload });
+
+/** Activate what is saved, as far as that is possible without a restart. */
+export const reloadSettings = (file) => sendSettings("/api/settings/reload", "POST", { file });
 
 /** Start a conversation and return its identifier. */
 export async function createConversation(signal) {

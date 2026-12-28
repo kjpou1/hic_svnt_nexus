@@ -253,15 +253,15 @@ VAD = {"detector": "webrtc"}
 
 
 def test_detector_is_new_for_each_request() -> None:
-    create = NexusRuntime(settings(vad=VAD)).create_detector
+    create = NexusRuntime(settings(vad=VAD)).tuning.create_detector
     assert create is not None
     assert create() is not create()
 
 
 def test_listening_settings_are_used() -> None:
-    assert NexusRuntime(Settings()).listening_limits == LISTENING_LIMITS
+    assert NexusRuntime(Settings()).tuning.limits == LISTENING_LIMITS
     configured = settings(listening={"end_silence": 0.5, "lead_in": 0, "lead_in_pause": 1.5})
-    limits = NexusRuntime(configured).listening_limits
+    limits = NexusRuntime(configured).tuning.limits
     assert (limits.end_silence, limits.lead_in, limits.lead_in_pause) == (500, 0, 1500)
 
 
@@ -269,7 +269,7 @@ def test_without_a_detector_nothing_is_imported() -> None:
     script = (
         "import sys; from hic_svnt_nexus.core.config import Settings;"
         "from hic_svnt_nexus.core.runtime import NexusRuntime;"
-        "assert NexusRuntime(Settings()).create_detector is None;"
+        "assert NexusRuntime(Settings()).tuning.create_detector is None;"
         "assert 'webrtcvad' not in sys.modules"
     )
     subprocess.run([sys.executable, "-c", script], check=True, timeout=30)

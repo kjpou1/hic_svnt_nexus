@@ -11,11 +11,14 @@ from dataclasses import asdict
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
-from hic_svnt_nexus.backend.dependencies import RuntimeDependency, require_this_computer
+from hic_svnt_nexus.backend.dependencies import (
+    RuntimeDependency,
+    read_json_body,
+    require_own_page,
+)
 from hic_svnt_nexus.backend.streaming import LimitedStreamingResponse
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import (
@@ -28,7 +31,6 @@ from hic_svnt_nexus.lab import speech
 from hic_svnt_nexus.lab.events import ExperimentEvent
 
 _NDJSON = "application/x-ndjson"
-_MAX_SETTINGS_BYTES = 1000
 
 type Experiment = Callable[[BorrowedDevice], AsyncGenerator[ExperimentEvent]]
 
@@ -41,23 +43,8 @@ _EXPERIMENTS: dict[str, Experiment] = {
 }
 
 
-def require_lab_access(
-    request: Request, _local: Annotated[None, Depends(require_this_computer)]
-) -> None:
-    """Decide who may use the Lab, and nobody else does.
-
-    Authorization of other computers would replace this; see the specification. Browsers
-    add these headers themselves, so a website cannot avoid them. Without them, the
-    request does not come from a website.
-    """
-    origin = request.headers.get("origin")
-    here = f"{request.url.scheme}://{request.headers.get('host', '')}"
-    foreign = origin is not None and origin.lower() != here.lower()
-    if foreign or request.headers.get("sec-fetch-site", "").lower() == "cross-site":
-        raise HTTPException(403, "The Lab cannot be used by other websites")
-
-
-router = APIRouter(prefix="/lab", tags=["lab"], dependencies=[Depends(require_lab_access)])
+# Authorization of other computers would replace this; see the specification.
+router = APIRouter(prefix="/lab", tags=["lab"], dependencies=[Depends(require_own_page)])
 
 
 class _NoSettings(BaseModel):
@@ -79,53 +66,34 @@ class _SynthesisSettings(_NoSettings):
     sentence: speech.Sentence
 
 
-async def _read_settings[S: BaseModel](request: Request, model: type[S]) -> S:
-    """Check the content type and the settings.
-
-    The type is checked here and not left to FastAPI: a website may send some others
-    without asking for permission.
-    """
-    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
-    if content_type != "application/json":
-        raise HTTPException(415, "The settings must be sent as application/json")
-    body = bytearray()
-    async for piece in request.stream():
-        body += piece
-        if len(body) > _MAX_SETTINGS_BYTES:
-            raise HTTPException(413, "The settings are too long")
-    try:
-        return model.model_validate_json(bytes(body))
-    except ValidationError as err:
-        raise RequestValidationError(err.errors(include_url=False, include_input=False)) from err
-
-
 async def read_experiment(
     experiment: str, request: Request, runtime: RuntimeDependency
 ) -> Experiment:
     """Check the request before any device is involved."""
     if experiment in ("listening", "live-recognition"):
-        await _read_settings(request, _NoSettings)
+        await read_json_body(request, _NoSettings)
         return _find_listening(experiment, runtime)
     if experiment == "playback":
-        settings = await _read_settings(request, _PlaybackSettings)
+        settings = await read_json_body(request, _PlaybackSettings)
         return lambda device: lab.playback(device, settings.seconds, settings.sound)
     if experiment not in _EXPERIMENTS:
         raise HTTPException(404, f"unknown experiment: {experiment}")
-    await _read_settings(request, _NoSettings)
+    await read_json_body(request, _NoSettings)
     return _EXPERIMENTS[experiment]
 
 
 def _find_listening(experiment: str, runtime: NexusRuntime) -> Experiment:
-    create, limits = runtime.create_detector, runtime.listening_limits
+    # Taken once, so that a reload meanwhile does not change this experiment.
+    tuning = runtime.tuning
     if experiment == "listening":
-        if create is None:
+        if tuning.create_detector is None:
             raise HTTPException(409, "detector_not_configured")
-        return lambda device: lab.listening(device, create(), limits)
+        return lambda device: lab.listening(device, tuning)
     # The privacy gate: without this setting, no speech of a person leaves Nexus.
     stt = runtime.speech_to_text
-    if not runtime.settings.voice.enabled or create is None or stt is None:
+    if not runtime.settings.voice.enabled or tuning.create_detector is None or stt is None:
         raise HTTPException(409, "voice_not_enabled")
-    return lambda device: lab.live_recognition(device, create(), limits, stt)
+    return lambda device: lab.live_recognition(device, tuning, stt)
 
 
 async def open_experiment(
@@ -195,11 +163,11 @@ async def open_speech_experiment(
     """
     events: AsyncGenerator[ExperimentEvent] | None = None
     if experiment == "recognition":
-        sample = (await _read_settings(request, _RecognitionSettings)).sample
+        sample = (await read_json_body(request, _RecognitionSettings)).sample
         if runtime.speech_to_text is not None:
             events = speech.recognition(runtime.speech_to_text, sample)
     elif experiment == "synthesis":
-        sentence = (await _read_settings(request, _SynthesisSettings)).sentence
+        sentence = (await read_json_body(request, _SynthesisSettings)).sentence
         if runtime.text_to_speech is not None:
             events = speech.synthesis(runtime.text_to_speech, sentence)
     else:

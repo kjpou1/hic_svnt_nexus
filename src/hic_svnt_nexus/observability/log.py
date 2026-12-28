@@ -40,6 +40,7 @@ def log_voice_turn(record: VoiceTurnRecord) -> None:
         "stage": record.failed_stage,
         "failure": record.failure,
         "run": record.run_id,
+        "settings_revision": record.settings_revision,
         "language": record.language,
         "language_probability": record.language_probability,
         "listening_ended": record.listening_ended,

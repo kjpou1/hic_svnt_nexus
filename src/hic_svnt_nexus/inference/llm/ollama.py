@@ -62,17 +62,9 @@ class OllamaProvider:
     """
 
     def __init__(self, client: httpx.AsyncClient, profile: InferenceProfile) -> None:
-        # Repeats rules of the configuration, because copying a profile skips them.
-        if profile.adapter != "ollama_native":
-            raise ValueError("the profile is not for the ollama_native adapter")
-        if profile.api_key_env is not None:
-            # Refused rather than ignored: requests would silently lack the key.
-            raise ValueError("credentials are not supported by the ollama_native adapter")
-        self._options = _check_options(profile.ollama_options)
         # Used from here on: a copy may hold values that validation converts, such as "4".
-        profile = _check_profile(profile)
-        if profile.model is None:
-            raise ValueError("the profile needs a model")
+        profile, self._options = self.check(profile)
+        assert profile.model is not None
         discard_http_logs()  # Also if the client was created elsewhere.
         self._client = client
         self._provider = profile.provider
@@ -88,6 +80,21 @@ class OllamaProvider:
         self._cleanup_timeout = profile.cleanup_timeout
         self._max_active = profile.max_concurrent_generations
         self._active = 0
+
+    @staticmethod
+    def check(profile: InferenceProfile) -> tuple[InferenceProfile, OllamaOptions]:
+        """Return the profile and its options if they can be used, or raise ``ValueError``."""
+        # Repeats rules of the configuration, because copying a profile skips them.
+        if profile.adapter != "ollama_native":
+            raise ValueError("the profile is not for the ollama_native adapter")
+        if profile.api_key_env is not None:
+            # Refused rather than ignored: requests would silently lack the key.
+            raise ValueError("credentials are not supported by the ollama_native adapter")
+        options = _check_options(profile.ollama_options)
+        profile = _check_profile(profile)
+        if profile.model is None:
+            raise ValueError("the profile needs a model")
+        return profile, options
 
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
         """Run one invocation; see ``InferenceProvider``.

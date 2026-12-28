@@ -7,7 +7,7 @@ import socket
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -500,7 +500,8 @@ async def test_microphone_reaches_no_service_unless_voice_is_enabled() -> None:
             ]
 
         assert await refusals() == ["detector_not_configured", "voice_not_enabled"]
-        runtime.create_detector, runtime.speech_to_text = LoudnessDetector, speech
+        runtime.speech_to_text = speech
+        runtime.tuning = replace(runtime.tuning, create_detector=LoudnessDetector)
         assert (await nexus.client.post(paths[1], json={})).json() == {
             "detail": "voice_not_enabled"
         }
@@ -516,7 +517,17 @@ async def test_microphone_reaches_no_service_unless_voice_is_enabled() -> None:
 async def test_listening_over_http(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(lab, "_PERSON_TIMEOUT", 0.2)
     async with running_nexus() as nexus:
-        nexus.runtime.create_detector = LoudnessDetector
+        runtime = nexus.runtime
+        runtime.tuning = replace(runtime.tuning, create_detector=LoudnessDetector, revision=7)
         events = events_of(await nexus.client.post("/api/lab/devices/test/listening", json={}))
         assert events[0]["experiment"] == "listening"
+        # So that the result can be repeated.
+        assert events[0]["settings"] == {
+            "revision": 7,
+            "languages": ["en", "it", "es"],
+            "min_language_probability": 0.85,
+            "end_silence": 0.8,
+            "lead_in": 1.8,
+            "lead_in_pause": 2.0,
+        }
         assert events[-1]["error"] == "no_wake_word"

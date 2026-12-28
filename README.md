@@ -66,7 +66,7 @@ cp config/nexus.example.toml config/nexus.toml   # then describe your devices
 uv run nexus serve
 ```
 
-Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, the Activity page shows recent requests, and the [Lab page](src/hic_svnt_nexus/lab/README.md) runs experiments with a device. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, the Activity page shows recent requests, and the [Lab page](src/hic_svnt_nexus/lab/README.md) runs experiments with a device, and the Settings page shows the configuration. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
 
 To ask a question from the command line:
 
@@ -114,6 +114,8 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 | 5 | Defaults | Yes | No |
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
+
+**The Settings page** shows all settings, and edits those of voice and the speech services. *Save* writes them to `config/nexus.toml` and keeps its comments; the previous version stays beside it as `nexus.toml.bak`. *Reload* activates changed voice settings from the next voice turn on, without a restart, also if you edited the file yourself. The page says which other changes need a restart. It works only on the computer that runs Nexus. See the [specification](docs/specifications/settings-page.md).
 
 Inference profiles are described under `[inference]`. Only the `ollama_native` adapter is implemented; other profiles are checked and otherwise unused. `config/nexus.example.toml` and `.env.example` show the format.
 

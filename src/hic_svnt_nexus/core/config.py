@@ -11,6 +11,7 @@ them. ``resolve_api_key`` resolves the one that a provider needs, on activation.
 import os
 import re
 import tomllib
+from dataclasses import dataclass
 from importlib.metadata import version
 from ipaddress import ip_address
 from pathlib import Path
@@ -63,7 +64,14 @@ EnvVarName = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]*$")]
 
 
 class ConfigurationError(ValueError):
-    """Configuration that cannot be used; the message contains no configured values."""
+    """Configuration that cannot be used; the message contains no configured values.
+
+    ``problems`` has the setting and the reason of each problem, if they are known.
+    """
+
+    def __init__(self, message: str, problems: tuple[tuple[str, str], ...] = ()) -> None:
+        super().__init__(message)
+        self.problems = problems
 
 
 class _RuleError(ValueError):
@@ -435,8 +443,12 @@ def _refuse_settings_debugging() -> None:
         raise ConfigurationError(f"unset {SETTINGS_DEBUG_VARIABLE}: it logs raw settings")
 
 
-def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
+def load_settings(
+    config_file: Path, env_file: Path | None = None, *, environment: bool = True
+) -> Settings:
     """Load settings from ``config_file``, the environment and an optional ``env_file``.
+
+    Without ``environment``, only the file and the defaults count.
 
     Raises ``FileNotFoundError`` without a configuration file, and
     ``ConfigurationError`` if any source is unreadable or invalid, or if
@@ -446,14 +458,55 @@ def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
     if not config_file.is_file():
         raise FileNotFoundError(f"configuration file not found: {config_file}")
     try:
-        return _read_settings(config_file, env_file)
+        return _read_settings(config_file, env_file, environment)
     except ConfigurationError:
         raise
     except (ValueError, OSError) as err:
         message = _describe(err)
+        problems = _list_problems(err) if isinstance(err, ValidationError) else ()
     # Raised here, not in the handler, so that the original error is not attached:
     # it holds the rejected values.
-    raise ConfigurationError(message)
+    raise ConfigurationError(message, problems)
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsSource:
+    """Everything that the settings of a process come from."""
+
+    config_file: Path
+    env_file: Path | None = None
+    # The options of the command line, which win over everything else.
+    host: str | None = None
+    port: int | None = None
+
+    def load(self, config_file: Path | None = None) -> Settings:
+        """Load the settings as a start would, optionally from a copy of the file."""
+        settings = load_settings(config_file or self.config_file, self.env_file)
+        options = {"host": self.host, "port": self.port}
+        changes = {name: value for name, value in options.items() if value is not None}
+        if not changes:
+            return settings
+        backend = settings.backend.model_copy(update=changes)
+        return settings.model_copy(update={"backend": backend})
+
+
+def read_variables(env_file: Path | None) -> dict[str, tuple[str, str]]:
+    """Return the variables that set settings, by their name in lower case.
+
+    Each has the name of its source and its content, which must not be shown.
+    """
+    sources = ((".env", _read_dotenv(env_file)), ("environment", os.environ))
+    return {
+        name.lower(): (source, value or "")
+        for source, variables in sources  # The later one wins.
+        for name, value in variables.items()
+        if name.upper().startswith(ENV_PREFIX)
+    }
+
+
+def is_key_available(name: str, env_file: Path | None) -> bool:
+    """Whether the variable ``name`` holds anything. Says nothing about its validity."""
+    return bool(_read_variable(name, env_file))
 
 
 def resolve_api_key(
@@ -478,7 +531,7 @@ def resolve_api_key(
     return key
 
 
-def _read_settings(config_file: Path, env_file: Path | None) -> Settings:
+def _read_settings(config_file: Path, env_file: Path | None, environment: bool) -> Settings:
     # The whole file is parsed, but only our own entries go further, so that
     # provider keys never reach Pydantic.
     # Its names are in lower case.
@@ -500,6 +553,8 @@ def _read_settings(config_file: Path, env_file: Path | None) -> Settings:
             dotenv_settings: PydanticBaseSettingsSource,
             file_secret_settings: PydanticBaseSettingsSource,
         ) -> tuple[PydanticBaseSettingsSource, ...]:
+            if not environment:
+                return (TomlConfigSettingsSource(settings_cls),)
             # Pydantic's source cannot turn interpolation off, so it reads no file
             # and is given the entries instead. "match_prefix" reports unknown names.
             literal = DotEnvSettingsSource(
@@ -530,12 +585,7 @@ def _read_variable(name: str, env_file: Path | None) -> SecretStr | None:
 def _describe(error: ValueError | OSError) -> str:
     """Describe ``error`` without any text that comes from the configuration."""
     if isinstance(error, ValidationError):
-        details = error.errors(include_url=False, include_input=False)
-        return "; ".join(
-            f"{_describe_location(detail['loc'])}: "
-            f"{_describe_reason(detail['type'], detail.get('ctx', {}).get('error'))}"
-            for detail in details
-        )
+        return "; ".join(f"{location}: {reason}" for location, reason in _list_problems(error))
     if isinstance(error, tomllib.TOMLDecodeError):
         position = re.search(r"\(at (line \d+, column \d+|end of document)\)$", str(error))
         return f"invalid TOML at {position[1]}" if position else "invalid TOML"
@@ -544,6 +594,16 @@ def _describe(error: ValueError | OSError) -> str:
     if isinstance(error, OSError | UnicodeDecodeError):
         return "the configuration file cannot be read as UTF-8 text"
     return "the configuration cannot be interpreted"
+
+
+def _list_problems(error: ValidationError) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (
+            _describe_location(detail["loc"]),
+            _describe_reason(detail["type"], detail.get("ctx", {}).get("error")),
+        )
+        for detail in error.errors(include_url=False, include_input=False)
+    )
 
 
 def _describe_location(location: tuple[int | str, ...]) -> str:

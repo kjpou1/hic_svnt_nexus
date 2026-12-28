@@ -20,9 +20,8 @@ from hic_svnt_nexus.core.config import (
 from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.speech import (
     check_voice,
-    create_detector_factory,
     create_speech_services,
-    listening_limits,
+    create_tuning,
 )
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
@@ -78,9 +77,8 @@ class NexusRuntime:
         self.text_to_speech: TextToSpeech | None = None
         profile = _check_inference(settings) if settings.inference.enabled else None
         voice = check_voice(settings)
-        # Each request gets a new detector. None without a configured one.
-        self.create_detector = create_detector_factory(settings)
-        self.listening_limits = listening_limits(settings)
+        # The only settings that may change later. Replaced as a whole; see ``VoiceTuning``.
+        self.tuning = create_tuning(settings)
         if profile is not None or settings.voice.stt or settings.voice.tts:
             # Shared by all exchanges, so it is closed only when the runtime stops.
             self._inference_client = create_inference_client()
@@ -116,18 +114,15 @@ class NexusRuntime:
         self._voice: VoicePipeline | None = None
         if settings.voice.enabled:
             # Checked above.
-            assert self.create_detector and self.speech_to_text and self.text_to_speech
+            assert self.tuning.create_detector and self.speech_to_text and self.text_to_speech
             self._voice = VoicePipeline(
                 [device.id for device in settings.devices],
-                self.create_detector,
+                lambda: self.tuning,
                 self.speech_to_text,
                 self.text_to_speech,
                 create_engine(generation=_voice_policy(settings.inference)),
                 self.conversations.create,
-                settings.voice.languages,
                 log_voice_turn,
-                limits=self.listening_limits,
-                min_language_probability=settings.voice.min_language_probability,
             )
         self.devices = DeviceManager(
             settings.devices,
@@ -156,6 +151,7 @@ class NexusRuntime:
             for device in self.settings.devices:
                 self._supervisor.start(f"voice:{device.id}", partial(self._voice.run, device.id))
             _LOGGER.info("Voice is enabled: speech after a wake word is sent to the services")
+            _LOGGER.info("Voice settings: %s", self.tuning.describe())
         self.devices.start()
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
 
@@ -199,6 +195,24 @@ class NexusRuntime:
         with self.events.subscribe() as queue:
             while True:
                 _LOGGER.info("%s", await queue.get())
+
+
+def check_activation(settings: Settings) -> None:
+    """Check whether a runtime could be created with ``settings``, without creating one.
+
+    Raises ``InferenceActivationError`` or ``VoiceActivationError``. It reads the files of
+    the voice, so call it in a thread.
+    """
+    if settings.inference.enabled:
+        _check_profile(_check_inference(settings))
+    check_voice(settings)
+
+
+def _check_profile(profile: InferenceProfile) -> None:
+    try:
+        OllamaProvider.check(profile)
+    except ValueError as err:
+        raise InferenceActivationError(str(err)) from err
 
 
 def _check_inference(settings: Settings) -> InferenceProfile:

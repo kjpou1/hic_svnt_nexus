@@ -28,7 +28,7 @@ from hic_svnt_nexus.lab.events import (
     MessageSeen,
     TranscriptSeen,
 )
-from hic_svnt_nexus.voice.endpointing import LISTENING_LIMITS
+from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 type Experiment = Callable[[BorrowedDevice], AsyncGenerator[ExperimentEvent]]
 
@@ -509,8 +509,12 @@ class Speaker(Person):
             await self._satellite.send_audio(0.1)
 
 
+def tuned(detector: LoudnessDetector) -> VoiceTuning:
+    return VoiceTuning(lambda: detector, frozenset({"en"}))
+
+
 def hearing(detector: LoudnessDetector) -> Experiment:
-    return lambda device: lab.listening(device, detector, LISTENING_LIMITS)
+    return lambda device: lab.listening(device, tuned(detector))
 
 
 async def test_listening_reports_when_and_not_what() -> None:
@@ -552,7 +556,7 @@ async def test_listening_gives_up() -> None:
 
 
 def recognizing(stt: ScriptedSpeech) -> Experiment:
-    return lambda device: lab.live_recognition(device, LoudnessDetector(), LISTENING_LIMITS, stt)
+    return lambda device: lab.live_recognition(device, tuned(LoudnessDetector()), stt)
 
 
 async def test_live_recognition_sends_only_speech(caplog: pytest.LogCaptureFixture) -> None:

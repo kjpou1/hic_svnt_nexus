@@ -8,23 +8,35 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from hic_svnt_nexus.backend.lifespan import runtime_lifespan
-from hic_svnt_nexus.backend.routes import activity, conversations, devices, health, lab
-from hic_svnt_nexus.core.config import Settings
+from hic_svnt_nexus.backend.routes import (
+    activity,
+    administration,
+    conversations,
+    devices,
+    health,
+    lab,
+)
+from hic_svnt_nexus.core.administration import SettingsAdministration
+from hic_svnt_nexus.core.config import Settings, SettingsSource
 from hic_svnt_nexus.core.runtime import NexusRuntime
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings, env_file: Path | None = None) -> FastAPI:
+def create_app(
+    settings: Settings, env_file: Path | None = None, source: SettingsSource | None = None
+) -> FastAPI:
     """Build the application and the runtime it exposes.
 
-    ``env_file`` may hold the keys that ``settings`` refer to.
+    ``env_file`` may hold the keys that ``settings`` refer to. ``source`` is where the
+    settings come from; without it, they can be neither shown nor changed.
     """
     runtime = NexusRuntime(settings, env_file)
     app = FastAPI(
         title=settings.app_name, version=settings.app_version, lifespan=runtime_lifespan(runtime)
     )
     app.state.runtime = runtime
+    app.state.administration = SettingsAdministration(source, runtime) if source else None
     if settings.inference.enabled:
         # Otherwise, a website could point its own name at this address and use the model
         # through the browser. The runtime has made sure that the address is local.
@@ -37,6 +49,7 @@ def create_app(settings: Settings, env_file: Path | None = None) -> FastAPI:
     app.include_router(conversations.router, prefix="/api")
     app.include_router(activity.router, prefix="/api")
     app.include_router(lab.router, prefix="/api")
+    app.include_router(administration.router, prefix="/api")
 
     frontend = settings.backend.frontend_dir
     if frontend.is_dir():

@@ -27,7 +27,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
 | [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
 | [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; streaming audio to the Donkey is a high-priority follow-up of checkpoint 04.3 |
-| [D13. Settings page](#d13-settings-page) | Approved in principle; its first step comes before the rest of checkpoint 04.3 |
+| [D13. Settings page](#d13-settings-page) | Voice and speech settings implemented, review pending; other groups stay read-only |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -258,7 +258,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reference:** the [proposal](../specifications/settings-page.md), requested by Kenneth on 2026-12-28.
 - **Capability:** the configuration in groups, with saved and running values; saving to the active file; and an explicit reload of the settings for speech detection and endpointing, without a restart.
 - **Decided:** `nexus.toml` stays the only persistent source, and the existing models validate it. Keys are never shown or entered.
-- **Approved in principle** by Kenneth on 2026-12-28. Independent review is pending.
+- **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2). Independent review and the trials on the Donkey are pending.
 - **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
 - **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
 

@@ -226,6 +226,8 @@ __marimo__/
 
 # Local Nexus configuration
 /config/nexus.toml
+/config/nexus.toml.bak
+/config/.nexus-*.tmp
 
 # Reference voice for speech synthesis; see docs/specifications/milestone-04-voice.md
 /assets/

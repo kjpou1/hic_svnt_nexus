@@ -166,7 +166,8 @@ function renderAvailability() {
 // The chosen experiment and its last run
 
 function renderExperiment() {
-  const { label, question, expected, settingLabel } = EXPERIMENTS[chosen()];
+  const { label, question, expected, settingLabel, usesSettings } = EXPERIMENTS[chosen()];
+  element("lab-settings").hidden = !usesSettings;
   setText(element("lab-title"), label);
   setText(element("lab-question"), question);
   element("lab-expected").replaceChildren(
@@ -193,12 +194,21 @@ function renderRun() {
   if (!run) return;
   setStatus(status, ...STATUS[run.status]);
   setText(element("lab-explanation"), run.explanation);
+  setText(element("lab-used"), describeSettings(run.events[0]?.settings));
   renderTranscript(run.events.find(({ type }) => type === "transcript"));
   renderChecks(run.events.filter(({ type }) => type === "check"));
   renderMeasurements(run.events.filter(({ type }) => type === "measurement"));
   renderTimeline(run);
   element("lab-heard").hidden = !run.events.some((event) => event.action === "listen");
   element("lab-save").disabled = run === running || run.events.length === 0;
+}
+
+/** With which settings of voice an experiment was run, so that it can be repeated. */
+function describeSettings(settings) {
+  if (!settings?.revision) return "";
+  const { revision, ...values } = settings;
+  const list = Object.entries(values).map(([name, value]) => `${name} ${[value].flat().join("/")}`);
+  return `Settings revision ${revision}: ${list.join(", ")}`;
 }
 
 /** The request to the person that still applies: later results show that it was done. */

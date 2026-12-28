@@ -4,7 +4,7 @@ import { showLabDevices } from "./lab/lab.js";
 import { describe, setStatus, setText } from "./shared/dom.js";
 
 const POLL_INTERVAL_MS = 2000;
-const VIEWS = { chat: "Chat", overview: "Overview", activity: "Activity", lab: "Lab" };
+const VIEWS = { chat: "Chat", overview: "Overview", activity: "Activity", lab: "Lab", settings: "Settings" };
 
 const sidebar = document.getElementById("sidebar");
 const backendStatus = document.getElementById("backend-status");

@@ -51,6 +51,8 @@ class VoiceTurnRecord:
     failure: str | None = None
     # Its own record says more.
     run_id: str | None = None
+    # Which settings it used; see ``VoiceTuning``. None if it never began.
+    settings_revision: int | None = None
     # A configured one, or "other".
     language: str | None = None
     language_probability: float | None = None
