@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"en-medium"},"started_at":"2026-12-28T10:40:49.253687+00:00","type":"experiment_started"}
+{"name":"audio","value":4.784,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.567,"unit":"s","type":"measurement"}
+{"text":"The moon orbits the earth about once a month, and it always shows us nearly the same side.","expected":"The Moon orbits the Earth about once a month, and it always shows us nearly the same side.","language":"en","type":"transcript"}
+{"name":"words","value":18,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"en","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.568,"type":"experiment_finished"}

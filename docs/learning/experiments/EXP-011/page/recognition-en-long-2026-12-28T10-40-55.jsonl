@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"en-long"},"started_at":"2026-12-28T10:40:55.699692+00:00","type":"experiment_started"}
+{"name":"audio","value":18.537,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.677,"unit":"s","type":"measurement"}
+{"text":"Donkeys are social animals that form strong bonds with one another. They were first domesticated in Africa a very long time ago. Today they still carry loads. Guard sheep and keep people company. They are often called stubborn, but that is mostly caution. A donkey stops to think before it does something that might be dangerous.","expected":"Donkeys are social animals that form strong bonds with one another. They were first domesticated in Africa a very long time ago. Today they still carry loads, guard sheep and keep people company. They are often called stubborn, but that is mostly caution. A donkey stops to think before it does something that might be dangerous.","language":"en","type":"transcript"}
+{"name":"words","value":56,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"en","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.678,"type":"experiment_finished"}

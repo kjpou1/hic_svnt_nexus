@@ -2,9 +2,9 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, 04.2b
-- **Status:** **Incomplete.** The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) is done for the corrected versions on disk. **The privacy gate is not confirmed**
+- **Status:** **Incomplete.** All experiments passed [from the page](#from-the-page). The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) is done for the corrected versions on disk. **The privacy gate is not confirmed**
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Nobody has judged the voice yet
-- **Evidence:** [`benchmark.py`](EXP-011/benchmark.py), its [trial round](EXP-011/trial.jsonl), and the privacy check with the [corrected](EXP-011/privacy-check-corrected-servers.txt) and the [old](EXP-011/privacy-check-old-servers.txt) servers
+- **Evidence:** [`benchmark.py`](EXP-011/benchmark.py), its [trial round](EXP-011/trial.jsonl), the 21 results that Kenneth saved [from the page](EXP-011/page/), and the privacy check with the [corrected](EXP-011/privacy-check-corrected-servers.txt) and the [old](EXP-011/privacy-check-old-servers.txt) servers
 
 Only fixed sentences and synthetic voices were used. No speech of a person was sent.
 
@@ -77,6 +77,24 @@ Both servers were copies on loopback, started for this, and not those that Kenne
 - **The limit of 1000 characters does not fit the limit of 20 s** once Ollama works at the same time. Even 337 characters nearly reached it. The specification then requires a lower limit of characters before 04.3.
 - Playing the first audio at once would hide most of that wait: it came after about 1 s, also under load.
 - **04.3 must not trust a transcript of a recording without speech.** Whisper answers silence with a polite sentence that a pipeline would pass on as a request.
+
+### From the page
+
+Kenneth ran every sample and every sentence once in the Lab, with the services that were running, and saved the results. **All 21 passed.** Ollama's activity was not recorded.
+
+| Seconds until complete | English | Italian | Spanish |
+|---|---|---|---|
+| Recognition, short | 0.54 | 0.55 | 0.56 |
+| Recognition, medium | 0.57 | 0.58 | 0.58 |
+| Recognition, long | 0.68 | 0.74 | 0.72 |
+| Synthesis, short (first audio) | 1.50 (1.20) | 0.91 (0.43) | 0.99 (0.42) |
+| Synthesis, medium | 1.69 (0.44) | 2.02 (0.44) | 1.79 (0.44) |
+| Synthesis, long | 4.74 (0.45) | 5.75 (0.47) | 6.04 (0.47) |
+| Synthesis, 1000 characters | 14.33 (0.53) | | |
+
+- The English short sentence was the first synthesis of the series, which may explain its later start.
+- Words, languages and the two errors in the long Italian recording were the same as in the trial, and so was "Thank you." for silence and noise.
+- **These services were not the versions of the setup above:** both processes had been started before the last change of their files. The times are close to those of the trial.
 
 ## 4. Traces of requests
 
