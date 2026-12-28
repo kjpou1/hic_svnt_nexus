@@ -34,7 +34,7 @@ class Home:
         self.speech.understood = text
         await self.satellite.wake()
         await self.satellite.send_audio(0.8)
-        await self.satellite.send_audio(0.6, sample=b"\x01\x10")
+        await self.satellite.send_audio(1.5, sample=b"\x01\x10")
         for _ in range(10):
             await self.satellite.send_audio(0.1)
 

@@ -167,6 +167,7 @@ The run is kept as it is, and is not repeated for this reason.
 
 ### Details of the implementation
 
+- **The beginning of a request, provisional:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. It is not accepted yet; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
 - **The outcome `disconnected`** means that the session closed the request. That is a lost connection, or a microphone that went silent.
 - **The main measure ends when the reply is handed to the connection,** directly before `audio-start` is sent. The contract of a voice request does not report the sending itself.
 - **`delivered` is not recorded.** While a reply is sent or awaits its acknowledgement, its playback is `unconfirmed`.

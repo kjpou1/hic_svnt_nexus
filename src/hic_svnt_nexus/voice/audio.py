@@ -40,6 +40,10 @@ class Recorder:
         self._recording = bytearray(b"".join(self._before))
         self._before.clear()
 
+    def discard(self) -> None:
+        """Forget the recording, and wait for speech again."""
+        self._recording = None
+
     @property
     def recording(self) -> bytes:
         """Empty if speech never began."""

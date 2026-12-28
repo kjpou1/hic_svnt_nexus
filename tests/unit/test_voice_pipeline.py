@@ -31,7 +31,7 @@ from hic_svnt_nexus.voice import pipeline as module
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
 
-SPOKEN = silence(0.8) + speech(0.6) + silence(1)
+SPOKEN = silence(0.8) + speech(1.5) + silence(1)
 
 
 class Request:
@@ -184,7 +184,7 @@ async def test_time_is_spoken_without_a_model(caplog: pytest.LogCaptureFixture) 
         "playback",
     ]
     assert record.run_id
-    assert record.speech_seconds == pytest.approx(0.6)
+    assert record.speech_seconds == pytest.approx(1.5)
     assert record.response_seconds is not None
     log = caplog.text
     assert "stt_s=" in log
@@ -197,7 +197,7 @@ async def test_only_the_speech_is_transcribed() -> None:
     async with serving(Voice()) as voice:
         await voice.ask()
     [recording] = voice.stt.recordings
-    assert speech(0.6) in recording
+    assert speech(1.5) in recording
     assert len(recording) < len(SPOKEN)
 
 

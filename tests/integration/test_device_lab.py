@@ -501,7 +501,7 @@ class Speaker(Person):
 
     async def react(self, action: ActionNeeded) -> None:
         await self._satellite.wake()
-        await self._satellite.send_audio(0.2)
+        await self._satellite.send_audio(1.6)
         if self._spoken:
             await self._satellite.send_audio(self._spoken, sample=b"\x01\x10")
         for _ in range(60):
@@ -519,8 +519,8 @@ async def test_listening_reports_when_and_not_what() -> None:
         assert satellite.count("transcript") == satellite.count("error") == 1
     assert result(events) == ("passed", None)
     values = measured(events)
-    assert (values["speech_began"], values["speech_ended"]) == (0.2, 0.6)
-    assert values["listened"] == pytest.approx(1.4)
+    assert (values["speech_began"], values["speech_ended"]) == (1.6, 2.0)
+    assert values["listened"] == pytest.approx(2.8)
     assert values["older_than_request"] > 1  # It all arrived at once.
     assert [e.observed for e in events if isinstance(e, Check)] == ["end_of_speech"]
     assert not any(isinstance(event, TranscriptSeen) for event in events)

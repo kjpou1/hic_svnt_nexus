@@ -96,14 +96,14 @@ def test_reasons_to_end(frame_ms: int) -> None:
     assert reason == "limit"
     assert 20_000 <= endless.listened_ms < 20_000 + frame_ms
 
-    reason, spoken = judge(frame_ms, [True] * 10 + [False] * count)
-    assert (reason, spoken.ended_ms) == ("end_of_speech", 10 * frame_ms)
-    assert 800 <= spoken.listened_ms - 10 * frame_ms < 800 + frame_ms
+    reason, spoken = judge(frame_ms, [True] * 100 + [False] * count)
+    assert (reason, spoken.ended_ms) == ("end_of_speech", 100 * frame_ms)
+    assert 800 <= spoken.listened_ms - 100 * frame_ms < 800 + frame_ms
 
 
 def test_short_pause_does_not_end_listening() -> None:
-    reason, endpointing = judge(20, [True] * 10 + [False] * 39 + [True] + [False] * 40)
-    assert (reason, endpointing.ended_ms) == ("end_of_speech", 50 * 20)
+    reason, endpointing = judge(20, [True] * 100 + [False] * 39 + [True] + [False] * 40)
+    assert (reason, endpointing.ended_ms) == ("end_of_speech", 140 * 20)
 
 
 # Listening
@@ -129,11 +129,36 @@ async def test_nothing_is_recorded_without_speech() -> None:
     assert (heard.reason, heard.recording, heard.last_speech_at) == ("no_speech", b"", None)
 
 
+async def test_pause_after_the_wake_word_does_not_end_listening() -> None:
+    """As observed on the Donkey: a sound of 0.78 s, a pause, and only then the request."""
+    sound, request = b"\x02\x20" * 12_480, speech(1.5)
+    heard = await hear(silence(0.8), sound, silence(1.2), request, silence(1))
+    assert heard.reason == "end_of_speech"
+    assert heard.speech_began == pytest.approx(2.78, abs=0.03)
+    assert request in heard.recording
+    assert b"\x02\x20" not in heard.recording
+
+
+async def test_short_request_without_a_pause_is_not_lost() -> None:
+    """As observed on the Donkey: a question of 0.7 s, directly after the wake word."""
+    heard = await hear(silence(0.8), speech(0.7), silence(5))
+    assert heard.reason == "end_of_speech"
+    assert (heard.speech_began, heard.speech_ended) == (0.8, 1.5)
+    assert heard.listened == pytest.approx(3.5)
+    assert speech(0.7) in heard.recording
+    assert heard.last_speech_at is not None
+
+
+async def test_request_without_a_pause_is_complete() -> None:
+    heard = await hear(silence(0.8), speech(0.78), silence(0.5), speech(1), silence(1))
+    assert (heard.speech_began, heard.speech_ended) == (0.8, 3.08)
+
+
 async def test_late_audio_is_no_silence() -> None:
     """The Donkey delivered pieces up to 0.66 s late, and then together."""
-    pieces = [speech(0.2), speech(0.2), silence(0.9)]
+    pieces = [speech(1), speech(1), silence(0.9)]
     heard = await listen(deliver(pieces, pause=0.9), LoudnessDetector())
-    assert (heard.reason, heard.speech_ended) == ("end_of_speech", 0.4)
+    assert (heard.reason, heard.speech_ended) == ("end_of_speech", 2.0)
 
 
 async def test_longest_request_can_be_transcribed() -> None:
@@ -156,7 +181,7 @@ async def test_audio_that_just_ends_is_a_defect() -> None:
 
 
 async def test_recording_is_not_shown() -> None:
-    heard = await hear(speech(0.5), silence(1))
+    heard = await hear(speech(2), silence(1))
     assert "recording" not in repr(heard)
 
 
