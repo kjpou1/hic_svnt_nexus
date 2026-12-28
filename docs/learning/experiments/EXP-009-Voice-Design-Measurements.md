@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, specification phase
-- **Status:** Complete for the design. **Nothing was measured on the Donkey,** and no human voice was used as input
+- **Status:** Complete for the design. The results favour Silero, but **Kenneth decided to start with WebRTC VAD,** which already runs in the existing environment and has been used with the Donkey. These results are kept for the later [comparison](../../specifications/milestone-04-voice.md#follow-up-silero-and-the-comparison). **Nothing was measured on the Donkey,** and no human voice was used as input
 - **Operator and analysis:** Claude, on Kenneth's MacBook
 - **Revision:** Nexus `5cccc2bcaab59178b13d8b79451e393570f729ff`, with `src/` unchanged
 - **Evidence:** [`speech_detection.py`](EXP-009/speech_detection.py), [`speech_services.py`](EXP-009/speech_services.py) and [`shared_engines.py`](EXP-009/shared_engines.py), their [terminal output](EXP-009/terminal-evidence.txt), and the [scripts of the first exploration](EXP-009/original-scripts.txt)
@@ -69,6 +69,24 @@ The first needs macOS and FFmpeg. The second needs the services and the referenc
 - WebRTC VAD took nearly every noise for speech, even at -60 dBFS. With keyboard clicks or music behind the voice, it did not find the end.
 - Silero at 0.5 was wrong for system sounds at three levels, and for the loudest music.
 - The first exploration gave 17 instead of 18 for WebRTC mode 3, and 3 instead of 4 for Silero at 0.5. Its noise was random in a different way. **Differences of one clip mean nothing.**
+
+### Platforms
+
+Files published on PyPI for Python 3.12, read on 2026-12-28:
+
+| | `webrtcvad-wheels` 2.0.14.post1 | `pysilero-vad` 3.4.1 |
+|---|---|---|
+| Mac with Apple silicon | Wheel | Wheel; used here |
+| **Mac with Intel** | Wheel | **None,** only the source. Kenneth reports that building it failed |
+| ARM Linux, such as Raspberry Pi 5 | Wheel, 0.09 MB | Wheel, 4.0 MB, needs glibc 2.28 |
+
+The libraries in both ARM Linux wheels are aligned to 64 KB, so the 16 KB memory pages of some Raspberry Pi kernels are no obstacle. **Neither was run on a Raspberry Pi.**
+
+### Check of the proposed contract
+
+A throwaway prototype, which was not kept, divided the loop of `speech_detection.py` into a detector, frames, and endpointing in milliseconds, as section 4 of the specification describes. It got the 80 clips in pieces of irregular size. For WebRTC mode 2 and Silero at 0.5, all 80 decisions and their times were the same as before.
+
+WebRTC VAD keeps state: after 2 s of other audio, it judged 3 of 75 frames differently than a new detector did. Creating a detector took 0.001 ms for WebRTC and 0.4 ms for Silero.
 
 ## 4. Speech synthesis
 
@@ -138,7 +156,7 @@ Both were corrected in their own repositories, where the changes await review. A
 
 ## 9. Limitations
 
-- **Synthetic speech only.** No room, distance, echo, television or human voice, and not the Donkey's own processing of its microphone. The choice of detector is therefore provisional.
+- **Synthetic speech only.** No room, distance, echo, television or human voice, and not the Donkey's own processing of its microphone. The comparison of detectors is therefore not final.
 - The accuracy of recognition was not measured, nor was the quality of the synthesized voice judged.
 - Two or three repetitions on one computer that was in normal use. These are observations, not benchmarks.
 - The rules for detection were not tuned for either detector.

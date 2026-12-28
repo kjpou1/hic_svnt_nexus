@@ -1,6 +1,6 @@
 # Milestone 04: voice conversation with a Donkey
 
-**Status:** revised after independent review, 2026-12-28; **awaits final acceptance.** Kenneth approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. **Nothing here is implemented,** and checkpoint 04.1 must not start before this document is accepted.
+**Status:** revised after independent review, 2026-12-28; **awaits final independent review.** Kenneth accepted the revised architectural direction, and before that approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Nothing here is implemented,** and checkpoint 04.1 must not start before that review is complete.
 **Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
 
 ## 1. Goal
@@ -92,27 +92,104 @@ The measured batch speed is good enough for short answers, so immediate playback
 
 Kenneth's earlier experiment used WebRTC VAD on the physical Donkey: mode 2, 20 ms frames, a start after 3 voiced frames of 5, an end after 800 ms of silence, 300 ms of audio kept from before the start, 5 s to begin and 20 s at most.
 
-Both detectors were compared [measured] with these rules. Silero has 32 ms frames, so its start needed 2 of 3.
+It was compared [measured] with Silero VAD, under the same rules. Silero has 32 ms frames, so its start needed 2 of 3.
 
 - **Without speech:** 24 clips of 6 s. White and pink noise, mains hum, keyboard clicks, simple music and system sounds, each at four levels from -60 to -30 dBFS.
 - **With speech:** 8 sentences in English, Italian and Spanish from the voices of macOS, in 7 conditions, each followed by 6 s without speech.
 
-| | WebRTC mode 2 | WebRTC mode 3 | **Silero, threshold 0.5** |
+| | **WebRTC mode 2** | WebRTC mode 3 | Silero, threshold 0.5 |
 |---|---|---|---|
-| False starts, of 24 | 23 | 18 | **4**: system sounds, and loud music |
+| False starts, of 24 | **23** | 18 | 4: system sounds, and loud music |
 | Sentences missed or cut early, of 56 | 0 | 0 | 0 |
-| Never ended, of 56 | **16**: all with keyboard or music | 8: all with keyboard | **0** |
+| Never ended, of 56 | **16**: all with keyboard or music | 8: all with keyboard | 0 |
 | Time from the end of speech to the decision | 0.79 to 0.90 s | 0.78 to 1.56 s | 0.85 to 0.90 s |
 | CPU for each second of audio | 0.1 ms | 0.1 ms | 2.9 ms |
 | Size of the wheel | 0.2 MB | 0.2 MB | up to 5.5 MB |
 | Tried on the Donkey | **Yes** | No | **No** |
 
-**Decision, approved provisionally: `pysilero-vad`, pinned to 3.4.1, with a threshold of 0.5, and Kenneth's rules for start, end and limits.** A false start matters more here than in a loopback, because Whisper turns noise into plausible words, which would then be answered. The rules have proved themselves on the device; only the detector changes.
+**Decision by Kenneth, 2026-12-28: WebRTC VAD first, in mode 2 and with the rules above, behind a contract that names no provider. Silero follows as the second adapter,** once the conversation works; see the [follow-up](#follow-up-silero-and-the-comparison).
 
-- It has no runtime dependencies, is licensed under MIT, and has wheels for macOS and ARM Linux. A frame takes about 0.1 ms, which may run in the event loop.
-- `voice/vad.py` hides it behind a small protocol, so that `webrtcvad-wheels` stays a possible replacement.
-- **The evidence is synthetic.** There was no real room, distance, television or human voice, and the device's own processing of the microphone was missing. The choice is therefore final only after [04.3](#checkpoint-043-conversation) confirms it on the Donkey.
-- Other people's speech and television are speech. No detector of this kind excludes them.
+| For WebRTC first | |
+|---|---|
+| It runs where Nexus is developed | `pysilero-vad` 3.4.1 has no wheel for Intel Macs, and building it there failed [Kenneth]. `webrtcvad-wheels` 2.0.14.post1 has wheels for Python 3.12 on Intel and ARM Macs and on ARM Linux |
+| It has been used with the physical Donkey | Silero has not |
+
+**The price is known.** In the measurements, WebRTC VAD took nearly every noise for speech, and did not find the end of speech over keyboard clicks or music. For the first version this means:
+
+- After an accidental wake word, noise may be transcribed. Whisper then invents a sentence, and **Nexus may answer something that nobody said.**
+- With steady noise, listening lasts until the limit of 20 s.
+- The limits of section 6 bound both. No extra filter is added to hide them, because they are what the comparison has to show.
+
+**WebRTC VAD is the initial detector, not the final choice.** If tests on the Donkey show unacceptable recognition or endpointing under normal household conditions, bringing Silero forward is reconsidered; see [04.3](#checkpoint-043-conversation).
+
+The measurements are synthetic: no real room, distance, television or human voice, and not the device's own processing of the microphone. They justify the comparison, but do not decide it.
+
+### Four responsibilities
+
+| Part | Knows | Does not know |
+|---|---|---|
+| **Detector**, `voice/vad.py` and its adapters | Whether one frame contains speech | Time, silence, turns, devices |
+| **Buffering**, `voice/audio.py` | Bytes: cuts pieces of any size into frames, keeps the 300 ms before the start, and the recording | What speech is |
+| **Endpointing**, `voice/endpointing.py` | Durations, and a yes or no for each frame: when speech began, and why listening ended | Audio, detectors, devices |
+| **Lifecycle**, `voice/pipeline.py` | The turn: starts and cancels listening, and passes the recording on | Frame sizes, thresholds, modes |
+
+### The contract
+
+It follows the [inference provider](../adr/0004-inference-provider-contract.md): the consumer owns the contract, adapters translate, and only the runtime knows which one is used.
+
+```python
+class VoiceActivityDetector(Protocol):
+    """Judges the audio of one turn, in order. Do not reuse it for another turn."""
+
+    @property
+    def frame_ms(self) -> int: ...
+
+    def is_speech(self, frame: bytes) -> bool:
+        """Judge exactly one frame of 16 kHz, mono, PCM16."""
+
+
+type DetectorFactory = Callable[[], VoiceActivityDetector]
+```
+
+| Difference | WebRTC | Silero | Resolved by |
+|---|---|---|---|
+| Frame | 10, 20 or 30 ms; 20 is used | 32 ms only | The detector states its frame, and buffering obeys. WebRTC refuses any other size with an error [measured] |
+| Result | Yes or no | Probability | **Yes or no.** The threshold is a setting of the Silero adapter. A probability in the contract would be invented for WebRTC |
+| State | Yes: earlier audio changed 3 of 75 later judgements [measured]. It has no reset | Yes, with a reset | **A new detector for each turn,** so no reset is needed. Creating one took 0.001 ms and 0.4 ms on the M2 Max [measured] |
+| Settings | Mode 0 to 3 | Threshold 0 to 1 | Separate sections of the configuration |
+
+- **Endpointing counts milliseconds, not frames:** speech begins with 60 ms of speech within 100 ms, and ends after 800 ms without. For 20 ms that is 3 frames of 5, which is Kenneth's rule; for 32 ms it is 2 of 3, as measured.
+- The call is synchronous, because a frame takes far less than a millisecond. If a detector is slower on the target computer, that is reconsidered before it is used there.
+- An error of the detector fails the turn with the error ring. It never counts as silence.
+- **Checked** [measured] with a throwaway prototype and both real libraries: for all 80 clips, with pieces of irregular size, decision and time were the same as in EXP-009.
+
+**Not included:** a registry, plugins, discovery, a common base class, switching while Nexus runs, and an automatic fallback. The runtime has one plain selection with one case for each adapter.
+
+### Selection and dependencies
+
+```toml
+[voice.vad]
+detector = "webrtc"  # required if voice is enabled
+
+[voice.vad.webrtc]
+mode = 2
+```
+
+The Silero adapter will add `detector = "silero"` and `[voice.vad.silero]` with its threshold. Both sections may then stay in the file, so that an experiment changes one line. Only the selected one is used. Limits of endpointing are settings of `[voice]`, because they apply to every detector.
+
+Each detector is an optional dependency with a pinned version, as for LangSmith: `vad-webrtc`, and later `vad-silero`. The adapter alone imports the library, and only when it is selected. The development environment contains `webrtcvad-wheels` for the tests.
+
+If voice is enabled, the detector is created once and judges one silent frame when Nexus starts. **Any problem prevents the start** with a `VoiceActivationError`:
+
+| Problem | The message names |
+|---|---|
+| The library is not installed | The extra to install |
+| It is installed, but cannot be loaded or used on this computer | The detector, the operating system and the processor, and that another can be selected |
+| No detector is configured, or an unknown one, or an invalid setting | The setting |
+
+- **Nexus never selects another detector by itself.** The two behave so differently that a silent change would look like a defect of the conversation, and would spoil every comparison.
+- With voice disabled, nothing is imported or checked.
+- `uv sync` removes extras that are not named. All that are needed must be given together, such as `uv sync --extra langsmith --extra vad-webrtc`. The message and the README will say so.
 
 ## 5. Decision: a second AgentEngine
 
@@ -442,10 +519,13 @@ Contracts, both adapters, configuration, activation rules, and a diagnostic scri
 
 ### Checkpoint 04.3: conversation
 
-Speech detection, pipeline, second engine, deadlines and cancellation. Adds `pysilero-vad`.
+Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
 
 - [ ] On the Donkey: the time without a model; a general question; a follow-up that needs the previous turn; one request in each configured language.
-- [ ] Silence, and noise in the room, end quietly. **Speech detection is confirmed or reconsidered** with at least 20 spoken requests and 10 activations without speech.
+- [ ] In a quiet room, a wake word without a request ends quietly.
+- [ ] At least 20 spoken requests, and 10 activations without speech, some of them with noise. Missed, cut, endless and invented requests are **counted and recorded** as the baseline for the comparison. There is no limit for errors caused by noise, because they are expected. Kenneth judges whether recognition and endpointing are acceptable **under normal household conditions.** If they are not, bringing the Silero adapter forward is reconsidered before this checkpoint is accepted.
+- [ ] Automated: each part of section 4 on its own; frames of 20 and 32 ms with a scripted detector; pieces of irregular size; no state of a detector reaches the next turn; an error of a detector is not silence.
+- [ ] Automated: every activation error, a missing library among them; nothing is imported while voice is disabled; the pipeline imports no adapter.
 - [ ] Interrupting a reply starts a new turn.
 - [ ] Each stopped service leads to the specified ending, and Nexus stays connected.
 - [ ] The browser chat works during a voice turn.
@@ -460,6 +540,23 @@ Speech detection, pipeline, second engine, deadlines and cancellation. Adds `pys
 - [ ] Validation record, handoff, and the study progress document are updated.
 - [ ] The standard and browser tests pass.
 
+### Follow-up: Silero and the comparison
+
+Begins after 04.3 is accepted, or earlier if Kenneth brings it forward because of the results on the Donkey. It needs its own authorization. **Neither 04.3 nor 04.4, nor the closure of this milestone, waits for it.** It is recorded as [D10](../roadmap/deferred-work.md#d10-second-speech-detector-and-comparison), so that it is not lost.
+
+1. **The Silero adapter,** `pysilero-vad` with a threshold of 0.5 to begin with. Contract, buffering, endpointing and pipeline should not change. If they must, the contract was wrong, and that is a result worth recording.
+2. **Platforms.** Whether Intel Macs are supported is decided then: by a build that works, another package, or the clear activation error.
+3. **Comparison,** in the [Experiment Lab](../roadmap/deferred-work.md#d11-experiment-lab), a separate proposal without a specification, if it exists by then, and otherwise with scripts as in EXP-009: the clips of [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md), and then both detectors on the Donkey under equal conditions. Both adapters are kept afterwards.
+4. **Raspberry Pi 5,** the intended computer for Nexus. For each detector: installation from the locked versions; the same decisions as on the Mac for the same clips; median and slowest time for a frame, time to create a detector, and memory; and heartbeats while Nexus listens.
+
+| Raspberry Pi 5 | Known on 2026-12-28 |
+|---|---|
+| Kenneth's computer | Model B, 8 GB, Debian 12 with glibc 2.36, 4 KB memory pages. Its Python is 3.11, so `uv` has to provide 3.12 |
+| Wheels | Both detectors have one that fits this system. Their libraries are aligned to 64 KB, so they also suit the kernel with 16 KB pages |
+| **Not known** | **Whether either runs there, and how fast.** Nothing was installed or executed |
+
+This concerns the detectors only. Nexus on the Raspberry Pi with Whisper, TTS and Ollama on another computer is refused today, because every service must have a loopback address. The heavyweight services stay on the MacBook, so **[D8](../roadmap/deferred-work.md#d8-inference-beyond-this-computer) is a mandatory prerequisite for deploying Nexus on the Raspberry Pi,** and has to include the speech services. It does not block the checkpoints of this milestone, which run on one computer.
+
 **No target for the total waiting time is set.** From the parts measured, a short reply by a skill could start about 2.5 s after the end of speech, and one by the model a few seconds later. 04.4 replaces this estimate with measurements.
 
 ## 12. Components
@@ -467,17 +564,19 @@ Speech detection, pipeline, second engine, deadlines and cancellation. Adds `pys
 | Component | Change |
 |---|---|
 | `devices/base.py`, `devices/manager.py`, `devices/wyoming/` | Voice requests, playback, acknowledgements, recovery |
-| `voice/` | Pipeline, speech detection, conversion of audio, contracts, record |
+| `voice/` | Pipeline, detector contract and its adapter in `voice/detectors/`, endpointing, buffering and conversion of audio, contracts, record |
 | `inference/stt/`, `inference/tts/` | Adapters |
-| `core/config.py`, `core/runtime.py` | Settings, activation, ownership |
+| `core/config.py`, `core/runtime.py` | Settings, activation, selection of the detector, ownership |
+| `pyproject.toml`, `uv.lock` | The optional dependency `vad-webrtc` |
 | `observability/`, Activity API and page | The new record |
 | `tests/fixtures/`, `scripts/` | Simulated playback and services, diagnostic scripts |
 | **`harness/`** | **None.** `tests/unit/test_boundaries.py` keeps its rules, and `voice/` may import the harness, never the reverse |
 
-Once this document is accepted, the decisions of sections 3, 5 and 7 are recorded in an ADR.
+Once this document is accepted, the decisions of sections 3, 4, 5 and 7 are recorded in an ADR.
 
 ## 13. Known limitations
 
+- WebRTC VAD takes noise for speech. Nexus may answer something that nobody said, or listen until the limit.
 - One request at a time for each service. A second Donkey is refused, and other programs may cause a `timeout`.
 - A complete reply cannot be told from one that ended regularly but too early.
 - After a connection was lost during a reply, the device may be unavailable for up to 65 s.
@@ -492,8 +591,9 @@ The [study progress document](../learning/Nexus-Agent-Harness-Engineering-Progre
 
 1. **Turn-taking is a protocol between two state machines.** The device's silence about an interruption decides how audio must be sent (04.1).
 2. **Input has to be checked before inference.** A model turns noise into a confident sentence (04.3).
-3. **More overlap can mean less speed.** One GPU serves the model and the voice (04.3).
-4. **Completed, delivered, acknowledged and heard are four facts** (04.4).
+3. **An abstraction is proved by its second implementation.** Two detectors differ in frames, state and results, and the contract hides all three (04.3 and the follow-up).
+4. **More overlap can mean less speed.** One GPU serves the model and the voice (04.3).
+5. **Completed, delivered, acknowledged and heard are four facts** (04.4).
 
 No chapter or lesson about voice is known in the book or the course.
 
@@ -509,6 +609,10 @@ Kenneth passed on the result on 2026-12-28. Architecture, technologies, learning
 | P3: completion of the audio stream | [Section 9](#checks-of-synthesized-audio) |
 | P3: privacy as a prerequisite | [Section 9](#privacy): a gate with six items |
 
-Also decided by Kenneth on that day: `pysilero-vad` provisionally, `/stream` with bounded buffering, the second engine, the reference voice outside Git, and corrections of both speech servers in their own repositories.
+Also decided by Kenneth on that day: `/stream` with bounded buffering, the second engine, the reference voice outside Git, and corrections of both speech servers in their own repositories.
 
-**Requested now:** final acceptance of this document.
+**Changed afterwards by Kenneth:** `pysilero-vad` had been approved provisionally as the first detector. After its build failed on an Intel Mac, WebRTC VAD comes first and Silero second, both behind one contract; see [section 4](#4-decision-speech-detection).
+
+Kenneth accepted this direction, with two clarifications: WebRTC VAD is not the final choice, and D8 is mandatory before Nexus is deployed on the Raspberry Pi.
+
+**Requested now:** final independent review of this document.

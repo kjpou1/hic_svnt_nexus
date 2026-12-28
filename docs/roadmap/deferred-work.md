@@ -22,8 +22,10 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D5. Model routing](#d5-model-routing) | Enhancement |
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
-| [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | Enhancement; lifts a temporary restriction |
+| [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | **Mandatory before Nexus is deployed on the Raspberry Pi;** does not block local voice |
 | [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; a minimal local view is delivered with checkpoint 03.2B.5D, the rest stays deferred |
+| [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
+| [D11. Experiment Lab](#d11-experiment-lab) | Proposal |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -179,9 +181,10 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reference:** [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md), decision 4; [section 6.5](../specifications/milestone-03-inference.md#activation).
 - **Capability:** using a model on another computer, such as Nexus on a Raspberry Pi with Ollama on a MacBook, and using inference while Nexus is reachable from the network.
 - **Decided:** the restriction to loopback is temporary. It belongs to the first integration, not to the architecture.
+- **Mandatory, decided by Kenneth on 2026-12-28:** the heavyweight services, which are Ollama, Whisper and TTS, stay on the MacBook. Nexus therefore cannot be deployed on the Raspberry Pi before this is resolved. It does not block the local voice checkpoints of [Milestone 04](../specifications/milestone-04-voice.md).
 - **Reason for deferral:** the API has no authentication, and plain HTTP exposes conversations to the network.
 - **Dependencies:** for access from the network, the security blockers above. For a remote service only, a decision about trusted networks and TLS, and measurements of `send_timeout` and new connections there.
-- **Reconsider:** when Nexus moves to the Raspberry Pi.
+- **Reconsider:** before Nexus moves to the Raspberry Pi. The speech services will have the same restriction, and are included.
 - **Related:** [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md); [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md).
 
 ## D9. Observability: dashboard, history and costs
@@ -207,6 +210,25 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Dependencies:** the security blockers above before access from the network. For costs, a maintained source of prices.
 - **Reconsider:** when a question about longer periods comes up that the file cannot answer, or before a paid provider is activated.
 - **Related:** [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#11-what-the-second-session-teaches).
+
+## D10. Second speech detector and comparison
+
+- **Reference:** [Milestone 04 specification](../specifications/milestone-04-voice.md#follow-up-silero-and-the-comparison).
+- **Capability:** Silero VAD as a second adapter behind the detector contract, and a comparison with WebRTC VAD: with prepared clips, on the Donkey, and on the Raspberry Pi 5.
+- **Decided:** WebRTC VAD comes first, but is not the final choice. Silero is planned and not abandoned. Both adapters stay, one is selected by configuration, and there is no automatic fallback.
+- **Reason for deferral:** `pysilero-vad` 3.4.1 could not be built on an Intel Mac, and must not delay the first spoken conversation.
+- **Dependencies:** checkpoint 04.3; the comparison may use the proposed [Experiment Lab](#d11-experiment-lab), but does not depend on it.
+- **Reconsider:** when 04.3 is accepted; sooner if tests on the Donkey show unacceptable recognition or endpointing under normal household conditions.
+- **Related:** [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md#3-speech-detection), whose synthetic results favour Silero.
+
+## D11. Experiment Lab
+
+- **Status:** proposal by Kenneth, separate from Milestone 04. It has no specification, and no work on it is authorized.
+- **Capability:** a development capability for comparing implementations by experiment. The first intended use is the comparison of speech detectors (D10).
+- **Open:** its scope, its form, and how it relates to the [learning experiments](../learning/experiments/) and to the evaluation harness (D3).
+- **Reason for deferral:** the first spoken conversation does not need it.
+- **Dependencies:** a specification of its own, approved by Kenneth.
+- **Reconsider:** when the comparison of D10 is prepared.
 
 ## Follow-up investigations
 
