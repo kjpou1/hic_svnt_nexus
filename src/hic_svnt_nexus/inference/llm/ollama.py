@@ -21,6 +21,7 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
+from hic_svnt_nexus.inference.client import discard_http_logs
 from hic_svnt_nexus.inference.exchange import close_after_failure, limit_step, now, raw_body
 from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, parse_object, read_ndjson
 
@@ -72,6 +73,7 @@ class OllamaProvider:
         profile = _check_profile(profile)
         if profile.model is None:
             raise ValueError("the profile needs a model")
+        discard_http_logs()  # Also if the client was created elsewhere.
         self._client = client
         self._provider = profile.provider
         self._model = profile.model

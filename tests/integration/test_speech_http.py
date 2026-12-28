@@ -18,6 +18,7 @@ from fixtures.speech import (
     answer,
     floats,
 )
+from fixtures.speech_server import SpeechServer, chunk, head, speech_serving
 from fixtures.tasks import running
 
 from hic_svnt_nexus.inference.client import create_inference_client
@@ -28,79 +29,15 @@ from hic_svnt_nexus.voice.speech import SpeechError, Transcript, collect_speech
 SECOND = floats(0.5) * 24_000
 
 
-def head(status: str = "200 OK", headers: dict[str, str] | None = None) -> bytes:
-    lines = [f"HTTP/1.1 {status}", "Transfer-Encoding: chunked"]
-    lines += [f"{name}: {value}" for name, value in (headers or {}).items()]
-    return "\r\n".join([*lines, "", ""]).encode()
-
-
-def chunk(data: bytes) -> bytes:
-    return b"%x\r\n%s\r\n" % (len(data), data)
-
-
 END = chunk(b"")
 TRANSCRIBED = [head() + chunk(answer()) + END]
 SPOKEN = [head(headers=TTS_HEADERS) + chunk(SECOND), chunk(SECOND) + END]
 
 
-class SpeechServer:
-    """Reads a whole request, writes its answer, and closes the connection."""
-
-    def __init__(self) -> None:
-        self.answer: Sequence[bytes | Pause] = ()
-        self.url = ""
-        self.requests: list[bytes] = []
-        self.open_connections = 0
-        self._handlers: dict[asyncio.Task[None], asyncio.StreamWriter] = {}
-
-    async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        task = asyncio.current_task()
-        assert task is not None
-        self._handlers[task] = writer
-        self.open_connections += 1
-        try:
-            top = await reader.readuntil(b"\r\n\r\n")
-            length = int(top.lower().split(b"content-length: ")[1].split(b"\r\n")[0])
-            self.requests.append(top + await reader.readexactly(length))
-            left = asyncio.create_task(reader.read(1))
-            sent = asyncio.create_task(self._send(writer))
-            _, pending = await asyncio.wait([left, sent], return_when=asyncio.FIRST_COMPLETED)
-            for other in pending:
-                other.cancel()
-            await asyncio.wait([left, sent])
-        except (asyncio.IncompleteReadError, ConnectionError):
-            pass  # The client has closed the connection.
-        finally:
-            self.open_connections -= 1
-            writer.close()
-
-    async def _send(self, writer: asyncio.StreamWriter) -> None:
-        for step in self.answer:
-            if isinstance(step, Pause):
-                step.entered.set()
-                await step.open.wait()
-            else:
-                writer.write(step)
-                await writer.drain()
-
-    async def stop(self) -> None:
-        for writer in self._handlers.values():
-            writer.close()
-        if self._handlers:
-            _, pending = await asyncio.wait(self._handlers, timeout=5)
-            assert not pending
-
-
 @pytest.fixture
 async def server() -> AsyncGenerator[SpeechServer]:
-    server = SpeechServer()
-    listener = await asyncio.start_server(server.handle, "127.0.0.1", 0, limit=2**20)
-    server.url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}"
-    try:
+    async with speech_serving() as server:
         yield server
-    finally:
-        listener.close()
-        await server.stop()
 
 
 @asynccontextmanager
@@ -222,6 +159,7 @@ async def test_content_never_reaches_a_log(
                 except SpeechError as error:
                     assert error.__context__ is None
                     shown += f"{error!r}"
-    assert "/stream" in caplog.text, "the log must have been captured"
+    logging.getLogger("any.other").debug("captured")
+    assert "captured" in caplog.text
     for text in (REPLY, TRANSCRIPT, VOICE.text, "rec-0rd1ng", "v0ice-aud1o", "djBpY2UtYXVk"):
         assert text not in shown + caplog.text

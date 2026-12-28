@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, Callable, Mapping
 import httpx
 
 from hic_svnt_nexus.core.config import MAX_SPEECH_TIMEOUT
+from hic_svnt_nexus.inference.client import discard_http_logs
 from hic_svnt_nexus.inference.exchange import close_after_failure, limit_step, now, raw_body
 from hic_svnt_nexus.voice.speech import SpeechError, SpeechErrorCode
 
@@ -26,6 +27,7 @@ class SpeechService:
         # Repeats a rule of the configuration, because copying settings skips it.
         if not 0 < timeout <= MAX_SPEECH_TIMEOUT:
             raise ValueError(f"timeout must be positive, and {MAX_SPEECH_TIMEOUT:g} at most")
+        discard_http_logs()  # Also if the client was created elsewhere.
         self._client = client
         self._url = url
         self._timeout = timeout

@@ -1,6 +1,6 @@
 # Checkpoint 04.2: speech service integration
 
-**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a is implemented and awaits its independent review.** 04.2b begins only after it.
+**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a is implemented.** Its independent review found the architecture sound and asked for two corrections about privacy, which are included and await the follow-up review: the [logs of the HTTP libraries](#logs-of-the-http-libraries), and complete tests for cancellation. 04.2b begins only after 04.2a is accepted.
 **Code baseline:** `1631f5f`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md), whose [section 9](milestone-04-voice.md#9-speech-services) is approved and stays authoritative. This document makes it precise. Where it differs, [section 11](#11-differences-and-decisions) says so.
 
@@ -258,6 +258,25 @@ The task that calls an adapter owns the exchange. There are no tasks in the back
 - An adapter logs nothing about an exchange. The caller logs the code.
 - Defects need care: a traceback names lines of code, but the message of an exception could quote a value. The adapters therefore never pass values of the content to exceptions, and a test searches the log for them.
 
+### Logs of the HTTP libraries
+
+HTTPX and HTTPCore write to the log on their own, before an adapter can judge an answer. Reproduced with every adapter, Ollama's too:
+
+| Written by | Level | Contains |
+|---|---|---|
+| HTTPX, "HTTP Request: …" | **INFO, which Nexus uses** | The status text of an answer |
+| HTTPCore | DEBUG | All headers, and whatever is malformed in the status line, the headers or the framing of the body |
+
+**Rule: nothing that these libraries log is passed on, at any level.** `discard_http_logs()` adds a filter to each of their loggers.
+
+- It is **permanent and applies to the whole process.** Nothing is changed for a single request, because other tasks run meanwhile.
+- A filter was chosen because it survives a later configuration. `disabled` does not: Uvicorn configures logging at its start, and enables every existing logger again. A level can be overridden by whoever wants to see more.
+- Every adapter installs it, so it does not matter who created the client. A test compares the list of loggers with the installed versions, so an update cannot add one unnoticed.
+- **The price:** the line "HTTP Request … 200 OK" disappears from the log, also for Ollama. The records of Nexus contain the outcome as a code. Whoever has to examine the protocol uses a tool of their own, with synthetic data.
+- The filter does not cover other libraries, such as those used by the export to LangSmith, which never gets content.
+
+Answers may also set cookies. The shared client would have sent them to every other service on this computer, because cookies do not depend on the port. **It keeps none.**
+
 ### Speech to text
 
 `WhisperTranscriber` in `inference/stt/whisper.py`. An answer is valid if all of this holds:
@@ -422,8 +441,11 @@ It prints which places it searched, and fails if a log is missing, because a sea
 - A failure **inside** the TTS model cannot be provoked from outside. The tests of that server cover it.
 - **A killed Whisper left the recording behind** in its temporary file. **Kenneth decided on 2026-12-28 to correct the server** instead of accepting this: a WAV file with 16 kHz, mono and 16 bits, which is what Nexus sends, is decoded in memory.
   - Tried with the real model and synthetic speech: after `SIGKILL` during a request, the previous version left the recording in the temporary folder, and the corrected one left nothing. For three recordings, the samples were identical to those from FFmpeg.
-  - The correction is in the working tree of `whisper-fastapi`, uncommitted, and **awaits its own review.** `mlx_whisper_fastapi.py` has the SHA-256 `c11b27241f378ce3…`. The server that runs is still the old one.
-  - Other formats still use a temporary file, and so do not have this protection. Nexus never sends them. An upload stays in memory up to 1 MiB, which is more than the 30 s that Nexus allows.
+  - **Before the server decodes anything, the multipart parser of Starlette holds the upload.** Up to 1 MiB, it stays in memory. The longest recording of Nexus, 30 s, has 960,044 bytes, so **nothing of it is written to a disk.** A larger upload goes to a temporary file without a name: after `SIGKILL`, no file was left, but its audio had been on the disk.
+  - A request may have 25 MiB; more is refused with 413 while it arrives. Only one recording is decoded at a time.
+  - Other formats still use a named temporary file, and so do not have this protection. Nexus never sends them. How long such audio is after decoding is not limited.
+  - WebM recordings, as browsers make them, got identical answers from the previous and the corrected version, with and without a given language. The only such client that was found is TalkWithMe; Language Study Hub has no code for speech recognition.
+  - The correction is in the working tree of `whisper-fastapi`, uncommitted, and **awaits its own review.** `mlx_whisper_fastapi.py` has the SHA-256 `3d2ec741cb17363d…`. The server that runs is still the old one.
 - Memory, swap and backups are not examined.
 
 **The gate applies again** after a server is changed or started differently. 04.3 may not send speech of a person before every item is confirmed.
@@ -442,6 +464,7 @@ Simulated services on real loopback sockets, like the existing one for Ollama. T
 - [ ] Admission: a second call gets `busy` and opens no connection. The place is free again after success, every error, a cancellation at each step of the [table](#cancellation), and a cancellation of the cleanup.
 - [ ] Time limits: before the headers, between pieces, and with a service that sends slowly but steadily. A caller's shorter limit works.
 - [ ] No text, transcript, recording or reference voice in errors, their causes and contexts, `repr`, or logs, for all of the above, among them a 422 that returns its input, an internal error and a cancellation, also with the log level `DEBUG` for Nexus, HTTPX and HTTPCore.
+- [ ] The same with malformed answers of every kind, which the HTTP libraries would log, and after a cancellation at each stage: unread, waiting, after the headers, within the body, and during the cleanup.
 - [ ] Every row of the [activation](#6-configuration-and-activation). Without the sections, no client is created, and the device behaves as before.
 - [ ] A browser that stops reading an experiment does not keep a service `busy`, tested over a real connection.
 - [ ] The experiments: success, each code, closing early, both services absent. The page in three browsers.
