@@ -420,11 +420,10 @@ It prints which places it searched, and fails if a log is missing, because a sea
 **What it cannot show:**
 
 - A failure **inside** the TTS model cannot be provoked from outside. The tests of that server cover it.
-- **If Whisper is killed during a request, its temporary file with the recording stays.** No test can remove this limitation, so the gate stays closed until Kenneth has **decided explicitly** between:
-  - accepting it, with the rule that the temporary folder is searched and cleaned after every forced end; or
-  - a correction of the server, so that a WAV recording is decoded in memory and never written to a file.
-
-  **Decision: open.** It does not block 04.2a, which uses synthetic speech only.
+- **A killed Whisper left the recording behind** in its temporary file. **Kenneth decided on 2026-12-28 to correct the server** instead of accepting this: a WAV file with 16 kHz, mono and 16 bits, which is what Nexus sends, is decoded in memory.
+  - Tried with the real model and synthetic speech: after `SIGKILL` during a request, the previous version left the recording in the temporary folder, and the corrected one left nothing. For three recordings, the samples were identical to those from FFmpeg.
+  - The correction is in the working tree of `whisper-fastapi`, uncommitted, and **awaits its own review.** `mlx_whisper_fastapi.py` has the SHA-256 `c11b27241f378ce3…`. The server that runs is still the old one.
+  - Other formats still use a temporary file, and so do not have this protection. Nexus never sends them. An upload stays in memory up to 1 MiB, which is more than the 30 s that Nexus allows.
 - Memory, swap and backups are not examined.
 
 **The gate applies again** after a server is changed or started differently. 04.3 may not send speech of a person before every item is confirmed.
