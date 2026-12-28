@@ -89,6 +89,15 @@ Consulted for [Milestone 01](specifications/milestone-01-validation.md).
 | [Echo Dot Assist](https://github.com/Gamer92000/echo-dot-assist) | Firmware of `donkey-01`. Its behavior is the model for the simulated satellite in `tests/fixtures/satellite.py`. | MIT |
 | [Wyoming](https://github.com/OHF-Voice/wyoming) | Protocol between Nexus and voice terminals, and the `wyoming` package Nexus depends on. | MIT |
 
+## Leases
+
+Cited in [Teachable Moment 08](learning/Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md), 2026-12-28. **Only search results and excerpts were seen; neither text was read.** They place our design among known patterns, and did not inform it.
+
+| Source | Cited for |
+|---|---|
+| [Gray and Cheriton: Leases, SOSP 1989](https://dblp1.uni-trier.de/rec/conf/sosp/GrayC89.html) | The lease as access with a time limit |
+| [Kleppmann: How to do distributed locking, 2016](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) | A paused client whose lease has expired, and fencing |
+
 ## Background reading
 
 Documentation for the mechanisms the harness and API rely on. These links are for study; they are not a record of what was read during implementation.

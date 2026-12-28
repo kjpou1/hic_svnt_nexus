@@ -1,6 +1,6 @@
 # Agent harness engineering — study progress
 
-**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`.
+**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1a was added afterwards, to sections 1, 6 and 9; it **awaits review**, and changes no maturity yet.
 
 It connects what we study with what Nexus really does. It is **not the product roadmap**: priorities are in the [Milestone 03 specification](../specifications/milestone-03-inference.md#5-checkpoint-plan), and postponed work is in the [register](../roadmap/deferred-work.md). If they disagree with this document, they apply.
 
@@ -48,7 +48,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Principle:** a run is a stream of events with one owner. Its result is committed at one point, or not at all.
 - **Sources:** book, chapter 5, *The Agent Loop* [read], for the generator only; course, section 3, bare conversation loop [curriculum].
 - **Nexus:** `AgentEngine.open_run` and `_execute` in [engine.py](../../src/hic_svnt_nexus/harness/engine.py); [events.py](../../src/hic_svnt_nexus/harness/events.py); delivery in [streaming.py](../../src/hic_svnt_nexus/backend/streaming.py).
-- **Study:** [Teachable Moment 01](Nexus-Teachable-Moment-01-Async-Harness.md), [03](Nexus-Teachable-Moment-03-Streaming-Inference.md) and [06](Nexus-Teachable-Moment-06-From-Model-to-Browser.md); [EXP-008](experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md); ADRs [0001](../adr/0001-http-streaming-for-conversations.md), [0002](../adr/0002-harness-execution-architecture.md) and [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md).
+- **Study:** [Teachable Moment 01](Nexus-Teachable-Moment-01-Async-Harness.md), [03](Nexus-Teachable-Moment-03-Streaming-Inference.md) and [06](Nexus-Teachable-Moment-06-From-Model-to-Browser.md); [08](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md#6-why-the-deadline-must-not-belong-to-the-borrower), on deadlines of a suspended generator; [EXP-008](experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md); ADRs [0001](../adr/0001-http-streaming-for-conversations.md), [0002](../adr/0002-harness-execution-architecture.md) and [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md).
 - **Evidence:** `test_engine.py`, `test_generation.py`, `test_inference_api.py` with real sockets, browser tests, and [live acceptance](../specifications/milestone-03-inference.md#live-acceptance).
 - **Remaining:** cancelling a run explicitly from another connection, before remote access.
 
@@ -90,12 +90,12 @@ It connects what we study with what Nexus really does. It is **not the product r
 
 ## 6. Concurrency and isolation
 
-- **Principle:** shared machinery, separate state for each run, and explicit limits instead of hidden queues.
-- **Sources:** book, chapter 7, *Concurrent Tool Execution* [read], which is about tools within one run and has no counterpart here; chapter 3, *State* [read]. Course: unverified.
-- **Nexus:** leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py), admission in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py), and [supervisor.py](../../src/hic_svnt_nexus/core/supervisor.py).
-- **Study:** [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md); [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md).
-- **Evidence:** `test_ollama_limits.py`, `test_conversations.py`, and [four overlapping live runs](Nexus-Teachable-Moment-07-Observability.md#overlap-calculated-from-the-records).
-- **Remaining:** [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
+- **Principle:** shared machinery, separate state for each run, and explicit limits instead of hidden queues. A shared resource keeps a permanent owner, who lends it for a limited time and decides when it is usable again.
+- **Sources:** book, chapter 7, *Concurrent Tool Execution* [read], which is about tools within one run and has no counterpart here; chapter 3, *State* [read]. Course: unverified. **Leases of resources: unverified in both;** the pattern is established elsewhere, see the [note](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md#11-where-these-ideas-come-from).
+- **Nexus:** leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py), admission in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py), and [supervisor.py](../../src/hic_svnt_nexus/core/supervisor.py). Awaiting review: time-limited loans of a device, in [session.py](../../src/hic_svnt_nexus/devices/wyoming/session.py) and [loan.py](../../src/hic_svnt_nexus/devices/wyoming/loan.py).
+- **Study:** **[Teachable Moment 08: ownership, borrowing and leasing](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md)**; [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md), [EXP-010](experiments/EXP-010-Device-Audio.md); ADRs [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and [0007](../adr/0007-lending-devices-to-experiments.md).
+- **Evidence:** `test_ollama_limits.py`, `test_conversations.py`, `test_device_loan.py`, and [four overlapping live runs](Nexus-Teachable-Moment-07-Observability.md#overlap-calculated-from-the-records).
+- **Remaining:** review of 04.1a, and [one missing confirmation](experiments/EXP-010-Device-Audio.md#5-part-c-with-a-person) on the device; [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
 
 ## 7. Context management
 
@@ -120,7 +120,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Principle:** the harness, not the model, decides what may be done and where it runs.
 - **Sources:** book, chapter 6 [read] and chapter 1, *Architecture* [title], both mentioning permissions; course, environment as a component in section 2 [curriculum], `harness/sandbox` [file].
 - **Nexus:** **no permissions and no sandbox**, and nothing yet that needs them: the only skill reads the clock. What exists protects access: inference and activity stay on this computer.
-- **Study:** [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md).
+- **Study:** [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md); [Teachable Moment 08](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md#an-interface-of-capabilities), on a narrow interface that is no security boundary.
 - **Evidence:** `test_inference_activation.py` and `test_activity_api.py`, for access only.
 - **Remaining:** permissions before the first tool with side effects, and the [blockers](../roadmap/deferred-work.md#blockers-that-are-not-deferred) before access from the network.
 
