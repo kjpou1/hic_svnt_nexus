@@ -67,7 +67,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** local instrumentation, with its requirements unchanged. Section 8 requires it for acceptance of Milestone 03. LangSmith and richer tracing are enhancements.
 - **Reason for rescheduling:** end-to-end integration comes first. An integrated run also shows which measurements matter.
 - **Exists since 03.4A:** one log line for each model call, with the [measurements of section 6.5](../specifications/milestone-03-inference.md#measurements). It is a minimum and does not complete this item.
-- **Resumed on 2026-12-28:** [checkpoint 03.2B.5A](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) adds one record for each request. It is implemented and awaits independent review. It is meant to close the gaps about completion and acceptance, and about history.
+- **Resumed on 2026-12-28:** [checkpoint 03.2B.5A](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) adds one record for each request. It is accepted, and closes the gaps about completion and acceptance, and about history.
 - **Known gaps for 03.2B.5**, as found before checkpoint A:
   - Usage and service durations are unknown for calls that end without a terminal record.
   - **Completion by the provider and acceptance by the run are not distinguished** (independent review of 03.4A). Usage and timings may come from a stream that proves invalid afterwards, and `result` may be `stop` although the run fails.

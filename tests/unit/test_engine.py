@@ -556,3 +556,18 @@ async def test_records_of_skills() -> None:
     assert unsupported.skill is None
     assert (failed.outcome, failed.failure) == ("failed", "skill_failed")
     assert failed.skill is not None
+
+
+@pytest.mark.parametrize("part", ["engine.uuid4", "records.datetime"])
+async def test_conversation_is_released_if_recording_cannot_begin(
+    part: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = Harness()
+    conversation = harness.store.create()
+    with monkeypatch.context() as patch:
+        patch.setattr(f"hic_svnt_nexus.harness.{part}", None)
+        with pytest.raises((TypeError, AttributeError)):
+            await harness.run(conversation, "hello")
+    assert harness.records == []
+    assert harness.history(conversation) == ()
+    assert isinstance((await harness.run(conversation, "hello"))[-1], RunCompleted)

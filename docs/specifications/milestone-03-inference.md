@@ -482,7 +482,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is implemented and awaits independent review; the rest is planned. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted; the rest is planned. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -999,7 +999,7 @@ All these criteria are met. The remaining criteria of section 8 belong to the mi
 
 ## 6.6 Checkpoint 03.2B.5A — Request records
 
-Implemented on 2026-12-28 and awaiting independent review. The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records in a file, and LangSmith, are later checkpoints that need their own approval.
+Accepted on 2026-12-28; see its [closure record](#closure-record-for-032b5a). The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records in a file, and LangSmith, are later checkpoints that need their own approval.
 
 **One record for each request.** `AgentEngine` accepts an optional `observer`, a function that receives a `RunRecord` or a `RefusedRequest` when the request has ended. The types are in `harness/records.py`. The runtime passes `log_record` from `observability/log.py`, which writes the operational log. Run events, the HTTP API, the provider contract and the commit boundary are unchanged.
 
@@ -1060,6 +1060,23 @@ The observer runs in the event loop and must not block. An error that it raises 
 ### Evidence
 
 `test_generation.py`, `test_engine.py` and `test_observability_log.py` cover every row above, overlapping runs, failing observers and the absence of conversation text. `test_inference_api.py` covers stalled clients over real sockets. Services are scripted; no model was contacted.
+
+### Closure record for 03.2B.5A
+
+Closed on 2026-12-28, on Kenneth Pouncey's instruction, after independent review of `dfe81d8e971216d94068dc70f841ea1362d0568b` and validation of the correction below.
+
+**Finding of the review**, as reported by Kenneth: the recording of a run was created after its conversation had been claimed, but before the block that releases it. An error in between would have kept the conversation busy until Nexus stopped.
+
+**Correction:** the recording is created inside that block. Such a request fails, releases its conversation and has no record. `test_conversation_is_released_if_recording_cannot_begin` fails with the reviewed code and passes with the correction.
+
+| Check, 2026-12-28 | Result |
+| --- | --- |
+| Ruff lint and format, Pyright | No findings |
+| Standard tests with the correction, before 03.2B.5B was begun | 1045 passed, with the known `audioop` warning |
+| Live use with Ollama, by Kenneth, before the correction | Ten requests; see [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md) |
+| Browser tests, physical devices | Not run for this checkpoint |
+
+The limitations above remain.
 
 ## 7. Later design constraints — not yet detailed contracts
 
@@ -1123,4 +1140,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is committed on `feature/observability` and awaits independent review; it is not accepted or merged. The rest of the stage requires explicit authorization. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. The rest of the stage requires explicit authorization. No live inference by Claude.

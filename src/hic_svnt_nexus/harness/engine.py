@@ -153,8 +153,10 @@ class AgentEngine:
                 RefusedRequest(request.client_id, datetime.now(UTC), _describe_refusal(err))
             )
             raise
-        recording = _Recording(RunId(uuid4().hex), request)
+        recording: _Recording | None = None
         try:
+            # Within the boundary, so that a failure here releases the conversation too.
+            recording = _Recording(RunId(uuid4().hex), request)
             context = RunContext(
                 run_id=recording.run_id,
                 conversation_id=request.conversation_id,
@@ -168,7 +170,8 @@ class AgentEngine:
         finally:
             lease.release()
             # Nothing here awaits, so a cancellation cannot prevent the report.
-            self._report(recording.finish())
+            if recording is not None:
+                self._report(recording.finish())
 
     def _admit(self, request: RunRequest) -> tuple[str, ConversationLease]:
         """Check the message and claim its conversation."""
