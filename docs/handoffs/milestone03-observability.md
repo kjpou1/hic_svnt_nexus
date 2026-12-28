@@ -1,6 +1,6 @@
 # Handoff: Milestone 03, observability (stage 03.2B.5)
 
-Written 2026-12-28 for the acceptance of checkpoint 03.2B.5D, and for whoever continues with voice afterwards. Read `AGENTS.md` first, then sections 6.6 to 6.9 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
+Written 2026-12-28 for whoever continues with voice. Read `AGENTS.md` first, then sections 6.6 to 6.9 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
 
 ## Where things stand
 
@@ -9,11 +9,11 @@ Written 2026-12-28 for the acceptance of checkpoint 03.2B.5D, and for whoever co
 | 03.2B.5A | One record for each request | Accepted after independent review and one correction |
 | 03.2B.5B | Optional local file, JSON Lines | Accepted 2026-12-28 after independent review and corrections |
 | 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Accepted 2026-12-28 after a live demonstration, independent review and corrections |
-| 03.2B.5D | Local Activity View | **Implemented 2026-12-28; page approved by Kenneth; reviewed independently and corrected; awaiting final acceptance** |
+| 03.2B.5D | Local Activity View | Accepted 2026-12-28 after independent review and corrections |
 
 Kenneth accepted B and C with the corrections in `dc1911c`; see the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5b-and-032b5c).
 
-**Do not merge yet.** The whole stage is merged into `main` after Kenneth has accepted checkpoint D. Until then, `feature/observability` and its worktree stay active.
+**The stage is complete.** Kenneth accepted checkpoint D with the corrections in `72c00e2`, and authorized the fast-forward merge into `main`; see the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5d). The branch `feature/observability` and its worktree are kept for now. Voice integration has its own branch, `feature/voice-integration`.
 
 ## How it fits together
 
@@ -57,7 +57,7 @@ observability/activity.py    reads the files back, for the Activity page
 | **Not run** | Physical devices; failures against the real LangSmith; Raspberry Pi and Linux |
 | Source-code review | Independent review by ChatGPT, 2026-12-28, up to `0de1732`: sound architecture, three findings (two P2, one P3), all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c). It was static; the reviewer ran no tests and contacted no external service |
 | LangSmith after the corrections | Kenneth reported on 2026-12-28 that it works again with the local configuration. The demonstration with five requests was not repeated |
-| Source-code review of checkpoint D | Independent review by ChatGPT, 2026-12-28, at `0bf8fc2`: satisfactory, with three findings about correctness, all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5d). It was static; the reviewer ran no tests and contacted no external service. The corrections were not reviewed independently |
+| Source-code review of checkpoint D | Independent review by ChatGPT, 2026-12-28, at `0bf8fc2`: satisfactory, with three findings about correctness, all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5d). It was static; the reviewer ran no tests and contacted no external service. It later inspected the corrections and confirmed them, again without tests |
 
 ## Findings of the review
 
@@ -96,7 +96,7 @@ Sections [6.6](../specifications/milestone-03-inference.md#limitations), 6.7 and
 
 ## Checkpoint 03.2B.5D — Local Activity View
 
-**Implemented on 2026-12-28, awaiting final acceptance.** Kenneth approved the visual design and functionality of the page on the same day. The contract, limitations and evidence are in [section 6.9](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view). Analysis over longer periods, a database and cost projections stay deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs).
+**Accepted by Kenneth on 2026-12-28.** The contract, limitations and evidence are in [section 6.9](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view). Analysis over longer periods, a database and cost projections stay deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs).
 
 | The design left open | Decided |
 | --- | --- |
@@ -115,7 +115,7 @@ The scripts of the frontend moved into folders: `chat/`, `overview/`, `activity/
 
 ## What comes after it
 
-**Decided by Kenneth on 2026-12-28.** After checkpoint D, the next priority is **end-to-end voice interaction with the physical Donkey devices**, including speech recognition and speech synthesis. It is outside Milestone 03, and needs its own specification and approval. What exists today:
+**Decided by Kenneth on 2026-12-28.** The next priority is **end-to-end voice interaction with the physical Donkey devices**, including speech recognition and speech synthesis. It is outside Milestone 03, and needs its own specification and approval. What exists today:
 
 - Nexus connects to a Donkey over Wyoming, and measures and discards its audio. Devices do not reach the harness.
 - No service for speech recognition or synthesis has been chosen. `AGENTS.md` asks for heavyweight inference to stay in external services.
@@ -126,7 +126,6 @@ The scripts of the frontend moved into folders: `chat/`, `overview/`, `activity/
 
 | Requirement | Kept in |
 | --- | --- |
-| Checkpoint 03.2B.5D, before the stage is merged | This handoff |
 | Enhanced context management, the rest of 03.3 | [D2](../roadmap/deferred-work.md#d2-advanced-context-management), with the observed losses and open questions |
 | A small reproducible evaluation with documented results (03.6) | [D3](../roadmap/deferred-work.md#d3-evaluation-harness) |
 | Checks with a physical device, and the browser tests again before acceptance | [Section 8](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria) |
