@@ -111,7 +111,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Principle:** what should outlast a conversation is stored deliberately, and retrieved when relevant.
 - **Sources:** book, chapter 11, *Memory* [title]; course, memory as a component in section 2 [curriculum], `memory-search-prompt` [file].
 - **Nexus:** **not implemented.** Conversations are kept in memory and end with the process. `memory/store.py` and `persistence/` are empty.
-- **Study:** [ADR 0002](../adr/0002-harness-execution-architecture.md), on what persistent storage would change at the commit boundary.
+- **Study:** [completion boundary](../specifications/milestone-02-agent-harness.md#completion-boundary) in the Milestone 02 specification: a persistent store would have to await, which needs a new design.
 - **Evidence:** none.
 - **Remaining:** everything, including privacy; outside Milestone 03, see [D2](../roadmap/deferred-work.md#d2-advanced-context-management).
 
