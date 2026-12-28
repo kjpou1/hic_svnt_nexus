@@ -3,7 +3,7 @@
 **Date:** 2026-12-27  
 **Milestone:** 03 — Inference & General Conversation  
 **Checkpoint:** 03.4A — Minimal text integration  
-**Status:** Implemented; awaiting independent source-code review. The [specification](../specifications/milestone-03-inference.md#65-checkpoint-034a--minimal-text-integration) is authoritative, and [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) records the decisions.
+**Status:** Demonstrated live by Kenneth, and accepted on 2026-12-28 after independent source-code review. The [specification](../specifications/milestone-03-inference.md#65-checkpoint-034a--minimal-text-integration) is authoritative, and [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) records the decisions.
 
 [Teachable Moment 05](Nexus-Teachable-Moment-05-Ollama-Adapter.md) ended with a provider that nothing used. This note connects it to a conversation, and explains what became visible only then.
 
@@ -126,7 +126,39 @@ The history is limited in **characters**, a third unit, because the harness cann
 
 **Not** demonstrated:
 
-- Anything with a real model. Every service here was scripted.
+- Failures, stalled clients or cancellation with a real model. Every service in this table was scripted. [Section 10](#10-the-first-live-conversations) has what was seen live.
 - Other networks, proxies or a Raspberry Pi. Buffers differ between systems.
 - That 10 s, 1024 tokens or 4000 characters are good values.
 - That the prompt always fits into the context window. Ollama may shorten it without saying so.
+
+## 10. The first live conversations
+
+Kenneth talked to the local model through the Nexus frontend, and reported the results on 2026-12-28.
+
+| Observed live | What it shows | What it does not show |
+|---|---|---|
+| Answers from Ollama appear in the frontend | The whole path works with a real service | Speed or reliability |
+| Interactions in English, Italian and Spanish succeed | The model and the prompt allow it | Quality in each language |
+| Kenneth's name and location, and the name and colour of an imaginary donkey, are retained | Committed turns reach the model, and it uses them | How far back this works |
+| A correction of the donkey's name, from Giuseppe to Leonardo, is applied and the colour kept | The model relates a message to earlier turns | That it always does |
+| In a long Italian story, the donkey is called Bruno | Retention is not reliable | Whether the name was missing from the request, or the model ignored it |
+| Asked for a longer version, Nexus says it lacks information about Kenneth and the donkey | Facts can be lost completely | The cause; case 1 below is plausible |
+
+The exact prompts, answers and log lines were not kept, so this is an acceptance, not a measurement. Automated tests cannot replace it: a scripted service proves that the right messages are *sent*, and only a real model shows whether they are *understood*. The reverse is also true. A pleasant conversation says nothing about a client that stops reading.
+
+### "It forgot" has several meanings
+
+When a model seems to forget, first ask whether it was ever told:
+
+1. **Not sent.** The history holds whole turns, newest first, up to 4000 characters, and stops at the first that does not fit. One very long answer is enough to remove everything before it, and itself.
+2. **Never saved.** A truncated, failed or stopped answer is not part of the conversation. The user's message goes with it, although the browser still shows both.
+3. **Sent, but shortened.** Ollama may cut a prompt that exceeds `num_ctx`. Characters do not say how many tokens a language needs.
+4. **Sent, but not used.** Small models miss things.
+
+The two failures of the story may have different causes. A long story can push everything out of the *next* request, which fits the second failure. The wrong name appeared *in* the story, so it needs another explanation unless turns were already missing.
+
+We confirmed the first two with the engine and a scripted provider. With "My name is Ana", an answer of 3990 characters and "What is my name?", the last request contained only the last question. With a short answer in between, it contained everything.
+
+The rule "no gaps" causes the first case. It protects the model from a conversation with a missing middle, at the price of losing its beginning. Both choices lose something, and only real conversations show which loss is worse. **A limit that nobody can see looks like a defect of the model.**
+
+We change no numbers yet. Telemetry comes first, so that enhanced context management can tell these cases apart; see [D2](../roadmap/deferred-work.md#d2-advanced-context-management).

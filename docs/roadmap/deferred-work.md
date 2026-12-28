@@ -24,6 +24,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
 | [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | Enhancement; lifts a temporary restriction |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
+| [T1. Unsupervised tasks in two tests](#test-maintenance) | Test maintenance |
 
 ## Blockers that are not deferred
 
@@ -31,7 +32,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 **Before the runtime activates inference (03.4)**
 
-All of these are implemented in [03.4A](../specifications/milestone-03-inference.md#65-checkpoint-034a--minimal-text-integration), which awaits independent review. They stay listed until it is accepted. [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) changed the second one, with Kenneth's approval: separate connection pools prevent the exhaustion, instead of noticing it and replacing the client.
+**Resolved on 2026-12-28.** All of these are implemented in [03.4A](../specifications/milestone-03-inference.md#65-checkpoint-034a--minimal-text-integration), which Kenneth accepted after independent source-code review; see its [closure record](../specifications/milestone-03-inference.md#closure-record-for-034a). They stay listed as requirements that later changes must not break. [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) changed the second one, with Kenneth's approval: separate connection pools prevent the exhaustion, instead of noticing it and replacing the client.
 
 | Requirement | Source |
 | --- | --- |
@@ -65,6 +66,13 @@ All of these are implemented in [03.4A](../specifications/milestone-03-inference
 - **Schedule:** on 2026-12-27, Kenneth rescheduled stage 03.2B.5 to directly after minimal integration (03.4). It is the next work after it, not optional later work.
 - **Still mandatory:** local instrumentation, with its requirements unchanged. Section 8 requires it for acceptance of Milestone 03. LangSmith and richer tracing are enhancements.
 - **Reason for rescheduling:** end-to-end integration comes first. An integrated run also shows which measurements matter.
+- **Exists since 03.4A:** one log line for each model call, with the [measurements of section 6.5](../specifications/milestone-03-inference.md#measurements). It is a minimum and does not complete this item.
+- **Known gaps for 03.2B.5:**
+  - Usage and service durations are unknown for calls that end without a terminal record.
+  - **Completion by the provider and acceptance by the run are not distinguished** (independent review of 03.4A). Usage and timings may come from a stream that proves invalid afterwards, and `result` may be `stop` although the run fails.
+  - There are only log lines: nothing collects, compares or displays them.
+  - Nothing records how many turns or characters of history were sent, or left out. D2 needs this.
+  - The follow-ups [F1 to F3](#follow-up-investigations) need evidence of simultaneous calls, and of Ollama's state.
 - **Dependencies:** minimal integration (03.4).
 - **Reconsider:** the local part is already scheduled. LangSmith, when local measurements leave a question open and its privacy terms are approved.
 - **Related:** [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md); [Teachable Moment 04, section 10](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#10-observability-value-without-unnecessary-overhead).
@@ -77,7 +85,15 @@ All of these are implemented in [03.4A](../specifications/milestone-03-inference
   - A request holds the current message, a small system prompt and a bounded, chronological selection of whole committed turns from the same conversation.
   - Unrelated conversations and partial failed answers are never sent.
   - The model's capacity, the context of a request and the output limit are three separate budgets.
-- **Still mandatory:** that basic bounded selection, before inference is activated. How a prompt that does not fit is noticed is an open question of the specification, and must not be lost with this deferral.
+- **Observed live** by Kenneth, reported on 2026-12-28: context is not always retained. During a long story, a corrected name was replaced by a wrong one. Afterwards, all facts about Kenneth and the donkey seemed to be missing. The cause is not established. Section 6.5 has the [observations](../specifications/milestone-03-inference.md#live-acceptance) and the [possible mechanisms](../specifications/milestone-03-inference.md#context).
+- **To investigate:**
+  - Which mechanism causes the losses in real conversations: turns not sent, turns never saved, a prompt shortened by Ollama, or the model itself.
+  - What to do with a turn that is too long, which now removes itself and everything before it.
+  - Whether the message of a truncated, failed or stopped answer should stay available to the model.
+  - How a prompt that exceeds `num_ctx` is noticed, for languages with different numbers of tokens for each character.
+  - Whether old answers of skills, such as an earlier time, should be sent.
+  - Whether the user should see that earlier turns were left out.
+- **Still mandatory:** that basic bounded selection, before inference is activated; implemented in 03.4A. How a prompt that does not fit is noticed is an open question of the specification, and must not be lost with this deferral.
 - **Reason for deferral:** a simple bounded history is enough for a first conversation. Better selection needs real conversations to judge it by.
 - **Dependencies:** basic context construction (03.3) and integration (03.4); persistent storage for memory, which needs a new design of the completion boundary.
 - **Schedule:** third in the delivery order, after observability. Its scope is still to be specified.
@@ -93,7 +109,7 @@ All of these are implemented in [03.4A](../specifications/milestone-03-inference
   - Evaluations with real providers are opt-in and separate from CI. Paid services need explicit authorization.
   - The probe and experiments of 03.2B.4 are not an evaluation framework, and must not grow into one.
 - **Still mandatory:** the small reproducible evaluation set with documented results, before Milestone 03 is accepted. A general framework and automated scoring are enhancements.
-- **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which does not exist yet.
+- **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which exists only since 03.4A. Its live acceptance was not an evaluation.
 - **Dependencies:** integration (03.4), basic context (03.3), and local measurements (D1).
 - **Reconsider:** the small set, once conversations work end to end. The framework, when a choice between models, prompts or routes depends on it.
 - **Related:** [EXP-001](../learning/experiments/EXP-001-Local-Model-Comparison.md); [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md); [Teachable Moment 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md).
@@ -176,6 +192,15 @@ The live investigations of stage 03.2B.4 are concluded, but left three questions
 | **Depends on** | Text integration and telemetry (D1), and a way to reproduce it | Text integration and telemetry (D1), and direct evidence such as Ollama's log or GPU activity | Text integration and telemetry (D1), and a repetition on one client with a sufficient timeout |
 | **Reconsider when** | Telemetry is available; sooner if it happens again | Telemetry is available; sooner if abandoned work slows down other requests | Telemetry is available; sooner if a client fails to recover. The blocker about exhausted connections is separate, and still applies **before activation** |
 | **Related** | [EXP-002](../learning/experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md) | [ADR 0004](../adr/0004-inference-provider-contract.md) | [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md) |
+
+## Test maintenance
+
+| Item | T1. Unsupervised tasks in two tests |
+| --- | --- |
+| **Source** | Independent review of [03.4A](../specifications/milestone-03-inference.md#closure-record-for-034a), 2026-12-28; not blocking |
+| **Finding** | `test_conversation_is_busy_during_an_answer_and_others_are_not` in `tests/unit/test_generation.py` and `test_busy_model_affects_neither_skills_nor_devices` in `tests/integration/test_inference_api.py` call `asyncio.create_task` directly. If an assertion fails, the task may outlive its test |
+| **To do** | Use `running()` from `tests/fixtures/tasks.py`, as other tests do |
+| **Reconsider** | With the next change to these tests |
 
 ## Maintaining this register
 

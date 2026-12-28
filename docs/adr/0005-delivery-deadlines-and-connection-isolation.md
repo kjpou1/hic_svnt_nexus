@@ -1,6 +1,6 @@
 # ADR 0005: delivery deadlines, connection isolation and local-only activation
 
-Status: accepted by Kenneth Pouncey, 2026-12-27, on the evidence of [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md). Implemented in Milestone 03, checkpoint 03.4A; the source code awaits independent review.
+Status: accepted by Kenneth Pouncey, 2026-12-27, on the evidence of [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md). Implemented in Milestone 03, checkpoint 03.4A, whose source code was reviewed independently on 2026-12-28.
 
 ## Context
 

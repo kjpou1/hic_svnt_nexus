@@ -1,7 +1,7 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.4 are accepted; 03.4A is implemented and awaits review; subsequent implementation details remain provisional.  
-**Date:** 2026-12-27  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5 and stages 03.2B.1 to 03.2B.4 are accepted; subsequent implementation details remain provisional.  
+**Date:** 2026-12-28  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
 
@@ -91,16 +91,16 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | In progress; see section 6.4 |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted; stage 5, telemetry, is next. See section 6.4 |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
-| 03.3 | Model context | System prompt, roles, bounded history and output budget | Planned |
-| 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Planned |
-| 03.5 | Frontend streaming | Provisional text, terminal results, failures, stop behaviour | Planned |
+| 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest follows as enhanced context management |
+| 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
+| 03.5 | Frontend streaming | Provisional text, terminal results, failures, stop behaviour | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
 | 03.6 | Evaluation and validation | Repeatable language/behaviour evaluations, regression suite and hardware independence | Planned |
 
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
-1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: implemented, awaiting review; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
+1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: accepted on 2026-12-28; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
 2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5. The follow-up issues #5, #6 and #7 are investigated alongside it.
 3. **Then: enhanced context management**, beyond the basic selection in step 1.
 
@@ -823,7 +823,7 @@ The stage changed no production source: `src/` is identical to its baseline, `bb
 
 ## 6.5 Checkpoint 03.4A — Minimal text integration
 
-**Status:** design approved by Kenneth on 2026-12-27. Implemented; **awaiting independent source-code review**. No request to a real model has been made through the engine; Kenneth will do that after the review.
+**Status:** design approved by Kenneth on 2026-12-27. Implemented in `eb746ad9d786fc4a9bc66648fc92aaeca9c8f48c`, and [demonstrated live](#live-acceptance) by Kenneth. **Accepted by him on 2026-12-28, after independent source-code review**; see the [closure record](#closure-record-for-034a).
 
 A message that matches no phrase is answered by the configured local model, and the answer appears in the browser as it arrives. Decisions: [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md). Lessons: [Teachable Moment 06](../learning/Nexus-Teachable-Moment-06-From-Model-to-Browser.md).
 
@@ -877,6 +877,19 @@ The request has the system prompt, the selected history and the current message.
 
 Characters only approximate tokens. Whether a prompt fits into `num_ctx` is not checked, and Ollama may shorten it silently. This question stays open.
 
+**Context retention is limited, and Kenneth observed this live** (reported on 2026-12-28; see [live acceptance](#live-acceptance)). The cause was not established. The first mechanism below is a plausible explanation for the later loss of all facts. Each follows from the code; the first two were confirmed with the engine and a scripted provider on 2026-12-28.
+
+| Mechanism | Effect |
+| --- | --- |
+| The selection ends at the first turn that does not fit | **One long answer can remove all earlier turns, and itself.** After an answer of 3990 characters, the next request had no history at all |
+| Truncated, failed and stopped answers are not committed | The user's message is lost with the answer, although both stay visible in the browser |
+| 4000 characters of history | Facts from early in a conversation are forgotten without notice: of ten turns with 1000 characters each, four are sent |
+| The limit counts characters, and `num_ctx` counts tokens | A prompt may exceed the window, more easily in languages that need more tokens for each character |
+| A small model | It may ignore or misread what it was sent |
+| Conversations are in memory only | A restart of Nexus, or reloading the page, starts anew |
+
+The browser does not show which turns were sent. Investigating this, and choosing better limits, is deferred to enhanced context management; see [D2](../roadmap/deferred-work.md#d2-advanced-context-management). The values stay unchanged until then.
+
 ### Two kinds of deadlines
 
 | | Inference deadlines | Delivery deadline |
@@ -897,7 +910,7 @@ The engine adds no limit of its own. **`overall_timeout` does not limit a run fr
 One log line for each model call, at the level INFO. It has no text of the conversation. Unknown values are `unknown`, never zero.
 
 - **Measured by Nexus:** `result`, `first_text_s`, `elapsed_s`, `delivery_s` (the part of it during which the consumer held an event) and `text_deltas`.
-- **Reported by the service**, after a valid end only: input, cached and output tokens, and its own durations.
+- **Reported by the service**, once its terminal record has arrived, even if the stream then proves invalid: input, cached and output tokens, and its own durations.
 
 This is the minimum for 03.4A. It does not replace stage 03.2B.5.
 
@@ -916,7 +929,73 @@ This is the minimum for 03.4A. It does not replace stage 03.2B.5.
 - Code that blocks the event loop, or keeps ignoring cancellation, cannot be interrupted.
 - A model may repeat outdated answers of skills from the history, such as an earlier time.
 - Usage of failed calls is lost, except after a valid end.
+- Context retention is limited; see [Context](#context). Nothing tells the user when earlier turns are left out.
+- Answers are shown as plain text, so Markdown from a model appears unformatted.
 - Issues #5, #6 and #7 are unchanged.
+
+### Live acceptance
+
+Kenneth used the integrated application with Ollama through the frontend, and reported the results on 2026-12-28. Claude did not contact Ollama and did not see the session.
+
+| Kind of evidence | What it covers |
+| --- | --- |
+| **Observed live**, reported by Kenneth | Answers from live Ollama appear in the frontend; successful interactions in English, Italian and Spanish; follow-ups that use the conversation; corrections understood from the context; limits of context retention |
+| **Verified automatically**, with scripted services | Exact order of events, commit boundary, failures, stalled and slow clients, cancellation, separate connections, activation rules, history selection, three browser engines |
+| **Not tested** | See the closure record |
+
+The conversation about an imaginary donkey, as reported:
+
+| Step | Observed |
+| --- | --- |
+| Kenneth gave a name, a location, and the donkey's name and colour | Nexus retained all of them |
+| Kenneth corrected the donkey's name from Giuseppe to Leonardo | Nexus used the new name and kept the original colour |
+| Nexus told a long story in Italian | It called the donkey **Bruno** instead of Leonardo |
+| Kenneth asked for a longer version | Nexus indicated that it lacked information about Kenneth and the donkey |
+
+**The cause was not established.** The last step fits the history selection: a long story can remove itself and all earlier turns from the next request. The wrong name appeared *in* the story, so that explanation applies to it only if earlier turns were already missing from that request. Otherwise the model did not use what it was sent. The log would not show the difference, because it does not record how much history was sent.
+
+The live result is a functional acceptance, not an evaluation: exact prompts, answers, timings and the revision used were not recorded. The local configuration, read on 2026-12-28, names `qwen3.5:4b` with `think = false`, `num_ctx = 4096` and four concurrent generations, and leaves the settings of this checkpoint at their defaults. Quality in each language and recall belong to the evaluation of 03.6.
+
+### Closure record for 03.4A
+
+Accepted by Kenneth Pouncey on 2026-12-28 for the initial local text integration, after independent source-code review. **03.4 and 03.5 are closed with it.**
+
+| Checkpoint | Documented criterion | Evidence |
+| --- | --- | --- |
+| 03.4 | Optional fallback; no model calls for deterministic requests | `test_generation.py`, `test_inference_api.py` |
+| 03.4 | Lifecycle events, checks of the whole stream, accepted answers, commits | `test_generation.py` |
+| 03.4 | Deadlines, slow consumers, cancellation, ownership | `test_generation.py`, `test_inference_api.py`, EXP-008 |
+| 03.4 | The client has enough connections | `test_inference_client.py`; solved by separate pools (ADR 0005) |
+| 03.5 | Provisional text, terminal results, failures, stop | `tests/frontend/test_chat.py`, in three browsers |
+
+All these criteria are met. The remaining criteria of section 8 belong to the milestone.
+
+| Item | Result |
+| --- | --- |
+| Implementation | `eb746ad9d786fc4a9bc66648fc92aaeca9c8f48c`, on `07f13e69353441eb63088d310c6a0f8ae52db780` |
+| Self-review by Claude, who wrote the code, 2026-12-28 | No blocking finding. **Not an independent review** |
+| Independent source-code review, 2026-12-28 | ChatGPT, of `07f13e6..eb746ad`: no blocking finding within the reviewed scope; two others, below |
+| Standard checks, 2026-12-28 | Ruff lint and format passed; Pyright 0 errors; 1020 tests passed, with the known `audioop` deprecation warning from `wyoming` |
+| Browser tests, 2026-12-28 | 186 passed on Chromium, Firefox and WebKit; their type check reported 0 errors |
+| Live use with Ollama | Carried out and reported by Kenneth; see above |
+
+**Independent review**, as reported by Kenneth. ChatGPT read the committed source on GitHub: integration, configuration, runtime ownership, engine, generation policy, delivery deadlines, connection isolation, frontend and relevant regression tests. **It was a static review:** the reviewer did not run the tests, change files or contact Ollama. The later changes, for this closure, are documentation only and were not part of it.
+
+**Not tested**
+
+- Physical devices together with inference. Section 8 requires this before the milestone is accepted.
+- Stalled clients, saturation, timeouts and cancellation in the integrated application with a real model.
+- A Raspberry Pi, Linux, other networks, phones, the Safari application and screen readers.
+- Prompts that exceed `num_ctx`, and long conversations measured systematically.
+
+**Findings that do not block**
+
+- *Independent review:* the log line may contain usage and timings from a stream that proves invalid after its terminal record. Its `result` may also be `stop` although the run fails, such as for an answer of whitespace. Completion by the provider and acceptance by the run must be distinguished in 03.2B.5; see [D1](../roadmap/deferred-work.md#d1-observability-and-langsmith).
+- *Independent review:* two tests start tasks without the supervision that other tests use; see [T1](../roadmap/deferred-work.md#test-maintenance).
+- *Self-review:* If discarding a connection fails or exceeds its limit of 1 s, its transport is kept until Nexus stops. Repeated failures of this kind would slowly use memory. They were only produced artificially.
+- The limits of context retention above.
+
+**Still open:** telemetry (03.2B.5), issues #5, #6 and #7, and everything in the [register](../roadmap/deferred-work.md). Work on telemetry has not started.
 
 ## 7. Later design constraints — not yet detailed contracts
 
@@ -980,4 +1059,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A, stages 03.2B.1 to 03.2B.4, and the implementation of 03.4A up to its independent review. Stage 03.2B.5 requires explicit authorization. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Stage 03.2B.5 requires explicit authorization. No live inference by Claude.
