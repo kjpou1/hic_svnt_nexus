@@ -1,6 +1,6 @@
 # Experiment Lab
 
-**Status:** proposal, 2026-12-28, approved in principle by Kenneth, **for independent architectural review. Nothing of it is implemented.** Kenneth decided that the Lab becomes a permanent part of the frontend, beginning with checkpoint 04.1 of [Milestone 04](milestone-04-voice.md).
+**Status:** specification, 2026-12-28, **approved** after independent architectural review of `a42ed2d`, with the clarifications that this version includes. Kenneth decided that the Lab becomes a permanent part of the frontend, beginning with checkpoint 04.1 of [Milestone 04](milestone-04-voice.md).
 **Code baseline:** `c06b9c4`. Statements marked **[code]** were read there. **[measured]** refers to EXP-010, which ran on the physical Donkey on 2026-12-28 and will be recorded with checkpoint 04.1a.
 
 ## 1. Goal
@@ -49,6 +49,7 @@ It is for engineering and learning. It is **not** part of answering a request, a
 | `frontend/js/lab/` | Shows events, and asks the person for actions | Judge results or measure times |
 
 - **New package `src/hic_svnt_nexus/lab/`.** It may import `devices/`, and later `voice/` and the speech adapters. It never imports `harness/`, and only the backend route and scripts import it. Tests enforce both.
+- An experiment gets a device that was already borrowed. It neither claims nor releases it.
 - An experiment is an ordinary function. The route and the script list the five of them explicitly. **There is no common base class,** because the only thing they share is that they yield events.
 - The task that reads the events owns the experiment, as for a run. Nothing continues after it.
 
@@ -58,67 +59,97 @@ It is for engineering and learning. It is **not** part of answering a request, a
 
 ```python
 class BorrowedDevice(Protocol):
-    """One device, exclusively, while an experiment runs."""
+    """One device, exclusively, for a limited time."""
 
-    def messages(self) -> AsyncIterator[DeviceMessage]: ...  # type, direction, time
+    async def ready(self) -> None: ...  # until the renewed connection can be used
     async def next_request(self) -> VoiceRequest: ...  # after a wake word
     async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult: ...
-    async def reconnect(self) -> None: ...  # until the device is ready again
+    async def reconnect(self) -> None: ...  # drops the connection, then as ready()
+    def messages(self) -> list[DeviceMessage]: ...  # those since the last call
 
 
 # DeviceManager
-def borrow(self, device_id: str) -> AbstractAsyncContextManager[BorrowedDevice]: ...
+def borrow(self, device_id: str, seconds: float) -> AbstractContextManager[BorrowedDevice]: ...
 ```
 
 `VoiceRequest` and `PlaybackResult` are those of the Milestone 04 specification. Experiments therefore test the code that conversations will use, and not a copy.
 
-**The session keeps the connection at all times.** Borrowing changes only who receives the voice requests:
+**Entering and leaving are synchronous.** Entering either claims the device at once or refuses. Leaving gives it back without waiting for anything, so no cancellation can interrupt it. Everything that takes time belongs to the session.
+
+### Who owns what
+
+| | Owner | Ends |
+|---|---|---|
+| The connection | The supervised session of the device, always | When Nexus stops |
+| The loan: who receives voice requests | The session. The experiment only holds a handle | By release, at the deadline, or with the connection |
+| **Recovery after a loan** | **The session, independently of the experiment.** It goes on if the experiment was cancelled, its task is gone, or its client never comes back | When the device is ready |
 
 | Situation | Rule |
 |---|---|
 | Nobody borrowed the device | As today: requests end after `capture_limit`. From 04.3 on, with voice enabled, the voice pipeline receives them |
-| Start | The session renews its connection, with the [recovery boundary](milestone-04-voice.md#the-recovery-boundary). So an experiment always begins in a known state |
+| Start | The device is claimed. The session then renews its connection, with the [recovery boundary](milestone-04-voice.md#the-recovery-boundary), so an experiment always begins in a known state |
 | Meanwhile | Wake words go to the experiment only. `GET /api/devices` gets a field `borrowed`, so that every page can show it |
-| A second experiment, or a voice turn is active (from 04.3 on) | Refused with `device_busy`. Nothing waits, and nothing is interrupted |
-| The device is not connected | Refused with `device_offline` and the last error |
-| End, in any way | The device is released; see [below](#release-on-every-path) |
-| The connection is lost | The experiment fails, unless it caused the loss. The session reconnects as always |
+| **After the release** | **The device is not available yet.** It is reported as reconnecting until the session has renewed the connection and passed the boundary. Until then, new experiments are refused with `device_unavailable`, and no voice turn can start, because the device was not allowed to make requests |
+| A second experiment, or a request or voice turn is active | Refused with `device_busy`. Nothing waits, and nothing is interrupted |
+| The device is offline or recovering | Refused with `device_unavailable` |
+| The connection is lost, or breaks its protocol | The loan ends, and the experiment fails. The session recovers as always |
 
 - With no experiment, a device sees **exactly the messages it sees today.** That is why the connection is renewed twice instead of preparing every connection for experiments. It costs about a second each time.
 - `play` without a wake word exists only here. The device accepts it [measured], and most experiments then need nobody in the room. If a wake word comes at the same moment, the rules of [section 7](milestone-04-voice.md#7-playback-and-its-acknowledgement) end the connection, and the experiment fails.
 - From 04.2 on, experiments with speech services use the same adapters, and so the same places. An experiment and a conversation can then refuse each other with `busy`.
 
-### Release on every path
+### Deadlines
 
-Borrowing is a context manager in the task of the experiment, so its end releases the device however it is reached. Release means: an open request is closed, wake words go to the previous receiver again, and the connection is renewed.
+**The three minutes cover the whole loan,** from the claim to the release, with everything in between: renewing the connection, waiting for a person, and waiting for a client that reads slowly or not at all.
+
+An experiment cannot enforce this itself. While a client does not accept an event, the experiment is suspended, and none of its code runs. **So the session holds the clock:** at the deadline it ends the loan and begins the recovery, whatever the experiment, its task or its client are doing. If the experiment continues later, each operation fails, and it reports `timeout`.
+
+| | Limit | Enforced by |
+|---|---|---|
+| Whole loan | 3 minutes | The session |
+| Waiting for a wake word | 30 s | The experiment |
+| Sound | 0.2 to 60 s | The experiment |
+| Acceptance of one event by the client | `send_timeout`, 10 s | The response (04.1b) |
+
+**Recovery has its own limits,** and does not count towards those of an experiment that has ended:
+
+| | Limit |
+|---|---|
+| Connecting, and identifying the device | `connect_timeout` each, 5 s |
+| The boundary | 65 s |
+| Between attempts | The configured delays, up to 30 s |
+
+Each attempt is bounded, and the attempts go on, because a device may be switched off for days. Their number is not limited, but a device that has not recovered stays unavailable and shows why.
+
+A client that reads slowly may receive the rest of its events after the deadline. It then holds a response, but no longer a device.
+
+### Messages
+
+The session keeps the messages of the device for the experiment, with the time at which each was sent or received.
+
+- **The buffer is bounded:** 256 entries. Consecutive pieces of audio are one entry with their number and size, so an entry never grows with the length of a sound.
+- If it is full, because the experiment is suspended, the loan ends with `too_many_messages`. Messages are never dropped unnoticed, since a measurement with gaps would be wrong.
+
+### Release on every path
 
 | The experiment ends by | Released |
 |---|---|
-| Passing, failing a check, or a refusal by the device | At once |
-| *Stop*, a closed page or a lost browser connection | When the server notices; at the latest by the time limit |
-| A client that stops reading | After `send_timeout` |
-| Its time limit, or nobody saying the wake word | At once |
-| Loss of the device, or a crash of its session | At once. The session reconnects as always |
+| Passing, or failing a check | At once |
+| **Cancellation before its first event** | At once. The claim is held by the request and not by the experiment, see [section 6](#6-http-interface) |
+| *Stop*, a closed page or a lost browser connection | When the server notices; at the latest at the deadline |
+| A client that stops reading | After `send_timeout`; at the latest at the deadline |
+| **A client that reads slowly, but never too slowly for `send_timeout`** | At the deadline |
+| Nobody saying the wake word | At once |
+| Loss of the device, or a crash of its session | At once |
 | A defect in the experiment | At once. The error is logged |
-| Cancellation while it is already releasing | The receiver is restored **first and without waiting,** so a second cancellation cannot prevent it |
 | Graceful shutdown | Before the device sessions end |
-| **Forced termination of the process** | **Not at all: no code runs.** The operating system closes the connection. Nothing is left behind in Nexus, because borrowing is never stored, and the boundary of the next start handles sound that is still playing |
+| **Forced termination of the process** | **Not at all: no code runs.** The operating system closes the connection. Nothing is left behind in Nexus, because loans are never stored, and the boundary of the next connection for voice handles sound that is still playing |
 
-Renewing the connection may fail, for example if the device has gone away. The device is released nevertheless, and shown as offline.
+"Released" never means "available": that follows only after a successful recovery.
 
 ### Two programs
 
 The terminal and a running Nexus cannot both reach the Donkey. The script creates its own `DeviceManager` with this one device, and works **only while Nexus is stopped.** Otherwise it ends with the existing message that the device may be serving another client. While Nexus runs, the Lab view is the way.
-
-### Time limits
-
-| | Limit |
-|---|---|
-| Waiting for a person | 30 s |
-| Sound | 0.2 to 60 s |
-| Whole experiment | 3 minutes, then it fails with `timeout` |
-
-The last one matters because some proxies, such as the port forwarding of VS Code, hide that a browser has gone away ([ADR 0001](../adr/0001-http-streaming-for-conversations.md#consequences)). The device returns after three minutes at the latest, plus the renewal.
 
 ## 5. Experiments of 04.1
 
@@ -130,8 +161,9 @@ The last one matters because some proxies, such as the port forwarding of VS Cod
 | **Interruption** | Plays 15 s, and asks for the wake word meanwhile | Whether the reply was `cut`; time from the acknowledgement to the new request | Twice |
 | **Recovery** | Plays 6 s, drops the connection after 1 s, waits for the boundary, plays 1 s | Acknowledgements seen, duration of the boundary, result of the next sound | No |
 
+- **An interrupted reply is a valid result, and a contradiction is an error.** `cut` means that the open playback was acknowledged early, as after a wake word. An acknowledgement without an open playback, a missing one, or a new request before it contradicts the protocol: the experiment ends with `out_of_step`, and never with `cut` or `played`.
 - Tones are quiet (-30 dBFS). Their loudness still depends on the volume of the device.
-- **Nexus cannot know whether a sound was heard.** The page says so and asks the person to listen; it records no answer.
+- **Acknowledged is not heard.** `played` says that the device processed the end of the audio. Results and checks therefore speak of acknowledgement only. The page asks the person to listen, says that Nexus cannot know, and records no answer.
 - **Not in the Lab:** losing the connection *before* `audio-stop`, and repeated or stale acknowledgements. Provoking them would need switches for faults in production code. The simulated device covers them in automated tests, and the script of EXP-010 on the real one. That script speaks Wyoming directly and on purpose, because it examines the device and not Nexus.
 
 ### Events
@@ -145,7 +177,7 @@ One JSON object per line. Times are seconds since the start, taken when somethin
 | `device_message` | Direction, type of the message, time. Pieces of audio are summed up, not listed |
 | `measurement` | Name, value, unit |
 | `check` | Name, and whether it passed |
-| `experiment_finished` | `passed`, `failed` or `error`, and a fixed code such as `no_wake_word`, `connection_lost` or `timeout`. Always the last |
+| `experiment_finished` | `passed`, `failed` or `error`, and a fixed code: `no_wake_word`, `timeout`, `connection_lost`, `out_of_step`, `too_many_messages`, `unexpected_request`, `device_stopped` or `internal_error`. Always the last |
 
 A stream without `experiment_finished` has an unknown result, and the page says so.
 
@@ -158,10 +190,26 @@ A stream without `experiment_finished` has an unknown result, and the page says 
 | 200 | The device was borrowed, and the experiment has begun |
 | 403 | Not requested from the computer that runs Nexus |
 | 404 | Unknown device or experiment |
-| 409 | `device_busy` or `device_offline` |
-| 422 | Settings out of range, or not JSON |
+| 409 | `device_busy` or `device_unavailable` |
+| 415 | The content type is not `application/json`, or is missing |
+| 422 | Settings that are not valid JSON, unknown or out of range |
 
-- **Local access only,** always, by the check of the Activity route. JSON is required, so that other websites cannot start an experiment.
+
+### Admission
+
+The device is claimed **before the status 200 is sent,** with the pattern of the [conversation route](../adr/0001-http-streaming-for-conversations.md): a dependency with `yield` holds the loan for the lifetime of the request, and the response only streams.
+
+1. Access, content type and settings are checked. No device is involved yet.
+2. The dependency enters `borrow()`. A refusal is an ordinary 404 or 409.
+3. The response begins, and the experiment runs. Renewing the connection is its first step, so it does not delay the status.
+4. However the request ends, the dependency leaves `borrow()`. This includes a cancellation after step 2 and before the first event, when the experiment has never begun and could not clean up anything.
+
+### Access
+
+- **Local access only,** by the check of the Activity route: the client has a loopback address, and the `Host` header names this computer.
+- **Other websites cannot start an experiment:**
+  - The content type must be `application/json`. A page of another origin can send that only after asking for permission (CORS preflight), which Nexus never grants. FastAPI refuses other types today, with 422, and accepts variants such as `application/vnd.x+json`. The route checks the header itself, so that the protection neither depends on that default nor looks like an error in the settings.
+  - If the browser sends an `Origin`, it must be the address of Nexus. `Sec-Fetch-Site: cross-site` is refused too. Requests without these headers, such as from `curl`, are allowed: they do not come from a website.
 - This is a limit of the initial development, and not the final design; see the next section.
 
 ### Remote access from workstations
@@ -210,74 +258,33 @@ Lab                                                          Donkey ● Online
 
 ## 9. Changes to other documents
 
-Applied after this proposal is accepted.
+Applied together with the approval of this document:
 
 | Document | Change |
 |---|---|
-| Milestone 04, section 6 | **Clarify the shutdown,** because it contradicts itself about a turn that does not end; see below |
-| Milestone 04, section 11 | 04.1 includes the Lab with this document. "Through a diagnostic script" becomes "through the Lab and its script". 04.2 and 04.3 name their part of the Lab |
-| Milestone 04, section 12 | Add `lab/`, its route, script and view |
-| Milestone 04, "Follow-up" and D10 | The comparison uses the Lab, which then exists |
-| [D11](../roadmap/deferred-work.md#d11-experiment-lab) | From a separate proposal to "resumed, part of Milestone 04", with a link to this document. Benchmarks of inference, routing, context and agents stay deferred there |
-| New ADR 0007 | A device is lent by its session; experiments are streams owned by their request; rejected alternatives |
-| `docs/architecture.md` | It is empty ([issue #1](https://github.com/kjpou1/hic_svnt_nexus/issues/1)). No change: the ADR holds the decision until that is resolved |
-| `AGENTS.md` | One line for `lab/` in the project structure, approved by Kenneth |
-| [Deferred work](../roadmap/deferred-work.md#blockers-that-are-not-deferred), blockers | Authorized remote access to the Lab, mandatory before it is used on a deployed Raspberry Pi |
+| [Milestone 04](milestone-04-voice.md) | [Shutdown](milestone-04-voice.md#shutdown) with three separate cases; 04.1 in two commits, with the Lab; components |
+| [Deferred work](../roadmap/deferred-work.md) | D11 is resumed; D10 uses the Lab; authorized remote access is a blocker |
+| [ADR 0007](../adr/0007-lending-devices-to-experiments.md) | A device is lent by its session |
+| `AGENTS.md` | `lab/` in the project structure |
 
-### Shutdown, to be clarified before voice orchestration
-
-Three different things must not be confused:
-
-| | 1. Graceful shutdown | 2. Failed cooperative cancellation | 3. Forced termination |
-|---|---|---|---|
-| **What happens** | Every task ends after it was asked to | A task ignores the request, or takes longer than its limit | The operating system ends the process |
-| **Cleanup** | Complete, in the order below | Complete for everything else. **Unknown for this task** | **None.** No `finally`, no closing message, no last record |
-| **Afterwards** | The process ends by itself | **It may never end by itself** after Ctrl-C. After `SIGTERM`, it is removed at the end of the shutdown, which then is case 3 for this task | It is gone, whatever state it was in |
-| **How it is reported** | "Runtime stopped" | An error that names the task, and never "Runtime stopped" | Not by Nexus. Only the missing "Runtime stopped" shows it |
-| **It proves** | That the cleanup worked | A defect in Nexus or a library | **Nothing about cleanup** |
-
-**1. The order of a graceful shutdown**
-
-1. HTTP requests end, and with them runs and experiments (5 s, as today). Borrowed devices are released.
-2. All voice turns are cancelled and get 5 s.
-3. Device sessions end, the HTTP clients are closed, and the last records are written.
-
-A `SIGTERM` that arrives while Nexus serves normally begins exactly this order, as Ctrl-C does. The signal alone does not say which of the three happened.
-
-**2. If a turn ignores its cancellation,** it is logged by name after step 2, and Nexus continues with step 3 without it. The pipeline writes its record as `stopped`, with a mark that its cleanup is unknown; a later one of the task is refused. After the clients are closed, it is cancelled once more and gets another 5 s. If it still runs, the shutdown has **failed**, and the log says so. Nexus does not end itself by force, because that would hide the defect.
-
-**3. Forced termination** is then a decision of the person or of the service manager. It is safe to start again, but only because of what Nexus does at the *next* start and not because anything was cleaned up:
-
-| Left behind | Handled by |
-|---|---|
-| Sound still playing, or an acknowledgement on its way | The recovery boundary of the first connection |
-| Work in Whisper or Ollama | Nothing. It may continue, and Nexus cannot know |
-| Conversations, borrowed devices | Nothing to do: they exist in memory only |
-| The last records | Lost. An incomplete last line in the file is counted as damaged |
-
-**Evidence** [measured, 2026-12-28], with a small Uvicorn server and not with Nexus. In all four cases, its own shutdown code ran to the end:
-
-| Task | Signal | Process | Exit status |
-|---|---|---|---|
-| Ends when cancelled | `SIGINT` (Ctrl-C) | Ended after 0.2 s | 0 |
-| Ends when cancelled | `SIGTERM` | Ended after 0.3 s | -15 |
-| **Ignores cancellation** | `SIGINT` | **Still alive after 6 s** | None |
-| **Ignores cancellation** | `SIGTERM` | Ended after 1.2 s | -15 |
-
-- **With `SIGTERM`, the exit status is the same for a clean shutdown and for a task that never cleaned up.** Uvicorn shuts down, and then raises the signal again, which ends the process at once. The stuck task is simply removed with it.
-- So neither the end of the process nor its status is evidence of cleanup. **Only the messages of Nexus are:** "Runtime stopped", or the error that names the task. Service managers and tests must look for them.
+`docs/architecture.md` is empty ([issue #1](https://github.com/kjpou1/hic_svnt_nexus/issues/1)) and stays so for now. The ADR holds the decision.
 
 ## 10. Acceptance
 
 ### Automated, with the simulated device
 
-- [ ] Each experiment passes, and fails with the right code: no wake word, lost connection, limit reached, missing or early acknowledgement.
+- [ ] Each experiment passes, and fails with the right code.
+- [ ] An interrupted reply gives `cut`; a missing, repeated or stale acknowledgement gives `out_of_step`. No event claims that a sound was heard.
+- [ ] **After the release, the device is refused** to a second experiment until the boundary has passed. The recovery completes although the experiment was cancelled and its task has ended, also if the first attempts fail.
+- [ ] **The deadline ends the loan** while the experiment is suspended: with a client that stops reading, and with one that reads slowly.
+- [ ] A cancellation between the claim and the first event releases the device (04.1b: over a real connection).
+- [ ] The buffer of messages never exceeds its limit, and an overflow ends the loan.
 - [ ] A second experiment is refused. **Every row of the table about [release](#release-on-every-path)** except the last leaves the device free and behaving as before, also with a cancellation during the release.
 - [ ] Without experiments, the device receives the same messages as at the baseline.
 - [ ] Script and route yield the same events for the same simulated device.
 - [ ] `borrowed` is true exactly while a device is borrowed, and both places in the frontend show it.
 - [ ] After a graceful shutdown during an experiment, the log contains "Runtime stopped". If a task ignores cancellation, it contains the error that names it, and not "Runtime stopped".
-- [ ] 403, 404, 409 and 422; a client that stops reading; no audio in any event or log line.
+- [ ] 403, 404, 409, 415 and 422; a missing or other content type, a foreign `Origin`, and a cross-site request; no audio in any event or log line.
 - [ ] `lab/` does not import `harness/`, and nothing but the route and scripts imports `lab/`.
 - [ ] Browser tests: start, action, result, stop, unknown result, both themes, narrow layout, keyboard.
 - [ ] The criteria of 04.1 in the Milestone 04 specification stay unchanged.
@@ -325,7 +332,7 @@ Whether the course or the book treat such a laboratory is unverified. Candidate 
 3. 04.1 stays one checkpoint, with the commits 04.1a and 04.1b.
 4. Loopback-only access is acceptable for the initial development. Authorized access from workstations is required for the Raspberry Pi.
 
-**For the review:**
+**Approved after the review:**
 
 5. Renewing the connection before and after each experiment, instead of changing every connection.
 6. Playing without a wake word, in the Lab only.

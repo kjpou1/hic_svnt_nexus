@@ -51,6 +51,7 @@ explaining their necessity and obtaining approval.
 - `src/hic_svnt_nexus/scheduler/` — scheduled and background work.
 - `src/hic_svnt_nexus/persistence/` — durable storage.
 - `src/hic_svnt_nexus/observability/` — logging, metrics and tracing.
+- `src/hic_svnt_nexus/lab/` — experiments with single parts of Nexus.
 - `tests/` — conventional software testing.
 - `evals/` — intelligence evaluation and benchmarking.
 - `docs/` — specifications and architectural documentation.

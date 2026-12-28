@@ -25,7 +25,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | **Mandatory before Nexus is deployed on the Raspberry Pi;** does not block local voice |
 | [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; a minimal local view is delivered with checkpoint 03.2B.5D, the rest stays deferred |
 | [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
-| [D11. Experiment Lab](#d11-experiment-lab) | Proposal |
+| [D11. Experiment Lab](#d11-experiment-lab) | Resumed with checkpoint 04.1; later parts deferred |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -55,6 +55,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 | --- | --- |
 | Authentication, `Host` checks and resource protection | Specification, [section 6](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); [Milestone 02 security concerns](../specifications/milestone-02-agent-harness.md#security-concerns) |
 | Explicit cancellation of a run, before remote access | [Milestone 02 handoff](../handoffs/milestone02.md) |
+| Authorized access to the Experiment Lab from workstations, with a permission of its own. Mandatory before the Lab is used on a deployed Raspberry Pi | [Experiment Lab](../specifications/experiment-lab.md#remote-access-from-workstations) |
 | Usage of failed invocations, before paid providers | [ADR 0004](../adr/0004-inference-provider-contract.md) |
 
 ## D1. Observability and LangSmith
@@ -217,18 +218,16 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Capability:** Silero VAD as a second adapter behind the detector contract, and a comparison with WebRTC VAD: with prepared clips, on the Donkey, and on the Raspberry Pi 5.
 - **Decided:** WebRTC VAD comes first, but is not the final choice. Silero is planned and not abandoned. Both adapters stay, one is selected by configuration, and there is no automatic fallback.
 - **Reason for deferral:** `pysilero-vad` 3.4.1 could not be built on an Intel Mac, and must not delay the first spoken conversation.
-- **Dependencies:** checkpoint 04.3; the comparison may use the proposed [Experiment Lab](#d11-experiment-lab), but does not depend on it.
+- **Dependencies:** checkpoint 04.3; the comparison becomes a part of the [Experiment Lab](#d11-experiment-lab).
 - **Reconsider:** when 04.3 is accepted; sooner if tests on the Donkey show unacceptable recognition or endpointing under normal household conditions.
 - **Related:** [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md#3-speech-detection), whose synthetic results favour Silero.
 
 ## D11. Experiment Lab
 
-- **Status:** proposal by Kenneth, separate from Milestone 04. It has no specification, and no work on it is authorized.
-- **Capability:** a development capability for comparing implementations by experiment. The first intended use is the comparison of speech detectors (D10).
-- **Open:** its scope, its form, and how it relates to the [learning experiments](../learning/experiments/) and to the evaluation harness (D3).
-- **Reason for deferral:** the first spoken conversation does not need it.
-- **Dependencies:** a specification of its own, approved by Kenneth.
-- **Reconsider:** when the comparison of D10 is prepared.
+- **Status:** **resumed on 2026-12-28** as a permanent part of the frontend, within Milestone 04; see its [specification](../specifications/experiment-lab.md). Kenneth had first recorded it as a separate proposal.
+- **In progress:** experiments with a device (checkpoint 04.1). Speech services (04.2), the voice pipeline (04.3) and the comparison of detectors (D10) add their own sections to the specification.
+- **Still deferred:** benchmarks of inference, evaluation of routing, experiments with context management, and evaluation of agents. No work on them is authorized.
+- **Not a replacement** for the evaluation harness (D3): an experiment shows how something behaves, and an evaluation judges it repeatedly.
 
 ## Follow-up investigations
 

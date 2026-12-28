@@ -1,6 +1,6 @@
 # Milestone 04: voice conversation with a Donkey
 
-**Status:** revised after independent review, 2026-12-28; **awaits final independent review.** Kenneth accepted the revised architectural direction, and before that approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Nothing here is implemented,** and checkpoint 04.1 must not start before that review is complete.
+**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. Checkpoint 04.1 is being implemented; everything else is not.
 **Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
 
 ## 1. Goal
@@ -283,7 +283,7 @@ A turn is cancelled by a new request of the same device, by a lost connection, o
 | The old task ends within 5 s | The new turn proceeds. Its audio was queued meanwhile, so nothing that was said is lost |
 | It has not ended after 5 s | **Fail closed.** The new request gets the error ring, and its audio is dropped. The device is blocked: every further request gets the error ring at once |
 | It ends later | Its result is discarded, and the device is unblocked. No restart is needed |
-| Nexus stops meanwhile | The task is cancelled again and gets 5 s more. Then it is logged by name, and the HTTP clients are closed, which ends its exchanges |
+| Nexus stops meanwhile | See [failed cooperative cancellation](#shutdown) |
 
 - **The block is never avoided with a new conversation or a second task.** If the conversation is unexpectedly busy, the turn fails with the error ring.
 - The pipeline keeps the old task, and waits for it while the device is blocked. The task is never forgotten or left to the garbage collector. The beginning and the end of a block are logged.
@@ -299,7 +299,50 @@ A turn is cancelled by a new request of the same device, by a lost connection, o
 | Occupy a place in a service | Only the task that took a place returns it, exactly once |
 | End or describe another turn | A turn, its playback and its record are one object, and are never looked up by device |
 
-A cancellation is never swallowed. A failure inside a turn ends that turn only, and not the device's connection or other devices. When Nexus stops, all turns end before the HTTP clients are closed and before the last records are written.
+A cancellation is never swallowed. A failure inside a turn ends that turn only, and not the device's connection or other devices.
+
+### Shutdown
+
+Three different things must not be confused:
+
+| | 1. Graceful shutdown | 2. Failed cooperative cancellation | 3. Forced termination |
+|---|---|---|---|
+| **What happens** | Every task ends after it was asked to | A task ignores the request, or takes longer than its limit | The operating system ends the process |
+| **Cleanup** | Complete, in the order below | Complete for everything else. **Unknown for this task** | **None.** No `finally`, no closing message, no last record |
+| **Afterwards** | The process ends by itself | **It may never end by itself** after Ctrl-C. After `SIGTERM`, it is removed at the end of the shutdown, which then is case 3 for this task | It is gone, whatever state it was in |
+| **How it is reported** | "Runtime stopped" | An error that names the task, and never "Runtime stopped" | Not by Nexus. Only the missing "Runtime stopped" shows it |
+| **It proves** | That the cleanup worked | A defect in Nexus or a library | **Nothing about cleanup** |
+
+**1. The order of a graceful shutdown**
+
+1. HTTP requests end, and with them runs and experiments (5 s, as today). Borrowed devices are released.
+2. All voice turns are cancelled and get 5 s.
+3. Device sessions end, the HTTP clients are closed, and the last records are written.
+
+A `SIGTERM` that arrives while Nexus serves normally begins exactly this order, as Ctrl-C does. The signal alone does not say which of the three happened.
+
+**2. If a turn ignores its cancellation,** it is logged by name after step 2, and Nexus continues with step 3 without it. The pipeline writes its record as `stopped`, with a mark that its cleanup is unknown; a later one of the task is refused. After the clients are closed, it is cancelled once more and gets another 5 s. If it still runs, the shutdown has **failed**, and the log says so. Nexus does not end itself by force, because that would hide the defect.
+
+**3. Forced termination** is then a decision of the person or of the service manager. It is safe to start again, but only because of what Nexus does at the *next* start and not because anything was cleaned up:
+
+| Left behind | Handled by |
+|---|---|
+| Sound still playing, or an acknowledgement on its way | The [recovery boundary](#the-recovery-boundary) of the first connection for voice |
+| Work in Whisper or Ollama | Nothing. It may continue, and Nexus cannot know |
+| Conversations, borrowed devices | Nothing to do: they exist in memory only |
+| The last records | Lost. An incomplete last line in the file is counted as damaged |
+
+**Evidence** [measured, 2026-12-28], with a small Uvicorn server and not with Nexus. In all four cases, its own shutdown code ran to the end:
+
+| Task | Signal | Process | Exit status |
+|---|---|---|---|
+| Ends when cancelled | `SIGINT` (Ctrl-C) | Ended after 0.2 s | 0 |
+| Ends when cancelled | `SIGTERM` | Ended after 0.3 s | -15 |
+| **Ignores cancellation** | `SIGINT` | **Still alive after 6 s** | None |
+| **Ignores cancellation** | `SIGTERM` | Ended after 1.2 s | -15 |
+
+- **With `SIGTERM`, the exit status is the same for a clean shutdown and for a task that never cleaned up.** Uvicorn shuts down, and then raises the signal again, which ends the process at once. The stuck task is simply removed with it.
+- So neither the end of the process nor its status is evidence of cleanup. **Only the messages of Nexus are:** "Runtime stopped", or the error that names the task. Service managers and tests must look for them.
 
 ## 7. Playback and its acknowledgement
 
@@ -358,11 +401,11 @@ A new TCP connection alone is no boundary: audio of the last one may still play,
 
 | | |
 |---|---|
-| Needed | After every contradiction, after a connection that ended with an open playback, and on the first connection after Nexus has started, when nothing is known |
+| Needed | After every contradiction, after a connection that ended with an open playback, after an experiment of the Lab, and with voice enabled also on the first connection after Nexus has started, when nothing is known |
 | Skipped | If the last connection ended without an open playback |
 | Takes | About 1 s, or until old audio has ended |
 | Limit | 65 s: the longest reply and 5 s. Without any `played` until then, the device is reported in the state `error`, and the session tries again with the usual delays |
-| Meanwhile | The device shows its error ring for a wake word. Nexus shows why it is not ready |
+| Meanwhile | The device shows its error ring for a wake word. Nexus reports it as not connected, and the log says why |
 
 A device that contradicts the protocol again and again is therefore reconnected repeatedly, with a logged reason, instead of being used with an uncertain state.
 
@@ -497,9 +540,11 @@ Each needs its own authorization, review and acceptance. Automated tests use sim
 
 ### Checkpoint 04.1: device audio
 
-Voice requests, bounded queue, playback, acknowledgements and recovery. No speech services, and no new dependency.
+Voice requests, bounded queue, playback, acknowledgements and recovery, and the [Experiment Lab](experiment-lab.md) for a device. No speech services, and no new dependency.
 
-- [ ] On the Donkey, a wake word is answered with a test sound, through a diagnostic script.
+Two commits, reviewed separately: **04.1a**, the device audio runtime with the experiments and their script, and **04.1b**, the route and the page of the Lab. The criteria below belong to 04.1a; those of the Lab are in [its specification](experiment-lab.md#10-acceptance).
+
+- [ ] On the Donkey, a wake word is answered with a test sound, through an experiment of the Lab.
 - [ ] A wake word during a long sound cuts it and starts a new request. The time of each message is recorded.
 - [ ] An empty `transcript` closes the microphone.
 - [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback. Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
@@ -510,7 +555,7 @@ Voice requests, bounded queue, playback, acknowledgements and recovery. No speec
 
 ### Checkpoint 04.2: speech services
 
-Contracts, both adapters, configuration, activation rules, and a diagnostic script that prints a transcript and writes a reply on request.
+Contracts, both adapters, configuration, activation rules, and experiments in the Lab for each service, with their times. The script can print a transcript and write a reply on request.
 
 - [ ] Automated: every row of the tables in section 9: admission, time limits, and the checks of audio, with samples split across pieces, leftover bytes, NaN and infinity, too much, empty and silent audio, and a cut connection.
 - [ ] Automated: unreachable services, malformed transcripts, cancellation, and no text in errors or logs.
@@ -519,7 +564,7 @@ Contracts, both adapters, configuration, activation rules, and a diagnostic scri
 
 ### Checkpoint 04.3: conversation
 
-Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
+Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. The Lab gets speech detection, endpointing and the pipeline. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
 
 - [ ] On the Donkey: the time without a model; a general question; a follow-up that needs the previous turn; one request in each configured language.
 - [ ] In a quiet room, a wake word without a request ends quietly.
@@ -546,7 +591,7 @@ Begins after 04.3 is accepted, or earlier if Kenneth brings it forward because o
 
 1. **The Silero adapter,** `pysilero-vad` with a threshold of 0.5 to begin with. Contract, buffering, endpointing and pipeline should not change. If they must, the contract was wrong, and that is a result worth recording.
 2. **Platforms.** Whether Intel Macs are supported is decided then: by a build that works, another package, or the clear activation error.
-3. **Comparison,** in the [Experiment Lab](../roadmap/deferred-work.md#d11-experiment-lab), a separate proposal without a specification, if it exists by then, and otherwise with scripts as in EXP-009: the clips of [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md), and then both detectors on the Donkey under equal conditions. Both adapters are kept afterwards.
+3. **Comparison,** in the [Experiment Lab](experiment-lab.md), which gets its own section for it then: the clips of [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md), and then both detectors on the Donkey under equal conditions. Both adapters are kept afterwards.
 4. **Raspberry Pi 5,** the intended computer for Nexus. For each detector: installation from the locked versions; the same decisions as on the Mac for the same clips; median and slowest time for a frame, time to create a detector, and memory; and heartbeats while Nexus listens.
 
 | Raspberry Pi 5 | Known on 2026-12-28 |
@@ -569,7 +614,8 @@ This concerns the detectors only. Nexus on the Raspberry Pi with Whisper, TTS an
 | `core/config.py`, `core/runtime.py` | Settings, activation, selection of the detector, ownership |
 | `pyproject.toml`, `uv.lock` | The optional dependency `vad-webrtc` |
 | `observability/`, Activity API and page | The new record |
-| `tests/fixtures/`, `scripts/` | Simulated playback and services, diagnostic scripts |
+| `lab/`, its route, script and page | The [Experiment Lab](experiment-lab.md) |
+| `tests/fixtures/` | Simulated playback and services |
 | **`harness/`** | **None.** `tests/unit/test_boundaries.py` keeps its rules, and `voice/` may import the harness, never the reverse |
 
 Once this document is accepted, the decisions of sections 3, 4, 5 and 7 are recorded in an ADR.
