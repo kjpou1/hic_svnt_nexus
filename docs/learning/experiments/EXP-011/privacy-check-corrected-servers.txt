@@ -1,0 +1,23 @@
+ok      Speech recognition listens: 127.0.0.1
+ok      Speech recognition runs: Languages/whisper-fastapi/mlx_whisper_fastapi.py, not changed since its start
+ok      Speech recognition writes: stt.log
+ok      Speech synthesis listens: 127.0.0.1
+ok      Speech synthesis runs: ai/tts-serve/impl/server_qwen3TTS_mlx.py, not changed since its start
+ok      Speech synthesis writes: tts.log
+FAILED  Inference listens: *
+ok      Inference runs: /Applications/Ollama.app/Contents/Resources/ollama, not changed since its start
+ok      success: no trace
+ok      recognition, refused (422): no trace
+ok      recognition, damaged recording: no trace
+ok      recognition, abandoned: no trace
+ok      synthesis, refused (422): no trace
+ok      synthesis, damaged reference voice: no trace
+ok      synthesis, abandoned before the answer: no trace
+ok      synthesis, abandoned within the answer: no trace
+ok      Searched: 5056 new bytes in stt.log
+ok      Searched: 1080 new bytes in tts.log
+        Searched: new files in data
+        Searched: new files in /private/tmp
+        Searched: new files in tmp
+Not covered: failures inside the models, memory, swap, backups, other computers.
+At least one check FAILED.

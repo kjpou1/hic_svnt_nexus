@@ -1,6 +1,6 @@
 # Agent harness engineering — study progress
 
-**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1, device audio and the Lab, was added afterwards to sections 1, 6, 9, 10, 11 and 13. It was **accepted and closed on 2026-12-28**, at `1631f5f`. It raises no maturity: the voice pipeline does not exist yet.
+**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1, device audio and the Lab, was added afterwards to sections 1, 6, 9, 10, 11 and 13. It was **accepted and closed on 2026-12-28**, at `1631f5f`. It raises no maturity: the voice pipeline does not exist yet. Checkpoint 04.2 added speech services to sections 5, 6, 11 and 13: 04.2a was **accepted** at `622b93b`, and 04.2b, the Lab and measurements, **awaits its review.** It raises no maturity either.
 
 It connects what we study with what Nexus really does. It is **not the product roadmap**: priorities are in the [Milestone 03 specification](../specifications/milestone-03-inference.md#5-checkpoint-plan), and postponed work is in the [register](../roadmap/deferred-work.md). If they disagree with this document, they apply.
 
@@ -37,9 +37,9 @@ It connects what we study with what Nexus really does. It is **not the product r
 | 8 | [Persistent memory](#8-persistent-memory) | **Pending** | Not scheduled |
 | 9 | [Environment, permissions and sandbox](#9-environment-permissions-and-sandbox) | **Pending**, except local-only access | Before tools with side effects |
 | 10 | [Observability](#10-observability) | Validated within its approved scope | Stages for voice |
-| 11 | [Evaluation](#11-evaluation) | **Pending**; only experiments | 03.6, after voice |
+| 11 | [Evaluation](#11-evaluation) | **Pending**; only experiments and one benchmark | 03.6, after voice |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not scheduled |
-| 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Speech services (04.2), first part in review |
+| 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Review of 04.2b, then the pipeline (04.3) |
 
 **In one sentence:** Nexus has a sound engine for one pass, which either executes one skill or asks one model. It is not yet an agent that decides, acts and observes repeatedly.
 
@@ -86,6 +86,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Sources:** book, chapter 4, *Talking to Claude* [title]; course, section 3, lessons 15, 17 and 18 [curriculum].
 - **Nexus:** the contract in [inference.py](../../src/hic_svnt_nexus/harness/inference.py), and the native adapter in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py).
 - **Study:** Teachable Moments [02](Nexus-Teachable-Moment-02-Raw-Inference.md) to [05](Nexus-Teachable-Moment-05-Ollama-Adapter.md); [EXP-001](experiments/EXP-001-Local-Model-Comparison.md) and [EXP-003](experiments/EXP-003-Request-Translation-and-NDJSON-Framing.md) to [EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md); ADRs [0003](../adr/0003-inference-configuration-and-secret-management.md) and [0004](../adr/0004-inference-provider-contract.md).
+- **The same principle for speech:** [voice/speech.py](../../src/hic_svnt_nexus/voice/speech.py) is a contract without a provider in it, and the shared exchange with a service moved out of the Ollama adapter to [exchange.py](../../src/hic_svnt_nexus/inference/exchange.py). HTTP libraries log on their own before an adapter can judge an answer, so their logs are discarded.
 - **Evidence:** `test_inference_contract.py`, `test_ollama_*.py` with captured responses, and live use with Ollama on one computer.
 - **Remaining:** a second provider, which would test whether the contract is neutral ([D6](../roadmap/deferred-work.md#d6-additional-adapters)), and services on other computers ([D8](../roadmap/deferred-work.md#d8-inference-beyond-this-computer)).
 
@@ -95,6 +96,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Sources:** book, chapter 7, *Concurrent Tool Execution* [read], which is about tools within one run and has no counterpart here; chapter 3, *State* [read]. Course: unverified. **Leases of resources: unverified in both;** the pattern is established elsewhere, see the [note](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md#11-where-these-ideas-come-from).
 - **Nexus:** leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py), admission in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py), and [supervisor.py](../../src/hic_svnt_nexus/core/supervisor.py). Time-limited loans of a device, in [session.py](../../src/hic_svnt_nexus/devices/wyoming/session.py) and [loan.py](../../src/hic_svnt_nexus/devices/wyoming/loan.py).
 - **Study:** **[Teachable Moment 08: ownership, borrowing and leasing](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md)**; [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md), [EXP-010](experiments/EXP-010-Device-Audio.md); ADRs [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and [0007](../adr/0007-lending-devices-to-experiments.md).
+- **One GPU for three models:** in a single trial of [EXP-011](experiments/EXP-011-Speech-Services.md), speech synthesis took about four times as long while Ollama generated. Admission in Nexus cannot prevent that.
 - **Evidence:** `test_ollama_limits.py`, `test_conversations.py`, `test_device_loan.py`, `test_lab_api.py`, and [four overlapping live runs](Nexus-Teachable-Moment-07-Observability.md#overlap-calculated-from-the-records).
 - **Remaining:** [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
 
@@ -139,7 +141,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 
 - **Principle:** tests show that the harness works. Only an evaluation shows whether the assistant is good.
 - **Sources:** course, `verification_scripts` and optimization loop `09-04` [file]. Book: unverified.
-- **Nexus:** **incomplete.** `evals/` is empty. The experiments measured models and timing by hand; they are no repeatable evaluation. Nor is the Lab: it shows how something behaves once.
+- **Nexus:** **incomplete.** `evals/` is empty. The experiments measured models and timing by hand; they are no repeatable evaluation. Nor is the Lab: it shows how something behaves once. The benchmark of speech services in [EXP-011](experiments/EXP-011-Speech-Services.md) is the first that is repeatable: fixed inputs with checksums, a measure for word errors, and recorded versions. Its full run is pending, and it uses synthetic voices only.
 - **Study:** [EXP-001](experiments/EXP-001-Local-Model-Comparison.md), [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md).
 - **Evidence:** none about the quality of answers or routing.
 - **Remaining:** the small reproducible set is required for Milestone 03 (03.6); see [D3](../roadmap/deferred-work.md#d3-evaluation-harness).
@@ -156,10 +158,10 @@ It connects what we study with what Nexus really does. It is **not the product r
 
 - **Principle:** voice is another way into the same harness, not a second harness.
 - **Sources:** unverified; no lesson or chapter about voice is known.
-- **Nexus:** the link to a device is validated: [devices/wyoming/](../../src/hic_svnt_nexus/devices/wyoming/) connects, reconnects, plays sounds, matches their acknowledgements and recovers. Audio of the microphone is measured and discarded. The [Lab](../../src/hic_svnt_nexus/lab/README.md) exercises all of it. Contracts and adapters for speech recognition and synthesis exist ([voice/speech.py](../../src/hic_svnt_nexus/voice/speech.py), 04.2a), and await their review. **Nothing uses them yet, and the path to the harness does not exist.**
-- **Study:** [Milestone 01 validation](../specifications/milestone-01-validation.md); [EXP-010](experiments/EXP-010-Device-Audio.md), on turn-taking and acknowledgement; [EXP-009](experiments/EXP-009-Voice-Design-Measurements.md), on the speech services.
-- **Evidence:** `test_wyoming_*.py`, and a physical Donkey in Milestones [01](../specifications/milestone-01-validation.md) and [02](../specifications/milestone-02-validation.md).
-- **Remaining:** speech services (04.2, [design](../specifications/milestone-04-speech-services.md) approved), conversation (04.3), and records (04.4), all in the [specification](../specifications/milestone-04-voice.md#11-checkpoints); also [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3).
+- **Nexus:** the link to a device is validated: [devices/wyoming/](../../src/hic_svnt_nexus/devices/wyoming/) connects, reconnects, plays sounds, matches their acknowledgements and recovers. Audio of the microphone is measured and discarded. The [Lab](../../src/hic_svnt_nexus/lab/README.md) exercises all of it. Contracts and adapters for speech recognition and synthesis are accepted ([voice/speech.py](../../src/hic_svnt_nexus/voice/speech.py), 04.2a). The Lab tries each alone, with synthetic speech (04.2b, awaiting review). **No microphone is connected to them, and the path to the harness does not exist.**
+- **Study:** [Milestone 01 validation](../specifications/milestone-01-validation.md); [EXP-010](experiments/EXP-010-Device-Audio.md), on turn-taking and acknowledgement; [EXP-009](experiments/EXP-009-Voice-Design-Measurements.md) and [EXP-011](experiments/EXP-011-Speech-Services.md), on the speech services. **A recognizer always answers:** Whisper turned silence into "Thank you."
+- **Evidence:** `test_wyoming_*.py`, `test_speech_*.py`, and a physical Donkey in Milestones [01](../specifications/milestone-01-validation.md) and [02](../specifications/milestone-02-validation.md).
+- **Remaining:** the review of 04.2b, its full benchmark and the privacy gate ([specification](../specifications/milestone-04-speech-services.md)), conversation (04.3), and records (04.4), all in the [specification](../specifications/milestone-04-voice.md#11-checkpoints); also [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3).
 
 ## Maintaining this document
 
