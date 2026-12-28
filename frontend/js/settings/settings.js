@@ -32,7 +32,10 @@ let unavailable = "Loading the settings…";
 let voices = [];
 /** What was edited and not saved, by path. `null` means that the default applies. */
 const drafts = new Map();
-/** The file on which the first draft was based, to notice changes by an editor. */
+/**
+ * The file on which the drafts are based. It is what a save sends, and not the latest one:
+ * otherwise a change that somebody made meanwhile would be replaced without being noticed.
+ */
 let draftedOn = null;
 let busy = false;
 /** Counts actions, so that an older answer of the poll cannot replace a newer one. */
@@ -324,19 +327,22 @@ function explainFailure(error) {
   return error.message;
 }
 
+/** Return whether the state is now the latest one. */
 async function refresh() {
   const before = actions;
   try {
     const [next, names] = await Promise.all([getSettings(), getVoices()]);
-    if (busy || before !== actions) return;
+    if (busy || before !== actions) return false;
     voices = names;
     accept(next);
+    return true;
   } catch (error) {
-    if (busy || before !== actions) return;
+    if (busy || before !== actions) return false;
     // Drafts are kept, for the case that Nexus is only being restarted.
     state = null;
     unavailable = explainFailure(error);
     render();
+    return false;
   }
 }
 
@@ -354,7 +360,9 @@ function showProblems(error, sent) {
     return "Nexus did not answer. Whether anything was saved or activated is not known; the page shows it as soon as Nexus answers.";
   }
   if (error.detail?.code === "file_changed") {
-    return "Nothing was done, because the file has changed meanwhile. Check the values, and try again.";
+    return sent
+      ? "Nothing was saved, because the file has changed since you began to edit. The values saved now are shown beside yours. Press Save again to replace them, or Discard to keep them."
+      : "Nothing was done, because the file has changed meanwhile. Check the values, and try again.";
   }
   const general = [];
   for (const { path, reason } of error.detail?.problems ?? []) {
@@ -404,17 +412,20 @@ async function act(work, sent = null) {
   render();
   let text;
   let failed = false;
+  let changed = false;
   try {
     const answer = await work();
     // Only what was sent: somebody may have gone on typing.
     for (const [path, value] of sent ?? []) if (same(drafts.get(path), value)) drafts.delete(path);
-    draftedOn = answer.state.file;
+    // A reload says nothing about the drafts, so they stay based on what they were.
+    if (sent) draftedOn = answer.state.file;
     state = answer.state;
     text = describeResult(answer);
     failed = Boolean(answer.problem);
   } catch (error) {
     text = showProblems(error, sent);
     failed = true;
+    changed = error.detail?.code === "file_changed";
   }
   busy = false;
   actions += 1;
@@ -422,12 +433,18 @@ async function act(work, sent = null) {
   setText(result, text);
   result.classList.toggle("error", failed);
   if (sent) [...rows.values()].find(({ error }) => error.textContent)?.root.scrollIntoView({ block: "center" });
-  if (text.startsWith("Nothing was done") || text.startsWith("Nexus did not")) refresh();
+  if (changed || text.startsWith("Nexus did not")) {
+    // Only now are the other values on the page, so another save replaces them knowingly.
+    if ((await refresh()) && changed && sent) {
+      draftedOn = state.file;
+      render();
+    }
+  }
 }
 
 function save(reload) {
   const sent = [...drafts];
-  act(() => saveSettings(state.file, Object.fromEntries(sent), reload), sent);
+  act(() => saveSettings(draftedOn, Object.fromEntries(sent), reload), sent);
 }
 
 buttons.save.addEventListener("click", () => save(false));

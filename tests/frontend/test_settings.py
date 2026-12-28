@@ -183,6 +183,26 @@ async def test_editor_and_draft(view: SettingsPage) -> None:
     await view.expect_enabled("Reload")
 
 
+async def test_stale_draft_replaces_nothing_unnoticed(view: SettingsPage) -> None:
+    row = view.row("voice.listening.end_silence")
+    await view.end.fill("0.6")
+    view.replace("= 0.8 ", "= 0.7 ")
+    # The page knows the new file, but the draft is still based on the old one.
+    await expect(view.page.locator("#settings-elsewhere")).to_be_visible()
+    await view.button("Reload").click()  # This must not make the draft look recent.
+    await expect(view.result).to_contain_text("as revision 2")
+    await view.button("Save").click()
+    await expect(view.result).to_contain_text("the file has changed since you began to edit")
+    assert view.config.read_text() == CONFIG.replace("= 0.8 ", "= 0.7 ")
+    await expect(view.end).to_have_value("0.6")
+    await expect(row).to_contain_text("saved: 0.7 s")
+
+    await expect(view.page.locator("#settings-elsewhere")).to_be_hidden()
+    await view.button("Save").click()  # Now with the other value in view.
+    await expect(view.result).to_have_text("Saved.")
+    assert view.config.read_text() == CONFIG.replace("= 0.8 ", "= 0.6 ")
+
+
 async def test_refused_values(view: SettingsPage) -> None:
     await view.end.fill("9")
     await view.button("Save").click()  # The browser knows the limit.
