@@ -53,6 +53,9 @@ DeviceId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]*$", ma
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+# For one exchange with a speech service. The device itself gives up after 30 s.
+MAX_SPEECH_TIMEOUT = 60.0
+SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_nan=False)]
 # Single underscores only: "__" separates the parts of an environment variable.
 ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
 EnvVarName = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]*$")]

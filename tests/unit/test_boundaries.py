@@ -44,6 +44,37 @@ def test_protocol_utilities_depend_on_the_standard_library_only() -> None:
             assert module.split(".")[0] in sys.stdlib_module_names, f"{file.name} imports {module}"
 
 
+def nexus_modules(path: str) -> set[str]:
+    target = PACKAGE / path
+    files = [target] if target.is_file() else list(target.rglob("*.py"))
+    assert files
+    modules = {module for file in files for module in imported_modules(file)}
+    return {module for module in modules if module.startswith("hic_svnt_nexus.")}
+
+
+def test_audio_formats_depend_on_nothing_and_speech_only_on_them() -> None:
+    assert nexus_modules("core/audio.py") == set()
+    assert nexus_modules("voice/speech.py") == {"hic_svnt_nexus.core.audio"}
+
+
+def test_speech_adapters_know_neither_devices_nor_the_harness() -> None:
+    allowed = (
+        "hic_svnt_nexus.voice.speech",
+        "hic_svnt_nexus.core.audio",
+        "hic_svnt_nexus.core.config",
+        "hic_svnt_nexus.inference.",
+    )
+    for path in ("inference/speech.py", "inference/stt", "inference/tts"):
+        assert all(module.startswith(allowed) for module in nexus_modules(path)), path
+
+
+def test_only_the_runtime_knows_the_speech_adapters() -> None:
+    adapters = ("hic_svnt_nexus.inference.stt.", "hic_svnt_nexus.inference.tts.")
+    for file in PACKAGE.rglob("*.py"):
+        if file != PACKAGE / "core/runtime.py":
+            assert not any(m.startswith(adapters) for m in imported_modules(file)), f"{file}"
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)

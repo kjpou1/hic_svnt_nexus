@@ -6,6 +6,11 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal, Protocol
 
+from hic_svnt_nexus.core.audio import (
+    MAX_REPLY_SECONDS,  # noqa: F401 -- part of these contracts too
+    SPEECH_FORMAT,  # noqa: F401 -- part of these contracts too
+    AudioFormat,
+)
 from hic_svnt_nexus.core.config import DeviceConfig
 
 
@@ -68,25 +73,6 @@ class LoanEndedError(DeviceError):
     def __init__(self, reason: LoanEnd) -> None:
         super().__init__(f"the device is no longer borrowed: {reason}")
         self.reason: LoanEnd = reason
-
-
-@dataclass(frozen=True, slots=True)
-class AudioFormat:
-    """PCM audio format."""
-
-    rate: int
-    width: int
-    channels: int
-
-    @property
-    def bytes_per_second(self) -> int:
-        return self.rate * self.width * self.channels
-
-
-SPEECH_FORMAT = AudioFormat(rate=16_000, width=2, channels=1)
-"""The format of the audio in every voice request."""
-
-MAX_REPLY_SECONDS = 60.0
 
 
 @dataclass(frozen=True, slots=True)
