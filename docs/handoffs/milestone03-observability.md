@@ -1,6 +1,6 @@
 # Handoff: Milestone 03, observability (stage 03.2B.5)
 
-Written 2026-12-28 for whoever reviews checkpoint 03.2B.5D, and afterwards continues with voice. Read `AGENTS.md` first, then sections 6.6 to 6.9 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
+Written 2026-12-28 for the acceptance of checkpoint 03.2B.5D, and for whoever continues with voice afterwards. Read `AGENTS.md` first, then sections 6.6 to 6.9 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
 
 ## Where things stand
 
@@ -9,11 +9,11 @@ Written 2026-12-28 for whoever reviews checkpoint 03.2B.5D, and afterwards conti
 | 03.2B.5A | One record for each request | Accepted after independent review and one correction |
 | 03.2B.5B | Optional local file, JSON Lines | Accepted 2026-12-28 after independent review and corrections |
 | 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Accepted 2026-12-28 after a live demonstration, independent review and corrections |
-| 03.2B.5D | Local Activity View | **Implemented 2026-12-28; page approved by Kenneth; awaiting independent source-code review** |
+| 03.2B.5D | Local Activity View | **Implemented 2026-12-28; page approved by Kenneth; reviewed independently and corrected; awaiting final acceptance** |
 
 Kenneth accepted B and C with the corrections in `dc1911c`; see the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5b-and-032b5c).
 
-**Do not merge yet.** The whole stage is merged into `main` after checkpoint D has been reviewed and accepted. Until then, `feature/observability` and its worktree stay active.
+**Do not merge yet.** The whole stage is merged into `main` after Kenneth has accepted checkpoint D. Until then, `feature/observability` and its worktree stay active.
 
 ## How it fits together
 
@@ -52,18 +52,24 @@ observability/activity.py    reads the files back, for the Activity page
 
 | Kind | Result |
 | --- | --- |
-| Automated, 2026-12-28 | Ruff and Pyright without findings; 1154 standard tests; 234 browser tests on Chromium, Firefox and WebKit, both with checkpoint D |
+| Automated, 2026-12-28 | Ruff and Pyright without findings; 1161 standard tests; 243 browser tests on Chromium, Firefox and WebKit, both with checkpoint D |
 | Live, by Kenneth, 2026-12-28 | Ten requests with the log, and five with the file and LangSmith; see [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md) |
 | **Not run** | Physical devices; failures against the real LangSmith; Raspberry Pi and Linux |
 | Source-code review | Independent review by ChatGPT, 2026-12-28, up to `0de1732`: sound architecture, three findings (two P2, one P3), all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c). It was static; the reviewer ran no tests and contacted no external service |
 | LangSmith after the corrections | Kenneth reported on 2026-12-28 that it works again with the local configuration. The demonstration with five requests was not repeated |
-| Source-code review of checkpoint D | **Outstanding** |
+| Source-code review of checkpoint D | Independent review by ChatGPT, 2026-12-28, at `0bf8fc2`: satisfactory, with three findings about correctness, all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5d). It was static; the reviewer ran no tests and contacted no external service. The corrections were not reviewed independently |
 
 ## Findings of the review
 
 1. **Writer lifecycle (P2):** a thread could wait forever if the queue was full when Nexus stopped. It now ends after its destination returns.
 2. **Isolation of the network (P2):** a proxy named by the environment could have carried traces past the isolation of the tests. The exporter now ignores the environment. **Keep `trust_env` off** when changing it.
 3. **Bounds of the storage (P3):** a line larger than a whole file is now refused before any file is touched.
+
+For checkpoint D:
+
+1. **Token coverage:** input and output now each say how many calls they are based on.
+2. **Damaged records:** the reader has the writer's bounds for numbers, and a log with only damaged records is not called empty.
+3. **Timeline groups:** refused requests stay visible, but no longer keep a group open.
 
 ## Where to look in the code
 
@@ -90,7 +96,7 @@ Sections [6.6](../specifications/milestone-03-inference.md#limitations), 6.7 and
 
 ## Checkpoint 03.2B.5D — Local Activity View
 
-**Implemented on 2026-12-28, awaiting independent source-code review.** Kenneth approved the visual design and functionality of the page on the same day; the checkpoint itself is not accepted yet. The contract, limitations and evidence are in [section 6.9](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view). Analysis over longer periods, a database and cost projections stay deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs).
+**Implemented on 2026-12-28, awaiting final acceptance.** Kenneth approved the visual design and functionality of the page on the same day. The contract, limitations and evidence are in [section 6.9](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view). Analysis over longer periods, a database and cost projections stay deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs).
 
 | The design left open | Decided |
 | --- | --- |

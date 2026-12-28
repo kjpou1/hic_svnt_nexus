@@ -169,8 +169,30 @@ async def test_summary_shows_verified_values_and_their_basis(open_activity: Open
     # The failed call reported 1,200 and 40 more, but in an invalid stream.
     await expect(tokens).to_contain_text("4,800 in")
     await expect(tokens).to_contain_text("160 out")
-    await expect(tokens).to_contain_text("From 4 of 5 model calls")
+    await expect(tokens).to_contain_text("Each from 4 of 5 model calls")
     await expect(cache).to_contain_text("75%")
+
+
+async def test_token_coverage_is_shown_for_each_count(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    usages = [TokenUsage(100, None), TokenUsage(100, None), TokenUsage(None, 7)]
+    activity = await open_activity(
+        [
+            run(f"aaaa000{n}", now, 3, model_call=replace(CALL, reported=replace(REPORT, usage=u)))
+            for n, u in enumerate(usages)
+        ]
+    )
+    # No call reported both.
+    tokens = activity.summary.nth(3)
+    await expect(tokens).to_contain_text("Input from 2, output from 1 of 3 model calls")
+
+
+async def test_largest_duration_can_be_shown(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    activity = await open_activity([run("aaaa0000", now, 2.0**53)])
+    await expect(activity.bars).to_have_count(1)
+    await activity.rows.click()
+    await expect(activity.detail).to_contain_text("Measured by Nexus")
 
 
 async def test_unknown_values_are_not_shown_as_zero(open_activity: Opener) -> None:
@@ -348,6 +370,14 @@ async def test_states_without_data(open_activity: Opener) -> None:
     await activity.refresh()
     await expect(activity.rows).to_have_count(7)
     await expect(state).to_be_hidden()
+
+
+async def test_only_damaged_records_are_reported(open_activity: Opener) -> None:
+    activity = await open_activity()
+    activity.file.write_text("{\n", encoding="utf-8")
+    await activity.refresh()
+    state = activity.page.locator("#activity-state")
+    await expect(state).to_contain_text("Only damaged records were found")
 
 
 async def test_disabled_storage_is_explained(open_activity: Opener) -> None:

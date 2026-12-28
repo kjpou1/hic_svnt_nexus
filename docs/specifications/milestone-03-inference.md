@@ -91,7 +91,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoints A, B and C accepted; D, a local activity view, implemented and awaiting independent source-code review. See sections 6.4 and 6.6 to [6.9](#69-checkpoint-032b5d--local-activity-view) |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoints A, B and C accepted; D, a local activity view, implemented, reviewed independently and corrected, and awaiting final acceptance. See sections 6.4 and 6.6 to [6.9](#69-checkpoint-032b5d--local-activity-view) |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest, enhanced context management, is postponed until after voice interaction |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
@@ -101,7 +101,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
 1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: accepted on 2026-12-28; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
-2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoints A, B and C are accepted. Checkpoint D, [Local Activity View](#69-checkpoint-032b5d--local-activity-view), was added by Kenneth on 2026-12-28; it is implemented and awaits independent source-code review. The follow-up issues #5, #6 and #7 are still open.
+2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoints A, B and C are accepted. Checkpoint D, [Local Activity View](#69-checkpoint-032b5d--local-activity-view), was added by Kenneth on 2026-12-28; it is implemented, reviewed independently and corrected, and awaits final acceptance. The follow-up issues #5, #6 and #7 are still open.
 3. **Then: enhanced context management**, beyond the basic selection in step 1. Postponed; see below.
 
 **Changed by Kenneth on 2026-12-28:** after observability, including checkpoint D, the next priority is end-to-end voice interaction with the physical Donkey devices, including speech recognition and speech synthesis. It is outside the scope of this milestone ([section 9](#9-out-of-scope)) and needs its own specification. Enhanced context management and evaluation (03.6) come after it. **Their requirements are unchanged, and Milestone 03 is not complete without them.** They are kept in [D2](../roadmap/deferred-work.md#d2-advanced-context-management) and [D3](../roadmap/deferred-work.md#d3-evaluation-harness).
@@ -484,7 +484,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are [accepted](#closure-record-for-032b5b-and-032b5c) too. Checkpoint D, [Local Activity View](#69-checkpoint-032b5d--local-activity-view), is implemented and awaits independent source-code review. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are [accepted](#closure-record-for-032b5b-and-032b5c) too. Checkpoint D, [Local Activity View](#69-checkpoint-032b5d--local-activity-view), is implemented, reviewed independently and corrected, and awaits final acceptance. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -1286,7 +1286,7 @@ Kenneth Pouncey accepted both checkpoints on 2026-12-28, including the three cor
 
 ## 6.9 Checkpoint 03.2B.5D — Local Activity View
 
-Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved the visual design and functionality of the page on the same day. **The independent source-code review is outstanding, and the checkpoint is not accepted yet.** Until both are done, nothing is merged into `main`. A page of the frontend shows recent requests from the files of [section 6.7](#67-checkpoint-032b5b--stored-records). It needs neither LangSmith nor the internet, and adds no dependency. The form of the records, the writer and the harness are unchanged.
+Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved the visual design and functionality of the page on the same day. It was [reviewed independently and corrected](#independent-review-of-032b5d). **Kenneth's final acceptance is outstanding.** Until then, nothing is merged into `main`. A page of the frontend shows recent requests from the files of [section 6.7](#67-checkpoint-032b5b--stored-records). It needs neither LangSmith nor the internet, and adds no dependency. The form of the records, the writer and the harness are unchanged.
 
 ### API
 
@@ -1300,22 +1300,22 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 
 | Field | Content |
 | --- | --- |
-| `storage` | `ok`, `empty`, `disabled` or `unavailable` |
+| `storage` | `ok`, `empty`, `damaged` (there are lines, but no readable record), `disabled` or `unavailable` |
 | `summary` | Counts, averages and token totals, each with the number of requests or calls behind it |
 | `coverage` | What was read, as opposed to what was asked for; see below |
 | `models` | All names in the records that were read |
 | `matching`, `requests` | How many match, and the newest 200 of them, each with its `group` |
 
 - **Unknown is never zero.** A total or average without any known value is `null`.
-- **Tokens** come only from verified usage. The cache hit rate uses only calls that reported both input and cached input.
+- **Tokens** come only from verified usage. The page shows for each count how many calls it is based on, because these need not be the same calls. The cache hit rate uses only calls that reported both input and cached input.
 - **Completion rate:** completed requests among all, including cancelled and refused ones. Decided by Kenneth.
 - **First text** in the summary and the table counts from the start of the request, so it includes routing. The record counts from the start of the model call.
-- **Groups:** a group ends when nothing has been running for 30 s. What counts is the end of the longest request so far, not the distance between two starts. Groups are formed before filtering, so a filter does not divide them.
+- **Groups:** a group ends when nothing has been running for 30 s. What counts is the end of the longest request so far, not the distance between two starts. Refused requests never ran, so they are shown in a group but do not keep it open; during inactivity, they form groups of their own. Groups are formed before filtering, so a filter does not divide them.
 
 ### Reading
 
 - At most 2000 records, 4 MB and 64 files, newest first. All files are opened before any is read, and recognized by their identity, so a rotation meanwhile neither repeats nor loses records.
-- Damaged lines are skipped and counted. A last line without an end is ignored, because it may still be being written.
+- Damaged lines are skipped and counted. Numbers outside the bounds of the writer, and more cached than total input, count as damage. A last line without an end is ignored, because it may still be being written.
 - **One thread at most.** It is a daemon, like the writer's. Everyone who asks meanwhile shares its result, for at most 2 s. If the disk does not answer, they are told `unavailable`, and no further thread begins until this one has ended.
 - **Coverage:** `limited` says that older records exist which were not read, `complete_from` from when on nothing is missing, and `covers_period` whether the selected period is complete all the same. The page shows the selected period and the data that was read separately, and warns if the period is incomplete.
 
@@ -1354,7 +1354,26 @@ The scripts of the frontend are now in one folder for each page, and `shared/`, 
 | A read at the limit of 2000 records | 21 ms in the thread and 4 ms in the event loop, measured once on the development computer |
 | Visual design and functionality | Approved by Kenneth, 2026-12-28 |
 | Real records, a real model, physical devices | Not used in the checks by Claude |
-| Independent source-code review | Outstanding |
+| Independent source-code review | Three findings, corrected; see [below](#independent-review-of-032b5d) |
+
+### Independent review of 03.2B.5D
+
+ChatGPT reviewed the source code at `0bf8fc2580f42954ec45fe1028c1fa0f27ce2570`, as reported by Kenneth on 2026-12-28. **The review was static:** the reviewer ran no tests and contacted no external service. It found the architecture, visual design, access restrictions, limits of resources and the refresh lifecycle satisfactory, and three points to correct:
+
+| Finding | Correction | Evidence |
+| --- | --- | --- |
+| **Token coverage.** The page showed the smaller of two numbers of calls as if the same calls had reported input and output | Each count has its own coverage | A browser test in which no call reported both |
+| **Damaged records.** Numbers beyond the bounds of the writer were accepted and could distort totals. A log with only damaged records looked empty | The reader has the writer's bounds, and refuses more cached than total input, as the contract of providers does. `storage` can be `damaged`, which the page explains | Tests at and beyond the bounds, for totals, and for both states |
+| **Timeline groups.** A refused request extended the time in which something ran, and could connect runs across 30 s of inactivity | Only runs keep a group open. Refused requests stay visible | Tests with refused requests between, after and without runs |
+
+The tests for the three findings failed with the reviewed code and pass with the corrections. The test that the page can show the longest accepted duration was added as a safeguard, and passed before as well.
+
+| Check with the corrections, 2026-12-28 | Result |
+| --- | --- |
+| Ruff lint and format, Pyright, also for the browser tests | No findings |
+| Standard tests | 1161 passed, with the two known warnings |
+| Browser tests | 243 passed on Chromium, Firefox and WebKit |
+| Review of the corrections themselves | Not done independently |
 
 ## 7. Later design constraints — not yet detailed contracts
 

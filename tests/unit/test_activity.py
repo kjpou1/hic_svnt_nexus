@@ -141,6 +141,59 @@ def test_damaged_lines_are_skipped_and_counted(path: Path) -> None:
     assert reading.skipped_lines == len(wrong)
 
 
+def changed(stored: dict[str, Any], keys: str, value: object) -> bytes:
+    """Return the line of ``stored`` with another value at ``keys``, separated by dots."""
+    copy = json.loads(json.dumps(stored))
+    *parents, last = keys.split(".")
+    target = copy
+    for key in parents:
+        target = target[key]
+    target[last] = value
+    return json.dumps(copy).encode() + b"\n"
+
+
+SECONDS = "measured_by_nexus.seconds"
+INPUT = "model_call.reported_by_service.verified_usage.input_tokens"
+CACHED = "model_call.reported_by_service.verified_usage.cached_input_tokens"
+
+
+@pytest.mark.parametrize("keys", [SECONDS, INPUT, "model_call.measured_by_nexus.history_turns"])
+def test_numbers_have_the_bounds_of_the_writer(path: Path, keys: str) -> None:
+    stored = to_json(run(1), NAMES, NOW)
+    path.write_bytes(changed(stored, keys, 2**53) + changed(stored, keys, 2**53 + 2))
+    reading = read_records(path, 4)
+    assert (len(reading.records), reading.skipped_lines) == (1, 1)
+    # The largest duration ends after the last date that Python knows.
+    assert summarize(reading, "all", None, None, NOW).matching == 1
+
+
+def test_implausible_numbers_do_not_reach_the_totals(path: Path) -> None:
+    stored = to_json(run(1, model_call=with_usage(TokenUsage(100, 10, 60))), NAMES, NOW)
+    path.write_bytes(
+        line(run(2, seconds=2, model_call=with_usage(TokenUsage(50, 5, 10))))
+        + changed(stored, SECONDS, 1e308) * 2
+        + changed(stored, INPUT, 10**30)
+        # More than the whole input, so the hit rate would exceed 100 %.
+        + changed(stored, CACHED, 101)
+    )
+    result = summarize(read_records(path, 4), "all", None, None, NOW)
+    assert result.summary is not None
+    assert result.coverage is not None
+    assert result.coverage.skipped_lines == 4
+    assert (result.summary.total, result.summary.duration.seconds) == (1, 2)
+    assert (result.summary.input.tokens, result.summary.cache_hit_rate) == (50, 0.2)
+
+
+def test_only_damaged_records_are_not_an_empty_log(path: Path) -> None:
+    path.write_bytes(b"{\n{\n")
+    result = summarize(read_records(path, 4), "all", None, None, NOW)
+    assert result.storage == "damaged"
+    assert result.coverage is not None
+    assert result.coverage.skipped_lines == 2
+    path.write_bytes(b"")
+    assert summarize(read_records(path, 4), "all", None, None, NOW).storage == "empty"
+
+
 def test_line_that_is_still_being_written_is_ignored(path: Path) -> None:
     path.write_bytes(line(run(1)) + line(run(2))[:50])
     reading = read_records(path, 4)
@@ -320,6 +373,18 @@ def test_group_ends_with_inactivity_and_not_with_distant_starts(path: Path) -> N
 def test_long_request_keeps_its_group_open_after_shorter_ones(path: Path) -> None:
     result = evaluate(path, run(2, 5, 1), run(1, 0, 100), run(3, 120, 1))
     assert groups(result) == [0, 0, 0]
+
+
+def test_refused_requests_do_not_extend_a_group(path: Path) -> None:
+    # Nothing ran between 1 and 40 s, although a request was refused in between.
+    result = evaluate(path, run(1, 0, 1), refusal(20), run(2, 40, 1))
+    assert groups(result) == [0, 0, 40]
+
+
+def test_refused_requests_after_inactivity_are_a_group_of_their_own(path: Path) -> None:
+    result = evaluate(path, run(1, 0, 1), refusal(31), refusal(50), run(2, 55, 1), refusal(56))
+    assert groups(result) == [0, 31, 31, 55, 55]
+    assert groups(evaluate(path, refusal(0), refusal(29), refusal(59))) == [0, 0, 59]
 
 
 def test_filters_do_not_divide_groups(path: Path) -> None:

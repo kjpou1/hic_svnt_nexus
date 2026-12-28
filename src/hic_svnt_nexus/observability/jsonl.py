@@ -54,7 +54,7 @@ _MODEL_OUTCOMES = (
 _GENERATED_ID = re.compile(r"[0-9a-f]{32}")
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Larger integers are no counts, and not every reader of JSON can represent them.
-_MAX_NUMBER = 2**53
+MAX_NUMBER = 2**53
 _QUEUE_SIZE = 1000
 _STOP_TIMEOUT = 2.0
 
@@ -160,7 +160,7 @@ def _number(value: object) -> int | float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     # Also false for NaN.
-    return value if 0 <= value <= _MAX_NUMBER else None
+    return value if 0 <= value <= MAX_NUMBER else None
 
 
 class LineSink(Protocol):

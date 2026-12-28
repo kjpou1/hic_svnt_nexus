@@ -23,9 +23,11 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationError,
+    model_validator,
 )
 
 from hic_svnt_nexus.core.config import JsonlConfig
+from hic_svnt_nexus.observability.jsonl import MAX_NUMBER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,8 +51,9 @@ OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
 
 Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
-Count = Annotated[int, Field(ge=0)]
-Seconds = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+# The bounds of the writer: whatever lies outside was not written by it.
+Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
+Seconds = Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)]
 
 
 # Stored records, as far as the view needs them. Fields that are not named here, such as
@@ -93,6 +96,14 @@ class Usage(_Stored):
     input_tokens: Count | None
     cached_input_tokens: Count | None
     output_tokens: Count | None
+
+    @model_validator(mode="after")
+    def _check_cached_input(self) -> Self:
+        # As in the contract of providers; otherwise a hit rate could exceed 100 %.
+        cached, total = self.cached_input_tokens, self.input_tokens
+        if cached is not None and total is not None and cached > total:
+            raise ValueError("cached input tokens must not exceed the input tokens")
+        return self
 
 
 class Timings(_Stored):
@@ -145,7 +156,7 @@ class StoredRun(_Stored):
     def ended_at(self) -> datetime:
         try:
             return self.started_at + timedelta(seconds=self.measured_by_nexus.seconds or 0)
-        except OverflowError:  # Only in a file that something else has written.
+        except OverflowError:  # Allowed by the bounds, but after the last possible date.
             return self.started_at
 
 
@@ -247,7 +258,8 @@ class ActivityRequest(BaseModel):
 
 
 class Activity(BaseModel):
-    storage: Literal["ok", "empty", "disabled", "unavailable"]
+    storage: Literal["ok", "empty", "damaged", "disabled", "unavailable"]
+    """``damaged``: there are lines, but none of them is a readable record."""
     summary: Summary | None = None
     coverage: Coverage | None = None
     models: list[str] = []
@@ -416,7 +428,7 @@ def summarize(
     # Records are stored when requests end, so this is where the part that was read begins.
     complete_from = min((record.recorded_at for record in records), default=None)
     return Activity(
-        storage="ok" if records else "empty",
+        storage="ok" if records else "damaged" if reading.skipped_lines else "empty",
         summary=_summary([record for _, record in selected]),
         coverage=Coverage(
             period_start=start,
@@ -446,15 +458,24 @@ def _groups(records: Sequence[StoredRun | StoredRefusal]) -> list[datetime]:
 
     A group ends when nothing has been running for ``GROUP_GAP``. Filters must not matter
     here: the time between two failures is no pause if something else was running.
+
+    Refused requests never ran, so they join a group but do not keep it open. During
+    inactivity, they form groups of their own, which no run joins.
     """
     groups: list[datetime] = []
     active_until: datetime | None = None
+    # The latest refused request, while the current group holds nothing else.
+    refused_at: datetime | None = None
     for record in reversed(records):
-        if active_until is None or record.started_at - active_until >= GROUP_GAP:
-            groups.append(record.started_at)
-        else:
-            groups.append(groups[-1])
-        active_until = max(active_until or record.ended_at, record.ended_at)
+        is_run = isinstance(record, StoredRun)
+        previous = active_until if is_run or refused_at is None else refused_at
+        begins = previous is None or record.started_at - previous >= GROUP_GAP
+        groups.append(record.started_at if begins else groups[-1])
+        if is_run:
+            active_until = max(active_until or record.ended_at, record.ended_at)
+            refused_at = None
+        elif begins or refused_at is not None:
+            refused_at = record.started_at
     groups.reverse()
     return groups
 

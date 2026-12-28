@@ -255,9 +255,17 @@ function outcomeCounts(summary) {
     .map((name) => ({ outcome: name, text: `${integer(summary[name])} ${name}` }));
 }
 
+/** Each count has its own coverage: equal numbers need not mean the same calls. */
+function tokenCoverage({ input, output, model_calls: calls }) {
+  if (!calls) return "No model calls";
+  const all = `of ${plural(calls, "model call")}`;
+  return input.calls === output.calls
+    ? `Each from ${integer(input.calls)} ${all}`
+    : `Input from ${integer(input.calls)}, output from ${integer(output.calls)} ${all}`;
+}
+
 function renderSummary({ summary }) {
-  const { input, output, cached_input: cached, model_calls: calls } = summary;
-  const reported = Math.min(input.calls, output.calls);
+  const { input, output, cached_input: cached } = summary;
   const metrics = [
     metric("Requests", integer(summary.total), outcomeCounts(summary)),
     metric("Completion rate", percent(summary.completion_rate), [
@@ -267,7 +275,7 @@ function renderSummary({ summary }) {
       { text: `First text after ${duration(summary.first_text.seconds)}` },
     ]),
     metric("Verified tokens", [[integer(input.tokens), "in"], [integer(output.tokens), "out"]], [
-      { text: calls ? `From ${integer(reported)} of ${plural(calls, "model call")}` : "No model calls" },
+      { text: tokenCoverage(summary) },
     ]),
     metric("Cache hit rate", percent(summary.cache_hit_rate), [
       { text: `${integer(cached.tokens)} tokens cached` },
@@ -349,6 +357,10 @@ const STATES = {
   empty: {
     title: "No requests recorded yet",
     text: "Requests appear here after they have ended. Ask something in the chat to see the first one.",
+  },
+  damaged: {
+    title: "Only damaged records were found",
+    text: "The files hold lines, but none of them is a readable record. New requests appear here as usual.",
   },
   unavailable: {
     title: "Activity cannot be read",

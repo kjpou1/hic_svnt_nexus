@@ -15,7 +15,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 
 | Item | Kind |
 | --- | --- |
-| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Accepted, checkpoints A to C; checkpoint D is implemented and awaits independent source-code review |
+| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Accepted, checkpoints A to C; checkpoint D is implemented, reviewed independently and corrected, and awaits final acceptance |
 | [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory; postponed until after voice interaction |
 | [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; postponed until after voice interaction |
 | [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
@@ -76,7 +76,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - Nothing compares records or evaluates them over time; see [D9](#d9-observability-dashboard-history-and-costs).
   - Nexus sees overlapping calls, but not whether the GPU computes them at the same time, nor Ollama's state. The follow-ups [F1 to F3](#follow-up-investigations) need this.
 - **Dependencies:** minimal integration (03.4).
-- **Reconsider:** checkpoint 03.2B.5D, [Local Activity View](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view), is implemented and awaits independent source-code review. Nothing else is authorized.
+- **Reconsider:** checkpoint 03.2B.5D, [Local Activity View](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view), is implemented, reviewed independently and corrected, and awaits final acceptance. Nothing else is authorized.
 - **Related:** [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md); [Teachable Moment 04, section 10](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#10-observability-value-without-unnecessary-overhead).
 
 ## D2. Advanced context management
@@ -186,7 +186,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D9. Observability: dashboard, history and costs
 
-- **Delivered on 2026-12-28, awaiting independent source-code review:** a minimal view of recent requests, as checkpoint 03.2B.5D, [Local Activity View](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view): totals, filters, a timeline of overlapping requests, and details of each. It reads the retained files, within limits.
+- **Delivered on 2026-12-28, reviewed independently and corrected, awaiting final acceptance:** a minimal view of recent requests, as checkpoint 03.2B.5D, [Local Activity View](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view): totals, filters, a timeline of overlapping requests, and details of each. It reads the retained files, within limits.
 - **Still deferred:**
   - history beyond the retained files, and a database such as SQLite;
   - trends, percentiles, comparisons between periods or models, and alerts;
