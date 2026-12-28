@@ -149,9 +149,12 @@ The browser tests are separate, because they need Playwright and its browsers. T
 
 ```bash
 uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
-uv run --group browser pytest tests/frontend                        # add -k chromium for one browser
+uv run --group browser pytest tests/frontend -k "not firefox"       # before each push
+uv run --group browser pytest tests/frontend                        # before a merge to main
 uv run --group browser pyright -p tests/frontend
 ```
+
+While working on a page, `-k chromium` is enough.
 
 On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
 
