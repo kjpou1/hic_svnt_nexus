@@ -1,12 +1,12 @@
 # Checkpoint 04.3: the first conversation
 
-**Status:** detailed design, 2026-12-28. Kenneth accepted its direction in principle, with [four decisions](#8-differences-and-decisions) that this version includes. **It awaits its independent review, and nothing is implemented.**
+**Status:** detailed design, 2026-12-28. The architectural review of `80f76d2` was positive. This version includes its [clarifications](#8-differences-and-decisions), among them the language of a turn, and **awaits its final approval. Nothing is implemented.**
 **Code baseline:** `922b81a`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md). Its sections 4 to 10 are approved and stay authoritative. This document only adds what they leave open, and [section 8](#8-differences-and-decisions) lists every difference.
 
 ## 1. Goal
 
-Kenneth says the wake word and "What time is it?" to the Donkey, and hears the answer. Everything else in 04.3 comes after that.
+Kenneth says the wake word and "What time is it?" to the Donkey, and hears the answer. After that come Italian and Spanish, and then everything else in 04.3.
 
 ```text
 Donkey ─> WyomingSession ─> VoicePipeline ─> listen() ─> STT ─> AgentEngine (voice) ─> TTS ─> play() ─> Donkey
@@ -24,7 +24,18 @@ Both come from existing evidence, and either would break "What time is it?".
 | **The wake word is part of the audio** | In [EXP-010](../learning/experiments/EXP-010-Device-Audio.md#5-part-c-with-a-person), 5 s of audio arrived within 4.2 s, so the first part is older than the request | A pause after the wake word ends listening before the question. Or the transcript is "Donkey, what time is it?", which the phrase router does not match as a whole. The model then answers that it does not know the time |
 | **"14:05" is spoken badly** | The skill answers `It is 14:05.`, and no such text has been synthesized yet | The answer is correct but hard to understand |
 
-The first is **measured before the pipeline is written**, with the experiment `listening`. If it is confirmed, the pipeline handles it, not the harness: endpointing ignores a measured lead-in, and a leading wake word, known from the request, is removed from the transcript. If it is not confirmed, neither is built. For the second, the Lab gets one sentence with a time, and Kenneth listens.
+The first is examined in two steps, because **a speech detector says that somebody speaks, and not what is said:**
+
+| | Shows | Does not show |
+|---|---|---|
+| **Before the gate:** `listening`, once with the wake word alone and once with a request after a pause | Whether the audio begins with something like speech, how long it lasts, and whether listening would end before the request | That this is the wake word. It may be its end, another voice or a noise |
+| **After the gate:** `live-recognition` | What Whisper understands there | |
+
+- If listening ends too early, endpointing ignores a lead-in of the measured length. This needs no knowledge of its content.
+- Only if transcripts really begin with the wake word, the pipeline removes it. The word is known from the request. This belongs to the channel, and not to the harness.
+- What is not confirmed is not built.
+
+For the second risk, the Lab gets one sentence with a time for each language, and Kenneth listens.
 
 ## 3. Components
 
@@ -39,7 +50,7 @@ The first is **measured before the pipeline is written**, with the experiment `l
 | `core/runtime.py`, `core/speech.py`, `core/config.py` | Activation, the second engine, ownership |
 | `devices/manager.py` | Passes the existing `on_voice_request` to its sessions |
 
-`harness/`, `inference/`, and the protocol code in `devices/wyoming/` do not change. The pipeline gets its parts as contracts: `SpeechToText`, `TextToSpeech`, `DetectorFactory`, an engine, and a function that creates a conversation.
+`inference/` and the protocol code in `devices/wyoming/` do not change. `harness/` gets four optional fields for the [language](#the-language-of-a-turn), and learns nothing about voice. The pipeline gets its parts as contracts: `SpeechToText`, `TextToSpeech`, `DetectorFactory`, an engine, and a function that creates a conversation.
 
 `Heard` contains why listening ended (`end_of_speech`, `limit` or `no_speech`), when the last voiced frame arrived, the seconds before and of speech, and the recording, which `repr` does not show.
 
@@ -57,7 +68,7 @@ worker:  wait for a request
 
 - **Nothing awaits after a request was answered.** `play`, `end_quietly` and `fail` close the request as their last act. A turn that then finishes without suspending cannot be cancelled by the worker that notices the closing.
 - **One deadline,** 25 s after the last voiced frame, spans STT, run and TTS. It is an `asyncio.timeout_at` in the turn, which consumes the run, and never spans a `yield` of the pipeline.
-- **Language:** the reply uses the detected language. Fixed texts of Nexus, which are answers of skills, failures and "unsupported", are English and are spoken as English.
+- **Language:** see [below](#the-language-of-a-turn).
 - **Conversation:** as approved. If the store has discarded it, `ConversationNotFoundError` leads to a new one, once.
 - **Obsolete turns, endings and limits:** the tables of [section 6](milestone-04-voice.md#6-a-turn), unchanged.
 - **Shutdown:** `NexusRuntime.stop()` first ends the turns, with 5 s, and then the supervisor. Today the supervisor cancels everything at once, so a turn could not send its `audio-stop` any more.
@@ -75,17 +86,51 @@ If it is uncertain whether earlier work has ended, the device gets the error rin
 | Nexus stops | Nothing is accepted any more |
 
 - **The state of a device outlives its worker:** the turn that is active, and whether requests are accepted. A crash closes the device first, then refuses a waiting request and cancels the active turn. The next worker accepts requests only after that turn has really ended. So a crash cannot lead to two turns either.
-- The handler may not send, because the reader calls it. It therefore gives the refusal to a small task that the pipeline owns, with the existing time limit for a message. A newer request closes the older one, so at most one refusal per device has something to send. A shutdown ends these tasks like the turns.
+- **Refusals are bounded, and not only harmless.** The handler may not send, because the reader calls it. So each device has **one refusal task at most, and one place** for the request that it has to refuse next:
+  - A request that arrives meanwhile takes the place of the one waiting there. That one was already closed by the session, so nothing is owed to it.
+  - The handler starts the task only if none exists. The task empties the place and ends. Each refusal has 5 s.
+  - If a refusal does not end, no second task is started. Requests then get no answer until the device gives up after its 30 s.
+  - For each device, there are thus never more than one worker, one turn, one waiting request, one refusal task and one waiting refusal, however many requests arrive. A shutdown ends the refusal tasks like the turns.
+
+### The language of a turn
+
+The language is detected by Whisper, and used in three places:
+
+```text
+Whisper "it" ─> pipeline: configured? ─> RunRequest.language ─> RunContext.language ─> GenerationPolicy: "Answer in Italian." ─> model
+                     │
+                     └─ words ─> PhraseRouter: Italian phrase ─> SkillCall(language="it") ─> DateTimeSkill ─> SkillResult.language
+                                                                                                                       │
+TTS <─ response.language, or else the detected one <─────────────────────────────── AssistantResponse.language <───────┘
+```
+
+**The contract changes, all optional.** Without them, everything behaves as today:
+
+| Type in `harness/` | New | Used by |
+|---|---|---|
+| `RunRequest`, and with it `RunContext` | `language: str \| None = None`, the language of the message if the client knows it | Generation, and any skill that needs it |
+| `GenerationPolicy` | `language_instructions: Mapping[str, str]`, empty by default. `build_request` adds the one for the language of the run to the system prompt | The voice engine |
+| `SkillResult` | `language: str \| None = None`, the language of its text | The engine |
+| `AssistantResponse` | `language: str \| None = None`, taken from the skill | The pipeline |
+
+- **Nothing here is about voice.** A messenger or a browser with a language setting could use the same fields. The browser chat sends none; the end of its stream gets one more field, which it ignores.
+- **For a skill, the phrase decides.** Who asks "Che ore sono?" gets an Italian answer, even if Whisper took it for Spanish, and in the browser too. No new routing: `PHRASES` gets Italian and Spanish rules, and each rule passes its language as an argument. The skill has its texts, names of days and months in a small table, and needs no `locale`.
+- **For the model, an instruction decides.** "In the language of the user" is not enough, because after two English turns the model may stay with English. Nexus cannot check whether the model obeys. `AssistantResponse.language` therefore stays empty for its answers, and TTS gets the detected language.
+- **Failures and "unsupported" are spoken in the language of the turn.** The harness already names them by code, so the pipeline has a small table of fixed sentences: seven codes and "unsupported", in three languages. The messages of the harness stay English. If a failure is caused before a language is known, there is only the error ring, as approved.
+- A language that is not configured ends the turn quietly, as approved. Nexus starts only with languages for which these texts exist: `en`, `it` and `es`.
+- The history is shared by all languages. Switching does not begin a new conversation, so a follow-up may refer to an answer in another language.
+- The detected language is written to `voice_turn`. It is one of the configured codes or "other".
 
 ### Length of a reply
 
 | | Approved before | Now, provisionally |
 |---|---|---|
-| Characters of a spoken reply | 1000 | **300** |
+| Characters of a spoken reply, **hard limit** | 1000 | **300** |
+| Characters, **preferred** | None | **About 100** |
 | Tokens for a voice answer | 200 | **80** |
-| Instruction | One to three sentences | One or two short sentences, no formatting |
+| Instruction | One to three sentences | One short sentence of about 100 characters, two if needed; no formatting |
 
-The contract of `TextToSpeech` keeps its 1000 characters.
+The contract of `TextToSpeech` keeps its 1000 characters. **The preferred length is only an instruction to the model,** which cannot count characters. Nothing is enforced or cut there, and the record contains the number of characters, so the instruction can be judged.
 
 **An answer is spoken completely or not at all.** Nexus never shortens it:
 
@@ -108,7 +153,7 @@ The complete run of EXP-011 has ten rounds. Seconds until the whole reply was sy
 
 - **Idle, 300 characters are confirmed:** about 4.3 s [estimate], far below both limits. This is the normal case, because the model has finished its answer before its synthesis begins.
 - **Under load, they are not confirmed.** Between the two measured lengths, 300 characters come to about 18 s or more [estimate], so some replies would end in `timeout` and the error ring. This needs somebody else's generation at the same time, such as a long answer in the browser chat.
-- About 200 characters would leave a margin under load too: at the slowest rate measured for 101 characters, they take 15 s [estimate]. **The review may prefer that.** This document keeps 300, as decided.
+- **The preferred length works in both cases:** 101 characters took 1.8 s idle and at most 7.8 s under load. This is why about 100 is the aim, and 300 only the limit.
 
 **How far this evidence goes:**
 
@@ -125,7 +170,7 @@ The run is kept as it is, and is not repeated for this reason.
 ```toml
 [voice]
 enabled = false               # true only after the privacy gate is confirmed
-languages = ["en", "it", "es"]
+languages = ["en", "it", "es"]  # until commit 3 only "en"
 
 [voice.vad]
 detector = "webrtc"
@@ -145,7 +190,7 @@ All borrow the device and use no harness.
 
 | Experiment | Chain | Reports | Needs the gate |
 |---|---|---|---|
-| **`listening`** | Wake word, detector, endpointing | When speech began and ended in the audio, length, reason, time until the decision, share of voiced frames | **No.** Audio stays in memory |
+| **`listening`** | Wake word, detector, endpointing | When something like speech began and ended in the audio, length, reason, time until the decision, share of voiced frames. **Not what was said** | **No.** Audio stays in memory |
 | **`live-recognition`** | The same, then STT | In addition: transcript, language, time | **Yes:** `voice.enabled` |
 | **`speaking`** | One fixed sentence, TTS, playback | Time to synthesize, result of the playback | No |
 
@@ -164,6 +209,8 @@ All borrow the device and use no harness.
 
 The history answers "what did the Donkey just do?", and the record answers "how long did each stage take?". The history has one subscriber, like the event log.
 
+**Which history?** "No text" is a rule for everything that observes: the device event history, `voice_turn`, the other records, logs, LangSmith and saved results. **It does not concern the conversation history** that the harness needs to understand a follow-up. As in the browser chat, that one contains questions and answers, in memory only, within the existing limits of turns and conversations, and it is lost when Nexus ends.
+
 ### In the frontend
 
 | Page | Shows |
@@ -178,26 +225,37 @@ The history answers "what did the Donkey just do?", and the record answers "how 
 
 ## 8. Differences and decisions
 
-Decided by Kenneth on 2026-12-28, after the first version of this document:
+Decided by Kenneth on 2026-12-28:
 
 | # | Approved before | Decision |
 |---|---|---|
-| 1 | 1000 characters, 200 tokens | **300 and 80, provisionally.** The complete benchmark confirms 300 on an idle computer, but [not under load](#what-the-benchmark-says-about-300-characters). Committed answers are never cut silently |
+| 1 | 1000 characters, 200 tokens | **At most 300 characters, provisionally, and about 100 preferred; 80 tokens.** The benchmark confirms 300 on an idle computer, but [not under load](#what-the-benchmark-says-about-300-characters). Committed answers are never cut silently |
 | 2 | Records in 04.4 | **Event history, turn records and their view in Activity come with 04.3.** 04.4 validates and closes |
-| 3 | Results of the Lab contain everything | Live transcripts are allowed after the gate, and excluded from saved results, logs and LangSmith |
-| 4 | Fail closed if the pipeline crashes or does not end | **Unchanged.** The first version proposed that requests wait for a restart. That was rejected |
+| 3 | Results of the Lab contain everything | Live transcripts are allowed after the gate, **on the page only,** and excluded from saved results, logs and LangSmith |
+| 4 | Fail closed if the pipeline crashes or does not end | **Unchanged** |
+| 5 | Times and dates in English only; `harness/` does not change | **Three languages from end to end.** The harness gets four optional fields that belong to no channel |
 
-Added by this version and not discussed yet: `live-recognition` is missing from the script (section 6), and `reply_too_long` leads to the error ring (section 4).
+Clarified after the architectural review:
+
+| Asked for | Resolved in |
+|---|---|
+| How the language reaches harness, policy, skills and TTS | [The language of a turn](#the-language-of-a-turn) |
+| Pending refusals must be bounded | [Failing closed](#failing-closed) |
+| What `listening` can show about the wake word | [Section 2](#2-two-risks-to-settle-first) |
+| Which history contains no transcripts | [Section 7](#7-observability) |
+
+Not included, as decided: a new routing framework, and another complete benchmark.
 
 ## 9. Order and acceptance
 
 | Commit | Contains | Then on the Donkey |
 |---|---|---|
-| **1** | Detector, framing, endpointing, `listen()`, the settings of `[voice]`; `listening` in Lab, script and page; `live-recognition` in Lab and page | `listening`, before the gate: is the wake word in the audio? |
-| **2** | Pipeline, second engine, shutdown, `voice_turn` in the log | **"What time is it?"**, once the gate is confirmed |
-| **3** | `speaking`, device event history, record in the file, *Voice turns* in Activity | The remaining physical criteria |
+| **1** | Detector, framing, endpointing, `listen()`, the settings of `[voice]`; `listening` in Lab, script and page; `live-recognition` in Lab and page | `listening`, before the gate |
+| **2** | Pipeline, second engine, shutdown, `voice_turn` in the log. English only, `harness/` unchanged | **"What time is it?"**, once the gate is confirmed |
+| **3** | [The language of a turn](#the-language-of-a-turn): the four fields, phrases and texts in Italian and Spanish | The three languages, and switching between them |
+| **4** | `speaking`, device event history, record in the file, *Voice turns* in Activity | The remaining physical criteria |
 
-One independent review, after commit 3. While working, only affected tests run; the full suite runs once before each push.
+One independent review, after commit 4. While working, only affected tests run; the full suite runs once before each push.
 
 **First conversation (commit 2):**
 
@@ -205,23 +263,33 @@ One independent review, after commit 3. While working, only affected tests run; 
 - [ ] With Ollama stopped, it still works.
 - [ ] The log has the time of each stage, and neither transcript nor reply.
 
+**Three languages (commit 3):**
+
+- [ ] On the Donkey: the time, the date, a general question and a spoken failure in English, Italian and Spanish. Each answer is in the right language and pronounced as such, as judged by Kenneth.
+- [ ] On the Donkey: consecutive turns in one conversation, English, Italian, Spanish and English again, with the time and with general questions. One follow-up refers to an answer in another language.
+- [ ] Wrongly detected languages are counted and recorded, as other errors of recognition are.
+- [ ] Automated: the same sequence with simulated services. Each request to the model has the instruction for its language only, and TTS gets the right language.
+- [ ] Automated: an Italian phrase that was detected as Spanish is answered in Italian. One o'clock, every day and every month are right in all three languages.
+- [ ] Automated: without a language, requests to the model and answers in the browser chat are the same as before. `test_boundaries.py` keeps its rules for `harness/`.
+
 **Checkpoint:** the criteria of [04.3](milestone-04-voice.md#checkpoint-043-conversation) apply unchanged, and in addition:
 
 - [ ] Automated: a gap of 0.7 s in the arrival of audio is not silence.
 - [ ] Automated: with `enabled = false`, the pipeline does not exist and `live-recognition` is refused with 409.
 - [ ] Automated: a shutdown during a reply sends `audio-stop` before the connection closes.
 - [ ] Automated: every row of [failing closed](#failing-closed). In particular, a request during the restart of a crashed worker gets the error ring at once and is not taken up later, and no turn begins while an old one still runs.
+- [ ] Automated: 1000 requests to a blocked device, while a refusal cannot be sent, never lead to more than one refusal task and one waiting request.
 - [ ] Automated: an answer of 300 characters is spoken completely. One of 301 is not spoken at all, and stays complete in the conversation. All fixed texts of Nexus fit.
 - [ ] Automated: `voice_turn` changes neither the number of requests nor the token totals in Activity. The page shows turns with and without a run, in three browsers.
 - [ ] Automated: a saved result and the log contain no text of a live transcript.
-- [ ] Automated: `voice_turn` reaches the file and not the LangSmith exporter; a text placed in the transcript and the reply appears in no log, record, history or `repr`.
+- [ ] Automated: `voice_turn` reaches the file and not the LangSmith exporter; a text placed in the transcript and the reply appears in no log, record, device event history or `repr`. It does appear in the conversation, where a follow-up finds it.
 - [ ] Nexus with voice enabled is killed during a reply. After the next start, the next request is answered (left open by EXP-010).
 
 ## 10. Learning
 
 | Topic | Shown by |
 |---|---|
-| **Harness or application?** The harness gets text and returns text. Microphone, silence, speech and deadlines of a room belong to the application around it. The test is that `harness/` does not change | Section 3 |
+| **Harness or application?** The harness gets text and returns text. Microphone, silence, speech and deadlines of a room belong to the application around it. The test is what the harness has to learn: nothing about sound, and only that a message has a language, which is true for every channel | Section 3 |
 | **A second engine is a second policy, not a second agent.** State lives in the run and the store, so two instances share everything but instructions and limits | [Section 5 of Milestone 04](milestone-04-voice.md#5-decision-a-second-agentengine) |
 | **Deterministic before inference.** The first answer needs no model, so it is fast, testable, and works while Ollama is stopped. The wake word shows how a detail of the channel can silently defeat it | Section 2 |
 
