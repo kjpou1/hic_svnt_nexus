@@ -4,8 +4,8 @@
 - **Checkpoint:** Milestone 04, 04.1a
 - **Status:** Complete, except one confirmation: no answer was entered on whether the sound after the Lab's recovery experiment was audible. **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran part C and listened; nobody listened to the others
-- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D was repeated with the code that is committed together with this version
-- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its [repetition](EXP-010/device_lab-after-review.txt)
+- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`
+- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt)
 
 ## 1. Research questions
 
@@ -88,7 +88,7 @@ Two reservations: Kenneth reported the light on their own after the session, bec
 Two more observations, for the speech detection of 04.3:
 
 - **5 s of audio arrived within 4.2 s.** The first part is older than the request.
-- **Correction:** the output shows a `largest_gap` of 0.629 s. An earlier version of this document concluded that pieces do not arrive evenly. **The measurement does not show that.** It was taken when the experiment read the pieces from the queue, and not when they arrived. The experiment now measures `largest_arrival_gap`, when Nexus reads a piece from the connection. On the device, it **has not been measured yet,** because capture needs a person.
+- **Correction:** the output shows a `largest_gap` of 0.629 s. An earlier version of this document concluded that pieces do not arrive evenly. **The measurement does not show that.** It was taken when the experiment read the pieces from the queue, and not when they arrived. The experiment now measures `largest_arrival_gap`, when Nexus reads a piece from the connection. **Measured that way after the review, it was 0.658 s** in one run. So pieces do arrive unevenly at Nexus. Whether the device or the network causes the pause is unknown.
 
 ## 6. Part D: the implementation
 
@@ -102,7 +102,17 @@ All with `scripts/device_lab.py`:
 | Recovery | 3 | Passed. Boundary 6.11 to 6.23 s, with two acknowledgements each; the next sound acknowledged 0.23 to 0.60 s after its end |
 | **Process of the Lab script killed** (`SIGKILL`) during a tone of 10 s, and started again | 1 | Passed. The boundary waited for the end of the old tone, and the next sound was acknowledged 0.229 s after its end |
 
-**Repeated after the review,** with corrected sending: all passed again. Tones of 3 s were acknowledged 0.182 to 0.185 s after their end, 60 s of silence after 0.154 s, and the slowest heartbeat meanwhile took 97 ms. The boundary took 6.13 to 6.23 s, and the sound after it was acknowledged after 0.24 to 0.58 s. After the script was killed, it was 0.31 s. **Part C was not repeated:** the interruption by a wake word was not tried on the device with the corrected code, only with the simulated one.
+**Repeated after the review,** with corrected sending: all passed again. Tones of 3 s were acknowledged 0.182 to 0.185 s after their end, 60 s of silence after 0.154 s, and the slowest heartbeat meanwhile took 97 ms. The boundary took 6.13 to 6.23 s, and the sound after it was acknowledged after 0.24 to 0.58 s. After the script was killed, it was 0.31 s.
+
+**Capture and interruption, repeated by Kenneth after the review:**
+
+| Run | Result |
+|---|---|
+| Both, first attempt | `error`, `no_wake_word` after 30 s: nobody had said it in time. This is the intended result, and no test of the corrections |
+| Capture | Passed. 5.008 s of audio arrived within 4.2 s. No piece arrived in the second after closing |
+| Interruption | Passed. `cut` 4.6 s after the start of the tone, 10.4 s before its end; the new request 6 ms later |
+
+No remark was made about whether the tone stopped at once. In the first session, with the code before the corrections, it did. The other steps of part C were not repeated.
 
 ## 7. Part E: a deadline during suspension
 
