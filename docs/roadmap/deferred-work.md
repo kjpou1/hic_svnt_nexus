@@ -26,7 +26,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; a minimal local view is delivered with checkpoint 03.2B.5D, the rest stays deferred |
 | [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
 | [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
-| [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; decided with the records of 04.3 |
+| [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; streaming audio to the Donkey is a high-priority follow-up of checkpoint 04.3 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -234,14 +234,22 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 - **Reference:** none before this register. Kenneth asked on 2026-12-28 whether Whisper supports streaming.
 - **Found:** it does not. `mlx_whisper_fastapi.py` takes a complete recording and returns a complete transcript, and `mlx-whisper` 0.4.3 has no interface for partial results. Whisper works on windows of 30 s. TTS does stream, but Nexus collects the whole reply before playing it.
-- **Capability:** a shorter time from the end of speech to the first sound. Possible ways:
-  - playing a reply while it is synthesized, which saves most for long replies, but may cause gaps while the GPU is busy;
-  - starting recognition after a short silence, and discarding it if speech goes on. Whisper cannot be cancelled, so a wrong guess delays the next request;
-  - a shorter silence before listening ends, which may cut people off;
-  - a recognizer made for streaming, which needs an extended contract, an adapter, and its own measurements in three languages.
+- **Capability:** a shorter time from the end of speech to the first sound.
+- **Priorities, decided by Kenneth on 2026-12-28:**
+
+  | Optimization | Priority | Benefit and risk |
+  | --- | --- | --- |
+  | Buffered voice pipeline from end to end | **Now,** as checkpoint 04.3. Not deferred | The basis for everything below |
+  | Measuring the waiting time in real conversations | **Now,** with the voice turn records of 04.3. Not deferred | Shows where the time goes |
+  | Tuning speech detection and endpointing | After physical testing | A shorter silence saves time in every turn, but may cut people off |
+  | **Streaming synthesized audio to the Donkey** | **High-priority follow-up** | Saves most for long replies. May cause gaps while the GPU is busy, and synthesis may fail in the middle of a sentence |
+  | Speculative early transcription | Experimental | Begins after a short silence, and is discarded if speech goes on. Whisper cannot be cancelled, so a wrong guess delays the next request |
+  | Native streaming STT providers | Future investigation | Need an extended contract, an adapter, and measurements in three languages |
+
+- **Decided:** no implementation, dependency or experiment for the deferred rows now. TTS can stream already, and recognition is fast enough: its median was below 1 s on an idle computer, also for 18 s of speech.
 - **Reason for deferral:** it is not known yet where the time goes in real conversations.
-- **Dependencies:** the voice turn records of checkpoint 04.3.
-- **Reconsider:** when the records show that waiting is a problem, or that replies commonly need more than 3 s of synthesis.
+- **Dependencies:** checkpoint 04.3 with its records. The contract of `TextToSpeech` yields pieces already, so streaming to the Donkey changes the pipeline and the playback of a device, and not the adapter.
+- **Reconsider:** when 04.3 is accepted, beginning with streaming to the Donkey; sooner if the records show that replies commonly need more than 3 s of synthesis.
 - **Related:** [Milestone 04, section 3](../specifications/milestone-04-voice.md#3-decision-speech-synthesis); [EXP-011](../learning/experiments/EXP-011-Speech-Services.md#3-results).
 
 ## Follow-up investigations
