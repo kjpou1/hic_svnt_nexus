@@ -13,7 +13,7 @@ type EndReason = Literal["end_of_speech", "limit", "no_speech"]
 
 @dataclass(frozen=True, slots=True)
 class ListeningLimits:
-    """Lengths of audio in milliseconds."""
+    """Lengths of audio in milliseconds. Some are settings, in ``[voice.listening]``."""
 
     # Speech begins with this much of it within the window.
     start_speech: int = 60

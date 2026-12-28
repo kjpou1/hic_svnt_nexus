@@ -37,7 +37,7 @@ from hic_svnt_nexus.lab.events import (
     TranscriptSeen,
 )
 from hic_svnt_nexus.lab.report import ExperimentError, dbfs, measured, report
-from hic_svnt_nexus.voice.listening import Heard, listen
+from hic_svnt_nexus.voice.listening import Heard, ListeningLimits, listen
 from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText
 from hic_svnt_nexus.voice.vad import VoiceActivityDetector
 
@@ -158,22 +158,25 @@ def recovery(device: BorrowedDevice) -> AsyncGenerator[ExperimentEvent]:
 
 
 def listening(
-    device: BorrowedDevice, detector: VoiceActivityDetector
+    device: BorrowedDevice, detector: VoiceActivityDetector, limits: ListeningLimits
 ) -> AsyncGenerator[ExperimentEvent]:
     """Find speech after a wake word. This shows that somebody speaks, and not what."""
     steps = _Steps(device)
-    return _report("listening", steps, {}, _listening(steps, detector))
+    return _report("listening", steps, {}, _listening(steps, detector, limits))
 
 
 def live_recognition(
-    device: BorrowedDevice, detector: VoiceActivityDetector, stt: SpeechToText
+    device: BorrowedDevice,
+    detector: VoiceActivityDetector,
+    limits: ListeningLimits,
+    stt: SpeechToText,
 ) -> AsyncGenerator[ExperimentEvent]:
     """Let ``stt`` transcribe what a person says after a wake word.
 
     The caller has to make sure that speech of a person may be sent to the service.
     """
     steps = _Steps(device)
-    return _report("live-recognition", steps, {}, _live_recognition(steps, detector, stt))
+    return _report("live-recognition", steps, {}, _live_recognition(steps, detector, limits, stt))
 
 
 def _report(
@@ -284,23 +287,25 @@ async def _capture(steps: _Steps) -> AsyncGenerator[StepEvent]:
     yield Check("microphone_closed", delay <= _IN_FLIGHT_SECONDS, f"{delay:.3f} s")
 
 
-async def _listening(steps: _Steps, detector: VoiceActivityDetector) -> AsyncGenerator[StepEvent]:
+async def _listening(
+    steps: _Steps, detector: VoiceActivityDetector, limits: ListeningLimits
+) -> AsyncGenerator[StepEvent]:
     await steps.device.ready()
     yield steps.action("say_wake_word")
     request = await steps.next_request(_PERSON_TIMEOUT, "no_wake_word")
-    heard, decided_after = await _hear(request, detector)
+    heard, decided_after = await _hear(request, detector, limits)
     await request.end_quietly()
     for event in _describe_listening(steps, heard, decided_after):
         yield event
 
 
 async def _live_recognition(
-    steps: _Steps, detector: VoiceActivityDetector, stt: SpeechToText
+    steps: _Steps, detector: VoiceActivityDetector, limits: ListeningLimits, stt: SpeechToText
 ) -> AsyncGenerator[StepEvent]:
     await steps.device.ready()
     yield steps.action("say_wake_word")
     request = await steps.next_request(_PERSON_TIMEOUT, "no_wake_word")
-    heard, decided_after = await _hear(request, detector)
+    heard, decided_after = await _hear(request, detector, limits)
     if heard.reason == "no_speech":
         # As in a conversation: the service would invent some words.
         await request.end_quietly()
@@ -321,12 +326,14 @@ async def _live_recognition(
     yield TranscriptSeen(transcript.text, None, transcript.language, live=True)
 
 
-async def _hear(request: VoiceRequest, detector: VoiceActivityDetector) -> tuple[Heard, float]:
+async def _hear(
+    request: VoiceRequest, detector: VoiceActivityDetector, limits: ListeningLimits
+) -> tuple[Heard, float]:
     """Listen as a conversation does, and close the microphone.
 
     Also returns how long after the last speech the end was decided.
     """
-    heard = await listen(_prompt_audio(request), detector)
+    heard = await listen(_prompt_audio(request), detector, limits)
     decided = time.monotonic()
     await request.stop_listening()
     return heard, decided - (heard.last_speech_at or decided)

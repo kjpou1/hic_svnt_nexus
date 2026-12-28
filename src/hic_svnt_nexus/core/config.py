@@ -314,6 +314,25 @@ class VoiceActivityConfig(_ConfigModel):
     webrtc: WebRtcConfig = WebRtcConfig()
 
 
+class ListeningConfig(_ConfigModel):
+    """When a request begins and ends, in seconds of audio."""
+
+    # A request has ended after this much without speech.
+    end_silence: Annotated[float, Field(ge=0.2, le=3)] = 0.8
+    # Speech that ends before this may be only a sound of the device, so more may follow.
+    # The audio of a Donkey begins with 0.8 s of silence. 0 turns this off.
+    lead_in: Annotated[float, Field(ge=0, le=3)] = 1.8
+    # How long to wait for more in that case.
+    lead_in_pause: Annotated[float, Field(ge=0, le=4)] = 2.0
+
+    @model_validator(mode="after")
+    def _check_sum(self) -> Self:
+        # Listening without any speech ends after 5 s, and would forget the first sound.
+        if self.lead_in + self.lead_in_pause > 4.5:
+            raise _RuleError("lead_in and lead_in_pause must not exceed 4.5 seconds together")
+        return self
+
+
 class VoiceConfig(_ConfigModel):
     """Speech detection and speech services; each is used if it is configured."""
 
@@ -321,6 +340,10 @@ class VoiceConfig(_ConfigModel):
     enabled: bool = False
     # Italian and Spanish follow with their texts.
     languages: Annotated[tuple[Literal["en"], ...], Field(min_length=1)] = ("en",)
+    # A request ends quietly if speech recognition is less sure of its language, because it
+    # invents words for sounds without speech. 0 accepts everything.
+    min_language_probability: Annotated[float, Field(ge=0, le=1)] = 0.85
+    listening: ListeningConfig = ListeningConfig()
     vad: VoiceActivityConfig | None = None
     stt: SpeechToTextConfig | None = None
     tts: TextToSpeechConfig | None = None

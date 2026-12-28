@@ -65,6 +65,10 @@ async def test_recording_is_sent_as_wav() -> None:
 async def test_transcript() -> None:
     data = answer(text=f"  {TRANSCRIPT}\n", language="it", all_language_probs=[["it", 0.9]])
     assert await transcribe(data) == Transcript(TRANSCRIPT, "it")
+    for probability in (0.5, 1, None):
+        data = answer(text=TRANSCRIPT, language="it", language_probability=probability)
+        assert await transcribe(data) == Transcript(TRANSCRIPT, "it", probability)
+    data = answer(text=f"  {TRANSCRIPT}\n", language="it")
     assert await transcribe(*(data[i : i + 1] for i in range(len(data)))) == Transcript(
         TRANSCRIPT, "it"
     )
@@ -92,9 +96,12 @@ async def test_nothing_understood_is_a_result() -> None:
         b'{"language": "en"}',
         b'{"text": "a", "text": "b", "language": "en"}',
         b'{"text": "a", "language": "en", "probability": NaN}',
+        b'{"text": "a", "language": "en", "language_probability": 1.5}',
+        b'{"text": "a", "language": "en", "language_probability": true}',
+        b'{"text": "a", "language": "en", "language_probability": "0.9"}',
         '{"text": "è", "language": "en"}'.encode("latin-1"),
     ],
-    ids=range(16),
+    ids=range(19),
 )
 async def test_invalid_transcript(data: bytes) -> None:
     with pytest.raises(SpeechError) as caught:

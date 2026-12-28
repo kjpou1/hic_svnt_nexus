@@ -41,6 +41,7 @@ def log_voice_turn(record: VoiceTurnRecord) -> None:
         "failure": record.failure,
         "run": record.run_id,
         "language": record.language,
+        "language_probability": record.language_probability,
         "listening_ended": record.listening_ended,
         "speech_s": record.speech_seconds,
         **{f"{stage.name}_s": stage.seconds for stage in record.stages},

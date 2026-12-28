@@ -43,8 +43,13 @@ class Transcript:
     text: str = field(repr=False)
     # As reported by the service, such as "en"; not necessarily one that Nexus supports.
     language: str
+    # How sure the service is of the language, from 0 to 1. ``None`` if it does not say.
+    # Low values mean that there was probably no speech, whatever the text says.
+    language_probability: float | None = None
 
     def __post_init__(self) -> None:
+        if self.language_probability is not None and not 0 <= self.language_probability <= 1:
+            raise ValueError("a probability is a number from 0 to 1")
         if len(self.text) > MAX_TRANSCRIPT_CHARACTERS:
             raise ValueError("the transcript is too long")
         if _SURROGATES.search(self.text):

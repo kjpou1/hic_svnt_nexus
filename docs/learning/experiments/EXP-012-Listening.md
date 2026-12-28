@@ -51,15 +51,33 @@ Five requests of Kenneth on the same day, with the voice pipeline of `5aa73b7`:
 
 ### Acceptance of the rule
 
-Kenneth accepts the rule only when all three cases are established on the Donkey. None has been tried with the current rule yet.
+Kenneth accepts the rule only when all three cases are established on the Donkey.
 
-| Case | Required |
-|---|---|
-| Request directly after the wake word | It is answered |
-| Request after a pause | It is answered, and not cut off |
-| **Wake word alone** | **The Donkey stays quiet** |
+| Case | Required | First trial with `2ceaba7` |
+|---|---|---|
+| Request directly after the wake word | It is answered | Not separately recorded |
+| Request after a pause | It is answered, and not cut off | Not separately recorded |
+| **Wake word alone** | **The Donkey stays quiet** | **Failed:** the Donkey answered words that nobody had said [Kenneth] |
 
 The third is the main risk. The rule sends the first sound to Whisper if nothing follows, and Whisper invented "Thank you." for silence and noise in 20 of 20 cases of [EXP-011](EXP-011-Speech-Services.md).
+
+### Recognizing invented words
+
+The server already reported how sure it is of the language, and Nexus ignored it. Measured on 2026-12-28 with the running server:
+
+| Audio | Confidence |
+|---|---|
+| Requests of Kenneth on the Donkey, from the log of the server | 0.94 and more |
+| Synthetic speech, short and medium, in English, Italian and Spanish | 0.998 and more |
+| Probably the wake word alone (two trials) | 0.44 and 0.56 |
+| The sound of turn 3 | 0.79 [assumption: matched by its language, "cs"] |
+| Silence, white noise, and a tone (11 samples) | 0.20 to 0.53, **each with an invented text of 10 characters** |
+
+**Rule, provisional:** below 0.85, a request ends quietly, whatever its text says. Nothing depends on particular words. The value is written to the log as `language_probability`. The three cases have to be tried again with it.
+
+**Second trial:** Kenneth set the wake sound of the device from "On" to "Automatic", with which the firmware sends silence instead of its sound, and used the rule above. After the wake word alone, the Donkey now stayed quiet [Kenneth]. The log of the speech recognition has four requests from this time, with a confidence of 0.33, 0.47, 0.49 and 0.64. So a sound still reached it, and **the rule for the confidence kept the Donkey quiet.** Whether the wake sound was already "Automatic" for all four was not recorded. Immediate and delayed requests are not confirmed yet.
+
+The risk is a real request that is ended quietly, for example a very short one or one in a mix of languages.
 
 ## Limitations
 

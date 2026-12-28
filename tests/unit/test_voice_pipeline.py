@@ -122,6 +122,7 @@ class Voice:
             self.conversations.create,
             ["en"],
             self._observe,
+            min_language_probability=0.85,
         )
         self.device = self.pipeline._devices["donkey"]
 
@@ -217,6 +218,20 @@ async def test_not_understood(text: str, language: str) -> None:
     assert voice.last.outcome == "not_understood"
     assert voice.last.language == ("en" if language == "en" else "other")
     assert voice.tts.requested == []
+
+
+@pytest.mark.parametrize(("probability", "answered"), [(0.79, False), (0.94, True)])
+async def test_invented_words_are_not_answered(probability: float, answered: bool) -> None:
+    """After a wake word alone, Whisper invents a sentence, but is unsure of its language."""
+    provider = model("You are welcome.")
+    async with serving(Voice(provider)) as voice:
+        voice.stt.understood = "Thank you."
+        voice.stt.language_probability = probability
+        request = await voice.ask(silence(0.8) + speech(0.78) + silence(5))
+    assert request.sent == ["listening ended", "reply" if answered else "quiet"]
+    assert voice.last.outcome == ("answered" if answered else "not_understood")
+    assert voice.last.language_probability == probability
+    assert len(provider.requests) == answered
 
 
 async def test_failure_of_the_run_is_spoken() -> None:

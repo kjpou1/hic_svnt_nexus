@@ -25,7 +25,11 @@ from hic_svnt_nexus.core.config import (
     load_settings,
 )
 from hic_svnt_nexus.core.events import EventBus
-from hic_svnt_nexus.core.speech import VoiceActivationError, create_detector_factory
+from hic_svnt_nexus.core.speech import (
+    VoiceActivationError,
+    create_detector_factory,
+    listening_limits,
+)
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import BorrowedDevice, DeviceState
 from hic_svnt_nexus.devices.manager import DeviceManager
@@ -106,7 +110,9 @@ def main() -> None:
             parser.error(str(err))
         if create_detector is None:
             parser.error("listening needs [voice.vad] in the configuration")
-        experiments["listening"] = lambda device: lab.listening(device, create_detector())
+        experiments["listening"] = lambda device: lab.listening(
+            device, create_detector(), listening_limits(settings)
+        )
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if not asyncio.run(run(config, experiments[arguments.experiment], arguments.repeat)):
         sys.exit(1)

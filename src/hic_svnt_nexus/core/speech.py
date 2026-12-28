@@ -14,6 +14,7 @@ from hic_svnt_nexus.inference.tts.qwen import (
     QwenSynthesizer,
     ReferenceVoice,
 )
+from hic_svnt_nexus.voice.endpointing import ListeningLimits
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
 from hic_svnt_nexus.voice.vad import DetectorFactory, VoiceActivityDetector
 
@@ -66,6 +67,16 @@ def create_detector_factory(settings: Settings) -> DetectorFactory | None:
     except Exception as err:
         raise _unusable_detector(config.detector) from err
     return lambda: WebRtcDetector(mode)
+
+
+def listening_limits(settings: Settings) -> ListeningLimits:
+    """Return the limits for conversations, and for experiments that examine them."""
+    config = settings.voice.listening
+    return ListeningLimits(
+        end_silence=round(config.end_silence * 1000),
+        lead_in=round(config.lead_in * 1000),
+        lead_in_pause=round(config.lead_in_pause * 1000),
+    )
 
 
 def _unusable_detector(name: str) -> VoiceActivationError:

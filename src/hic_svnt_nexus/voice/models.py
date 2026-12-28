@@ -14,7 +14,7 @@ TurnOutcome = Literal[
     # The reply said that the run has failed.
     "failure_spoken",
     "no_speech",
-    # No words, or a language that is not configured.
+    # No words, a language that is not configured, or probably no speech at all.
     "not_understood",
     "failed",
     # Refused, because it is uncertain whether earlier work has ended.
@@ -53,6 +53,7 @@ class VoiceTurnRecord:
     run_id: str | None = None
     # A configured one, or "other".
     language: str | None = None
+    language_probability: float | None = None
     stages: tuple[StageRecord, ...] = ()
     listening_ended: EndReason | None = None
     speech_seconds: float | None = None

@@ -4,6 +4,7 @@ import io
 import wave
 from collections.abc import Mapping
 from contextlib import aclosing
+from typing import cast
 
 import httpx
 
@@ -64,8 +65,11 @@ def _read(answer: bytearray) -> Transcript | None:
     try:
         fields = parse_object(answer)
         text, language = fields.get("text"), fields.get("language")
-        if isinstance(text, str) and isinstance(language, str):
-            return Transcript(text.strip(), language)
+        # Not every service of this kind reports it.
+        probability = fields.get("language_probability")
+        known = probability is None or type(probability) in (int, float)
+        if isinstance(text, str) and isinstance(language, str) and known:
+            return Transcript(text.strip(), language, cast("float | None", probability))
     except (NdjsonError, ValueError):
         pass
     return None

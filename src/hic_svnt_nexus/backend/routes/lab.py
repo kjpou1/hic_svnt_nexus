@@ -116,16 +116,16 @@ async def read_experiment(
 
 
 def _find_listening(experiment: str, runtime: NexusRuntime) -> Experiment:
-    create = runtime.create_detector
+    create, limits = runtime.create_detector, runtime.listening_limits
     if experiment == "listening":
         if create is None:
             raise HTTPException(409, "detector_not_configured")
-        return lambda device: lab.listening(device, create())
+        return lambda device: lab.listening(device, create(), limits)
     # The privacy gate: without this setting, no speech of a person leaves Nexus.
     stt = runtime.speech_to_text
     if not runtime.settings.voice.enabled or create is None or stt is None:
         raise HTTPException(409, "voice_not_enabled")
-    return lambda device: lab.live_recognition(device, create(), stt)
+    return lambda device: lab.live_recognition(device, create(), limits, stt)
 
 
 async def open_experiment(

@@ -27,6 +27,7 @@ from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer
 from hic_svnt_nexus.voice.detectors.webrtc import WebRtcDetector
+from hic_svnt_nexus.voice.endpointing import LISTENING_LIMITS
 
 MARKER = "marker"
 type Build = Callable[[Settings], object]
@@ -120,6 +121,9 @@ def test_errors_in_the_file_do_not_show_values(tmp_path: Path) -> None:
         {"languages": []},
         {"languages": ["it"]},  # Until its texts exist.
         {"vad": {}},
+        {"min_language_probability": 1.1},
+        {"listening": {"end_silence": 0}},
+        {"listening": {"lead_in": 2.5, "lead_in_pause": 2.5}},
         {"vad": {"detector": "silero"}},
         {"vad": {"detector": "webrtc", "webrtc": {"mode": 4}}},
     ],
@@ -252,6 +256,13 @@ def test_detector_is_new_for_each_request() -> None:
     create = NexusRuntime(settings(vad=VAD)).create_detector
     assert create is not None
     assert create() is not create()
+
+
+def test_listening_settings_are_used() -> None:
+    assert NexusRuntime(Settings()).listening_limits == LISTENING_LIMITS
+    configured = settings(listening={"end_silence": 0.5, "lead_in": 0, "lead_in_pause": 1.5})
+    limits = NexusRuntime(configured).listening_limits
+    assert (limits.end_silence, limits.lead_in, limits.lead_in_pause) == (500, 0, 1500)
 
 
 def test_without_a_detector_nothing_is_imported() -> None:

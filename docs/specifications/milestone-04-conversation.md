@@ -167,7 +167,7 @@ The run is kept as it is, and is not repeated for this reason.
 
 ### Details of the implementation
 
-- **The beginning of a request, provisional:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. It is not accepted yet; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
+- **The beginning of a request, provisional:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. If Whisper is less than 85 % sure of the language, the turn ends quietly, because it invents words for sounds. Neither is accepted yet; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
 - **The outcome `disconnected`** means that the session closed the request. That is a lost connection, or a microphone that went silent.
 - **The main measure ends when the reply is handed to the connection,** directly before `audio-start` is sent. The contract of a voice request does not report the sending itself.
 - **`delivered` is not recorded.** While a reply is sent or awaits its acknowledgement, its playback is `unconfirmed`.
@@ -192,7 +192,8 @@ mode = 2
 - **`enabled` is also the technical side of the privacy gate.** Without it, no code path sends microphone audio to a service, in the pipeline or in the Lab.
 - **The detector is loaded if `[voice.vad]` exists,** also while `enabled` is false, because `listening` needs it before the gate. Without the section, nothing is imported. This makes the [approved rule](milestone-04-voice.md#selection-and-dependencies) for disabled voice more precise.
 - The settings come with commit 1, before the pipeline. Until commit 2, `enabled` allows `live-recognition` and nothing else.
-- The limits of a turn are constants at first, and become settings when somebody has to change one.
+- **`min_language_probability` and `[voice.listening]`** (`end_silence`, `lead_in`, `lead_in_pause`) are settings, because they depend on the device, the room and the speaker. Conversations and the experiments of the Lab use the same values.
+- The other limits of a turn are constants at first, and become settings when somebody has to change one.
 
 ## 6. Lab experiments
 

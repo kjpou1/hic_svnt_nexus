@@ -22,6 +22,7 @@ from hic_svnt_nexus.harness.context import (
 )
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed, RunStarted
+from hic_svnt_nexus.voice.endpointing import LISTENING_LIMITS, ListeningLimits
 from hic_svnt_nexus.voice.listening import Heard, listen
 from hic_svnt_nexus.voice.models import (
     Playback,
@@ -73,6 +74,7 @@ class _Turn:
         self.failure: str | None = None
         self.run_id: str | None = None
         self.language: str | None = None
+        self.language_probability: float | None = None
         self.heard: Heard | None = None
         self.reply_seconds: float | None = None
         self.reply_characters: int | None = None
@@ -113,6 +115,7 @@ class _Turn:
             failure=self.failure,
             run_id=self.run_id,
             language=self.language,
+            language_probability=self.language_probability,
             stages=tuple(self._stages),
             listening_ended=heard.reason if heard else None,
             speech_seconds=speech,
@@ -161,6 +164,9 @@ class VoicePipeline:
         create_conversation: Callable[[], ConversationId],
         languages: Iterable[str],
         observer: VoiceTurnObserver,
+        *,
+        limits: ListeningLimits = LISTENING_LIMITS,
+        min_language_probability: float = 0.0,
     ) -> None:
         self._devices = {device_id: _Device() for device_id in device_ids}
         self._create_detector = create_detector
@@ -170,6 +176,8 @@ class VoicePipeline:
         self._create_conversation = create_conversation
         self._languages = frozenset(languages)
         self._observer = observer
+        self._limits = limits
+        self._min_language_probability = min_language_probability
         self._stopping = False
 
     # Requests
@@ -336,7 +344,9 @@ class VoicePipeline:
     async def _converse(self, device: _Device, turn: _Turn) -> None:
         request = turn.request
         with turn.stage("listening"):
-            turn.heard = heard = await listen(request.audio(), self._create_detector())
+            turn.heard = heard = await listen(
+                request.audio(), self._create_detector(), self._limits
+            )
             if heard.last_speech_at is None:
                 await request.end_quietly()
                 turn.outcome = "no_speech"
@@ -349,7 +359,10 @@ class VoicePipeline:
                     transcript = await self._stt.transcribe(heard.recording)
                 known = transcript.language in self._languages
                 turn.language = transcript.language if known else "other"
-                if not known or not transcript.text:
+                turn.language_probability = probability = transcript.language_probability
+                # Whisper invents words for sounds without speech, but unsure of their language.
+                unsure = probability is not None and probability < self._min_language_probability
+                if unsure or not known or not transcript.text:
                     await request.end_quietly()
                     turn.outcome = "not_understood"
                     return
