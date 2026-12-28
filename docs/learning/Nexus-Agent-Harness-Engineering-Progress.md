@@ -95,7 +95,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Nexus:** leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py), admission in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py), and [supervisor.py](../../src/hic_svnt_nexus/core/supervisor.py). Awaiting review: time-limited loans of a device, in [session.py](../../src/hic_svnt_nexus/devices/wyoming/session.py) and [loan.py](../../src/hic_svnt_nexus/devices/wyoming/loan.py).
 - **Study:** **[Teachable Moment 08: ownership, borrowing and leasing](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md)**; [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md), [EXP-010](experiments/EXP-010-Device-Audio.md); ADRs [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and [0007](../adr/0007-lending-devices-to-experiments.md).
 - **Evidence:** `test_ollama_limits.py`, `test_conversations.py`, `test_device_loan.py`, and [four overlapping live runs](Nexus-Teachable-Moment-07-Observability.md#overlap-calculated-from-the-records).
-- **Remaining:** review of 04.1a, and [one missing confirmation](experiments/EXP-010-Device-Audio.md#5-part-c-with-a-person) on the device; [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
+- **Remaining:** follow-up review of 04.1a; [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
 
 ## 7. Context management
 

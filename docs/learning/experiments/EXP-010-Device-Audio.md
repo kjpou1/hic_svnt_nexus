@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, 04.1a
-- **Status:** Complete, except one confirmation: no answer was entered on whether the sound after the Lab's recovery experiment was audible. **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
+- **Status:** Complete within its [limitations](#8-limitations). **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran part C and listened; nobody listened to the others
 - **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`
 - **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt)
@@ -77,7 +77,7 @@ Kenneth was near the Donkey, said the wake words and answered the questions. The
 | Capture | Passed. After the empty `transcript`, two more pieces within 1 ms, then none for the second that was observed | The light went out, without an error |
 | Interruption, first | Passed. `cut` 12.9 s before the end; the new request in the same millisecond | The tone stopped at once, both times |
 | Interruption, second | Passed. `cut` 6.0 s before the end; the new request 7 ms later | See above |
-| Recovery | Passed; the next sound acknowledged 0.24 s after its end | **No answer was entered** |
+| Recovery | Passed; the next sound acknowledged 0.24 s after its end | The second tone was audible (confirmed afterwards; no answer was entered during the session) |
 | Connection lost while an interrupted sound is discarded | The boundary was acknowledged after 9 ms, about 6 s before the 12 s of audio would have ended. So the device had dropped the rest. No request followed, and the next sound was acknowledged 0.316 s after its end | The long tone stopped, and the next one was audible |
 | Wake word during the boundary | Two acknowledgements after 11.0 s, when the old tone had ended. **No request.** The next sound was acknowledged 0.180 s after its end | The next tone was audible. **The light was red after the wake word** (reported afterwards) |
 
@@ -112,7 +112,7 @@ All with `scripts/device_lab.py`:
 | Capture | Passed. 5.008 s of audio arrived within 4.2 s. No piece arrived in the second after closing |
 | Interruption | Passed. `cut` 4.6 s after the start of the tone, 10.4 s before its end; the new request 6 ms later |
 
-No remark was made about whether the tone stopped at once. In the first session, with the code before the corrections, it did. The other steps of part C were not repeated.
+Kenneth confirmed afterwards that the tone stopped at once, as in the first session. The other steps of part C were not repeated.
 
 ## 7. Part E: a deadline during suspension
 

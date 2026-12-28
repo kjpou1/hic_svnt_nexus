@@ -5,7 +5,7 @@
 **Checkpoint:** 04.1a — Device audio runtime  
 **Status:** Describes the implementation of 04.1a. The first independent source-code review approved the architecture and asked for corrections; they are included here, and **await the follow-up review**. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
 
-**Kind of evidence:** automated tests with a simulated device, a small program without Nexus, and runs on the physical Donkey, some with a listener, among them a controlled test of a wake word during the recovery. One confirmation is missing; see [EXP-010](experiments/EXP-010-Device-Audio.md).
+**Kind of evidence:** automated tests with a simulated device, a small program without Nexus, and runs on the physical Donkey, some with a listener, among them a controlled test of a wake word during the recovery; see [EXP-010](experiments/EXP-010-Device-Audio.md).
 
 The [Experiment Lab](../../src/hic_svnt_nexus/lab/README.md) needs a device for itself for a few minutes. That sounds like a lock. It became a time-limited loan, held by the device's session, with a recovery that nobody waits for.
 
