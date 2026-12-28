@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.29.0",
     "pydantic-settings>=2.16.4",
     "python-dotenv>=1.2.5",
+    "tomlkit>=0.15.3",
     "uvicorn[standard]>=0.58.0",
     "wyoming==1.10.2",
 ]
