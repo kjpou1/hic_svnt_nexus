@@ -77,7 +77,8 @@ class LabPage:
         return self.page.locator("#lab-messages tr")
 
     async def choose(self, name: str) -> None:
-        await self.page.locator("#lab-experiments label").filter(has_text=name).click()
+        label = re.compile(rf"^{name}")  # "Recognition" is also a part of another name.
+        await self.page.locator("#lab-experiments label").filter(has_text=label).click()
 
     async def run(self, name: str) -> None:
         await self.choose(name)
@@ -326,6 +327,31 @@ async def test_saved_result_has_all_events(view: LabPage, tmp_path: Path) -> Non
     await saved.save_as(tmp_path / "result")
     lines = (tmp_path / "result").read_text().splitlines()
     assert [json.loads(line) for line in lines] == events
+
+
+async def test_live_transcript_is_shown_but_not_saved(view: LabPage, tmp_path: Path) -> None:
+    await view.choose("Live recognition")
+    await expect(view.start).to_be_enabled()
+    began = STARTED | {"experiment": "live-recognition"}
+    said = {"type": "transcript", "text": "secret words", "expected": None, "language": "en"}
+    await view.answer(began, said | {"live": True}, FINISHED)
+    await view.start.click()
+    await expect(view.result).to_have_text("Passed")
+    await expect(view.page.locator("#lab-transcript")).to_contain_text("secret words")
+    await expect(view.page.locator("#lab-transcript")).to_contain_text("Not known to Nexus")
+    async with view.page.expect_download() as download:
+        await view.page.get_by_role("button", name="Save result").click()
+    await (await download.value).save_as(tmp_path / "result")
+    lines = (tmp_path / "result").read_text().splitlines()
+    saved = {"type": "transcript", "language": "en", "live": True, "words": 2}
+    assert [json.loads(line) for line in lines] == [began, saved, FINISHED]
+
+
+async def test_live_recognition_explains_the_privacy_gate(view: LabPage) -> None:
+    await view.choose("Live recognition")
+    await expect(view.start).to_be_enabled()
+    await view.start.click()
+    await expect(view.page.locator("#lab-explanation")).to_contain_text("privacy gate")
 
 
 async def test_keyboard(view: LabPage) -> None:

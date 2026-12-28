@@ -51,6 +51,31 @@ export const EXPERIMENTS = {
     ],
     actions: ["Listen: a short tone follows. Is it complete?"],
   },
+  listening: {
+    label: "Listening",
+    wakeWords: "Wake word",
+    question: "Does Nexus notice when speech begins and ends?",
+    expected: [
+      "Listening ends by itself after a short silence, or after five seconds without speech. The light then goes out, without an error.",
+      "Nexus judges and discards the audio. It learns that somebody speaks, but not what is said, so it cannot tell whether the wake word itself was heard.",
+      "To examine that, compare two runs: one with the wake word alone, and one with a pause before the request.",
+      RENEWAL,
+    ],
+    actions: ["Say the wake word now, and then a request."],
+  },
+  "live-recognition": {
+    label: "Live recognition",
+    wakeWords: "Wake word",
+    service: "speech recognition",
+    question: "What does the service understand of what you say?",
+    expected: [
+      "Nexus sends what you say to the speech recognition service. It is allowed only with voice.enabled in the configuration.",
+      "The transcript is shown on this page only, until the page is reloaded. Save result leaves its words out.",
+      "The device only listens, and then becomes quiet. Nobody answers.",
+      RENEWAL,
+    ],
+    actions: ["Say the wake word now, and then a request."],
+  },
   recognition: {
     label: "Recognition",
     speech: true,
@@ -113,7 +138,7 @@ const SPEECH_ERRORS = {
 };
 
 export const describeError = (experiment, code) =>
-  (EXPERIMENTS[experiment].speech && SPEECH_ERRORS[code]) || (ERRORS[code] ?? code);
+  (EXPERIMENTS[experiment].service && SPEECH_ERRORS[code]) || (ERRORS[code] ?? code);
 
 export const NOT_HERE = "Nexus allows the Lab only on the computer where it runs.";
 const REFUSALS = {
@@ -125,6 +150,10 @@ const REFUSALS = {
 const REFUSAL_CODES = {
   device_busy: "The device is already in use. Try again when it is free.",
   service_not_configured: "This service is not configured.",
+  detector_not_configured:
+    "Nexus has no speech detector. Add [voice.vad] to config/nexus.toml, as the example there shows, and start Nexus again.",
+  voice_not_enabled:
+    "Speech of a person may not reach a speech service yet. It needs voice.enabled in config/nexus.toml, which may be set only after the privacy gate was confirmed.",
 };
 
 export const describeRefusal = ({ status, message }) =>
@@ -148,6 +177,13 @@ const MEASUREMENTS = {
   boundary: "Waited for earlier audio",
   acknowledgements_during_boundary: "Acknowledgements meanwhile",
   audio: "Length of the audio",
+  older_than_request: "Audio older than the request",
+  listened: "Audio listened to",
+  speech_began: "Speech began in the audio at",
+  speech_ended: "Speech ended in the audio at",
+  speech_length: "Length of the speech",
+  decided_after: "End decided after another",
+  speech_share: "Taken for speech",
   completed_after: "Completed after",
   first_audio_after: "First audio after",
   characters: "Characters",
@@ -160,6 +196,7 @@ const CHECKS = {
   heartbeats_answered: "Heartbeats were answered",
   acknowledged_as_played: "Sound was acknowledged as complete",
   acknowledged_as_cut: "Sound was acknowledged as interrupted",
+  listening_ended: "Listening ended by itself",
   microphone_closed: "Microphone closed when told",
   new_request: "New request arrived",
   first_sound_unconfirmed: "Lost sound was not counted as played",

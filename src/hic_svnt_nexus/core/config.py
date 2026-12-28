@@ -299,9 +299,29 @@ class TextToSpeechConfig(_ConfigModel):
     seed: Annotated[int, Field(ge=1, le=1000)] | None = None
 
 
-class VoiceConfig(_ConfigModel):
-    """Speech services; each is used if it is configured."""
+class WebRtcConfig(_ConfigModel):
+    """Settings of the WebRTC detector."""
 
+    # From 0, which takes most for speech, to 3.
+    mode: Annotated[int, Field(ge=0, le=3)] = 2
+
+
+class VoiceActivityConfig(_ConfigModel):
+    """Which detector tells speech from silence. Only that one's section is used."""
+
+    # Never replaced by another one automatically, because they behave differently.
+    detector: Literal["webrtc"]
+    webrtc: WebRtcConfig = WebRtcConfig()
+
+
+class VoiceConfig(_ConfigModel):
+    """Speech detection and speech services; each is used if it is configured."""
+
+    # Permits that the microphone's audio reaches the speech services. Nothing else does.
+    enabled: bool = False
+    # Italian and Spanish follow with their texts.
+    languages: Annotated[tuple[Literal["en"], ...], Field(min_length=1)] = ("en",)
+    vad: VoiceActivityConfig | None = None
     stt: SpeechToTextConfig | None = None
     tts: TextToSpeechConfig | None = None
 

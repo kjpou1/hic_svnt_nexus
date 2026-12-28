@@ -54,6 +54,13 @@ enabled = false
 # Nexus refuses to start with one of them unless the service and Nexus itself use a
 # loopback address. That does not say who else can reach the service: start it so that
 # it listens on 127.0.0.1 only.
+# [voice]
+# enabled = false               # true permits that speech of a person reaches the services
+#                               # below. Only after the privacy gate; see the specification
+# [voice.vad]                   # tells speech from silence; needs `uv sync --extra vad-webrtc`
+# detector = "webrtc"
+# [voice.vad.webrtc]
+# mode = 2                      # 0 to 3; higher takes less for speech
 # [voice.stt]                   # Whisper; it decides itself which model it uses
 # base_url = "http://127.0.0.1:5001"
 # timeout = 10.0                # seconds for a whole request; at most 60

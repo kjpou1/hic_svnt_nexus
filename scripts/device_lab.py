@@ -1,7 +1,8 @@
 """Runs an experiment of the Experiment Lab from the terminal, without the backend.
 
 Stop Nexus first, because a device serves one client. Prints one JSON object per line, as
-the Lab page receives them. No audio is stored.
+the Lab page receives them. No audio is stored. ``live-recognition`` is missing on purpose:
+the output is easily written to a file, which may not contain what a person said.
 
     uv run python scripts/device_lab.py playback donkey-01 --seconds 3
 """
@@ -24,6 +25,7 @@ from hic_svnt_nexus.core.config import (
     load_settings,
 )
 from hic_svnt_nexus.core.events import EventBus
+from hic_svnt_nexus.core.speech import VoiceActivationError, create_detector_factory
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import BorrowedDevice, DeviceState
 from hic_svnt_nexus.devices.manager import DeviceManager
@@ -74,9 +76,8 @@ async def _wait_until_connected(devices: DeviceManager, device_id: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument(
-        "experiment", choices=["connection", "playback", "capture", "interruption", "recovery"]
-    )
+    names = ["connection", "playback", "capture", "interruption", "recovery", "listening"]
+    parser.add_argument("experiment", choices=names)
     parser.add_argument("device", help="the identifier of a configured device")
     parser.add_argument("--seconds", type=float, default=3.0, help="only for playback")
     parser.add_argument("--sound", choices=["tone", "silence"], default="tone")
@@ -98,6 +99,14 @@ def main() -> None:
         "interruption": lab.interruption,
         "recovery": lab.recovery,
     }
+    if arguments.experiment == "listening":
+        try:
+            create_detector = create_detector_factory(settings)
+        except VoiceActivationError as err:
+            parser.error(str(err))
+        if create_detector is None:
+            parser.error("listening needs [voice.vad] in the configuration")
+        experiments["listening"] = lambda device: lab.listening(device, create_detector())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if not asyncio.run(run(config, experiments[arguments.experiment], arguments.repeat)):
         sys.exit(1)

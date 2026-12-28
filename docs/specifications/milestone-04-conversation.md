@@ -1,6 +1,6 @@
 # Checkpoint 04.3: the first conversation
 
-**Status:** detailed design, 2026-12-28. The architectural review of `80f76d2` was positive. This version includes its [clarifications](#8-differences-and-decisions), among them the language of a turn, and **awaits its final approval. Nothing is implemented.**
+**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1 is implemented** and awaits its trial on the Donkey. The pipeline does not exist yet.
 **Code baseline:** `922b81a`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md). Its sections 4 to 10 are approved and stay authoritative. This document only adds what they leave open, and [section 8](#8-differences-and-decisions) lists every difference.
 
@@ -181,6 +181,7 @@ mode = 2
 
 - `enabled` needs `voice.stt`, `voice.tts`, `voice.vad` and a device. Anything missing prevents the start, as approved.
 - **`enabled` is also the technical side of the privacy gate.** Without it, no code path sends microphone audio to a service, in the pipeline or in the Lab.
+- **The detector is loaded if `[voice.vad]` exists,** also while `enabled` is false, because `listening` needs it before the gate. Without the section, nothing is imported. This makes the [approved rule](milestone-04-voice.md#selection-and-dependencies) for disabled voice more precise.
 - The settings come with commit 1, before the pipeline. Until commit 2, `enabled` allows `live-recognition` and nothing else.
 - The limits of a turn are constants at first, and become settings when somebody has to change one.
 

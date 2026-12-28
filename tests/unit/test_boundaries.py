@@ -75,6 +75,22 @@ def test_only_the_activation_knows_the_speech_adapters() -> None:
             assert not any(m.startswith(adapters) for m in imported_modules(file)), f"{file}"
 
 
+def test_listening_knows_neither_detectors_nor_devices() -> None:
+    assert nexus_modules("voice/vad.py") == set()
+    assert nexus_modules("voice/endpointing.py") == set()
+    assert nexus_modules("voice/audio.py") == {"hic_svnt_nexus.core.audio"}
+    assert all(
+        module.startswith("hic_svnt_nexus.voice.") for module in nexus_modules("voice/listening.py")
+    )
+    detectors = "hic_svnt_nexus.voice.detectors."
+    for file in PACKAGE.rglob("*.py"):
+        modules = imported_modules(file)
+        if file != PACKAGE / "core/speech.py":
+            assert not any(module.startswith(detectors) for module in modules), f"{file}"
+        if file != PACKAGE / "voice/detectors/webrtc.py":
+            assert "webrtcvad" not in modules, f"{file}"
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)
@@ -89,6 +105,8 @@ def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
                 "hic_svnt_nexus.lab.",
                 "hic_svnt_nexus.devices.base",
                 "hic_svnt_nexus.voice.speech",
+                "hic_svnt_nexus.voice.listening",
+                "hic_svnt_nexus.voice.vad",
                 "hic_svnt_nexus.core.audio",
             )
             assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"

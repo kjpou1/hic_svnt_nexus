@@ -1,10 +1,14 @@
 """Which configurations may use speech services, in every way of building the application."""
 
+import platform
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fixtures.satellite import device_config
 from pydantic import HttpUrl, ValidationError
 
 from hic_svnt_nexus import __main__ as cli
@@ -22,6 +26,7 @@ from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer
+from hic_svnt_nexus.voice.detectors.webrtc import WebRtcDetector
 
 MARKER = "marker"
 type Build = Callable[[Settings], object]
@@ -109,12 +114,19 @@ def test_errors_in_the_file_do_not_show_values(tmp_path: Path) -> None:
     assert str(caught.value) == "voice.stt.base_url: base_url must not contain credentials"
 
 
-def test_voice_cannot_be_enabled_yet(tmp_path: Path) -> None:
-    """The setting comes with the conversation, so nobody can believe that it is on."""
-    file = tmp_path / "nexus.toml"
-    file.write_text("[voice]\nenabled = true\n", encoding="utf-8")
-    with pytest.raises(ConfigurationError, match="extra_forbidden"):
-        load_settings(file)
+@pytest.mark.parametrize(
+    "voice",
+    [
+        {"languages": []},
+        {"languages": ["it"]},  # Until its texts exist.
+        {"vad": {}},
+        {"vad": {"detector": "silero"}},
+        {"vad": {"detector": "webrtc", "webrtc": {"mode": 4}}},
+    ],
+)
+def test_invalid_voice(voice: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        VoiceConfig.model_validate(voice)
 
 
 # Activation
@@ -229,3 +241,57 @@ def test_command_line_reports_the_reason(
         cli.main(["serve", "--config", str(file), "--lan"])
     assert caught.value.code == 2
     assert "speech is refused" in capsys.readouterr().err
+
+
+# Speech detection
+
+VAD = {"detector": "webrtc"}
+
+
+def test_detector_is_new_for_each_request() -> None:
+    create = NexusRuntime(settings(vad=VAD)).create_detector
+    assert create is not None
+    assert create() is not create()
+
+
+def test_without_a_detector_nothing_is_imported() -> None:
+    script = (
+        "import sys; from hic_svnt_nexus.core.config import Settings;"
+        "from hic_svnt_nexus.core.runtime import NexusRuntime;"
+        "assert NexusRuntime(Settings()).create_detector is None;"
+        "assert 'webrtcvad' not in sys.modules"
+    )
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=30)
+
+
+@both_ways
+def test_missing_library_names_the_extra(build: Build, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(sys.modules, "hic_svnt_nexus.voice.detectors.webrtc", raising=False)
+    monkeypatch.setattr(sys, "meta_path", [_Missing(), *sys.meta_path])
+    monkeypatch.delitem(sys.modules, "webrtcvad", raising=False)
+    assert "uv sync --extra vad-webrtc" in refusal(build, settings(vad=VAD))
+
+
+class _Missing:
+    def find_spec(self, name: str, *_: object) -> None:
+        if name == "webrtcvad":
+            raise ModuleNotFoundError(name=name)
+
+
+def test_library_that_does_not_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: object) -> bool:
+        raise OSError("wrong architecture")
+
+    monkeypatch.setattr(WebRtcDetector, "is_speech", fail)
+    message = refusal(NexusRuntime, settings(vad=VAD))
+    assert "webrtc" in message
+    assert platform.machine() in message
+
+
+@both_ways
+def test_enabled_voice_names_what_is_missing(build: Build, files: tuple[Path, Path]) -> None:
+    message = refusal(build, settings(enabled=True, stt=stt()))
+    assert message == "voice.enabled also needs: voice.vad, voice.tts, devices"
+    complete = settings(enabled=True, vad=VAD, stt=stt(), tts=tts(files))
+    assert refusal(build, complete) == "voice.enabled also needs: devices"
+    build(complete.model_copy(update={"devices": (device_config(1),)}))

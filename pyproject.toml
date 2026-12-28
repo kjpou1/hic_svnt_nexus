@@ -25,6 +25,9 @@ nexus = "hic_svnt_nexus.__main__:main"
 langsmith = [
     "langsmith>=0.18.3,<0.19",
 ]
+vad-webrtc = [
+    "webrtcvad-wheels==2.0.14.post1",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -42,6 +45,7 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
+    "webrtcvad-wheels==2.0.14.post1",
 ]
 
 [tool.pytest.ini_options]

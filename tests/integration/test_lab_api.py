@@ -13,8 +13,10 @@ from typing import Any
 
 import device_lab
 import pytest
+from fixtures.detector import LoudnessDetector
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
 from fixtures.server import serving
+from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
 from httpx import ASGITransport, AsyncClient, Response
 
@@ -481,3 +483,40 @@ async def test_experiments_are_no_requests() -> None:
         nexus.runtime.agent._observer = records.append
         events_of(await nexus.client.post(PLAYBACK, json=SHORT))
         assert records == []
+
+
+# The privacy gate
+
+
+async def test_microphone_reaches_no_service_unless_voice_is_enabled() -> None:
+    async with running_nexus() as nexus:
+        runtime, speech = nexus.runtime, ScriptedSpeech()
+        paths = [f"/api/lab/devices/test/{name}" for name in ("listening", "live-recognition")]
+
+        async def refusals() -> list[object]:
+            responses = [await nexus.client.post(path, json={}) for path in paths]
+            return [
+                r.json()["detail"] if r.status_code == 409 else r.status_code for r in responses
+            ]
+
+        assert await refusals() == ["detector_not_configured", "voice_not_enabled"]
+        runtime.create_detector, runtime.speech_to_text = LoudnessDetector, speech
+        assert (await nexus.client.post(paths[1], json={})).json() == {
+            "detail": "voice_not_enabled"
+        }
+        assert not nexus.status.borrowed
+        assert speech.recordings == []
+
+        voice = runtime.settings.voice.model_copy(update={"enabled": True})
+        runtime.settings = runtime.settings.model_copy(update={"voice": voice})
+        async with nexus.client.stream("POST", paths[1], json={}) as response:
+            assert response.status_code == 200
+
+
+async def test_listening_over_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lab, "_PERSON_TIMEOUT", 0.2)
+    async with running_nexus() as nexus:
+        nexus.runtime.create_detector = LoudnessDetector
+        events = events_of(await nexus.client.post("/api/lab/devices/test/listening", json={}))
+        assert events[0]["experiment"] == "listening"
+        assert events[-1]["error"] == "no_wake_word"

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from hic_svnt_nexus.backend.dependencies import RuntimeDependency, require_this_computer
 from hic_svnt_nexus.backend.streaming import LimitedStreamingResponse
+from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import (
     BorrowedDevice,
     DeviceBusyError,
@@ -31,7 +32,7 @@ _MAX_SETTINGS_BYTES = 1000
 
 type Experiment = Callable[[BorrowedDevice], AsyncGenerator[ExperimentEvent]]
 
-# Those without settings. Playback, which has some, is added in ``read_experiment``.
+# Those that need nothing but the device. ``read_experiment`` adds the others.
 _EXPERIMENTS: dict[str, Experiment] = {
     "connection": lab.connection,
     "capture": lab.capture,
@@ -98,8 +99,13 @@ async def _read_settings[S: BaseModel](request: Request, model: type[S]) -> S:
         raise RequestValidationError(err.errors(include_url=False, include_input=False)) from err
 
 
-async def read_experiment(experiment: str, request: Request) -> Experiment:
+async def read_experiment(
+    experiment: str, request: Request, runtime: RuntimeDependency
+) -> Experiment:
     """Check the request before any device is involved."""
+    if experiment in ("listening", "live-recognition"):
+        await _read_settings(request, _NoSettings)
+        return _find_listening(experiment, runtime)
     if experiment == "playback":
         settings = await _read_settings(request, _PlaybackSettings)
         return lambda device: lab.playback(device, settings.seconds, settings.sound)
@@ -107,6 +113,19 @@ async def read_experiment(experiment: str, request: Request) -> Experiment:
         raise HTTPException(404, f"unknown experiment: {experiment}")
     await _read_settings(request, _NoSettings)
     return _EXPERIMENTS[experiment]
+
+
+def _find_listening(experiment: str, runtime: NexusRuntime) -> Experiment:
+    create = runtime.create_detector
+    if experiment == "listening":
+        if create is None:
+            raise HTTPException(409, "detector_not_configured")
+        return lambda device: lab.listening(device, create())
+    # The privacy gate: without this setting, no speech of a person leaves Nexus.
+    stt = runtime.speech_to_text
+    if not runtime.settings.voice.enabled or create is None or stt is None:
+        raise HTTPException(409, "voice_not_enabled")
+    return lambda device: lab.live_recognition(device, create(), stt)
 
 
 async def open_experiment(
@@ -134,7 +153,10 @@ async def open_experiment(
         200: {"description": "Events, one JSON object per line", "content": {_NDJSON: {}}},
         403: {"description": "Not requested from this computer, or by another website"},
         404: {"description": "Unknown device or experiment"},
-        409: {"description": "`device_busy` or `device_unavailable`"},
+        409: {
+            "description": "`device_busy`, `device_unavailable`, `detector_not_configured` "
+            "or `voice_not_enabled`"
+        },
         413: {"description": "The settings are too long"},
         415: {"description": "The content type is not `application/json`"},
     },

@@ -10,7 +10,9 @@ from typing import Any
 
 import device_lab
 import pytest
+from fixtures.detector import LoudnessDetector
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
+from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import connected, shorten_limits, voice_session
 from wyoming.event import Event
 
@@ -24,6 +26,7 @@ from hic_svnt_nexus.lab.events import (
     ExperimentStarted,
     Measurement,
     MessageSeen,
+    TranscriptSeen,
 )
 
 type Experiment = Callable[[BorrowedDevice], AsyncGenerator[ExperimentEvent]]
@@ -484,3 +487,97 @@ def test_sound_has_the_requested_length() -> None:
     for seconds in (0.2, 1, 2.5):
         assert len(lab._sound(seconds, "tone")) == seconds * 48000
         assert lab._sound(seconds, "silence") == bytes(round(seconds * 48000))
+
+
+# Listening
+
+
+class Speaker(Person):
+    """Says the wake word, pauses, and speaks. Then the microphone hears nothing."""
+
+    def __init__(self, satellite: SimulatedSatellite, spoken: float = 0.4) -> None:
+        super().__init__(satellite, says=1)
+        self._spoken = spoken
+
+    async def react(self, action: ActionNeeded) -> None:
+        await self._satellite.wake()
+        await self._satellite.send_audio(0.2)
+        if self._spoken:
+            await self._satellite.send_audio(self._spoken, sample=b"\x01\x10")
+        for _ in range(60):
+            await self._satellite.send_audio(0.1)
+
+
+def hearing(detector: LoudnessDetector) -> Experiment:
+    return lambda device: lab.listening(device, detector)
+
+
+async def test_listening_reports_when_and_not_what() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        events = await conduct(satellite, hearing(LoudnessDetector()), Speaker(satellite))
+        assert satellite.count("transcript") == satellite.count("error") == 1
+    assert result(events) == ("passed", None)
+    values = measured(events)
+    assert (values["speech_began"], values["speech_ended"]) == (0.2, 0.6)
+    assert values["listened"] == pytest.approx(1.4)
+    assert values["older_than_request"] > 1  # It all arrived at once.
+    assert [e.observed for e in events if isinstance(e, Check)] == ["end_of_speech"]
+    assert not any(isinstance(event, TranscriptSeen) for event in events)
+
+
+async def test_listening_without_speech() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        events = await conduct(satellite, hearing(LoudnessDetector()), Speaker(satellite, 0))
+    assert result(events) == ("passed", None)
+    assert [e.observed for e in events if isinstance(e, Check)] == ["no_speech"]
+    assert "speech_began" not in measured(events)
+
+
+async def test_listening_gives_up() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        silent = Person(satellite, says=1)
+        assert result(await conduct(satellite, hearing(LoudnessDetector()), silent)) == (
+            "error",
+            "no_audio",
+        )
+        broken = hearing(LoudnessDetector(fails=True))
+        assert result(await conduct(satellite, broken, Speaker(satellite))) == (
+            "error",
+            "internal_error",
+        )
+
+
+def recognizing(stt: ScriptedSpeech) -> Experiment:
+    return lambda device: lab.live_recognition(device, LoudnessDetector(), stt)
+
+
+async def test_live_recognition_sends_only_speech(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    stt = ScriptedSpeech()
+    stt.understood = "secret words"
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        events = await conduct(satellite, recognizing(stt), Speaker(satellite))
+        [recording] = stt.recordings
+        assert b"\x01\x10" * 6400 in recording
+        [transcript] = [event for event in events if isinstance(event, TranscriptSeen)]
+        assert (transcript.text, transcript.live) == ("secret words", True)
+        assert "secret" not in repr(events) + caplog.text
+
+        # Whisper would invent a sentence, so it is not asked.
+        events = await conduct(satellite, recognizing(stt), Speaker(satellite, 0))
+        assert result(events) == ("passed", None)
+        assert len(stt.recordings) == 1
+
+
+async def test_live_recognition_with_a_failing_service() -> None:
+    stt = ScriptedSpeech()
+    stt.error = "unavailable"
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        events = await conduct(satellite, recognizing(stt), Speaker(satellite))
+        assert satellite.count("error") == 1  # The device does not wait for an answer.
+    assert result(events) == ("error", "unavailable")

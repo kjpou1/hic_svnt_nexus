@@ -15,7 +15,7 @@ It is for engineering and learning. It is **not** part of answering a request, a
 |---|---|
 | **04.1** | Connection, capture, playback, interruption, acknowledgement and recovery of a device |
 | 04.2 | STT and TTS on their own, with their times. [Specified there](milestone-04-speech-services.md#7-experiments-in-the-lab); implemented in 04.2b, which awaits its review |
-| 04.3 | Speech detection, endpointing and the voice pipeline |
+| 04.3 | Speech detection, endpointing, live recognition and spoken sentences. [Specified there](milestone-04-conversation.md#6-lab-experiments); the first three are implemented and await their review |
 | [D10](../roadmap/deferred-work.md#d10-second-speech-detector-and-comparison) | WebRTC against Silero, also on the Raspberry Pi |
 
 **Not included:** a registry or plugins for experiments, a language to describe them, stored results, schedules, comparisons between runs, several experiments on one device, and sending audio to the browser.

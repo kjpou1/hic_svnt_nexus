@@ -220,7 +220,7 @@ function renderTranscript(transcript) {
   list.hidden = !transcript;
   if (!transcript) return;
   describe(list, [
-    ["Spoken", transcript.expected ?? "Nothing"],
+    ["Spoken", transcript.expected ?? (transcript.live ? "Not known to Nexus" : "Nothing")],
     ["Understood", transcript.text || "Nothing"],
     ["Language", transcript.language],
   ]);
@@ -369,10 +369,17 @@ function setRunning(run) {
   if (!run && focused === stopButton) status.focus();
 }
 
+/** What a person said is replaced by the number of its words. */
+function storable(event) {
+  if (event.type !== "transcript" || !event.live) return event;
+  const { type, language, live } = event;
+  return { type, language, live, words: event.text.split(/\s+/).filter(Boolean).length };
+}
+
 function save() {
   const run = runs.get(chosenKey());
   if (!run) return;
-  const lines = run.events.map((event) => `${JSON.stringify(event)}\n`);
+  const lines = run.events.map((event) => `${JSON.stringify(storable(event))}\n`);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob(lines, { type: "application/x-ndjson" }));
   const time = String(run.events[0].started_at).slice(0, 19).replaceAll(":", "-");

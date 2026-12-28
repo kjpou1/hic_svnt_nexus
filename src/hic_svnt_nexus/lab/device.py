@@ -2,7 +2,7 @@
 
 Each gets a device that the caller has borrowed and will release. It yields events, and
 its consumer owns it: nothing continues after it was closed. Audio from the microphone is
-measured and discarded.
+measured and discarded. Only ``live_recognition`` passes it on, to the service that it gets.
 """
 
 import array
@@ -34,8 +34,12 @@ from hic_svnt_nexus.lab.events import (
     Measurement,
     MessageSeen,
     StepEvent,
+    TranscriptSeen,
 )
 from hic_svnt_nexus.lab.report import ExperimentError, dbfs, measured, report
+from hic_svnt_nexus.voice.listening import Heard, listen
+from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText
+from hic_svnt_nexus.voice.vad import VoiceActivityDetector
 
 type Sound = Literal["tone", "silence"]
 
@@ -153,6 +157,25 @@ def recovery(device: BorrowedDevice) -> AsyncGenerator[ExperimentEvent]:
     return _report("recovery", steps, {}, _recovery(steps))
 
 
+def listening(
+    device: BorrowedDevice, detector: VoiceActivityDetector
+) -> AsyncGenerator[ExperimentEvent]:
+    """Find speech after a wake word. This shows that somebody speaks, and not what."""
+    steps = _Steps(device)
+    return _report("listening", steps, {}, _listening(steps, detector))
+
+
+def live_recognition(
+    device: BorrowedDevice, detector: VoiceActivityDetector, stt: SpeechToText
+) -> AsyncGenerator[ExperimentEvent]:
+    """Let ``stt`` transcribe what a person says after a wake word.
+
+    The caller has to make sure that speech of a person may be sent to the service.
+    """
+    steps = _Steps(device)
+    return _report("live-recognition", steps, {}, _live_recognition(steps, detector, stt))
+
+
 def _report(
     name: str,
     steps: _Steps,
@@ -259,6 +282,87 @@ async def _capture(steps: _Steps) -> AsyncGenerator[StepEvent]:
     yield Measurement("pieces_after_closing", sum(message.count for message in late), "")
     yield measured("last_piece_after_closing", delay)
     yield Check("microphone_closed", delay <= _IN_FLIGHT_SECONDS, f"{delay:.3f} s")
+
+
+async def _listening(steps: _Steps, detector: VoiceActivityDetector) -> AsyncGenerator[StepEvent]:
+    await steps.device.ready()
+    yield steps.action("say_wake_word")
+    request = await steps.next_request(_PERSON_TIMEOUT, "no_wake_word")
+    heard, decided_after = await _hear(request, detector)
+    await request.end_quietly()
+    for event in _describe_listening(steps, heard, decided_after):
+        yield event
+
+
+async def _live_recognition(
+    steps: _Steps, detector: VoiceActivityDetector, stt: SpeechToText
+) -> AsyncGenerator[StepEvent]:
+    await steps.device.ready()
+    yield steps.action("say_wake_word")
+    request = await steps.next_request(_PERSON_TIMEOUT, "no_wake_word")
+    heard, decided_after = await _hear(request, detector)
+    if heard.reason == "no_speech":
+        # As in a conversation: the service would invent some words.
+        await request.end_quietly()
+        for event in _describe_listening(steps, heard, decided_after):
+            yield event
+        return
+    began = time.monotonic()
+    try:
+        transcript = await stt.transcribe(heard.recording)
+    except SpeechError as err:
+        await request.fail()
+        raise ExperimentError(err.code) from err
+    elapsed = time.monotonic() - began
+    await request.end_quietly()
+    for event in _describe_listening(steps, heard, decided_after):
+        yield event
+    yield measured("completed_after", elapsed)
+    yield TranscriptSeen(transcript.text, None, transcript.language, live=True)
+
+
+async def _hear(request: VoiceRequest, detector: VoiceActivityDetector) -> tuple[Heard, float]:
+    """Listen as a conversation does, and close the microphone.
+
+    Also returns how long after the last speech the end was decided.
+    """
+    heard = await listen(_prompt_audio(request), detector)
+    decided = time.monotonic()
+    await request.stop_listening()
+    return heard, decided - (heard.last_speech_at or decided)
+
+
+async def _prompt_audio(request: VoiceRequest) -> AsyncGenerator[bytes]:
+    """Pass on the audio, and give up if the microphone sends none."""
+    async with aclosing(request.audio()) as pieces:
+        while True:
+            try:
+                async with asyncio.timeout(_AUDIO_TIMEOUT):
+                    piece = await anext(pieces)
+            except TimeoutError as err:
+                raise ExperimentError("no_audio") from err
+            yield piece
+
+
+def _describe_listening(steps: _Steps, heard: Heard, decided_after: float) -> list[StepEvent]:
+    events: list[StepEvent] = [*steps.seen()]
+    asked = steps.last("run-pipeline")
+    closed = next(i for i, message in enumerate(steps.log) if message.type == "transcript")
+    audio = [message for message in steps.log[:closed] if message.type == "audio-chunk"]
+    if asked and audio:
+        received = sum(message.bytes for message in audio) / SPEECH_FORMAT.bytes_per_second
+        # Audio cannot arrive before it was recorded, so any excess is older than the request.
+        # Late pieces hide a part of it.
+        events.append(measured("older_than_request", received - (audio[-1].until - asked.at)))
+    events.append(measured("listened", heard.listened))
+    if heard.speech_began is not None and heard.speech_ended is not None:
+        events.append(measured("speech_began", heard.speech_began))
+        events.append(measured("speech_ended", heard.speech_ended))
+        events.append(measured("speech_length", heard.speech_ended - heard.speech_began))
+        events.append(measured("decided_after", decided_after))
+    events.append(Measurement("speech_share", round(100 * heard.speech_share), "%"))
+    events.append(Check("listening_ended", heard.reason != "limit", heard.reason))
+    return events
 
 
 async def _interruption(steps: _Steps) -> AsyncGenerator[StepEvent]:

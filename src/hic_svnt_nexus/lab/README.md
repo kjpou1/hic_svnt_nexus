@@ -6,7 +6,8 @@ A permanent place to try single parts of Nexus, and to see what really happens. 
 |---|---|
 | **Implemented and accepted** (checkpoint 04.1) | Five experiments with a device, their page in the frontend with its HTTP route, and their script for the terminal |
 | **Implemented, awaiting review** (checkpoint 04.2b) | Two experiments with speech services, `recognition` and `synthesis`, by the same ways; see the [design](../../../docs/specifications/milestone-04-speech-services.md#7-experiments-in-the-lab). **With synthetic speech only** |
-| **Planned, not designed in detail** (04.3) | Experiments with speech detection and the voice pipeline |
+| **Implemented, awaiting review** (checkpoint 04.3, step 1) | `listening` and `live-recognition`, with a device; see the [design](../../../docs/specifications/milestone-04-conversation.md#6-lab-experiments). **`live-recognition` may not be used before the privacy gate is confirmed** |
+| **Planned** (04.3) | `speaking`: a synthesized sentence on the device |
 | **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); **access from other computers**, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
 
 The [specification](../../../docs/specifications/experiment-lab.md) is authoritative. This file explains how to use and extend what exists.
@@ -42,7 +43,7 @@ The [specification](../../../docs/specifications/experiment-lab.md) is authorita
 
 - The Lab **never imports `harness/`**.
 - Production code **never imports the Lab**. Only the script and the route do.
-- The Lab imports nothing from Nexus but contracts: `devices/base.py`, `voice/speech.py` and `core/audio.py`. It knows neither Wyoming, nor HTTP, nor which speech services there are.
+- The Lab imports nothing from Nexus but contracts, which are `devices/base.py`, `voice/speech.py`, `voice/vad.py` and `core/audio.py`, and `voice/listening.py`, which conversations will use too. It knows neither Wyoming, nor HTTP, nor which speech services there are.
 
 [`tests/unit/test_boundaries.py`](../../../tests/unit/test_boundaries.py) enforces all three.
 
@@ -95,6 +96,16 @@ Nothing is borrowed. The caller passes the adapter, and the experiment uses it o
 
 The page uses `POST /api/lab/devices/{device_id}/{experiment}`, whose answer is one JSON object per line. The [specification](../../../docs/specifications/experiment-lab.md#6-http-interface) lists its refusals. Speech has `POST /api/lab/speech/{experiment}`, and `GET /api/lab/speech` for what can be chosen and which services are configured.
 
+### Listening
+
+Needs a speech detector: `uv sync --extra vad-webrtc`, together with all other extras that you use, and in `config/nexus.toml`:
+
+    [voice.vad]
+    detector = "webrtc"
+
+- **`listening`** sends nothing to a service. It shows that somebody speaks, and not what is said. To find out whether a request begins with the wake word, compare the wake word alone with a request after a pause.
+- **`live-recognition`** sends what a person says to the STT service. Nexus refuses it with `voice_not_enabled` unless `voice.enabled` is true, **which may be set only after the privacy gate was confirmed.** The transcript is shown on the open page only. *Save result* replaces it by the number of its words, and the script does not offer the experiment, because its output is easily written to a file.
+
 ### Speech services
 
 Add `[voice.stt]` and `[voice.tts]` to `config/nexus.toml`, as in [`nexus.example.toml`](../../../config/nexus.example.toml), start both services, and start Nexus from the root of the repository. Each works without the other. Create the samples for `recognition` once, on macOS:
@@ -131,6 +142,8 @@ Then use *Recognition* and *Synthesis* on the page, or the script, **which works
 | `capture` | Does the microphone deliver, and close when told? | Length, largest gap between arrivals at Nexus, loudness, peak, pieces after closing | Once |
 | `interruption` | Does the wake word cut a reply and begin a new request? | Whether it was `cut`; time until the new request | Twice |
 | `recovery` | Is the device usable after a connection lost during a sound? | Duration of the boundary, acknowledgements during it, result of the next sound | No |
+| `listening` | Does Nexus notice when speech begins and ends? | Audio older than the request; begin, end and length of the speech in the audio; time until the end was decided; share taken for speech; why listening ended | Once |
+| `live-recognition` | What does the STT service understand of a person? | The same, and the transcript, its language and time | Once |
 | `recognition` | What does the STT service understand, and how fast? | Time, length of the recording, word errors; the transcript beside what was spoken; the detected language as a check | No device |
 | `synthesis` | Does the TTS service produce a valid reply, and how fast? | Time to the first audio and to the end, length, characters for each second of computing, peak | No device |
 
@@ -146,6 +159,8 @@ Then use *Recognition* and *Synthesis* on the page, or the script, **which works
 - **Words invented for silence or noise are a finding, not a failure.** Whisper does invent some.
 - Synthetic voices are easy to understand. They say nothing about a person across a room.
 - `synthesis` cannot judge how a voice sounds, nor whether the words are right. Listen to a file.
+- **WebRTC VAD takes many noises for speech.** `speech_began` may be a noise, and with steady noise, listening ends only at its limit of 20 s, which fails its check.
+- `older_than_request` is a lower limit, because pieces that arrive late hide a part of it.
 - One run shows how something behaved once. It is not an evaluation.
 
 ## Adding an experiment
@@ -170,9 +185,9 @@ The route is tested over real connections in [`test_lab_api.py`](../../../tests/
 
 ## Privacy and observability
 
-- **Only measurements leave an experiment with a device:** times, sizes, counts and loudness. Audio of the microphone is measured in memory and discarded. It never appears in events, logs or files, and is not sent to any service.
+- **Only measurements leave an experiment with a device:** times, sizes, counts and loudness. Audio of the microphone is measured in memory and discarded. It never appears in events, logs or files. Only `live-recognition` sends it to a service, and only its page gets the transcript.
 - **Separate from production records.** No request was answered, so experiments create no request records and appear neither in Activity nor in LangSmith. The log contains only their start and result.
-- **No speech of a person can reach a speech service from here.** Experiments with speech send only the fixed texts of `speech.py` and recordings made from them by synthetic voices. Results may therefore contain transcripts. Nothing connects them to a microphone.
+- **No speech of a person can reach a speech service while `voice.enabled` is false,** which is the default. The experiments `recognition` and `synthesis` send only the fixed texts of `speech.py` and recordings made from them by synthetic voices. Their results may therefore contain transcripts. Nothing connects them to a microphone.
 - The [privacy gate](../../../docs/specifications/milestone-04-voice.md#privacy) stays closed. `scripts/speech_privacy_check.py` collects evidence for it, and only Kenneth can confirm it.
 
 ## Learning objectives

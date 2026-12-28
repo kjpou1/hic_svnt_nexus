@@ -112,8 +112,8 @@ class SimulatedSatellite:
             RunPipeline(PipelineStage.ASR, PipelineStage.TTS, wake_word_name="alexa").event()
         )
 
-    async def send_audio(self, seconds: float, rate: int = 16000) -> None:
-        await self.send(AudioChunk(rate, 2, 1, bytes(int(rate * seconds) * 2)).event())
+    async def send_audio(self, seconds: float, rate: int = 16000, sample: bytes = b"\0\0") -> None:
+        await self.send(AudioChunk(rate, 2, 1, sample * int(rate * seconds)).event())
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self.connections += 1

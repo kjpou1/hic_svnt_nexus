@@ -1,9 +1,11 @@
-"""Activation of the configured speech services, for the runtime and for scripts."""
+"""Activation of what voice needs, for the runtime and for scripts."""
 
+import platform
 from pathlib import Path
 
 import httpx
 
+from hic_svnt_nexus.core.audio import SPEECH_FORMAT
 from hic_svnt_nexus.core.config import Settings, TextToSpeechConfig, is_loopback
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import (
@@ -13,10 +15,11 @@ from hic_svnt_nexus.inference.tts.qwen import (
     ReferenceVoice,
 )
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
+from hic_svnt_nexus.voice.vad import DetectorFactory, VoiceActivityDetector
 
 
 class VoiceActivationError(RuntimeError):
-    """A speech service is configured but cannot be used."""
+    """Something that voice needs is missing, or configured but cannot be used."""
 
 
 def create_speech_services(
@@ -37,12 +40,57 @@ def create_speech_services(
     return recognizer, synthesizer
 
 
+def create_detector_factory(settings: Settings) -> DetectorFactory | None:
+    """Load the configured detector and try it, or return ``None`` without one.
+
+    The library is imported only here, because it is an optional dependency. A problem
+    never leads to another detector.
+    """
+    config = settings.voice.vad
+    if config is None:
+        return None
+    mode = config.webrtc.mode
+    try:
+        from hic_svnt_nexus.voice.detectors.webrtc import WebRtcDetector
+
+        detector: VoiceActivityDetector = WebRtcDetector(mode)
+        silence = SPEECH_FORMAT.bytes_per_second * detector.frame_ms // 1000
+        detector.is_speech(bytes(silence))
+    except ModuleNotFoundError as err:
+        if err.name != "webrtcvad":
+            raise _unusable_detector(config.detector) from err
+        raise VoiceActivationError(
+            'voice.vad.detector = "webrtc" needs an optional dependency; install it with: '
+            "uv sync --extra vad-webrtc (name all extras that you use in one command)"
+        ) from err
+    except Exception as err:
+        raise _unusable_detector(config.detector) from err
+    return lambda: WebRtcDetector(mode)
+
+
+def _unusable_detector(name: str) -> VoiceActivationError:
+    return VoiceActivationError(
+        f'voice.vad.detector = "{name}" is installed, but cannot be used on this computer '
+        f"({platform.system()}, {platform.machine()})"
+    )
+
+
 def check_voice(settings: Settings) -> ReferenceVoice | None:
     """Check that the configured speech services may be used, without contacting them.
 
     Returns the voice if there is synthesis. As for inference, everything stays on this
     computer for now. That says nothing about who else can reach the services.
     """
+    if settings.voice.enabled:
+        needed = {
+            "voice.vad": settings.voice.vad,
+            "voice.stt": settings.voice.stt,
+            "voice.tts": settings.voice.tts,
+            "devices": settings.devices,
+        }
+        missing = [name for name, value in needed.items() if not value]
+        if missing:
+            raise VoiceActivationError(f"voice.enabled also needs: {', '.join(missing)}")
     services = {"voice.stt": settings.voice.stt, "voice.tts": settings.voice.tts}
     for name, service in services.items():
         if service is None:

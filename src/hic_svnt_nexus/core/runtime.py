@@ -16,7 +16,11 @@ from hic_svnt_nexus.core.config import (
     resolve_api_key,
 )
 from hic_svnt_nexus.core.events import EventBus
-from hic_svnt_nexus.core.speech import check_voice, create_speech_services
+from hic_svnt_nexus.core.speech import (
+    check_voice,
+    create_detector_factory,
+    create_speech_services,
+)
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.engine import AgentEngine
@@ -56,6 +60,8 @@ class NexusRuntime:
         self.text_to_speech: TextToSpeech | None = None
         profile = _check_inference(settings) if settings.inference.enabled else None
         voice = check_voice(settings)
+        # Each request gets a new detector. None without a configured one.
+        self.create_detector = create_detector_factory(settings)
         if profile is not None or settings.voice.stt or settings.voice.tts:
             # Shared by all exchanges, so it is closed only when the runtime stops.
             self._inference_client = create_inference_client()
@@ -105,6 +111,11 @@ class NexusRuntime:
             writer.start()
         self._supervisor.start("event-log", self._log_events)
         self.devices.start()
+        if self.settings.voice.enabled:
+            _LOGGER.warning(
+                "voice.enabled lets the Lab send speech to the speech services; "
+                "conversations with a device are not implemented yet"
+            )
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
 
     async def stop(self) -> None:

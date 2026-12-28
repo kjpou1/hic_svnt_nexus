@@ -54,12 +54,17 @@ class MessageSeen:
 
 @dataclass(frozen=True, slots=True)
 class TranscriptSeen:
-    """What a service understood of a fixed sample, whose words are no secret."""
+    """What a service understood.
+
+    The words of a fixed sample are no secret. With ``live``, they are those of a person:
+    only the open page of the Lab may show them, and nothing may store them.
+    """
 
     text: str = field(repr=False)
-    # The words that were spoken, or None if there were none.
+    # The words that were spoken. None if there were none, or if nobody knows them.
     expected: str | None = field(repr=False)
     language: str
+    live: bool = False
     type: Literal["transcript"] = "transcript"
 
 
