@@ -93,16 +93,18 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
 | 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoint A accepted, B and C await independent review. See sections 6.4 and 6.6 to [6.8](#68-checkpoint-032b5c--export-to-langsmith) |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
-| 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest follows as enhanced context management |
+| 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest, enhanced context management, is postponed until after voice interaction |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
 | 03.5 | Frontend streaming | Provisional text, terminal results, failures, stop behaviour | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
-| 03.6 | Evaluation and validation | Repeatable language/behaviour evaluations, regression suite and hardware independence | Planned |
+| 03.6 | Evaluation and validation | Repeatable language/behaviour evaluations, regression suite and hardware independence | Planned; postponed until after voice interaction |
 
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
 1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: accepted on 2026-12-28; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
-2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5. The follow-up issues #5, #6 and #7 are investigated alongside it.
-3. **Then: enhanced context management**, beyond the basic selection in step 1.
+2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoint A is accepted, and B and C await independent review. The follow-up issues #5, #6 and #7 are still open.
+3. **Then: enhanced context management**, beyond the basic selection in step 1. Postponed; see below.
+
+**Changed by Kenneth on 2026-12-28:** after observability, the next priority is end-to-end voice interaction with the physical Donkey devices, including speech recognition and speech synthesis. It is outside the scope of this milestone ([section 9](#9-out-of-scope)) and needs its own specification. Enhanced context management and evaluation (03.6) come after it. **Their requirements are unchanged, and Milestone 03 is not complete without them.** They are kept in [D2](../roadmap/deferred-work.md#d2-advanced-context-management) and [D3](../roadmap/deferred-work.md#d3-evaluation-harness).
 
 Other enhancements stay deferred, as recorded in the [register of deferred work](../roadmap/deferred-work.md).
 

@@ -2,6 +2,8 @@
 
 Written 2026-12-28 for whoever continues with telemetry, person or coding agent. Read `AGENTS.md` first, then the [specification](../specifications/milestone-03-inference.md), which holds the exact contracts. This is an interim handoff: **Milestone 03 is not complete**, and its final handoff is still to be written.
 
+**Continued** in the [handoff for observability](milestone03-observability.md), which also has the current order of work. This document describes the state before it.
+
 ## Where things stand
 
 With inference enabled, `uv run nexus serve` answers general messages in the browser chat with a local Ollama model, and streams the text as it arrives. The time, date and weekday are still answered without a model. With inference disabled, which is the default, everything behaves as after Milestone 02.
