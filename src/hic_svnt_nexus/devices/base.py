@@ -223,6 +223,8 @@ class DeviceMessage:
     """The same for the last piece of audio."""
     count: int = 1
     bytes: int = 0
+    largest_gap: float = 0.0
+    """The longest time between two of the pieces of audio."""
 
 
 class BorrowedDevice(Protocol):
@@ -230,7 +232,9 @@ class BorrowedDevice(Protocol):
 
     The session keeps the connection, and holds the deadline. When the loan ends, for
     whatever reason, the session recovers the device on its own, and every method but
-    ``messages`` and ``release`` raises ``LoanEndedError``. For one task at a time.
+    ``messages`` and ``release`` raises ``LoanEndedError``. Its voice requests end with
+    it. Nothing is sent afterwards, not even by an operation that had already begun and
+    was waiting for its turn. For one task at a time.
     """
 
     @property

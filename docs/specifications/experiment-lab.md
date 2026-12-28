@@ -145,6 +145,8 @@ The session keeps the messages of the device for the experiment, with the time a
 | Graceful shutdown | Before the device sessions end |
 | **Forced termination of the process** | **Not at all: no code runs.** The operating system closes the connection. Nothing is left behind in Nexus, because loans are never stored, and the boundary of the next connection for voice handles sound that is still playing |
 
+The end of a loan also ends its voice requests. **Nothing that is still waiting to be sent is written afterwards;** what was already written stays, and the recovery deals with it.
+
 "Released" never means "available": that follows only after a successful recovery.
 
 ### Two programs
@@ -157,7 +159,7 @@ The terminal and a running Nexus cannot both reach the Donkey. The script create
 |---|---|---|---|
 | **Connection** | Renews the connection, waits for three heartbeats | Time to connect, to identify and until ready; round trip of each heartbeat | No |
 | **Playback** | Plays a tone or silence of a chosen length | Time to send; result (`played`, `cut`, `unconfirmed`); acknowledgement relative to the end; heartbeats meanwhile | No |
-| **Capture** | Receives 5 s, closes the microphone, waits 1 s, ends quietly | Format, length, largest gap between pieces, loudness, pieces after closing | Once |
+| **Capture** | Receives 5 s, closes the microphone, waits 1 s, ends quietly | Format, length, largest gap between the arrivals of pieces, loudness, pieces after closing | Once |
 | **Interruption** | Plays 15 s, and asks for the wake word meanwhile | Whether the reply was `cut`; time from the acknowledgement to the new request | Twice |
 | **Recovery** | Plays 6 s, drops the connection after 1 s, waits for the boundary, plays 1 s | Acknowledgements seen, duration of the boundary, result of the next sound | No |
 
@@ -298,7 +300,7 @@ Applied together with the approval of this document:
 - [ ] *Stop* during a sound, and closing the browser: the next wake word works.
 - [ ] The chat answers during an experiment.
 - [ ] While an experiment runs, a wake word reaches only the experiment, and another browser tab shows the ownership.
-- [ ] The process is killed during a sound. After the next start, the device becomes ready and the next sound is played.
+- [ ] The process **of Nexus** is killed during a sound that the page started. (04.1a showed this for the script only.) After the next start, the device becomes ready and the next sound is played.
 - [ ] The results are added to EXP-010.
 
 The Raspberry Pi is not part of 04.1.

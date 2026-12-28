@@ -253,7 +253,7 @@ All are initial policies, not measured optima.
 | Sending the audio, in pieces of 100 ms | 15 s, and the existing limit for each message | The connection counts as lost |
 | Waiting for `played` | Length of the audio and 5 s | The turn ends as unconfirmed, and the connection is [renewed](#8-connections-and-recovery) |
 
-- The audio queue holds the 20 s of a request and no more. The reader never waits for it: if it is full, the request fails.
+- The audio queue holds the 20 s of a request and no more, in 4,000 pieces at most, since pieces may be tiny. Empty pieces are ignored, and are no activity either. The reader never waits for it: if it is full, the request fails.
 - An empty transcript, or a language that is not configured, ends quietly.
 - A request that never delivers audio, for example because the device is muted, ends as it does today.
 - **The first answer after a pause may miss the deadline,** because Ollama may have to load the model. About 6 s were seen once.
@@ -385,7 +385,7 @@ Therefore the state is a single place, and any contradiction ends the connection
 ## 8. Connections and recovery
 
 1. One connection for each device, owned by its session. No other component gets the client or reconnects.
-2. Everything a turn sends goes through its voice request, and so only to the connection on which it began. **A reply is never sent on a later connection,** and never repeated.
+2. Everything a turn sends goes through its voice request, and so only to the connection on which it began. **A reply is never sent on a later connection,** and never repeated. Whether a request is still current is examined **when an event is written,** and not only when the operation begins. What waits for its turn after the request was replaced or revoked is refused; what was written stays.
 3. A lost connection cancels the turn first. The session then reconnects as today, with the same delays. The conversation is kept.
 4. A crash of the pipeline does not end the connection. The supervisor restarts it, and requests meanwhile get the error ring.
 5. Unreachable speech services do not prevent the start of Nexus, and are not probed. The turn that needs them fails.
@@ -409,7 +409,7 @@ A new TCP connection alone is no boundary: audio of the last one may still play,
 
 A device that contradicts the protocol again and again is therefore reconnected repeatedly, with a logged reason, instead of being used with an uncertain state.
 
-**Confirmed on the device** in [EXP-010](../learning/experiments/EXP-010-Device-Audio.md), also after the process was killed, and after a connection was lost while an interrupted sound was discarded. In a controlled test, a wake word during the boundary showed the red error ring and started no request. If the device behaves differently, this section is revised and reviewed again before 04.3. With voice disabled, none of this applies.
+**Confirmed on the device** in [EXP-010](../learning/experiments/EXP-010-Device-Audio.md), also after the process of the Lab script was killed, and after a connection was lost while an interrupted sound was discarded. In a controlled test, a wake word during the boundary showed the red error ring and started no request. If the device behaves differently, this section is revised and reviewed again before 04.3. With voice disabled, none of this applies.
 
 **[Issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3) does not block this milestone.** Before `run-satellite`, a wake word starts nothing and shows the error ring [source]. Nexus's delay of up to 30 s between attempts probably explains the gap after a power cycle, but this is unconfirmed. It affects only the time until the connection exists. A smaller `max_delay` in the local configuration shortens it. The issue stays open.
 
@@ -547,10 +547,10 @@ Two commits, reviewed separately: **04.1a**, the device audio runtime with the e
 - [ ] On the Donkey, a wake word is answered with a test sound, through an experiment of the Lab.
 - [ ] A wake word during a long sound cuts it and starts a new request. The time of each message is recorded.
 - [ ] An empty `transcript` closes the microphone.
-- [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback. Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
+- [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback (only the Lab script was killed in 04.1a; a complete Nexus can be tested from 04.1b on). Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
 - [ ] Heartbeats continue while 60 s of audio are sent.
 - [ ] Automated: every row of the table in section 7, among them a stale acknowledgement from the last connection, and one repeated during the next playback; no error reaches a second playback; the state stays a single place.
-- [ ] Automated: full queue; an obsolete request sends nothing; `audio-stop` after every `audio-start`.
+- [ ] Automated: full queue, by size and by number of pieces; an obsolete request sends nothing, also if it was waiting to send; `audio-stop` after every `audio-start`, or the connection ends and the next one sends it.
 - [ ] With voice disabled, the device behaves as before.
 
 ### Checkpoint 04.2: speech services

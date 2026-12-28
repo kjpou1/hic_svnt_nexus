@@ -60,12 +60,19 @@ class WyomingClient:
             self._observe(False, event)
         return event
 
-    async def send(self, event: Event) -> None:
-        """Send one event; concurrent calls are serialized."""
+    async def send(self, event: Event, commit: Callable[[], None] | None = None) -> None:
+        """Send one event; concurrent calls are serialized.
+
+        ``commit`` is called when it is this event's turn, and may refuse it by raising.
+        Nothing can come between it and the write. Once it has returned, the whole event
+        goes to the connection, even if the caller is cancelled while that drains.
+        """
         try:
             async with asyncio.timeout(self._timeout), self._send_lock:
                 if self._closed:
                     raise DeviceConnectionError("the connection was closed")
+                if commit is not None:
+                    commit()
                 if self._observe is not None:
                     # Before the answer can arrive.
                     self._observe(True, event)

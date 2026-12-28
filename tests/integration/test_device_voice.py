@@ -1,12 +1,13 @@
 """Voice requests, playback, its acknowledgement and recovery, over real sockets."""
 
 import asyncio
+from collections.abc import Callable, Coroutine
 from contextlib import aclosing
 
 import pytest
 from fixtures.satellite import SimulatedSatellite, eventually, running_satellite
 from fixtures.tasks import running
-from fixtures.voice import FORMAT, connected, pcm, shorten_limits, voice_session
+from fixtures.voice import FORMAT, connected, pcm, sending_blocked, shorten_limits, voice_session
 from wyoming.audio import AudioStop
 from wyoming.event import Event
 
@@ -18,6 +19,8 @@ from hic_svnt_nexus.devices.base import (
 )
 from hic_svnt_nexus.devices.wyoming import voice
 from hic_svnt_nexus.devices.wyoming.client import WyomingClient
+
+type Commit = Callable[[], None] | None
 
 
 @pytest.fixture(autouse=True)
@@ -106,6 +109,100 @@ async def test_newer_request_makes_the_older_one_obsolete() -> None:
             await assert_closed(old)
             assert len(sent_types(satellite)) == before
             assert await new.play(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
+
+
+OPERATIONS: dict[str, Callable[[VoiceRequest], Coroutine[object, object, object]]] = {
+    "stop_listening": lambda request: request.stop_listening(),
+    "end_quietly": lambda request: request.end_quietly(),
+    "fail": lambda request: request.fail(),
+    "play": lambda request: request.play(pcm(0.2), FORMAT),
+}
+
+
+@pytest.mark.parametrize("operation", OPERATIONS)
+async def test_request_superseded_while_waiting_to_send_sends_nothing(operation: str) -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, requests):
+            old = await next_request(satellite, requests)
+            before = sent_types(satellite)
+            async with sending_blocked(session):
+                # It is valid when it begins, and becomes obsolete while it waits.
+                waiting = asyncio.create_task(OPERATIONS[operation](old))
+                await asyncio.sleep(0)
+                new = await next_request(satellite, requests)
+                assert not waiting.done()
+            with pytest.raises(VoiceRequestClosedError):
+                await asyncio.wait_for(waiting, 1)
+            # The newer request is not affected, and neither is the connection.
+            assert await new.play(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
+            reply = ["audio-start", "audio-chunk", "audio-stop"]
+            assert sent_types(satellite) == [*before, *reply]
+            assert satellite.sounds == [pytest.approx(0.1)]
+            assert session.status().last_error is None
+            assert satellite.connections == 1
+
+
+async def test_reply_cancelled_before_it_began_sends_nothing() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, requests):
+            request = await next_request(satellite, requests)
+            before = sent_types(satellite)
+            async with sending_blocked(session):
+                playing = asyncio.create_task(request.play(pcm(0.2), FORMAT))
+                await asyncio.sleep(0)
+                playing.cancel()
+                await asyncio.wait([playing])
+            assert playing.cancelled()
+            request = await next_request(satellite, requests)
+            assert sent_types(satellite) == before
+            assert await request.play(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
+            assert satellite.connections == 1
+
+
+async def test_empty_audio_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(voice, "_MAX_QUEUED_PIECES", 3)
+    monkeypatch.setattr("hic_svnt_nexus.devices.wyoming.session._CAPTURE_IDLE_SECONDS", 0.2)
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (_, requests):
+            request = await next_request(satellite, requests)
+            for _ in range(10):
+                await satellite.send_audio(0)
+            await satellite.send_audio(0.1)
+            async with aclosing(request.audio()) as pieces:
+                assert len(await anext(pieces)) == 3200
+            # It is no activity, so the request is given up as silent.
+            async with asyncio.TaskGroup() as group:
+                silence = group.create_task(send_repeatedly(satellite))
+                await asyncio.wait_for(request.wait_closed(), 2)
+                silence.cancel()
+            assert satellite.count("error") == 0
+
+
+async def send_repeatedly(satellite: SimulatedSatellite) -> None:
+    while True:
+        await satellite.send_audio(0)
+        await asyncio.sleep(0.01)
+
+
+async def test_number_of_unread_pieces_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(voice, "_MAX_QUEUED_PIECES", 20)
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (_, requests):
+            request = await next_request(satellite, requests)
+            for _ in range(20):
+                await satellite.send_audio(1 / 16000)
+            async with aclosing(request.audio()) as pieces:
+                assert len(await anext(pieces)) == 2  # Makes room for one more.
+                await eventually(lambda: len(request._pieces) == 19)  # type: ignore[attr-defined]
+                await satellite.send_audio(1 / 16000)
+                await satellite.send_audio(1 / 16000)
+                await eventually(lambda: satellite.count("error"))
+            await assert_closed(request)
+            assert satellite.connections == 1
 
 
 async def test_unread_audio_is_bounded_and_does_not_stop_the_reader() -> None:
@@ -276,13 +373,15 @@ async def test_reply_cancelled_while_sending_still_ends_with_audio_stop(
         async with voice_session(satellite) as (session, requests):
             request = await next_request(satellite, requests)
             sending = asyncio.Event()
+            send = WyomingClient.send
 
-            async def stuck(link: voice.VoiceLink, *_: object) -> None:
-                await link.send(Event("audio-start", {"rate": 8000, "width": 2, "channels": 1}))
-                sending.set()
-                await asyncio.Event().wait()
+            async def stuck(client: WyomingClient, event: Event, commit: Commit = None) -> None:
+                if event.type == "audio-chunk":
+                    sending.set()
+                    await asyncio.Event().wait()
+                await send(client, event, commit)
 
-            monkeypatch.setattr(voice.VoiceLink, "_send_audio", stuck)
+            monkeypatch.setattr(WyomingClient, "send", stuck)
             async with running(request.play(pcm(0.1), FORMAT), sending) as playing:
                 playing.cancel()
                 await asyncio.wait([playing])
@@ -295,9 +394,9 @@ async def test_slow_sending_counts_as_a_lost_connection(monkeypatch: pytest.Monk
     monkeypatch.setattr(voice, "_SEND_TIMEOUT", 0.05)
     send = WyomingClient.send
 
-    async def slowly(client: WyomingClient, event: Event) -> None:
+    async def slowly(client: WyomingClient, event: Event, commit: Commit = None) -> None:
         await asyncio.sleep(0.03 if event.type == "audio-chunk" else 0)
-        await send(client, event)
+        await send(client, event, commit)
 
     monkeypatch.setattr(WyomingClient, "send", slowly)
     async with running_satellite() as satellite:

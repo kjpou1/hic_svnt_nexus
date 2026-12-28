@@ -53,3 +53,12 @@ async def voice_session(
 
 async def connected(session: WyomingSession) -> None:
     await eventually(lambda: session.status().state is DeviceState.CONNECTED)
+
+
+@asynccontextmanager
+async def sending_blocked(session: WyomingSession) -> AsyncGenerator[None]:
+    """Let everything that Nexus wants to send wait for its turn."""
+    link = session._voice
+    assert link is not None
+    async with link._client._send_lock:
+        yield

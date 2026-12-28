@@ -54,7 +54,7 @@ with devices.borrow(device_id, MAX_LOAN_SECONDS) as device:
 | **Lease** | One at a time. A device that is borrowed or serving a request is refused with `DeviceBusyError`; one that is offline or recovering, with `DeviceUnavailableError`. Nothing waits. Meanwhile, wake words reach only the experiment |
 | **Cancellation** | The task that reads the events owns the experiment. Closing the generator ends it, and nothing continues |
 | **Deadline** | Three minutes for the whole loan. The **session** holds the clock, because an experiment whose reader is slow or gone is suspended and cannot act |
-| **Release** | Synchronous, on every path. If the connection is lost or contradicts the protocol, the loan ends by itself |
+| **Release** | Synchronous, on every path. If the connection is lost or contradicts the protocol, the loan ends by itself. Its voice requests end with it, and nothing that still waits to be sent is written |
 | **Recovery** | Belongs to the session and does not need the experiment. **Released does not mean available:** the device is refused until the connection was renewed and [nothing old can arrive](../../../docs/specifications/milestone-04-voice.md#the-recovery-boundary) |
 | **Forced end of the process** | No cleanup runs. Loans are never stored, so nothing is left in Nexus. A sound may go on playing on the device; the next loan waits for its end |
 
@@ -70,7 +70,7 @@ with devices.borrow(device_id, MAX_LOAN_SECONDS) as device:
 |---|---|---|---|
 | `connection` | Is the device reachable and responsive? | Time to connect, identify and be ready; slowest of three heartbeats | No |
 | `playback` | Does it process a sound completely? | Time to send; acknowledgement relative to the end; heartbeats of longer sounds | No |
-| `capture` | Does the microphone deliver, and close when told? | Length, largest gap, loudness, peak, pieces after closing | Once |
+| `capture` | Does the microphone deliver, and close when told? | Length, largest gap between arrivals at Nexus, loudness, peak, pieces after closing | Once |
 | `interruption` | Does the wake word cut a reply and begin a new request? | Whether it was `cut`; time until the new request | Twice |
 | `recovery` | Is the device usable after a connection lost during a sound? | Duration of the boundary, acknowledgements during it, result of the next sound | No |
 

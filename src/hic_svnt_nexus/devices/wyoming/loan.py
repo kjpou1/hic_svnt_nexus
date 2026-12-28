@@ -103,7 +103,11 @@ class Loan:
         last = self._messages[-1] if self._messages else None
         if last and AudioChunk.is_type(event.type) and (last.sent, last.type) == (sent, event.type):
             self._messages[-1] = replace(
-                last, until=now, count=last.count + 1, bytes=last.bytes + size
+                last,
+                until=now,
+                count=last.count + 1,
+                bytes=last.bytes + size,
+                largest_gap=max(last.largest_gap, now - last.until),
             )
         elif len(self._messages) < _MAX_MESSAGES:
             self._messages.append(DeviceMessage(sent, event.type, now, now, bytes=size))

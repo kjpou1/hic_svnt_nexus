@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import asdict
+from typing import Any
 
 import device_lab
 import pytest
@@ -13,7 +14,7 @@ from fixtures.satellite import SimulatedSatellite, device_config, eventually, ru
 from fixtures.voice import connected, shorten_limits, voice_session
 from wyoming.event import Event
 
-from hic_svnt_nexus.devices.base import BorrowedDevice
+from hic_svnt_nexus.devices.base import BorrowedDevice, DeviceMessage, VoiceRequest
 from hic_svnt_nexus.lab import device as lab
 from hic_svnt_nexus.lab.events import (
     ActionNeeded,
@@ -174,6 +175,46 @@ async def test_capture_measures_and_closes_the_microphone() -> None:
     values = measured(events)
     assert (values["captured"], values["sample_rate"]) == (1.0, 16000)
     assert values["loudness"] == values["peak"] == pytest.approx(-90.3)
+
+
+async def test_gap_is_measured_on_arrival_and_not_when_the_experiment_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pause = 0.3
+    next_request = lab._Steps.next_request
+
+    async def read_late(steps: lab._Steps, *arguments: Any) -> VoiceRequest:
+        request = await next_request(steps, *arguments)
+        await asyncio.sleep(2 * pause)  # Meanwhile, everything arrives and is queued.
+        return request
+
+    monkeypatch.setattr(lab._Steps, "next_request", read_late)
+
+    class Hesitant(Person):
+        async def react(self, action: ActionNeeded) -> None:
+            if action.action == "say_wake_word":
+                await satellite.wake()
+                await satellite.send_audio(0.5)
+                await asyncio.sleep(pause)
+                await satellite.send_audio(0.5)
+
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        events = await conduct(satellite, lab.capture, Hesitant(satellite, says=1))
+    assert result(events) == ("passed", None)
+    assert measured(events)["largest_arrival_gap"] == pytest.approx(pause, abs=0.1)
+
+
+def test_arrival_gap_spans_other_messages() -> None:
+    def audio(at: float, until: float, gap: float) -> DeviceMessage:
+        return DeviceMessage(False, "audio-chunk", at, until, count=3, largest_gap=gap)
+
+    ping = DeviceMessage(True, "ping", 2.1, 2.1)
+    assert lab._largest_arrival_gap([]) == 0
+    assert lab._largest_arrival_gap([audio(1, 2, 0.6), ping, audio(2.4, 3, 0.3)]) == 0.6
+    assert lab._largest_arrival_gap([audio(1, 2, 0.1), ping, audio(2.4, 3, 0.3)]) == (
+        pytest.approx(0.4)
+    )
 
 
 async def test_capture_fails_if_the_microphone_stays_open(monkeypatch: pytest.MonkeyPatch) -> None:

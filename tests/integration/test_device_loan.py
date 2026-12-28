@@ -1,10 +1,12 @@
 """Borrowing a device: exclusive, limited in time, and recovered by its session."""
 
 import asyncio
+from collections.abc import Callable, Coroutine
 
 import pytest
 from fixtures.satellite import SimulatedSatellite, eventually, running_satellite
-from fixtures.voice import FORMAT, connected, pcm, shorten_limits, voice_session
+from fixtures.tasks import running
+from fixtures.voice import FORMAT, connected, pcm, sending_blocked, shorten_limits, voice_session
 from wyoming.event import Event
 
 from hic_svnt_nexus.core.config import DeviceConfig
@@ -18,9 +20,12 @@ from hic_svnt_nexus.devices.base import (
     LoanEnd,
     LoanEndedError,
     PlaybackResult,
+    VoiceRequest,
+    VoiceRequestClosedError,
 )
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.devices.wyoming import loan as loans
+from hic_svnt_nexus.devices.wyoming.client import WyomingClient
 from hic_svnt_nexus.devices.wyoming.session import WyomingSession
 
 
@@ -121,6 +126,127 @@ async def test_deadline_interrupts_a_sound_and_the_recovery_waits_for_its_end() 
             assert satellite.speaking
             await assert_recovers(satellite, session)
             assert not satellite.speaking
+
+
+type Work = Callable[[BorrowedDevice, VoiceRequest], Coroutine[object, object, object]]
+
+STALE_WORK: dict[str, Work] = {
+    "stop_listening": lambda _, request: request.stop_listening(),
+    "end_quietly": lambda _, request: request.end_quietly(),
+    "fail": lambda _, request: request.fail(),
+    "reply": lambda _, request: request.play(pcm(0.2), FORMAT),
+}
+
+
+@pytest.mark.parametrize("reason", ["released", "timeout"])
+@pytest.mark.parametrize("work", STALE_WORK)
+async def test_revocation_stops_what_waits_to_be_sent(work: str, reason: LoanEnd) -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, _):
+            device = session.borrow(5)
+            await device.ready()
+            await satellite.wake()
+            request = await device.next_request()
+            satellite.received.clear()
+            async with sending_blocked(session):
+                waiting = asyncio.create_task(STALE_WORK[work](device, request))
+                await asyncio.sleep(0)
+                session._finish_loan(device, reason)  # type: ignore[arg-type]
+            with pytest.raises(VoiceRequestClosedError):
+                await asyncio.wait_for(waiting, 1)
+            # New operations are refused at once, not only when the connection has closed.
+            for late in STALE_WORK.values():
+                with pytest.raises(VoiceRequestClosedError):
+                    await late(device, request)
+            await assert_ended(device, reason)
+            await assert_recovers(satellite, session)
+            assert satellite.sounds == []
+            assert {"transcript", "error", "audio-start"}.isdisjoint(
+                event.type for event in satellite.received
+            )
+
+
+async def test_revocation_stops_a_sound_that_waits_to_be_sent() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, _):
+            device = session.borrow(5)
+            await device.ready()
+            async with sending_blocked(session):
+                waiting = asyncio.create_task(device.play(pcm(0.2), FORMAT))
+                await asyncio.sleep(0)
+                device.release()
+            with pytest.raises(LoanEndedError, match="released"):
+                await asyncio.wait_for(waiting, 1)
+            await assert_recovers(satellite, session)
+            assert satellite.count("audio-start") == 0
+
+
+async def test_wake_word_before_a_sound_has_begun_is_served() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, _):
+            device = session.borrow(5)
+            await device.ready()
+            async with sending_blocked(session):
+                waiting = asyncio.create_task(device.play(pcm(0.2), FORMAT))
+                await asyncio.sleep(0)
+                await satellite.wake()
+                request = await device.next_request()
+            with pytest.raises(VoiceRequestClosedError):
+                await asyncio.wait_for(waiting, 1)
+            assert await request.play(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
+            assert satellite.sounds == [pytest.approx(0.1)]
+            assert device.ended is None
+
+
+async def test_committed_audio_stays_and_the_boundary_ends_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, _):
+            device = session.borrow(5)
+            await device.ready()
+            await eventually(lambda: satellite.count("run-satellite") == 2)
+            satellite.received.clear()
+            half, go_on = asyncio.Event(), asyncio.Event()
+            send, sent = WyomingClient.send, 0
+
+            async def pause_after_two(
+                client: WyomingClient, event: Event, commit: Callable[[], None] | None = None
+            ) -> None:
+                nonlocal sent
+                if event.type == "audio-chunk":
+                    sent += 1
+                    if sent == 3:
+                        half.set()
+                        await go_on.wait()
+                await send(client, event, commit)
+
+            monkeypatch.setattr(WyomingClient, "send", pause_after_two)
+            async with running(device.play(pcm(0.5), FORMAT), half) as playing:
+                device.release()
+                go_on.set()
+                with pytest.raises(LoanEndedError, match="released"):
+                    await asyncio.wait_for(playing, 1)
+            await assert_recovers(satellite, session)
+            # Two of five pieces, and no end but the one of the next connection.
+            types = [event.type for event in satellite.received if event.type != "ping"]
+            assert types == [
+                "audio-start",
+                "audio-chunk",
+                "audio-chunk",
+                "describe",
+                "audio-stop",
+                "run-satellite",
+            ]
+            assert satellite.sounds == [pytest.approx(0.2)]
+            monkeypatch.undo()
+            shorten_limits(monkeypatch)
+            later = session.borrow(5)
+            assert await later.play(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
 
 
 async def test_recovery_goes_on_after_failed_attempts_without_the_borrower() -> None:

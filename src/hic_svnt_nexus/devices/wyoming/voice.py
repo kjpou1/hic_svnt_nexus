@@ -3,6 +3,9 @@
 The device acknowledges each ``audio-stop`` with a ``played`` that does not say which
 one it means. So at most one playback is open, and anything that contradicts this ends
 the connection. The next one waits until nothing old can arrive; see ``_settle``.
+
+A sender may wait for its turn, and lose its right to send meanwhile. So that right is
+examined when the event is committed to the connection, and not only before.
 """
 
 import asyncio
@@ -35,6 +38,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # How much audio may wait to be read, which is also the longest request.
 _MAX_QUEUED_BYTES = 20 * SPEECH_FORMAT.bytes_per_second
+# The same for the number of pieces, which may be tiny. A Donkey sends about 50 a second.
+_MAX_QUEUED_PIECES = 4000
 _PIECES_PER_SECOND = 10
 # For a whole reply. Only the network limits it, because the device queues the audio.
 _SEND_TIMEOUT = 15.0
@@ -52,14 +57,16 @@ class Renewal(DeviceError):
 
 
 class _Playback:
-    """A reply, from its ``audio-start`` until its acknowledgement."""
+    """A reply, until its acknowledgement.
+
+    Before ``started``, nothing was committed, so it can be given up without a trace.
+    From ``stopped`` on, an acknowledgement is possible.
+    """
 
     def __init__(self) -> None:
         self.began = time.monotonic()
         self.seconds = 0.0
-        # From here on, an acknowledgement is possible.
-        self.stopping = False
-        # From here on, it is certain that the device will learn of the end.
+        self.started = False
         self.stopped = False
         self.result: asyncio.Future[PlaybackResult] = asyncio.get_running_loop().create_future()
         self.deadline: asyncio.TimerHandle | None = None
@@ -122,8 +129,13 @@ class VoiceLink:
     def renew(self) -> None:
         """End the connection. The next one must not rely on what this one left."""
         self.settled = False
+        self._revoke(Renewal("the connection is renewed"))
+
+    def _revoke(self, reason: DeviceError) -> None:
+        """From now on, no request or playback can commit anything to this connection."""
         if not self._failure.done():
-            self._failure.set_result(Renewal("the connection is renewed"))
+            self._failure.set_result(reason)
+        self.close_request()
 
     async def watch(self) -> None:
         """Raise the first failure that the reader does not raise itself."""
@@ -171,7 +183,9 @@ class VoiceLink:
         if not self._ready:
             raise self._contradiction("a request before it was allowed")
         if self._playback is not None:
-            raise self._contradiction("a new request without acknowledging the last reply")
+            if self._playback.started:
+                raise self._contradiction("a new request without acknowledging the last reply")
+            self._playback = None  # The device knows nothing of it, and never will.
         assert self._on_request is not None
         self.close_request()
         self._request = _Request(self, self._device_id, wake_word)
@@ -196,7 +210,7 @@ class VoiceLink:
         if not self.wants_requests:
             return
         playback = self._playback
-        if playback is None or not playback.stopping:
+        if playback is None or not playback.stopped:
             raise self._contradiction("an acknowledgement without a reply")
         early = playback.remaining > _EARLY
         self._playback = None
@@ -219,10 +233,21 @@ class VoiceLink:
             self._playback.close(PlaybackResult.UNCONFIRMED)
             self._playback = None
 
-    async def send(self, event: Event) -> None:
-        """Send for a request. A failure ends the connection too."""
+    async def send(self, event: Event, commit: Callable[[], None]) -> None:
+        """Send for a request or playback. A failure ends the connection too.
+
+        ``commit`` raises ``VoiceRequestClosedError`` if the sender has become obsolete.
+        """
+
+        def commit_if_allowed() -> None:
+            if self._closed or self._failure.done():
+                raise VoiceRequestClosedError("the connection was given up")
+            commit()
+
         try:
-            await self._client.send(event)
+            await self._client.send(event, commit_if_allowed)
+        except VoiceRequestClosedError:
+            raise  # Nothing was sent, and nothing is wrong with the connection.
         except DeviceError as err:
             self._fail(err)
             raise VoiceRequestClosedError("the connection was lost") from err
@@ -235,16 +260,19 @@ class VoiceLink:
 
     async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
         self._playback = playback = _Playback()
-        self.settled = False
         try:
             try:
                 await self._send_audio(playback, pcm, audio_format)
             except asyncio.CancelledError:
-                await self._send_stop(playback)
+                if playback.started:
+                    await self._send_stop(playback)
                 raise
             await self._send_stop(playback)
         finally:
-            if not playback.stopped:
+            if not playback.started:
+                if self._playback is playback:
+                    self._playback = None
+            elif not playback.stopped:
                 # The device would wait for more audio, and never acknowledge this one.
                 self._fail(DeviceConnectionError("the end of a reply could not be sent"))
         return await playback.result
@@ -252,39 +280,52 @@ class VoiceLink:
     async def _send_audio(self, playback: _Playback, pcm: bytes, audio_format: AudioFormat) -> None:
         rate, width, channels = audio_format.rate, audio_format.width, audio_format.channels
         size = rate // _PIECES_PER_SECOND * width * channels
+
+        def check() -> None:
+            if self._playback is not playback:
+                raise VoiceRequestClosedError("a newer voice request has begun")
+
+        def start() -> None:
+            check()
+            playback.started = True
+            playback.began = time.monotonic()
+            self.settled = False
+
         try:
             async with asyncio.timeout(_SEND_TIMEOUT):
-                await self.send(AudioStart(rate, width, channels).event())
-                for start in range(0, len(pcm), size):
-                    piece = pcm[start : start + size]
+                await self.send(AudioStart(rate, width, channels).event(), start)
+                for offset in range(0, len(pcm), size):
+                    piece = pcm[offset : offset + size]
                     playback.seconds += len(piece) / audio_format.bytes_per_second
-                    await self.send(AudioChunk(rate, width, channels, piece).event())
+                    await self.send(AudioChunk(rate, width, channels, piece).event(), check)
         except TimeoutError as err:
             self._fail(DeviceConnectionError(f"timed out sending a reply after {_SEND_TIMEOUT:g}s"))
             raise VoiceRequestClosedError("the connection was too slow") from err
 
     async def _send_stop(self, playback: _Playback) -> None:
-        # Set before sending, because the answer may arrive before this task continues.
-        playback.stopping = True
-        await self.send(AudioStop().event())
-        playback.stopped = True
-        if self._playback is playback:
+        def stop() -> None:
+            # The answer may arrive before the sending task continues.
+            playback.stopped = True
             playback.deadline = asyncio.get_running_loop().call_later(
                 max(playback.remaining, 0) + _ACKNOWLEDGEMENT_GRACE, self._miss_acknowledgement
             )
 
+        await self.send(AudioStop().event(), stop)
+
     def _miss_acknowledgement(self) -> None:
-        self._fail(self._contradiction("no acknowledgement of a reply"))
+        self._contradiction("no acknowledgement of a reply")
 
     def _contradiction(self, observed: str) -> PlaybackOutOfStepError:
         """From now on, no acknowledgement of this connection can be trusted."""
         self.settled = False
-        return PlaybackOutOfStepError(f"playback is out of step: {observed}")
+        error = PlaybackOutOfStepError(f"playback is out of step: {observed}")
+        self._fail(error)
+        return error
 
     def _fail(self, error: DeviceError) -> None:
         # The first error is the cause of the others.
         if not self._closed and not self._failure.done():
-            self._failure.set_result(error)
+            self._revoke(error)
             self._on_failure(error)
 
 
@@ -304,7 +345,8 @@ class _Request:
         self._wake_word = wake_word
         self._closed = asyncio.Event()
         self._listening = True
-        self._replying = False
+        # Its reply or its end has begun; there is only one.
+        self._answered = False
         self._pieces: deque[bytes] = deque()
         self._queued_bytes = 0
         self._changed = asyncio.Event()
@@ -334,14 +376,12 @@ class _Request:
         self._check()
         if self._listening:
             self._end_listening()
-            await self._link.send(adapter.listening_ended())
+            await self._link.send(adapter.listening_ended(), self._check)
 
     async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
         check_reply(pcm, audio_format)
         self._check()
-        if self._replying:
-            raise RuntimeError("a request has one reply")
-        self._replying = True
+        self._answer()
         self._end_listening()
         try:
             return await self._link.play(pcm, audio_format)
@@ -360,7 +400,10 @@ class _Request:
     def add_audio(self, data: bytes) -> bool:
         """Queue ``data`` and return whether there was room for it."""
         if self._listening and not self._closed.is_set():
-            if self._queued_bytes + len(data) > _MAX_QUEUED_BYTES:
+            if (
+                self._queued_bytes + len(data) > _MAX_QUEUED_BYTES
+                or len(self._pieces) >= _MAX_QUEUED_PIECES
+            ):
                 return False
             self._pieces.append(data)
             self._queued_bytes += len(data)
@@ -375,11 +418,17 @@ class _Request:
 
     async def _end(self, event: Event) -> None:
         self._check()
-        if self._replying:
-            raise RuntimeError("the reply has begun")
+        self._answer()
         self._end_listening()
-        self.close()
-        await self._link.send(event)
+        try:
+            await self._link.send(event, self._check)
+        finally:
+            self.close()
+
+    def _answer(self) -> None:
+        if self._answered:
+            raise RuntimeError("the reply or the end of the request has begun")
+        self._answered = True
 
     def _end_listening(self) -> None:
         if self._listening:

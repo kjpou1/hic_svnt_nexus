@@ -326,6 +326,9 @@ class WyomingSession:
         if capture is None:
             return  # Still in flight after the request was ended.
         audio_format, audio = adapter.parse_audio_chunk(event)
+        voice = self._voice if self._voice is not None and self._voice.wants_requests else None
+        if voice is not None and not audio:
+            return  # No activity either, or a request could stay open without any audio.
         if capture.format is None:
             capture.format = audio_format
             self._audio = replace(
@@ -339,8 +342,8 @@ class WyomingSession:
         capture.chunks += 1
         capture.bytes += len(audio)
         capture.last_activity = time.monotonic()
-        if self._voice is not None and self._voice.wants_requests:
-            await self._voice.add_audio(audio_format, audio)
+        if voice is not None:
+            await voice.add_audio(audio_format, audio)
         elif capture.seconds >= self._config.capture_limit:
             self._end_capture("limit reached")
             await client.send(adapter.end_of_request())

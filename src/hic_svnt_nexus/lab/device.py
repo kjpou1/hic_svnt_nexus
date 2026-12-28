@@ -14,6 +14,7 @@ from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import aclosing
 from datetime import UTC, datetime
 from importlib.metadata import version
+from itertools import pairwise
 from typing import Literal
 
 from hic_svnt_nexus.devices.base import (
@@ -272,11 +273,11 @@ async def _capture(steps: _Steps) -> AsyncGenerator[StepEvent]:
 
     yield Measurement("sample_rate", SPEECH_FORMAT.rate, "Hz")
     yield _measured("captured", meter.seconds)
-    yield _measured("largest_gap", meter.largest_gap)
     yield Measurement("loudness", meter.loudness, "dBFS")
     yield Measurement("peak", meter.peak_level, "dBFS")
     # The empty transcript separates the audio before it from the audio after it.
     closed = next(i for i, message in enumerate(steps.log) if message.type == "transcript")
+    yield _measured("largest_arrival_gap", _largest_arrival_gap(steps.log[:closed]))
     late = [message for message in steps.log[closed:] if message.type == "audio-chunk"]
     delay = late[-1].until - steps.log[closed].at if late else 0.0
     yield Measurement("pieces_after_closing", sum(message.count for message in late), "")
@@ -370,6 +371,17 @@ def _round_trips(log: Sequence[DeviceMessage]) -> list[float]:
     return trips
 
 
+def _largest_arrival_gap(log: Sequence[DeviceMessage]) -> float:
+    """The longest time between pieces of audio, when Nexus read them from the connection.
+
+    Not when an experiment got them from the queue, which hides pauses of the device and
+    adds those of the experiment. Other messages may come between two pieces.
+    """
+    audio = [message for message in log if message.type == "audio-chunk"]
+    between = [later.at - earlier.until for earlier, later in pairwise(audio)]
+    return max([*between, *(message.largest_gap for message in audio)], default=0.0)
+
+
 def _measured(name: str, seconds: float) -> Measurement:
     return Measurement(name, round(seconds, 3), "s")
 
@@ -397,14 +409,8 @@ class _Meter:
         self._samples = 0
         self._energy = 0.0
         self._peak = 0
-        self._last: float | None = None
-        self.largest_gap = 0.0
 
     def add(self, piece: bytes) -> None:
-        now = time.monotonic()
-        if self._last is not None:
-            self.largest_gap = max(self.largest_gap, now - self._last)
-        self._last = now
         samples = array.array("h", piece)
         self._samples += len(samples)
         self._energy += sum(sample * sample for sample in samples)

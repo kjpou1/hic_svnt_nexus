@@ -3,13 +3,13 @@
 **Date:** 2026-12-28  
 **Milestone:** 04 — Voice conversation  
 **Checkpoint:** 04.1a — Device audio runtime  
-**Status:** Describes the implementation of 04.1a, which **awaits independent source-code review**. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
+**Status:** Describes the implementation of 04.1a. The first independent source-code review approved the architecture and asked for corrections; they are included here, and **await the follow-up review**. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
 
 **Kind of evidence:** automated tests with a simulated device, a small program without Nexus, and runs on the physical Donkey, some with a listener, among them a controlled test of a wake word during the recovery. One confirmation is missing; see [EXP-010](experiments/EXP-010-Device-Audio.md).
 
 The [Experiment Lab](../../src/hic_svnt_nexus/lab/README.md) needs a device for itself for a few minutes. That sounds like a lock. It became a time-limited loan, held by the device's session, with a recovery that nobody waits for.
 
-> **The main lesson: whoever may be suspended, cancelled or gone cannot guard a shared resource. Its permanent owner must be able to end the access, and must decide when the resource is usable again.**
+> **The main lesson: whoever may be suspended, cancelled or gone cannot guard a shared resource. Its permanent owner must be able to end the access, down to the last write that is still waiting, and must decide when the resource is usable again.**
 
 ## 1. The problem
 
@@ -71,6 +71,10 @@ The deadline moved to the session. Claiming and releasing became synchronous, so
 The review also asked that a released device must not become available before it has recovered, and that the recovery must not depend on the cancelled experiment. The first proposal had put the renewal of the connection into the release. Now release only ends the access, and the session does the rest.
 
 Steps 3 and 4 were written down together in `8f699de`, before any code of the loan existed. **Testing then found one more gap of the same kind:** after a lost connection, the loan had ended, but the session still reported `connected` for a moment. A new borrower could have been accepted on a dying connection. The state now changes together with the end of the loan (`_require_recovery`).
+
+### Step 5: fencing at the write
+
+The review of the source code (`515d474`) found that ending a loan did not stop an operation that had already passed its check and was waiting to send. Authority is now examined when an event is committed; see [section 7](#fencing-a-check-is-valid-only-at-the-moment-of-the-write).
 
 ## 4. Why not simply `asyncio.Lock`?
 
@@ -208,7 +212,47 @@ def _finish_loan(self, loan: Loan, reason: LoanEnd) -> None:
 
 This is not new in Nexus: the lease of a conversation makes the same comparison in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py) since Milestone 02. Despite its name, that one has no deadline of its own.
 
-**What is left:** a `VoiceRequest` received during a loan belongs to its connection, and closes with it. Between the revocation and the end of that connection, a few steps of the event loop pass. A request may still send during them, but only on the connection that is being given up, and never to the next borrower.
+### Fencing: a check is valid only at the moment of the write
+
+The first version stopped here, and even said that a request "may still send" for a few steps of the event loop after a revocation. We took that for harmless. **The independent review did not, and it was right.** The two rules above check a handle when an operation *begins*. Between that check and the write, the operation may wait:
+
+```text
+ old request                        session                       connection
+ check: valid
+ waits for the send lock  . . . .
+                                    new wake word, or loan ends:
+                                    the old request is obsolete
+ gets the lock
+ writes `transcript` ─────────────────────────────────────────> closes the microphone
+                                                                 of the NEW request
+```
+
+This is the general error of *checking and acting at different times.* It was not limited to loans: any request replaced by a newer one could do it on a healthy connection. A small program reproduced it for three operations before anything was changed.
+
+The check therefore moved to the place where everything becomes serial, directly before the write:
+
+```python
+# devices/wyoming/client.py, shortened
+async with asyncio.timeout(self._timeout), self._send_lock:
+    if commit is not None:
+        commit()  # Raises if the sender has lost its right.
+    await self._client.write_event(event)  # Hands over the whole event before it waits.
+```
+
+Between `commit()` and the hand-over there is no point at which another task could run. So there are only two kinds of writes:
+
+| | When authority is lost | Why |
+|---|---|---|
+| **Pending:** waiting for its turn | Refused. Nothing is sent | The device must not get anything from somebody who no longer has the right |
+| **Committed:** handed to the connection | Stays. Cancelling the sender does not take it back | Bytes cannot be recalled, and half an event would destroy the protocol |
+
+What follows from it:
+
+- **A revocation may leave half a sound behind:** `audio-start` and some pieces are committed, and the rest with its `audio-stop` is refused. The revoked borrower does not clean up. The session does, with the `audio-stop` of the recovery boundary. Fencing is safe only because the owner recovers anyway.
+- **A cancelled reply is a different case.** It still has its right, so it still sends its `audio-stop`, but only if its `audio-start` was committed. If it was not, the device knows nothing of it, and nothing has to be ended.
+- **A wake word may overtake a reply that has not begun.** That used to be a contradiction that cost the connection. Now the reply is given up, and the new request is served.
+
+`asyncio.Lock` is not at fault. It guarantees that writes do not mix, and says nothing about whether a write is still wanted. **Mutual exclusion orders the writes; fencing decides which of them may still happen.**
 
 ## 8. Released does not mean available
 
@@ -238,7 +282,9 @@ Release is a decision, and takes no time. Availability is a fact about the outsi
 | **Graceful:** the experiment ends, or Nexus stops | Released by `finally`, or ended by the session | Recovered by the session, if Nexus goes on |
 | **Forced:** `SIGKILL`, a crash, power failure | **No code runs.** The loan disappears with the memory | Goes on playing, and knows nothing of it |
 
-No cleanup can be promised for the second case. The design therefore does not need it: a loan is never stored, so it cannot be left behind, and **the next loan assumes nothing about the state of the device.** On the Donkey, the script was killed during a tone of 10 s and started again. It waited for the end of the old tone, and the next one was acknowledged normally.
+No cleanup can be promised for the second case. The design therefore does not need it: a loan is never stored, so it cannot be left behind, and **the next loan assumes nothing about the state of the device.** On the Donkey, **the script of the Lab** was killed during a tone of 10 s and started again. It waited for the end of the old tone, and the next one was acknowledged normally.
+
+**A complete Nexus process was not killed during a sound.** It cannot play one yet: that needs the route of the Lab (04.1b) or the voice pipeline (04.3). The session is the same code, but its start within Nexus is not covered by this evidence.
 
 The end of a process also proves nothing: after `SIGTERM`, the exit status was the same whether a task had cleaned up or not.
 
@@ -253,9 +299,14 @@ In [`test_device_loan.py`](../../tests/integration/test_device_loan.py), unless 
 | **The same for an experiment whose reader stops, or is slow** | `test_deadline_holds_for_a_consumer_that` in [`test_device_lab.py`](../../tests/integration/test_device_lab.py) |
 | Revocation during a sound; the recovery waits for its end | `test_deadline_interrupts_a_sound_and_the_recovery_waits_for_its_end` |
 | **Recovery without the borrower,** also after failed attempts | `test_recovery_goes_on_after_failed_attempts_without_the_borrower` |
+| **A request that is superseded while it waits to send, sends nothing** | `test_request_superseded_while_waiting_to_send_sends_nothing` in [`test_device_voice.py`](../../tests/integration/test_device_voice.py) |
+| **The same after a revocation** | `test_revocation_stops_what_waits_to_be_sent`, `test_revocation_stops_a_sound_that_waits_to_be_sent` |
+| Committed audio stays, and the boundary ends it | `test_committed_audio_stays_and_the_boundary_ends_it` |
 | Loss and contradiction end the loan | `test_lost_connection_ends_the_loan`, `test_contradiction_ends_the_loan_as_out_of_step` |
 | Released on errors and cancellation | `test_manager_releases_whatever_happens` |
 | Nothing changes for a device that is not lent | `test_without_voice_the_device_gets_the_same_messages_as_before` |
+
+The tests of fencing hold the send lock on purpose, so the order of events is fixed and does not depend on timing. Removing each check made at least one of them fail.
 
 They do not show what a real HTTP client causes, because the route of the Lab does not exist yet (04.1b). The slow reader is simulated by not asking for events.
 
@@ -270,7 +321,7 @@ They do not show what a real HTTP client causes, because the route of the Lab do
 | Refusing the holder of an expired lease who wakes up later (*fencing*) | [Kleppmann, 2016](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) | From search excerpts. **The article was not read** |
 | Access through an object that offers only what is allowed (*capability*) | Known from operating systems and object-oriented security | No; general knowledge |
 
-Kleppmann's paused client is our suspended generator. His remedy is a growing number that the resource checks. Within one process, comparing the object is enough.
+Kleppmann's paused client is our suspended generator. His remedy is a growing number that the resource checks **with each write.** Within one process, no number is needed: the object itself is compared. But we first overlooked the second half of the remedy, that the check belongs to the write.
 
 **Decisions of Nexus** ([ADR 0007](../adr/0007-lending-devices-to-experiments.md)): the session as the lender, refusal instead of a queue, synchronous claim and release, no extension of a lease, three minutes, the end of the loan after a lost connection, and the recovery boundary, which exists because of this device.
 
@@ -294,7 +345,7 @@ Kleppmann's paused client is our suspended generator. His remedy is a growing nu
 1. Who owns it **permanently**, and is still there when everybody else has gone?
 2. Can its user be suspended? By whom, and for how long?
 3. Who holds the clock, and does it run then?
-4. What can somebody do with an old handle?
+4. What can somebody do with an old handle, and with an operation that **had already begun?** Where is the last point at which it can be refused?
 5. What does the resource remember about its last user?
 6. How do we **know** that it is usable again?
 7. What if no cleanup runs at all?

@@ -4,8 +4,8 @@
 - **Checkpoint:** Milestone 04, 04.1a
 - **Status:** Complete, except one confirmation: no answer was entered on whether the sound after the Lab's recovery experiment was audible. **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran part C and listened; nobody listened to the others
-- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used the code that is committed together with this document
-- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), and the [output of the Lab](EXP-010/device_lab-unattended.txt)
+- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D was repeated with the code that is committed together with this version
+- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its [repetition](EXP-010/device_lab-after-review.txt)
 
 ## 1. Research questions
 
@@ -88,7 +88,7 @@ Two reservations: Kenneth reported the light on their own after the session, bec
 Two more observations, for the speech detection of 04.3:
 
 - **5 s of audio arrived within 4.2 s.** The first part is older than the request.
-- The largest gap between two pieces was 0.63 s. Pieces do not arrive evenly.
+- **Correction:** the output shows a `largest_gap` of 0.629 s. An earlier version of this document concluded that pieces do not arrive evenly. **The measurement does not show that.** It was taken when the experiment read the pieces from the queue, and not when they arrived. The experiment now measures `largest_arrival_gap`, when Nexus reads a piece from the connection. On the device, it **has not been measured yet,** because capture needs a person.
 
 ## 6. Part D: the implementation
 
@@ -100,7 +100,9 @@ All with `scripts/device_lab.py`:
 | Tone of 3 s | 3 | Passed. Acknowledged 0.164 to 0.181 s after the end |
 | 60 s of silence | 1 | Passed. Sent within 0.19 s; acknowledged after 0.146 s; slowest heartbeat 52 ms |
 | Recovery | 3 | Passed. Boundary 6.11 to 6.23 s, with two acknowledgements each; the next sound acknowledged 0.23 to 0.60 s after its end |
-| **Process killed** (`SIGKILL`) during a tone of 10 s, and started again | 1 | Passed. The boundary waited for the end of the old tone, and the next sound was acknowledged 0.229 s after its end |
+| **Process of the Lab script killed** (`SIGKILL`) during a tone of 10 s, and started again | 1 | Passed. The boundary waited for the end of the old tone, and the next sound was acknowledged 0.229 s after its end |
+
+**Repeated after the review,** with corrected sending: all passed again. Tones of 3 s were acknowledged 0.182 to 0.185 s after their end, 60 s of silence after 0.154 s, and the slowest heartbeat meanwhile took 97 ms. The boundary took 6.13 to 6.23 s, and the sound after it was acknowledged after 0.24 to 0.58 s. After the script was killed, it was 0.31 s. **Part C was not repeated:** the interruption by a wake word was not tried on the device with the corrected code, only with the simulated one.
 
 ## 7. Part E: a deadline during suspension
 
@@ -118,7 +120,7 @@ One run of a demonstration, whose outcome follows from how `asyncio` works.
 
 - **Acknowledged is not heard.** Only part C has a listener.
 - One device, one firmware version, one network, few repetitions. The times are observations and not limits.
-- The killed process was the script, and not a running Nexus. Both use the same session, but the start of Nexus with voice enabled belongs to 04.3.
+- **Only the process of the Lab script was killed, and never a complete Nexus.** Both use the same session. But Nexus cannot play a sound before 04.1b, so killing it during one is **open**, and so is its start with voice enabled (04.3).
 - Part B used a small server and not Nexus.
 
 ## 9. What we learned
