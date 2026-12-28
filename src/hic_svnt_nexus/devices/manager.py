@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from hic_svnt_nexus.core.config import DeviceConfig
 from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
-from hic_svnt_nexus.devices.base import BorrowedDevice, DeviceStatus
+from hic_svnt_nexus.devices.base import BorrowedDevice, DeviceStatus, VoiceRequestHandler
 from hic_svnt_nexus.devices.registry import DeviceRegistry
 from hic_svnt_nexus.devices.wyoming.session import WyomingSession
 
@@ -15,13 +15,17 @@ class DeviceManager:
     """Runs one independent, supervised session per configured device."""
 
     def __init__(
-        self, configs: Iterable[DeviceConfig], events: EventBus, supervisor: TaskSupervisor
+        self,
+        configs: Iterable[DeviceConfig],
+        events: EventBus,
+        supervisor: TaskSupervisor,
+        on_voice_request: VoiceRequestHandler | None = None,
     ) -> None:
         self._supervisor = supervisor
         self._registry = DeviceRegistry()
         for config in configs:
             # Wyoming is the only protocol the configuration accepts so far.
-            self._registry.register(WyomingSession(config, events))
+            self._registry.register(WyomingSession(config, events, on_voice_request))
 
     def start(self) -> None:
         """Start all sessions; the supervisor stops them."""

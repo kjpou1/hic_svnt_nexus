@@ -1,0 +1,529 @@
+"""Voice turns with a simulated request, simulated services and the real harness."""
+
+import asyncio
+import logging
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
+from zoneinfo import ZoneInfo
+
+import pytest
+from fixtures.detector import LoudnessDetector, silence, speech
+from fixtures.inference import Pause, ScriptedProvider
+from fixtures.satellite import eventually
+from fixtures.speech_lab import ScriptedSpeech
+
+from hic_svnt_nexus.core.supervisor import TaskSupervisor
+from hic_svnt_nexus.devices.base import AudioFormat, PlaybackResult, VoiceRequestClosedError
+from hic_svnt_nexus.harness.engine import _FAILURE_MESSAGES, UNSUPPORTED_TEXT, AgentEngine
+from hic_svnt_nexus.harness.inference import (
+    InferenceError,
+    InferenceFinished,
+    InferenceStarted,
+    TextDelta,
+)
+from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.log import log_voice_turn
+from hic_svnt_nexus.skills.datetime.phrases import PHRASES
+from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
+from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.voice import pipeline as module
+from hic_svnt_nexus.voice.models import VoiceTurnRecord
+from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
+
+SPOKEN = silence(0.8) + speech(0.6) + silence(1)
+
+
+class Request:
+    """A ``VoiceRequest`` that writes down what reaches the device."""
+
+    def __init__(self, *pieces: bytes) -> None:
+        self.device_id = "donkey"
+        self.wake_word = "alexa"
+        self.sent: list[str] = []
+        self.played: list[bytes] = []
+        self.playing: Pause | None = None
+        self.failing: Pause | None = None
+        self.result = PlaybackResult.PLAYED
+        self._pieces = pieces or (SPOKEN,)
+        self._closed = asyncio.Event()
+
+    def close(self) -> None:
+        self._closed.set()
+
+    def _check(self) -> None:
+        if self._closed.is_set():
+            raise VoiceRequestClosedError("closed")
+
+    async def audio(self) -> AsyncGenerator[bytes]:
+        for piece in self._pieces:
+            self._check()
+            yield piece
+        await self._closed.wait()
+        self._check()
+
+    async def stop_listening(self) -> None:
+        self._check()
+        self.sent.append("listening ended")
+
+    async def _end(self, message: str) -> None:
+        self._check()
+        self.sent.append(message)
+        self.close()
+
+    async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
+        self._check()
+        try:
+            if self.playing is not None:
+                self.playing.entered.set()
+                await self.playing.open.wait()
+            self.played.append(pcm)
+            await self._end("reply")
+            return self.result
+        except asyncio.CancelledError:
+            self.sent.append("audio-stop")
+            raise
+
+    async def end_quietly(self) -> None:
+        await self._end("quiet")
+
+    async def fail(self) -> None:
+        self._check()
+        if self.failing is not None:
+            self.failing.entered.set()
+            await self.failing.open.wait()
+        await self._end("error")
+
+    async def wait_closed(self) -> None:
+        await self._closed.wait()
+
+
+class Voice:
+    """The pipeline with its worker, and everything it uses."""
+
+    def __init__(self, provider: ScriptedProvider | None = None, max_conversations: int = 9):
+        self.stt, self.tts = ScriptedSpeech(), ScriptedSpeech()
+        self.stt.understood = "What time is it?"
+        self.records: list[VoiceTurnRecord] = []
+        self.conversations = InMemoryConversationStore(max_conversations=max_conversations)
+        engine = AgentEngine(
+            PhraseRouter(PHRASES),
+            SkillRegistry([DateTimeSkill(ZoneInfo("Europe/Luxembourg"))]),
+            self.conversations,
+            provider=provider,
+        )
+        self.create_detector: Callable[[], LoudnessDetector] = LoudnessDetector
+        self.pipeline = VoicePipeline(
+            ["donkey"],
+            lambda: self.create_detector(),
+            self.stt,
+            self.tts,
+            engine,
+            self.conversations.create,
+            ["en"],
+            self._observe,
+        )
+        self.device = self.pipeline._devices["donkey"]
+
+    def _observe(self, record: VoiceTurnRecord) -> None:
+        self.records.append(record)
+        log_voice_turn(record)
+
+    async def ask(self, *pieces: bytes) -> Request:
+        """Make a request, and wait until its turn was recorded."""
+        request = Request(*pieces)
+        count = len(self.records)
+        self.pipeline.accept(request)
+        await eventually(lambda: len(self.records) > count)
+        return request
+
+    @property
+    def last(self) -> VoiceTurnRecord:
+        return self.records[-1]
+
+
+@asynccontextmanager
+async def serving(voice: Voice) -> AsyncGenerator[Voice]:
+    supervisor = TaskSupervisor(restart_delay=0.2)
+    supervisor.start("voice", lambda: voice.pipeline.run("donkey"))
+    await eventually(lambda: voice.device.accepting)
+    try:
+        yield voice
+    finally:
+        await voice.pipeline.stop()
+        assert await supervisor.stop()
+
+
+def model(*pieces: str, reason: str = "stop") -> ScriptedProvider:
+    return ScriptedProvider(
+        InferenceStarted("test", "model"),
+        *(TextDelta(piece) for piece in pieces),
+        InferenceFinished(reason),  # type: ignore[arg-type]
+    )
+
+
+# A turn
+
+
+async def test_time_is_spoken_without_a_model(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    async with serving(Voice()) as voice:
+        request = await voice.ask()
+    assert request.sent == ["listening ended", "reply"]
+    [(text, language)] = voice.tts.requested
+    assert text.startswith("It is ")
+    assert language == "en"
+    assert request.played == [b"".join(voice.tts.pieces)]
+    record = voice.last
+    assert (record.outcome, record.playback, record.language) == ("answered", "played", "en")
+    assert [stage.name for stage in record.stages] == [
+        "listening",
+        "stt",
+        "run",
+        "tts",
+        "playback",
+    ]
+    assert record.run_id
+    assert record.speech_seconds == pytest.approx(0.6)
+    assert record.response_seconds is not None
+    log = caplog.text
+    assert "stt_s=" in log
+    assert "What time" not in log
+    assert text not in log
+    assert text not in repr(record)
+
+
+async def test_only_the_speech_is_transcribed() -> None:
+    async with serving(Voice()) as voice:
+        await voice.ask()
+    [recording] = voice.stt.recordings
+    assert speech(0.6) in recording
+    assert len(recording) < len(SPOKEN)
+
+
+async def test_nothing_said_reaches_no_service() -> None:
+    async with serving(Voice()) as voice:
+        request = await voice.ask(silence(6))
+        assert (request.sent, voice.last.outcome) == (["quiet"], "no_speech")
+    assert voice.stt.recordings == []
+
+
+@pytest.mark.parametrize(("text", "language"), [("", "en"), ("Che ore sono?", "it")])
+async def test_not_understood(text: str, language: str) -> None:
+    async with serving(Voice()) as voice:
+        voice.stt.understood, voice.stt.language = text, language
+        request = await voice.ask()
+    assert request.sent == ["listening ended", "quiet"]
+    assert voice.last.outcome == "not_understood"
+    assert voice.last.language == ("en" if language == "en" else "other")
+    assert voice.tts.requested == []
+
+
+async def test_failure_of_the_run_is_spoken() -> None:
+    provider = ScriptedProvider(InferenceError("unavailable"))
+    async with serving(Voice(provider)) as voice:
+        voice.stt.understood = "Tell me a story"
+        request = await voice.ask()
+    assert request.sent[-1] == "reply"
+    assert voice.tts.requested == [("The language model is not available.", "en")]
+    assert (voice.last.outcome, voice.last.failure) == ("failure_spoken", "model_unavailable")
+
+
+async def test_failing_services_and_detector() -> None:
+    async with serving(Voice()) as voice:
+        voice.stt.error = "unavailable"
+        assert (await voice.ask()).sent[-1] == "error"
+        assert (voice.last.failed_stage, voice.last.failure) == ("stt", "unavailable")
+        voice.stt.error, voice.tts.error = None, "busy"
+        assert (await voice.ask()).sent[-1] == "error"
+        assert (voice.last.failed_stage, voice.last.failure) == ("tts", "busy")
+        voice.tts.error = None
+        voice.create_detector = lambda: LoudnessDetector(fails=True)
+        assert (await voice.ask()).sent == ["error"]
+        assert (voice.last.failed_stage, voice.last.failure) == ("listening", "internal_error")
+        voice.create_detector = LoudnessDetector
+        assert (await voice.ask()).sent[-1] == "reply"  # Each failure ended one turn only.
+
+
+async def test_deadline_spans_everything_before_the_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(module, "_DEADLINE", 0.1)
+    async with serving(Voice()) as voice:
+        voice.tts.pause = Pause()
+        request = await voice.ask()
+    assert request.sent[-1] == "error"
+    assert (voice.last.failed_stage, voice.last.failure) == ("tts", "deadline")
+    assert voice.tts.active == 0
+
+
+@pytest.mark.parametrize("length", [MAX_SPOKEN_CHARACTERS, MAX_SPOKEN_CHARACTERS + 1])
+async def test_reply_is_spoken_completely_or_not_at_all(length: int) -> None:
+    answer = "a" * length
+    async with serving(Voice(model(answer))) as voice:
+        voice.stt.understood = "Tell me a story"
+        request = await voice.ask()
+        assert voice.device.conversation is not None
+        lease = voice.conversations.claim(voice.device.conversation)
+        assert [turn.assistant for turn in lease.history] == [answer]
+        lease.release()
+    if length <= MAX_SPOKEN_CHARACTERS:
+        assert voice.tts.requested == [(answer, "en")]
+        assert request.sent[-1] == "reply"
+    else:
+        assert voice.tts.requested == []
+        assert request.sent[-1] == "error"
+        assert voice.last.failure == "reply_too_long"
+
+
+def test_fixed_replies_fit() -> None:
+    assert all(
+        len(text) <= MAX_SPOKEN_CHARACTERS
+        for text in [*_FAILURE_MESSAGES.values(), UNSUPPORTED_TEXT]
+    )
+
+
+# Conversations
+
+
+async def test_follow_up_and_new_conversations(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = model("Yes.")
+    async with serving(Voice(provider, max_conversations=1)) as voice:
+        voice.stt.understood = "Tell me a story"
+        await voice.ask()
+        first = voice.device.conversation
+        await voice.ask()
+        assert voice.device.conversation == first
+        assert len(provider.requests[1].messages) == len(provider.requests[0].messages) + 2
+
+        voice.conversations.create()  # Discards the one of the device.
+        assert (await voice.ask()).sent[-1] == "reply"
+        second = voice.device.conversation
+        assert second != first
+
+        monkeypatch.setattr(module, "_CONVERSATION_IDLE_SECONDS", 0.0)
+        await voice.ask()
+        assert voice.device.conversation != second
+
+
+async def test_busy_conversation_is_not_replaced() -> None:
+    async with serving(Voice()) as voice:
+        await voice.ask()
+        conversation = voice.device.conversation
+        assert conversation is not None
+        lease = voice.conversations.claim(conversation)
+        assert (await voice.ask()).sent[-1] == "error"
+        assert voice.last.failure == "conversation_busy"
+        assert voice.device.conversation == conversation
+        lease.release()
+
+
+# Obsolete turns
+
+
+@pytest.mark.parametrize("stage", ["stt", "tts"])
+async def test_newer_request_replaces_a_turn(stage: str) -> None:
+    async with serving(Voice()) as voice:
+        service = voice.stt if stage == "stt" else voice.tts
+        service.pause = pause = Pause()
+        first, second = Request(), Request()
+        voice.pipeline.accept(first)
+        await asyncio.wait_for(pause.entered.wait(), 3)
+        first.close()  # As the session does before it hands over the next one.
+        voice.pipeline.accept(second)
+        service.pause = None
+        await eventually(lambda: len(voice.records) == 2)
+        assert [record.outcome for record in voice.records] == ["superseded", "answered"]
+        assert first.sent == ["listening ended"]
+        assert second.sent[-1] == "reply"
+
+
+async def test_interrupted_reply_counts_as_answered() -> None:
+    async with serving(Voice()) as voice:
+        request, following = Request(), Request()
+        request.playing, request.result = Pause(), PlaybackResult.CUT
+        voice.pipeline.accept(request)
+        await asyncio.wait_for(request.playing.entered.wait(), 3)
+        request.playing.open.set()
+        voice.pipeline.accept(following)
+        await eventually(lambda: len(voice.records) == 2)
+        assert [(r.outcome, r.playback) for r in voice.records] == [
+            ("answered", "cut"),
+            ("answered", "played"),
+        ]
+
+
+async def test_lost_connection_ends_the_turn() -> None:
+    async with serving(Voice()) as voice:
+        voice.stt.pause = Pause()
+        request = Request()
+        voice.pipeline.accept(request)
+        await asyncio.wait_for(voice.stt.pause.entered.wait(), 3)
+        request.close()
+        await eventually(lambda: voice.records)
+        assert voice.last.outcome == "disconnected"
+        assert voice.stt.active == 0
+
+
+# Failing closed
+
+
+class Stubborn(ScriptedSpeech):
+    """Ignores its cancellation until it is released."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.understood = "What time is it?"
+        self.entered, self.release = asyncio.Event(), asyncio.Event()
+
+    async def _work(self) -> None:
+        self.entered.set()
+        while not self.release.is_set():
+            try:
+                await self.release.wait()
+            except asyncio.CancelledError:
+                pass
+
+
+async def block(voice: Voice) -> Stubborn:
+    """Let a turn ignore its cancellation."""
+    stubborn = Stubborn()
+    voice.pipeline._stt = stubborn
+    request = Request()
+    voice.pipeline.accept(request)
+    await asyncio.wait_for(stubborn.entered.wait(), 3)
+    request.close()
+    return stubborn
+
+
+async def test_device_is_blocked_until_the_old_turn_has_ended(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(module, "_END_TIMEOUT", 0.1)
+    async with serving(Voice()) as voice:
+        stubborn = await block(voice)
+        waiting = Request()
+        voice.pipeline.accept(waiting)
+        await eventually(lambda: waiting.sent == ["error"])  # After the limit.
+        assert not voice.device.accepting
+        refused = Request()
+        voice.pipeline.accept(refused)
+        await eventually(lambda: refused.sent == ["error"])
+        assert "blocked" in caplog.text
+        assert stubborn.active == 1  # Only the old one.
+        assert {record.outcome for record in voice.records} == {"blocked"}
+        stubborn.release.set()
+        await eventually(lambda: voice.device.accepting)
+        assert (await voice.ask()).sent[-1] == "reply"
+
+
+async def test_request_waits_for_a_turn_that_ends_in_time() -> None:
+    async with serving(Voice()) as voice:
+        stubborn = await block(voice)
+        waiting = Request()
+        voice.pipeline.accept(waiting)
+        await asyncio.sleep(0.05)
+        assert waiting.sent == []
+        stubborn.release.set()
+        await eventually(lambda: waiting.sent[-1:] == ["reply"])
+
+
+async def test_crashed_worker_refuses_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with serving(Voice()) as voice:
+        serve = voice.pipeline._serve
+
+        async def crash(*_: object) -> None:
+            raise RuntimeError("defect")
+
+        monkeypatch.setattr(voice.pipeline, "_serve", crash)
+        voice.pipeline.accept(Request())
+        await eventually(lambda: not voice.device.accepting)
+        monkeypatch.setattr(voice.pipeline, "_serve", serve)
+        refused = Request()
+        voice.pipeline.accept(refused)
+        await eventually(lambda: refused.sent == ["error"])
+        assert not voice.device.accepting  # The restart is still pending.
+        await eventually(lambda: voice.device.accepting)
+        assert voice.stt.recordings == []  # It was not taken up later.
+        assert (await voice.ask()).sent[-1] == "reply"
+
+
+async def test_worker_waits_for_the_turn_of_a_crashed_one() -> None:
+    voice = Voice()
+    stubborn = Stubborn()
+    voice.pipeline._stt = stubborn
+    worker = asyncio.create_task(voice.pipeline.run("donkey"))
+    await eventually(lambda: voice.device.accepting)
+    voice.pipeline.accept(Request())
+    await asyncio.wait_for(stubborn.entered.wait(), 3)
+    worker.cancel()  # Leaves its turn, like a crash.
+    await asyncio.wait([worker])
+    async with asyncio.timeout(3):
+        successor = asyncio.create_task(voice.pipeline.run("donkey"))
+        await asyncio.sleep(0.05)
+        assert not voice.device.accepting
+        stubborn.release.set()
+        await eventually(lambda: voice.device.accepting)
+    assert voice.last.outcome == "answered"  # Its own request was still open.
+    assert len(voice.records) == 1
+    successor.cancel()
+    await asyncio.wait([successor])
+
+
+async def test_refusals_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(module, "_END_TIMEOUT", 0.05)
+    async with serving(Voice()) as voice:
+        stubborn = await block(voice)
+        await eventually(lambda: not voice.device.accepting)
+        stuck = Request()
+        stuck.failing = Pause()
+        voice.pipeline.accept(stuck)
+        await asyncio.wait_for(stuck.failing.entered.wait(), 3)
+        before = len(asyncio.all_tasks())
+        requests = [Request() for _ in range(1000)]
+        for request in requests:
+            voice.pipeline.accept(request)
+        await asyncio.sleep(0)
+        assert len(asyncio.all_tasks()) == before
+        stuck.failing.open.set()
+        await eventually(lambda: voice.device.refusal is None)
+        assert [request.sent for request in requests[:-1]] == [[]] * 999
+        assert requests[-1].sent == ["error"]
+        stubborn.release.set()
+
+
+# Shutdown
+
+
+async def test_stop_ends_a_reply_and_accepts_no_more() -> None:
+    async with serving(Voice()) as voice:
+        request = Request()
+        request.playing = Pause()
+        voice.pipeline.accept(request)
+        await asyncio.wait_for(request.playing.entered.wait(), 3)
+        assert await voice.pipeline.stop()
+        assert request.sent[-1] == "audio-stop"
+        assert (voice.last.outcome, voice.last.playback) == ("stopped", "unconfirmed")
+        late = Request()
+        voice.pipeline.accept(late)
+        await asyncio.sleep(0.02)
+        assert late.sent == []
+        assert len(voice.records) == 1
+
+
+async def test_stop_names_a_turn_that_does_not_end(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(module, "_END_TIMEOUT", 0.05)
+    voice = Voice()
+    worker = asyncio.create_task(voice.pipeline.run("donkey"))
+    await eventually(lambda: voice.device.accepting)
+    stubborn = await block(voice)
+    assert not await voice.pipeline.stop()
+    assert "voice-turn:donkey ignored" in caplog.text
+    assert (voice.last.outcome, voice.last.cleanup_unknown) == ("stopped", True)
+    stubborn.release.set()
+    assert await voice.pipeline.stop()
+    assert len(voice.records) == 1
+    worker.cancel()
+    await asyncio.wait([worker])

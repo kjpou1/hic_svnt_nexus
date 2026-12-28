@@ -501,16 +501,32 @@ Both files are read once, when Nexus starts. If voice is enabled and one is miss
 
 **Privacy gate. No real household speech may reach a speech service before Kenneth has confirmed every item.** Until then, only synthetic speech is used. Checkpoint 04.1 is not affected: its audio stays in Nexus's memory. The result is recorded with 04.2.
 
-| # | Prerequisite | How it is confirmed | On 2026-12-28 |
+| # | Prerequisite | How it is confirmed | On 2026-12-28, 13:10 |
 |---|---|---|---|
-| 1 | **Whisper logs no transcript and keeps no recording** | Review of its repository, and a restart from the reviewed version | Corrected, uncommitted, not reviewed. The server that runs is the old one |
-| 2 | **TTS logs and returns no text when it fails** | The same | Corrected with tests, uncommitted, not reviewed. The server that runs is the old one |
-| 3 | **Recordings of the past are removed** | `/tmp/talkwithme-last.weba` does not exist, also not after a request | It exists |
-| 4 | **STT and TTS can be reached from this computer only** | Started with `--host 127.0.0.1` and `QWEN3TTS_MLX_HOST=127.0.0.1`; checked with `lsof`, and from another computer | Both listen on all interfaces |
-| 5 | **The same for Ollama,** which receives the transcripts | As above | It listens on all interfaces |
-| 6 | **A test phrase leaves no trace** | A synthetic sentence passes through both services, once with success and once with a failure. Then the logs and temporary folders are searched for it | Partly done; see [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md) |
+| 1 | **Whisper logs no transcript and keeps no recording** | Review of its repository, and a restart from the reviewed version | The corrected version runs. It is uncommitted, and its review is not confirmed |
+| 2 | **TTS logs and returns no text when it fails** | The same | The corrected version runs. It has tests, is uncommitted, and its review is not confirmed |
+| 3 | **Recordings of the past are removed** | `/tmp/talkwithme-last.weba` does not exist, also not after a request | It does not exist |
+| 4 | **STT and TTS can be reached from this computer only** | Started with `--host 127.0.0.1` and `QWEN3TTS_MLX_HOST=127.0.0.1`; checked with `lsof`, and from another computer | Both listen on 127.0.0.1, and refused connections to the network address of the computer. Not checked from another computer |
+| 5 | **The same for Ollama,** which receives the transcripts | As above | **Exception decided by Kenneth:** Ollama stays reachable from the network on purpose |
+| 6 | **A test phrase leaves no trace** | A synthetic sentence passes through both services, once with success and once with a failure. Then the logs and temporary folders are searched for it | `speech_privacy_check.py` found no trace in any of its 8 cases. **It still fails formally:** 48 protected `TemporaryItems` folders of macOS cannot be searched, and it does not know the exception for Ollama |
 
-- **Intended exposure:** loopback for Nexus and all three services. Nexus requires loopback *addresses*, which says nothing about who else can reach a service. This is why items 4 and 5 are checked by hand.
+**Confirmed by Kenneth on 2026-12-28,** who accepted the limitations below and authorized the processing of their speech by the local speech services. The confirmation applies to these versions, identified by the SHA-256 of their files, first 16 digits:
+
+| Service | File | SHA-256 |
+|---|---|---|
+| Whisper | `mlx_whisper_fastapi.py` | `3d2ec741cb17363d` |
+| Qwen3-TTS | `server_qwen3TTS_mlx.py` | `582a560981a61ad8` |
+
+Accepted limitations:
+
+- `speech_privacy_check.py` ended with FAILED, for the two reasons in the table. **No trace was found, but 48 folders were not searched.**
+- The check does not cover failures inside the models, memory, swap, backups, or files of the services in other folders.
+- Reachability was tested from this computer only, with its network address.
+- The corrections of both servers are uncommitted, and no separate review of them is recorded.
+- Ollama receives transcripts of questions that no skill answers, and can be reached from the network, as decided.
+- One real recording was sent before the confirmation, to an older version of the Whisper server; see [EXP-012](../learning/experiments/EXP-012-Listening.md#limitations).
+
+- **Intended exposure:** loopback for Nexus and both speech services. Nexus requires loopback *addresses*, which says nothing about who else can reach a service. This is why items 4 and 5 are checked by hand.
 - Language Study Hub calls the TTS server from the browser, also from another origin. If it needs access from the network, that is an exception which Kenneth decides and records.
 - **Retention:** while Whisper works on a request, its audio is in a temporary file. The server deletes it afterwards, but a crash may leave it behind.
 - A remaining path in the TTS server: errors outside synthesis are still logged by Uvicorn with their message. They concern the reference voice rather than the text, as far as the code shows. A rejected request (422) returns its input to the caller, but does not log it.

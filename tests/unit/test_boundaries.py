@@ -91,6 +91,14 @@ def test_listening_knows_neither_detectors_nor_devices() -> None:
             assert "webrtcvad" not in modules, f"{file}"
 
 
+def test_pipeline_knows_contracts_and_no_adapters() -> None:
+    assert nexus_modules("voice/models.py") == {"hic_svnt_nexus.voice.endpointing"}
+    allowed = ("hic_svnt_nexus.voice.", "hic_svnt_nexus.harness.", "hic_svnt_nexus.devices.base")
+    modules = nexus_modules("voice/pipeline.py")
+    assert all(module.startswith(allowed) for module in modules), modules
+    assert not any("detectors" in module for module in modules)
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)

@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -32,15 +34,25 @@ from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.activity import ActivityLog
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
-from hic_svnt_nexus.observability.log import log_record
+from hic_svnt_nexus.observability.log import log_record, log_voice_turn
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.voice.pipeline import VoicePipeline
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
 
 _LOGGER = logging.getLogger(__name__)
 # Longer than for a file: the last record may need a new connection.
 _EXPORT_STOP_TIMEOUT = 5.0
+# An answer is heard and not read, and each character takes time to be spoken.
+_VOICE_GENERATION = GenerationPolicy(
+    "You are Nexus, a personal assistant, and your answer is spoken aloud. Answer in one "
+    "short sentence of about 100 characters, or in two if needed, in the language of the "
+    "user. Use plain words only: no lists, symbols, links or formatting. Say so when you do "
+    "not know something. You have no tools and no access to the internet, to devices or to "
+    "live information such as the current time.",
+    max_output_tokens=80,
+)
 
 
 class InferenceActivationError(RuntimeError):
@@ -73,7 +85,6 @@ class NexusRuntime:
         self.settings = settings
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
-        self.devices = DeviceManager(settings.devices, self.events, self._supervisor)
         assistant = settings.assistant
         self.conversations = InMemoryConversationStore(
             max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
@@ -83,15 +94,37 @@ class NexusRuntime:
             settings, [skill.name for skill in skills], env_file
         )
         self.activity = ActivityLog(settings.observability.jsonl)
-        self.agent = AgentEngine(
+        # An engine has no state of its own, so all others share these parts.
+        create_engine = partial(
+            AgentEngine,
             PhraseRouter(PHRASES),
             SkillRegistry(skills),
             self.conversations,
             step_timeout=assistant.step_timeout,
             max_text_length=assistant.max_message_length,
             provider=provider,
-            generation=_generation_policy(settings.inference),
             observer=self._observe,
+        )
+        self.agent = create_engine(generation=_generation_policy(settings.inference))
+        self._voice: VoicePipeline | None = None
+        if settings.voice.enabled:
+            # Checked above.
+            assert self.create_detector and self.speech_to_text and self.text_to_speech
+            self._voice = VoicePipeline(
+                [device.id for device in settings.devices],
+                self.create_detector,
+                self.speech_to_text,
+                self.text_to_speech,
+                create_engine(generation=_voice_policy(settings.inference)),
+                self.conversations.create,
+                settings.voice.languages,
+                log_voice_turn,
+            )
+        self.devices = DeviceManager(
+            settings.devices,
+            self.events,
+            self._supervisor,
+            self._voice.accept if self._voice else None,
         )
         self._started_at: datetime | None = None
 
@@ -110,12 +143,11 @@ class NexusRuntime:
         for writer in self._record_writers:
             writer.start()
         self._supervisor.start("event-log", self._log_events)
+        if self._voice is not None:
+            for device in self.settings.devices:
+                self._supervisor.start(f"voice:{device.id}", partial(self._voice.run, device.id))
+            _LOGGER.info("Voice is enabled: speech after a wake word is sent to the services")
         self.devices.start()
-        if self.settings.voice.enabled:
-            _LOGGER.warning(
-                "voice.enabled lets the Lab send speech to the speech services; "
-                "conversations with a device are not implemented yet"
-            )
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
 
     async def stop(self) -> None:
@@ -124,16 +156,24 @@ class NexusRuntime:
         Call it after runs and experiments have ended, because they need the client.
         """
         stopped = False
+        turns_ended = self._voice is None
         try:
-            stopped = await self._supervisor.stop()
+            # While the devices are connected, so that a reply can still be ended.
+            if self._voice is not None:
+                turns_ended = await self._voice.stop()
         finally:
             try:
-                if self._inference_client is not None:
-                    await self._inference_client.aclose()
+                stopped = await self._supervisor.stop()
             finally:
-                await asyncio.gather(*(writer.stop() for writer in self._record_writers))
+                try:
+                    if self._inference_client is not None:
+                        await self._inference_client.aclose()
+                    if self._voice is not None and not turns_ended:
+                        turns_ended = await self._voice.stop()
+                finally:
+                    await asyncio.gather(*(writer.stop() for writer in self._record_writers))
         self._started_at = None
-        if stopped:
+        if stopped and turns_ended:
             _LOGGER.info("Runtime stopped")
         else:
             # It does not end itself by force, because that would hide the defect.
@@ -242,3 +282,7 @@ def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
     return GenerationPolicy(
         inference.system_prompt, inference.max_output_tokens, inference.max_history_characters
     )
+
+
+def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
+    return replace(_VOICE_GENERATION, max_history_characters=inference.max_history_characters)

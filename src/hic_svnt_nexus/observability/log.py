@@ -1,4 +1,4 @@
-"""Writes a summary of each request to the operational log."""
+"""Writes a summary of each request and voice turn to the operational log."""
 
 import logging
 
@@ -8,6 +8,7 @@ from hic_svnt_nexus.harness.records import (
     RequestRecord,
     RunOutcome,
 )
+from hic_svnt_nexus.voice.models import VoiceTurnRecord
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,6 +32,31 @@ def log_record(record: RequestRecord) -> None:
             " ".join(f"{name}={_describe(value)}" for name, value in measurements.items()),
         )
     _LOGGER.info("Run %s: %s after %.3fs", record.run_id, _OUTCOMES[record.outcome], record.seconds)
+
+
+def log_voice_turn(record: VoiceTurnRecord) -> None:
+    """Log ``record``; a ``VoiceTurnObserver``."""
+    details: dict[str, object | None] = {
+        "stage": record.failed_stage,
+        "failure": record.failure,
+        "run": record.run_id,
+        "language": record.language,
+        "listening_ended": record.listening_ended,
+        "speech_s": record.speech_seconds,
+        **{f"{stage.name}_s": stage.seconds for stage in record.stages},
+        "reply_characters": record.reply_characters,
+        "reply_s": record.reply_seconds,
+        "response_s": record.response_seconds,
+        "playback": record.playback,
+        "suspiciously_short": record.suspiciously_short or None,
+        "cleanup": "unknown" if record.cleanup_unknown else None,
+    }
+    _LOGGER.info(
+        "Voice turn on %s: %s %s",
+        record.device_id,
+        record.outcome,
+        " ".join(f"{k}={_describe(v)}" for k, v in details.items() if v is not None),
+    )
 
 
 def _measurements(call: ModelCallRecord) -> dict[str, object]:

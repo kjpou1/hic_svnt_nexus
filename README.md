@@ -99,7 +99,7 @@ model = "your-model"    # a name from `ollama list`
 
 ### Speech services
 
-Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. **Only experiments of the Lab use them so far.** Speech detection needs `uv sync --extra vad-webrtc` and `[voice.vad]`; there is no voice conversation yet. As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
+Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English only so far. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This was tested with simulated devices and services, and not yet with a real Donkey. As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
 
 ### Configuration
 

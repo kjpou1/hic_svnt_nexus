@@ -1,6 +1,6 @@
 # Checkpoint 04.3: the first conversation
 
-**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1 is implemented** and awaits its trial on the Donkey. The pipeline does not exist yet.
+**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented** and tested with a simulated Donkey and simulated services only. The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations. The trial on the real Donkey is next.
 **Code baseline:** `922b81a`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md). Its sections 4 to 10 are approved and stay authoritative. This document only adds what they leave open, and [section 8](#8-differences-and-decisions) lists every difference.
 
@@ -164,6 +164,14 @@ The complete run of EXP-011 has ten rounds. Seconds until the whole reply was sy
 | **Uncertain revision of the servers** | Both processes were started before the last change of their files. The checksums in the evidence were calculated from the files, so they do **not** identify the code that was measured |
 
 The run is kept as it is, and is not repeated for this reason.
+
+### Details of the implementation
+
+- **The outcome `disconnected`** means that the session closed the request. That is a lost connection, or a microphone that went silent.
+- **The main measure ends when the reply is handed to the connection,** directly before `audio-start` is sent. The contract of a voice request does not report the sending itself.
+- **`delivered` is not recorded.** While a reply is sent or awaits its acknowledgement, its playback is `unconfirmed`.
+- **The voice engine has its own instructions.** `inference.system_prompt` applies to the browser chat only.
+- If a worker crashes, the request of its active turn gets no error ring. The device gives up after its 30 s.
 
 ## 5. Configuration
 
