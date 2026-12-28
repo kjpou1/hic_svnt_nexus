@@ -5,6 +5,8 @@ runtime: a defective provider could put any text where a name or a reason belong
 """
 
 import asyncio
+import contextlib
+import errno
 import json
 import logging
 import os
@@ -185,6 +187,9 @@ class BoundedFile:
 
     def append(self, line: bytes) -> None:
         """Write ``line`` completely or raise ``OSError``."""
+        # Checked first: no rotation could make room for it.
+        if len(line) > self.max_bytes:
+            raise OSError(errno.EFBIG, "the line is too large for a file")
         try:
             size = self.path.stat().st_size
         except FileNotFoundError:
@@ -223,8 +228,9 @@ class JsonlWriter:
     """A ``RunObserver`` that stores records without making anyone wait for the disk.
 
     Files offer no asynchronous access, so one thread writes. It is a daemon: a disk that
-    never answers must not keep Nexus from ending. The same holds for a remote ``sink``. Records that do not fit into the queue,
-    or cannot be written, are lost, counted and mentioned in the log.
+    never answers must not keep Nexus from ending. The same holds for a remote ``sink``.
+    Records that do not fit into the queue, or cannot be written, are lost, counted and
+    mentioned in the log.
     """
 
     def __init__(
@@ -243,13 +249,16 @@ class JsonlWriter:
         self._stop_timeout = stop_timeout
         self._queue: queue.Queue[bytes | None] | None = None
         self._thread: threading.Thread | None = None
+        self._ending = threading.Event()
         self._dropped = 0
 
     def start(self) -> None:
         """Begin to store records. If no thread is available, they are lost."""
         lines: queue.Queue[bytes | None] = queue.Queue(self._queue_size)
+        # A new one, because the thread of an earlier start may still need its own.
+        self._ending = threading.Event()
         thread = threading.Thread(
-            target=self._write_all, args=(lines,), name=self._subject, daemon=True
+            target=self._write_all, args=(lines, self._ending), name=self._subject, daemon=True
         )
         try:
             thread.start()
@@ -275,16 +284,27 @@ class JsonlWriter:
         self._queue = self._thread = None
         if lines is None or thread is None:
             return
-        await asyncio.to_thread(self._finish, lines, thread)
+        await asyncio.to_thread(self._finish, lines, thread, self._ending)
         if thread.is_alive():
             _LOGGER.error("Storing %s did not end in time; some may be lost", self._subject)
         if self._dropped:
             _LOGGER.error("Storing %s: %d were not stored in total", self._subject, self._dropped)
 
-    def _finish(self, lines: queue.Queue[bytes | None], thread: threading.Thread) -> None:
+    def _finish(
+        self,
+        lines: queue.Queue[bytes | None],
+        thread: threading.Thread,
+        ending: threading.Event,
+    ) -> None:
         try:
             lines.put(None, timeout=self._stop_timeout / 2)
         except queue.Full:
+            # The thread is stuck, and cannot be interrupted. Once it continues, it notices
+            # this after the last line. If it has continued just now, it may already wait
+            # for another line, but then there is room for the marker.
+            ending.set()
+            with contextlib.suppress(queue.Full):
+                lines.put_nowait(None)
             return
         thread.join(self._stop_timeout / 2)
 
@@ -294,10 +314,10 @@ class JsonlWriter:
         if self._dropped == 1:
             _LOGGER.error("Storing %s: some are being lost: %s", self._subject, reason)
 
-    def _write_all(self, lines: queue.Queue[bytes | None]) -> None:
-        """Run in the thread, until it receives ``None``."""
+    def _write_all(self, lines: queue.Queue[bytes | None], ending: threading.Event) -> None:
+        """Run in the thread, until ``None`` arrives, or ``ending`` is set and nothing waits."""
         lost = 0
-        while (line := lines.get()) is not None:
+        while not (ending.is_set() and lines.empty()) and (line := lines.get()) is not None:
             try:
                 self._sink.append(line)
             except Exception as error:  # noqa: BLE001 -- the thread must survive anything

@@ -91,7 +91,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoint A accepted, B and C await independent review. See sections 6.4 and 6.6 to [6.8](#68-checkpoint-032b5c--export-to-langsmith) |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoint A accepted; B and C reviewed independently and corrected, and await final acceptance. See sections 6.4 and 6.6 to [6.8](#68-checkpoint-032b5c--export-to-langsmith) |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest, enhanced context management, is postponed until after voice interaction |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
@@ -101,7 +101,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
 1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: accepted on 2026-12-28; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
-2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoint A is accepted, and B and C await independent review. The follow-up issues #5, #6 and #7 are still open.
+2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoint A is accepted; B and C are reviewed independently and corrected, and await final acceptance. The follow-up issues #5, #6 and #7 are still open.
 3. **Then: enhanced context management**, beyond the basic selection in step 1. Postponed; see below.
 
 **Changed by Kenneth on 2026-12-28:** after observability, the next priority is end-to-end voice interaction with the physical Donkey devices, including speech recognition and speech synthesis. It is outside the scope of this milestone ([section 9](#9-out-of-scope)) and needs its own specification. Enhanced context management and evaluation (03.6) come after it. **Their requirements are unchanged, and Milestone 03 is not complete without them.** They are kept in [D2](../roadmap/deferred-work.md#d2-advanced-context-management) and [D3](../roadmap/deferred-work.md#d3-evaluation-harness).
@@ -484,7 +484,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are implemented and await independent review. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are [reviewed independently and corrected, and await final acceptance](#independent-review-of-032b5b-and-032b5c). Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -1082,7 +1082,7 @@ The limitations above remain.
 
 ## 6.7 Checkpoint 03.2B.5B — Stored records
 
-Implemented on 2026-12-28 and awaiting independent review. It stores the records of section 6.6, whose types are unchanged. There is no new dependency.
+Implemented on 2026-12-28, [reviewed independently and corrected](#independent-review-of-032b5b-and-032b5c), and awaiting final acceptance. It stores the records of section 6.6, whose types are unchanged. There is no new dependency.
 
 ```toml
 [observability.jsonl]
@@ -1124,10 +1124,10 @@ The types of Python are not enforced when the program runs, so a defective provi
 
 - **Nobody waits for the disk.** Files have no asynchronous interface, so one thread writes. The event loop only builds the line and puts it into a queue of at most 1000. This is the justified use of a thread that `AGENTS.md` asks for.
 - **Why not `RotatingFileHandler`,** as first proposed: it buffers, so a line that failed could still appear later, and Python flushes it at exit, which could wait for a disk that does not answer.
-- **Bounded.** Before a file would exceed `max_bytes`, it is renamed, and the oldest is replaced. At most `max_bytes * max_files` are used. There is no limit by age.
+- **Bounded.** Before a file would exceed `max_bytes`, it is renamed, and the oldest is replaced. At most `max_bytes * max_files` are used. A line larger than `max_bytes` is refused before anything is changed, and counted as lost. There is no limit by age.
 - **Failures stay here.** Records that cannot be written or do not fit into the queue are lost. The log says so once, when it begins, and how many when it ends. A later record tries again, and creates a missing directory or file.
 - **Damaged lines.** A partly written line is removed. If a crash leaves one, the next record starts on a new line, so only that one is unreadable.
-- **Shutdown** stores what is waiting, for at most 2 s. The thread is a daemon, so it cannot keep Nexus from ending.
+- **Shutdown** stores what is waiting, for at most 2 s. The thread is a daemon, so it cannot keep Nexus from ending. A blocked thread is not interrupted. It ends by itself after the disk answers again and the waiting lines are written, even if the queue was full at the time limit.
 
 ### Limitations
 
@@ -1145,7 +1145,7 @@ The types of Python are not enforced when the program runs, so a defective provi
 
 ## 6.8 Checkpoint 03.2B.5C — Export to LangSmith
 
-Implemented on 2026-12-28 and awaiting independent review. Kenneth carried out the [acceptance demonstration](#acceptance-demonstration) successfully on the same day. The decisions are in [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
+Implemented on 2026-12-28, [reviewed independently and corrected](#independent-review-of-032b5b-and-032b5c), and awaiting final acceptance. Kenneth carried out the [acceptance demonstration](#acceptance-demonstration) successfully on the same day. The decisions are in [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
 
 ```toml
 [observability.langsmith]
@@ -1176,7 +1176,7 @@ The input is the line that the file would get, so the table in section 6.7 on wh
 
 ### Protection
 
-- The address is the European service, fixed in the code. Redirects are refused, because they would take the key along.
+- The address is the European service, fixed in the code. Redirects are refused, because they would take the key along. Proxies named by the environment are not used.
 - Only keys that begin with `lsv2_tr_` are accepted. They can submit traces, but not read them.
 - The environment variables of the SDK cannot change the destination, the sampling or the content. Its description of the computer is left out.
 
@@ -1222,6 +1222,7 @@ One complete request, followed by four that overlap, shown in LangSmith. It need
 - A record is lost if the service is unreachable, but remains in the file if that is enabled. There is no later transfer.
 - One record is sent at a time. If they arrive faster for long, the queue fills and records are lost.
 - `route` and skills have no outcome of their own; the record does not hold one.
+- In a network that requires a proxy, nothing can be exported. Certificates named by `REQUESTS_CA_BUNDLE` or `CURL_CA_BUNDLE` are not used either, because the SDK's HTTP library treats them like the proxy settings.
 
 ### Evidence for 03.2B.5C
 
@@ -1250,11 +1251,30 @@ One complete request, followed by four that overlap, shown in LangSmith. It need
 | Check, 2026-12-28 | Result |
 | --- | --- |
 | Ruff lint and format, Pyright | No findings |
-| Standard tests | 1095 passed. Two warnings: the known one about `audioop`, and one that a test provokes with contradictory variables |
+| Standard tests, before the independent review | 1095 passed. Two warnings: the known one about `audioop`, and one that a test provokes with contradictory variables |
 | Browser tests, with checkpoints A, B and C together | 186 passed on Chromium, Firefox and WebKit |
 | Tests with export and storage enabled in the environment, and a well-formed key | 1095 passed; the files in `data/` were unchanged |
 | Physical devices | Not run |
-| Independent source-code review of B and C | **Not done yet** |
+| Independent source-code review of B and C | Three findings, corrected; see [below](#independent-review-of-032b5b-and-032b5c) |
+
+### Independent review of 03.2B.5B and 03.2B.5C
+
+ChatGPT reviewed the source code of `feature/observability` up to `0de173238ef35fd24995ca3fa7bb5be8ee64d1f0` on 2026-12-28, as reported by Kenneth. **The review was static:** the reviewer ran no tests and contacted no external service. It found the architecture sound, and three points to correct before closure:
+
+| Finding | Correction | Evidence |
+| --- | --- | --- |
+| **P2, writer lifecycle.** If the queue was still full at the time limit of the shutdown, no end was queued. After the destination recovered, the thread emptied the queue and then waited forever | The shutdown also sets a signal, which the thread notices after the last line. The time limit is unchanged, and a blocked operation is not interrupted | `test_writer_ends_after_a_blocked_sink_returns`, and one for a destination that returns just after the limit |
+| **P2, isolation of the network.** The HTTP session followed proxies named by the environment. A proxy on this computer could have forwarded traces past the isolation of the tests | The session ignores the environment | Two tests with a fake local proxy, one of them with the real address. With the reviewed code, that proxy received `CONNECT` for the European service |
+| **P3, bounds of the storage.** A line larger than `max_bytes` was written anyway, after a rotation | It is refused before any file is touched, counted and logged | Tests with a missing, an existing and a damaged file, and through the writer |
+
+The tests for the three findings failed with the reviewed code and pass with the corrections. The test for a destination that returns just after the limit was added with the correction, and fails if that part of it is removed.
+
+| Check with the corrections, 2026-12-28 | Result |
+| --- | --- |
+| Ruff lint and format, Pyright | No findings |
+| Standard tests | 1103 passed, with the two known warnings |
+| Browser tests | 186 passed on Chromium, Firefox and WebKit |
+| Live demonstration | Not repeated. It was carried out before the corrections |
 
 ## 7. Later design constraints — not yet detailed contracts
 
@@ -1318,4 +1338,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. Checkpoints B and C are implemented and await independent review. Nothing of the stage may be merged into `main` before that review is complete and Kenneth has accepted it. No further work on observability is authorized. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. Checkpoints B and C are reviewed independently and corrected, and await final acceptance. Nothing of the stage may be merged into `main` before Kenneth has accepted them. No further work on observability is authorized. No live inference by Claude.

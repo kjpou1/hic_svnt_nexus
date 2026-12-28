@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import queue
 import stat
 import threading
 from collections.abc import AsyncGenerator
@@ -251,6 +252,38 @@ def test_incomplete_line_of_a_crash_spoils_no_other(tmp_path: Path) -> None:
     assert path.read_bytes() == b'{"number": 1}\n{"num\n{"number": 2}\n'
 
 
+@pytest.mark.parametrize("existing", [None, b"first\n", b'first\n{"incompl'])
+def test_line_that_exceeds_a_file_is_refused(tmp_path: Path, existing: bytes | None) -> None:
+    path = tmp_path / "data" / "requests.jsonl"
+    if existing is not None:
+        path.parent.mkdir()
+        path.write_bytes(existing)
+    file = bounded(path, max_bytes=20)
+    with pytest.raises(OSError, match="too large"):
+        file.append(b"x" * 20 + b"\n")
+    # Neither rotated nor changed, and nothing was created.
+    assert (path.read_bytes() if path.exists() else None) == existing
+    assert not (tmp_path / "data" / "requests.jsonl.1").exists()
+
+    largest = b"x" * 19 + b"\n"
+    file.append(largest)
+    assert path.read_bytes() == largest
+
+
+async def test_record_that_exceeds_a_file_is_counted(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+    path = tmp_path / "requests.jsonl"
+    path.write_bytes(b"first\n")
+    async with writing(bounded(path, max_bytes=100)) as writer:
+        writer(STORED)
+        writer(STORED)
+    assert path.read_bytes() == b"first\n"
+    assert "Storing request records failed: OSError (File too large)" in caplog.text
+    assert "2 could not be written" in caplog.text
+
+
 def test_partly_written_line_is_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "requests.jsonl"
     file = bounded(path)
@@ -334,6 +367,69 @@ async def test_disk_that_does_not_answer_delays_nobody(
     assert caplog.text.count("some are being lost") == 1
     assert "did not end in time" in caplog.text
     assert "were not stored in total" in caplog.text
+
+
+async def test_writer_ends_after_a_blocked_sink_returns() -> None:
+    """Even if the queue was full until the time limit, so that no end could be queued."""
+    entered, released = threading.Event(), threading.Event()
+    delivered: list[bytes] = []
+
+    class BlockedSink:
+        def append(self, line: bytes) -> None:
+            entered.set()
+            released.wait(10)
+            delivered.append(line)
+
+    writer = JsonlWriter(BlockedSink(), NAMES, queue_size=2, stop_timeout=0.1)
+    writer.start()
+    thread, lines = writer._thread, writer._queue
+    assert thread is not None
+    assert lines is not None
+    try:
+        writer(STORED)
+        await eventually(entered.is_set)
+        writer(STORED)
+        writer(STORED)
+        assert lines.full()
+        await writer.stop()
+        assert thread.is_alive()
+        assert lines.full()
+        released.set()
+        await asyncio.to_thread(thread.join, 2)
+        assert not thread.is_alive()
+        assert len(delivered) == 3
+    finally:
+        released.set()
+        if thread.is_alive():
+            lines.put(None, timeout=2)
+            await asyncio.to_thread(thread.join, 2)
+
+
+async def test_writer_ends_if_the_sink_returns_just_after_the_time_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The queue was full until the limit, but the thread already waits for more."""
+    writer = JsonlWriter(bounded(tmp_path / "x"), NAMES)
+    writer.start()
+    thread, lines = writer._thread, writer._queue
+    assert thread is not None
+    assert lines is not None
+    put = lines.put
+
+    def put_too_late(item: bytes | None, block: bool = True, timeout: float | None = None) -> None:
+        if timeout is not None:
+            raise queue.Full
+        put(item, block)
+
+    monkeypatch.setattr(lines, "put", put_too_late)
+    try:
+        await writer.stop()
+        await asyncio.to_thread(thread.join, 2)
+        assert not thread.is_alive()
+    finally:
+        if thread.is_alive():
+            put(None)
+            await asyncio.to_thread(thread.join, 2)
 
 
 async def test_records_outside_the_life_of_the_writer_are_lost(

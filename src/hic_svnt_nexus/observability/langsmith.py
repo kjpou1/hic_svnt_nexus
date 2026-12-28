@@ -51,6 +51,8 @@ class LangSmithExporter:
             disable_prompt_cache=True,
             tracing_error_callback=self._errors.append,
         )
+        # A proxy named by the environment would receive the connection instead.
+        self._client.session.trust_env = False
         # A redirect would take the key and the record to another address.
         self._client.session.max_redirects = 0
         # It would repeat every failure, with parts of the key.

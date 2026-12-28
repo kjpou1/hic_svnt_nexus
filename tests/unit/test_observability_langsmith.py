@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Generator
 from dataclasses import replace
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
 
 import pytest
@@ -188,6 +189,54 @@ def test_destination_is_the_european_service() -> None:
     for unknown in ({"endpoint": "https://api.smith.langchain.com"}, {"agent_id": "Not valid"}):
         with pytest.raises(ValidationError):
             LangSmithConfig.model_validate(unknown)
+
+
+@pytest.fixture
+def proxy(monkeypatch: pytest.MonkeyPatch) -> Generator[list[str]]:
+    """A proxy on this computer, named by the environment. It forwards nothing."""
+    requests: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            requests.append(self.requestline)
+            self.send_error(502)
+
+        do_CONNECT = do_GET = do_POST
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("http_proxy", "https_proxy", "all_proxy"):
+        for variable in (name, name.upper()):
+            monkeypatch.setenv(variable, f"http://127.0.0.1:{server.server_port}")
+    try:
+        yield requests
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(2)
+
+
+def test_proxy_of_the_environment_gets_nothing(service: LangSmithServer, proxy: list[str]) -> None:
+    send(RECORD)
+    assert proxy == []
+    assert len(service.named("request")) == 1
+
+
+def test_proxy_does_not_undermine_the_isolation_of_tests(
+    proxy: list[str], network_attempts: list[object]
+) -> None:
+    with pytest.raises(Exception):  # noqa: B017 -- the SDK has many kinds
+        send(RECORD)
+    assert proxy == []
+    assert set(network_attempts) == {"eu.api.smith.langchain.com"}
+    network_attempts.clear()
 
 
 # Failures

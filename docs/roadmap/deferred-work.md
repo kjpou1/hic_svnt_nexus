@@ -15,7 +15,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 
 | Item | Kind |
 | --- | --- |
-| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Implemented; two checkpoints await independent review |
+| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Implemented and reviewed; two checkpoints await final acceptance |
 | [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory; postponed until after voice interaction |
 | [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; postponed until after voice interaction |
 | [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
@@ -68,7 +68,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** local instrumentation, with its requirements unchanged. Section 8 requires it for acceptance of Milestone 03. LangSmith and richer tracing are enhancements.
 - **Reason for rescheduling:** end-to-end integration comes first. An integrated run also shows which measurements matter.
 - **Exists since 03.4A:** one log line for each model call, with the [measurements of section 6.5](../specifications/milestone-03-inference.md#measurements). It is a minimum and does not complete this item.
-- **Resumed on 2026-12-28:** [checkpoint 03.2B.5A](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) adds one record for each request. It is accepted, and closes the gaps about completion and acceptance, and about history. [Checkpoint 03.2B.5B](../specifications/milestone-03-inference.md#67-checkpoint-032b5b--stored-records) can store the records in a file. [Checkpoint 03.2B.5C](../specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith) can send them to LangSmith, which displays them. Both are implemented and await independent review.
+- **Resumed on 2026-12-28:** [checkpoint 03.2B.5A](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) adds one record for each request. It is accepted, and closes the gaps about completion and acceptance, and about history. [Checkpoint 03.2B.5B](../specifications/milestone-03-inference.md#67-checkpoint-032b5b--stored-records) can store the records in a file. [Checkpoint 03.2B.5C](../specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith) can send them to LangSmith, which displays them. Both are reviewed independently and corrected, and await final acceptance.
 - **Demonstrated live** by Kenneth on 2026-12-28: five requests, four of them overlapping, in the local file and in LangSmith. See the [evidence](../specifications/milestone-03-inference.md#evidence-for-032b5c).
 - **Gaps closed by these checkpoints:** completion by the provider and acceptance by the run are recorded separately; so is how much history was sent and left out; records are collected and can be displayed.
 - **Gaps that remain:**
@@ -76,7 +76,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - Nothing compares records or evaluates them over time; see [D9](#d9-observability-dashboard-history-and-costs).
   - Nexus sees overlapping calls, but not whether the GPU computes them at the same time, nor Ollama's state. The follow-ups [F1 to F3](#follow-up-investigations) need this.
 - **Dependencies:** minimal integration (03.4).
-- **Reconsider:** no further work is authorized. The independent review decides about corrections.
+- **Reconsider:** no further work is authorized. The findings of the independent review are corrected.
 - **Related:** [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md); [Teachable Moment 04, section 10](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#10-observability-value-without-unnecessary-overhead).
 
 ## D2. Advanced context management

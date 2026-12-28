@@ -7,10 +7,10 @@ Written 2026-12-28 for the independent reviewer, and for whoever continues with 
 | Checkpoint | Content | Status |
 | --- | --- | --- |
 | 03.2B.5A | One record for each request | Accepted after independent review and one correction |
-| 03.2B.5B | Optional local file, JSON Lines | Implemented; **awaits independent review** |
-| 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Implemented and demonstrated live; **awaits independent review** |
+| 03.2B.5B | Optional local file, JSON Lines | Reviewed and corrected; **awaits final acceptance** |
+| 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Demonstrated live, reviewed and corrected; **awaits final acceptance** |
 
-Everything is on `feature/observability`. It must not be merged into `main` before the review is complete and Kenneth has accepted it.
+Everything is on `feature/observability`. It must not be merged into `main` before Kenneth has accepted it.
 
 ## How it fits together
 
@@ -48,10 +48,17 @@ core/runtime.py              passes each record to the destinations, and owns th
 
 | Kind | Result |
 | --- | --- |
-| Automated, 2026-12-28 | Ruff and Pyright without findings; 1095 standard tests; 186 browser tests on Chromium, Firefox and WebKit |
+| Automated, 2026-12-28 | Ruff and Pyright without findings; 1103 standard tests; 186 browser tests on Chromium, Firefox and WebKit |
 | Live, by Kenneth, 2026-12-28 | Ten requests with the log, and five with the file and LangSmith; see [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md) |
 | **Not run** | Physical devices; failures against the real LangSmith; Raspberry Pi and Linux |
-| **Not done** | Independent review of B and C |
+| Source-code review | Independent review by ChatGPT, 2026-12-28, up to `0de1732`: sound architecture, three findings (two P2, one P3), all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c). It was static; the reviewer ran no tests and contacted no external service |
+| **Not repeated** | The live demonstration, after the corrections |
+
+## Findings of the review
+
+1. **Writer lifecycle (P2):** a thread could wait forever if the queue was full when Nexus stopped. It now ends after its destination returns.
+2. **Isolation of the network (P2):** a proxy named by the environment could have carried traces past the isolation of the tests. The exporter now ignores the environment. **Keep `trust_env` off** when changing it.
+3. **Bounds of the storage (P3):** a line larger than a whole file is now refused before any file is touched.
 
 ## For the reviewer
 
@@ -89,7 +96,7 @@ Sections [6.6](../specifications/milestone-03-inference.md#limitations), 6.7 and
 
 | Requirement | Kept in |
 | --- | --- |
-| Independent review and acceptance of 03.2B.5B and C | This handoff |
+| Final acceptance of 03.2B.5B and C | This handoff |
 | Enhanced context management, the rest of 03.3 | [D2](../roadmap/deferred-work.md#d2-advanced-context-management), with the observed losses and open questions |
 | A small reproducible evaluation with documented results (03.6) | [D3](../roadmap/deferred-work.md#d3-evaluation-harness) |
 | Checks with a physical device, and the browser tests again before acceptance | [Section 8](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria) |
