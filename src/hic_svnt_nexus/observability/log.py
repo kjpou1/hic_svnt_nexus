@@ -37,19 +37,25 @@ def log_record(record: RequestRecord) -> None:
 def log_voice_turn(record: VoiceTurnRecord) -> None:
     """Log ``record``; a ``VoiceTurnObserver``."""
     details: dict[str, object | None] = {
+        "turn": record.turn_id,
         "stage": record.failed_stage,
-        "failure": record.failure,
+        "reason": record.failure,
         "run": record.run_id,
         "settings_revision": record.settings_revision,
         "language": record.language,
         "language_probability": record.language_probability,
+        "min_language_probability": record.min_language_probability,
+        "skill": record.skill,
+        "model": record.model,
         "listening_ended": record.listening_ended,
+        "only_lead_in": record.only_lead_in or None,
         "speech_s": record.speech_seconds,
         **{f"{stage.name}_s": stage.seconds for stage in record.stages},
         "reply_characters": record.reply_characters,
         "reply_s": record.reply_seconds,
         "response_s": record.response_seconds,
         "playback": record.playback,
+        "failure_tone": None if record.failure_tone == "none" else record.failure_tone,
         "suspiciously_short": record.suspiciously_short or None,
         "cleanup": "unknown" if record.cleanup_unknown else None,
     }

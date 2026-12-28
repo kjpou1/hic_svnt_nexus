@@ -3,11 +3,12 @@
 from datetime import datetime
 from typing import Self
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 
-from hic_svnt_nexus.backend.dependencies import RuntimeDependency
+from hic_svnt_nexus.backend.dependencies import RuntimeDependency, require_this_computer
 from hic_svnt_nexus.devices.base import DeviceState, DeviceStatus
+from hic_svnt_nexus.observability.devices import PastEvent
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
@@ -97,3 +98,20 @@ async def get_device(device_id: str, runtime: RuntimeDependency) -> DeviceRespon
     if status is None:
         raise HTTPException(status_code=404, detail=f"unknown device: {device_id}")
     return DeviceResponse.from_status(status)
+
+
+# They show when somebody speaks with Nexus, so they stay on this computer.
+@router.get(
+    "/{device_id}/events",
+    dependencies=[Depends(require_this_computer)],
+    responses={403: {"description": "Not requested from this computer"}, 404: {}},
+)
+async def list_device_events(
+    device_id: str, runtime: RuntimeDependency, response: Response
+) -> list[PastEvent]:
+    """Return the latest events of a device since Nexus was started, latest first."""
+    events = runtime.device_history.latest(device_id)
+    if events is None:
+        raise HTTPException(status_code=404, detail=f"unknown device: {device_id}")
+    response.headers["Cache-Control"] = "no-store"
+    return events

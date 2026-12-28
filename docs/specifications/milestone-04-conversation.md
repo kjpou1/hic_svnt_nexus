@@ -79,7 +79,7 @@ If it is uncertain whether earlier work has ended, the device gets the error rin
 
 | Situation | What a request gets |
 |---|---|
-| A turn fails, or has a defect | The error ring, for this turn only. The worker goes on |
+| A turn fails, or has a defect | The [failure tone](#the-failure-tone) if somebody has spoken, and otherwise the error ring; for this turn only. The worker goes on |
 | An earlier turn is still ending after its cancellation | As approved: it is accepted if that turn ends within 5 s, and gets the error ring otherwise |
 | **The device is blocked,** because a turn did not end | The error ring, at once, until that turn has ended |
 | **The worker has crashed,** and its restart is pending | The error ring, at once. **Nothing waits for the restart,** and a refused request is never taken up later |
@@ -116,10 +116,31 @@ TTS <─ response.language, or else the detected one <────────�
 - **Nothing here is about voice.** A messenger or a browser with a language setting could use the same fields. The browser chat sends none; the end of its stream gets one more field, which it ignores.
 - **For a skill, the phrase decides.** Who asks "Che ore sono?" gets an Italian answer, even if Whisper took it for Spanish, and in the browser too. No new routing: `PHRASES` gets Italian and Spanish rules, and each rule passes its language as an argument. The skill has its texts, names of days and months in a small table, and needs no `locale`.
 - **For the model, an instruction decides.** "In the language of the user" is not enough, because after two English turns the model may stay with English. Nexus cannot check whether the model obeys. `AssistantResponse.language` therefore stays empty for its answers, and TTS gets the detected language.
-- **Failures and "unsupported" are spoken in the language of the turn.** The harness already names them by code, so the pipeline has a small table of fixed sentences: seven codes and "unsupported", in three languages. The messages of the harness stay English. If a failure is caused before a language is known, there is only the error ring, as approved.
-- A language that is not configured ends the turn quietly, as approved. Nexus starts only with languages for which these texts exist: `en`, `it` and `es`.
+- **Failures and "unsupported" are spoken in the language of the turn.** The harness already names them by code, so the pipeline has a small table of fixed sentences: seven codes and "unsupported", in three languages. The messages of the harness stay English. If a failure is caused before a language is known, there is only the [failure tone](#the-failure-tone).
+- A language that is not configured is answered with the [failure tone](#the-failure-tone). Nexus starts only with languages for which these texts exist: `en`, `it` and `es`.
 - The history is shared by all languages. Switching does not begin a new conversation, so a follow-up may refer to an answer in another language.
 - The detected language is written to `voice_turn`. It is one of the configured codes or "other".
+
+### The failure tone
+
+Approved by Kenneth on 2026-12-28, because silence after a question cannot be told from a defect.
+
+| Situation | Donkey |
+|---|---|
+| No speech, or Whisper found no words | Quiet |
+| Whisper is unsure of the language, and only the lead-in was heard | Quiet, because it was probably the wake sound |
+| Whisper is unsure, but speech went on after the lead-in | **Tone** |
+| A language that is not configured | **Tone** |
+| STT, the run or TTS fails without a spoken message, the reply is too long, or the deadline has passed | **Tone** |
+| The run fails with a message | Spoken, as before |
+| Listening itself fails, so it is unknown whether somebody spoke | The error ring, as before |
+| The device is blocked, or the connection is lost | No tone is possible |
+| **Somebody interrupts the turn, or Nexus stops** | **Never a tone** |
+
+- Two falling notes, 0.44 s together. Nexus calculates them, so they need neither TTS nor a language.
+- **It is played like a reply, with `VoiceRequest.play`,** once for each request and by its turn. So the same rules apply: a request that was closed plays nothing, a cancelled tone still sends `audio-stop`, and a wake word cuts it.
+- It replaces the error ring, because a request has only one end.
+- **Known limits:** a television may cause a tone. A very short question that ends within the lead-in, with an unsure language, still ends quietly.
 
 ### Length of a reply
 
@@ -137,7 +158,7 @@ The contract of `TextToSpeech` keeps its 1000 characters. **The preferred length
 | Case | Spoken | In the conversation |
 |---|---|---|
 | The model reaches 80 tokens | The fixed message of `answer_truncated`, which says that the answer was cut off | Nothing, as the harness does today |
-| A complete answer has more than 300 characters | Nothing. The error ring, and the code `reply_too_long` in the record | The complete, unchanged answer |
+| A complete answer has more than 300 characters | Nothing. The [failure tone](#the-failure-tone), and the code `reply_too_long` in the record | The complete, unchanged answer |
 
 The second case is rare with 80 tokens, but possible. If the records show it regularly, the numbers are corrected, and the text is not cut.
 
@@ -167,7 +188,7 @@ The run is kept as it is, and is not repeated for this reason.
 
 ### Details of the implementation
 
-- **The beginning of a request:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. If Whisper is less than 85 % sure of the language, the turn ends quietly, because it invents words for sounds. Kenneth accepted both after trials on the Donkey; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
+- **The beginning of a request:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. If Whisper is less than 85 % sure of the language, the words are not used, because it invents words for sounds; the [failure tone](#the-failure-tone) says when this is audible. Kenneth accepted both after trials on the Donkey; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
 - **The outcome `disconnected`** means that the session closed the request. That is a lost connection, or a microphone that went silent.
 - **The main measure ends when the reply is handed to the connection,** directly before `audio-start` is sent. The contract of a voice request does not report the sending itself.
 - **`delivered` is not recorded.** While a reply is sent or awaits its acknowledgement, its playback is `unconfirmed`.
@@ -222,6 +243,29 @@ The history answers "what did the Donkey just do?", and the record answers "how 
 
 **Which history?** "No text" is a rule for everything that observes: the device event history, `voice_turn`, the other records, logs, LangSmith and saved results. **It does not concern the conversation history** that the harness needs to understand a follow-up. As in the browser chat, that one contains questions and answers, in memory only, within the existing limits of turns and conversations, and it is lost when Nexus ends.
 
+### Live Voice Trace
+
+Approved by Kenneth on 2026-12-28, before the rest of this section, to make trials on the Donkey explainable. **It is the only exception to "no text":** it shows what was said and answered, for as long as somebody has turned it on.
+
+| | |
+|---|---|
+| **Shows** | For each turn: wake word; length and format of the audio, and why listening ended; whether Whisper got it; transcript, language, confidence; accepted or rejected, and why; the text for the harness; skill or model; the text and language for TTS; playback. Each stage has its time and outcome: `completed`, `rejected`, `failed` or `interrupted` |
+| **Also shows** | Rejected transcripts, which are kept nowhere else |
+| **Names** | Turn, run and settings revision. The log names the same turn |
+| **Off by default** | *Start trace* in Activity. A turn that began before is not part of it |
+| **Limits** | 30 minutes, the latest 20 turns, 4000 characters for each text. In memory only. No audio |
+| **Stop** | Deletes everything in Nexus at once, also of a turn that is still running, and in the page before Nexus has answered. The time limit and the end of Nexus do the same |
+| **The page forgets too** | When another page or tab is shown, when it is closed, and when Nexus does not answer |
+| **Access** | As for the settings: this computer and this page only, answers are not cached |
+| **Never** | In the log, records, saved results, device events or LangSmith |
+
+- **It cannot slow down a turn.** A turn leaves its texts in memory and never waits. Everything else is described only when the page asks.
+- `voice/trace.py` holds it. `GET /api/voice/trace`, `POST /api/voice/trace/start` and `/stop`.
+- **Every turn that was not answered has a stage and a reason,** also without a trace: `no_speech_detected`, `no_words`, `language_uncertain`, `language_not_configured`, `newer_request`, `request_closed`, `nexus_stopped`, `earlier_turn_unfinished`, `not_acknowledged`, or the code of the failure. The log shows it as `reason`.
+- The device event history is shown below the trace for now. If a wake word is missing there, the request did not reach Nexus.
+
+**Proposed next:** [Persistent Voice Diagnostics](voice-diagnostics.md), so that a failure can also be explained hours later. It would change the order of the remaining steps in [section 9](#9-order-and-acceptance).
+
 ### In the frontend
 
 | Page | Shows |
@@ -264,9 +308,10 @@ Not included, as decided: a new routing framework, and another complete benchmar
 | **1** | Detector, framing, endpointing, `listen()`, the settings of `[voice]`; `listening` in Lab, script and page; `live-recognition` in Lab and page | `listening`, before the gate |
 | **2** | Pipeline, second engine, shutdown, `voice_turn` in the log. English only, `harness/` unchanged | **"What time is it?"**, once the gate is confirmed |
 | **3** | [The language of a turn](#the-language-of-a-turn): the four fields, phrases and texts in Italian and Spanish | The three languages, and switching between them |
-| **4** | `speaking`, device event history, record in the file, *Voice turns* in Activity | The remaining physical criteria |
+| **4a** | Reasons and stage outcomes, failure tone, Live Voice Trace, device event history | Real conversations, explained by the trace |
+| **4b** | `speaking`, record in the file, *Voice turns* in Activity | The remaining physical criteria |
 
-One independent review, after commit 4. While working, only affected tests run; the full suite runs once before each push.
+One independent review, after commit 4b. While working, only affected tests run; the full suite runs once before each push.
 
 **First conversation (commit 2):**
 
@@ -282,6 +327,16 @@ One independent review, after commit 4. While working, only affected tests run; 
 - [x] Automated: the same sequence with simulated services. Each request to the model has the instruction for its language only, and TTS gets the right language.
 - [x] Automated: an Italian phrase that was detected as Spanish is answered in Italian. One o'clock, every day and every month are right in all three languages.
 - [ ] Automated: without a language, requests to the model and answers in the browser chat are the same as before. `test_boundaries.py` keeps its rules for `harness/`.
+
+**Explainable turns (commit 4a):**
+
+- [x] Automated: every rejection and failure names its stage and reason, and is audible or quiet as in the [table](#the-failure-tone).
+- [x] Automated: a newer request, a lost connection and an interrupted tone play no tone.
+- [x] Automated: stopping the trace, its time limit and its size remove the texts, also those of a running turn. The page forgets them at once.
+- [x] Automated: no text of a turn is in the log, a record, the device events or a `repr`.
+- [x] Automated: other computers and other websites get neither the trace nor the device events.
+- [ ] On the Donkey: the tone is audible, and is not taken for an answer.
+- [ ] On the Donkey: for ten requests, among them a wake word alone and an interruption, the trace explains what happened.
 
 **Checkpoint:** the criteria of [04.3](milestone-04-voice.md#checkpoint-043-conversation) apply unchanged, and in addition:
 

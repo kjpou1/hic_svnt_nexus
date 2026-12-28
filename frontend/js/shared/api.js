@@ -34,6 +34,20 @@ export const getDevices = () => getJson("/api/devices");
 export const getActivity = (filters, signal) =>
   getJson(`/api/activity?${new URLSearchParams(filters)}`, [signal]);
 
+/** What a device just did, latest first. Nothing that was said. */
+export const getDeviceEvents = (id) => getJson(`/api/devices/${encodeURIComponent(id)}/events`);
+
+/** The live trace of voice turns. It holds what was said, so do not keep it. */
+export const getVoiceTrace = () => getJson("/api/voice/trace");
+
+async function changeVoiceTrace(action) {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  return (await request(`/api/voice/trace/${action}`, { method: "POST", signal })).json();
+}
+
+export const startVoiceTrace = () => changeVoiceTrace("start");
+export const stopVoiceTrace = () => changeVoiceTrace("stop");
+
 /** The saved and the active settings. Only on the computer that runs Nexus. */
 export const getSettings = () => getJson("/api/settings");
 export const getVoices = () => getJson("/api/settings/voices");

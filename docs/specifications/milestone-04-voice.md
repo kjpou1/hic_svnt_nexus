@@ -254,7 +254,7 @@ All are initial policies, not measured optima.
 | Waiting for `played` | Length of the audio and 5 s | The turn ends as unconfirmed, and the connection is [renewed](#8-connections-and-recovery) |
 
 - The audio queue holds the 20 s of a request and no more, in 4,000 pieces at most, since pieces may be tiny. Empty pieces are ignored, and are no activity either. The reader never waits for it: if it is full, the request fails.
-- An empty transcript, or a language that is not configured, ends quietly.
+- An empty transcript ends quietly. **Changed on 2026-12-28:** other rejected transcripts, and the failures of this table after somebody has spoken, are answered with a [failure tone](milestone-04-conversation.md#the-failure-tone) instead of silence or the error ring.
 - A request that never delivers audio, for example because the device is muted, ends as it does today.
 - **The first answer after a pause may miss the deadline,** because Ollama may have to load the model. About 6 s were seen once.
 

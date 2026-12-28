@@ -33,13 +33,16 @@ from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.activity import ActivityLog
+from hic_svnt_nexus.observability.devices import DeviceHistory
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import VoicePipeline
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
+from hic_svnt_nexus.voice.trace import VoiceTrace
 
 _LOGGER = logging.getLogger(__name__)
 # Longer than for a file: the last record may need a new connection.
@@ -111,6 +114,9 @@ class NexusRuntime:
             observer=self._observe,
         )
         self.agent = create_engine(generation=_generation_policy(settings.inference))
+        self.device_history = DeviceHistory(device.id for device in settings.devices)
+        # Off until somebody starts it.
+        self.voice_trace = VoiceTrace()
         self._voice: VoicePipeline | None = None
         if settings.voice.enabled:
             # Checked above.
@@ -122,7 +128,8 @@ class NexusRuntime:
                 self.text_to_speech,
                 create_engine(generation=_voice_policy(settings.inference)),
                 self.conversations.create,
-                log_voice_turn,
+                self._observe_voice_turn,
+                self.voice_trace,
             )
         self.devices = DeviceManager(
             settings.devices,
@@ -147,6 +154,7 @@ class NexusRuntime:
         for writer in self._record_writers:
             writer.start()
         self._supervisor.start("event-log", self._log_events)
+        self._supervisor.start("device-history", self._keep_events)
         if self._voice is not None:
             for device in self.settings.devices:
                 self._supervisor.start(f"voice:{device.id}", partial(self._voice.run, device.id))
@@ -160,6 +168,7 @@ class NexusRuntime:
 
         Call it after runs and experiments have ended, because they need the client.
         """
+        self.voice_trace.stop()
         stopped = False
         turns_ended = self._voice is None
         try:
@@ -190,6 +199,17 @@ class NexusRuntime:
                 writer(record)
         finally:
             log_record(record)
+
+    def _observe_voice_turn(self, record: VoiceTurnRecord) -> None:
+        try:
+            self.device_history.add_turn(record)
+        finally:
+            log_voice_turn(record)
+
+    async def _keep_events(self) -> None:
+        with self.events.subscribe() as queue:
+            while True:
+                self.device_history.add(await queue.get())
 
     async def _log_events(self) -> None:
         with self.events.subscribe() as queue:

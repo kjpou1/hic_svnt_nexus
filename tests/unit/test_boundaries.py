@@ -93,7 +93,12 @@ def test_listening_knows_neither_detectors_nor_devices() -> None:
 
 def test_pipeline_knows_contracts_and_no_adapters() -> None:
     assert nexus_modules("voice/models.py") == {"hic_svnt_nexus.voice.endpointing"}
-    allowed = ("hic_svnt_nexus.voice.", "hic_svnt_nexus.harness.", "hic_svnt_nexus.devices.base")
+    allowed = (
+        "hic_svnt_nexus.voice.",
+        "hic_svnt_nexus.harness.",
+        "hic_svnt_nexus.devices.base",
+        "hic_svnt_nexus.core.audio",
+    )
     modules = nexus_modules("voice/pipeline.py")
     assert all(module.startswith(allowed) for module in modules), modules
     assert not any("detectors" in module for module in modules)

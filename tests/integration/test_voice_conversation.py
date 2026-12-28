@@ -103,6 +103,41 @@ async def test_wake_word_question_and_spoken_answer(
     assert "Runtime stopped" in caplog.text
 
 
+async def test_failure_is_heard_unless_somebody_interrupts(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    async with home(monkeypatch) as nexus:
+        nexus.speech.error = "unavailable"
+        await nexus.say("What time is it?")
+        await eventually(lambda: "failure_tone=played" in caplog.text)
+        assert len(nexus.satellite.sounds) == 1
+        assert nexus.satellite.count("error") == 0
+
+        # A lost connection interrupts the next one, so nothing more is played.
+        nexus.speech.error, nexus.speech.pause = None, Pause()
+        await nexus.say("What time is it?")
+        await asyncio.wait_for(nexus.speech.pause.entered.wait(), 3)
+        await nexus.satellite.close()
+        await eventually(lambda: "Voice turn on test: disconnected" in caplog.text)
+        assert len(nexus.satellite.sounds) == 1
+
+        history = nexus.runtime.device_history.latest("test")
+        assert history is not None
+        await eventually(
+            lambda: (
+                "PipelineRequested"
+                in {event.type for event in nexus.runtime.device_history.latest("test") or ()}
+            )
+        )
+        ended = [event.details for event in history if event.type == "VoiceTurnEnded"]
+        assert [(event["outcome"], event["reason"]) for event in ended] == [
+            ("disconnected", "request_closed"),
+            ("failed", "unavailable"),
+        ]
+        assert "What time" not in repr(history) + caplog.text
+
+
 async def test_disabled_voice_has_no_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     async with home(monkeypatch, enabled=False) as nexus:
         assert nexus.runtime._voice is None

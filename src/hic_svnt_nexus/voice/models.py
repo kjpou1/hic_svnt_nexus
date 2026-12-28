@@ -7,7 +7,17 @@ from typing import Literal
 
 from hic_svnt_nexus.voice.endpointing import EndReason
 
-StageName = Literal["listening", "stt", "run", "tts", "playback"]
+# The last one is the sound for a failure, instead of a reply.
+StageName = Literal["listening", "stt", "run", "tts", "playback", "tone"]
+
+StageOutcome = Literal[
+    "completed",
+    "failed",
+    # It worked, but its result was not accepted, such as an uncertain transcript.
+    "rejected",
+    # By a newer request, a lost connection or the end of Nexus.
+    "interrupted",
+]
 
 TurnOutcome = Literal[
     "answered",
@@ -35,6 +45,7 @@ class StageRecord:
     # Since the turn began.
     offset_seconds: float
     seconds: float
+    outcome: StageOutcome = "completed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +57,8 @@ class VoiceTurnRecord:
     started_at: datetime
     seconds: float
     outcome: TurnOutcome
-    # Where and why it failed; a fixed code.
+    wake_word: str | None = None
+    # Where and why it ended without a complete answer; a fixed code.
     failed_stage: StageName | None = None
     failure: str | None = None
     # Its own record says more.
@@ -56,12 +68,28 @@ class VoiceTurnRecord:
     # A configured one, or "other".
     language: str | None = None
     language_probability: float | None = None
+    # What was needed to be accepted.
+    min_language_probability: float | None = None
+    # What answered, or was asked. None of both if nothing could.
+    skill: str | None = None
+    provider: str | None = None
+    model: str | None = None
     stages: tuple[StageRecord, ...] = ()
     listening_ended: EndReason | None = None
+    listened_seconds: float | None = None
+    # Since the beginning of the audio.
+    speech_began_seconds: float | None = None
     speech_seconds: float | None = None
+    # Nothing followed what may have been only the wake sound.
+    only_lead_in: bool = False
+    # What was sent to be recognized, with a little from before the speech.
+    recording_seconds: float | None = None
+    reply_language: str | None = None
     reply_seconds: float | None = None
     reply_characters: int | None = None
     playback: Playback = "none"
+    # The same about the sound for a failure.
+    failure_tone: Playback = "none"
     # Far more text than anybody says in this time. A hint only.
     suspiciously_short: bool = False
     # From the last audio with speech until the reply was handed to the connection.

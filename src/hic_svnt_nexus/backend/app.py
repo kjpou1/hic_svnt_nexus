@@ -15,6 +15,7 @@ from hic_svnt_nexus.backend.routes import (
     devices,
     health,
     lab,
+    voice,
 )
 from hic_svnt_nexus.core.administration import SettingsAdministration
 from hic_svnt_nexus.core.config import Settings, SettingsSource
@@ -49,6 +50,7 @@ def create_app(
     app.include_router(conversations.router, prefix="/api")
     app.include_router(activity.router, prefix="/api")
     app.include_router(lab.router, prefix="/api")
+    app.include_router(voice.router, prefix="/api")
     app.include_router(administration.router, prefix="/api")
 
     frontend = settings.backend.frontend_dir

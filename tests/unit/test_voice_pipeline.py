@@ -35,6 +35,8 @@ from hic_svnt_nexus.voice import pipeline as module
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
 from hic_svnt_nexus.voice.texts import FIXED_REPLIES, FixedReply
+from hic_svnt_nexus.voice.tone import FAILURE_TONE, TONE_FORMAT
+from hic_svnt_nexus.voice.trace import MAX_TURNS, VoiceTrace
 from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 SPOKEN = silence(0.8) + speech(1.5) + silence(1)
@@ -118,6 +120,7 @@ class Voice:
             self.conversations,
             provider=provider,
         )
+        self.trace = VoiceTrace()
         self.create_detector: Callable[[], LoudnessDetector] = LoudnessDetector
         self.tuning = VoiceTuning(
             lambda: self.create_detector(),
@@ -132,6 +135,7 @@ class Voice:
             engine,
             self.conversations.create,
             self._observe,
+            self.trace,
         )
         self.device = self.pipeline._devices["donkey"]
 
@@ -215,16 +219,24 @@ async def test_nothing_said_reaches_no_service() -> None:
     async with serving(Voice()) as voice:
         request = await voice.ask(silence(6))
         assert (request.sent, voice.last.outcome) == (["quiet"], "no_speech")
+        assert (voice.last.failed_stage, voice.last.failure) == ("listening", "no_speech_detected")
     assert voice.stt.recordings == []
 
 
-@pytest.mark.parametrize(("text", "language"), [("", "en"), ("Quelle heure est-il ?", "fr")])
-async def test_not_understood(text: str, language: str) -> None:
+@pytest.mark.parametrize(
+    ("text", "language", "reason"),
+    [("", "en", "no_words"), ("Quelle heure est-il ?", "fr", "language_not_configured")],
+)
+async def test_not_understood(text: str, language: str, reason: str) -> None:
     async with serving(Voice()) as voice:
         voice.stt.understood, voice.stt.language = text, language
         request = await voice.ask()
-    assert request.sent == ["listening ended", "quiet"]
-    assert voice.last.outcome == "not_understood"
+    assert request.sent == ["listening ended", "reply" if text else "quiet"]
+    assert request.played == ([FAILURE_TONE] if text else [])
+    assert voice.last.failure_tone == ("played" if text else "none")
+    assert (voice.last.outcome, voice.last.failed_stage) == ("not_understood", "stt")
+    assert voice.last.failure == reason
+    assert voice.last.stages[1].outcome == "rejected"
     assert voice.last.language == ("en" if language == "en" else "other")
     assert voice.tts.requested == []
 
@@ -243,6 +255,20 @@ async def test_invented_words_are_not_answered(probability: float, answered: boo
     assert len(provider.requests) == answered
 
 
+async def test_uncertain_language_is_audible_if_speech_went_on() -> None:
+    """After the lead-in, it was hardly the wake sound, so somebody waits for an answer."""
+    async with serving(Voice()) as voice:
+        voice.stt.language_probability = 0.6
+        request = await voice.ask()
+        assert request.played == [FAILURE_TONE]
+        assert not voice.last.only_lead_in
+        request = await voice.ask(silence(0.8) + speech(0.78) + silence(5))
+        assert request.sent == ["listening ended", "quiet"]
+        assert voice.last.only_lead_in
+    assert voice.last.failure == "language_uncertain"
+    assert voice.last.min_language_probability == 0.85
+
+
 async def test_failure_of_the_run_is_spoken() -> None:
     provider = ScriptedProvider(InferenceError("unavailable"))
     async with serving(Voice(provider)) as voice:
@@ -256,10 +282,15 @@ async def test_failure_of_the_run_is_spoken() -> None:
 async def test_failing_services_and_detector() -> None:
     async with serving(Voice()) as voice:
         voice.stt.error = "unavailable"
-        assert (await voice.ask()).sent[-1] == "error"
+        assert (await voice.ask()).played == [FAILURE_TONE]
+        assert voice.last.outcome == "failed"
+        assert [(s.name, s.outcome) for s in voice.last.stages[1:]] == [
+            ("stt", "failed"),
+            ("tone", "completed"),
+        ]
         assert (voice.last.failed_stage, voice.last.failure) == ("stt", "unavailable")
         voice.stt.error, voice.tts.error = None, "busy"
-        assert (await voice.ask()).sent[-1] == "error"
+        assert (await voice.ask()).played == [FAILURE_TONE]
         assert (voice.last.failed_stage, voice.last.failure) == ("tts", "busy")
         voice.tts.error = None
         voice.create_detector = lambda: LoudnessDetector(fails=True)
@@ -276,8 +307,9 @@ async def test_deadline_spans_everything_before_the_reply(
     async with serving(Voice()) as voice:
         voice.tts.pause = Pause()
         request = await voice.ask()
-    assert request.sent[-1] == "error"
+    assert request.played == [FAILURE_TONE]
     assert (voice.last.failed_stage, voice.last.failure) == ("tts", "deadline")
+    assert voice.last.stages[-2].outcome == "failed"
     assert voice.tts.active == 0
 
 
@@ -296,7 +328,7 @@ async def test_reply_is_spoken_completely_or_not_at_all(length: int) -> None:
         assert request.sent[-1] == "reply"
     else:
         assert voice.tts.requested == []
-        assert request.sent[-1] == "error"
+        assert request.played == [FAILURE_TONE]
         assert voice.last.failure == "reply_too_long"
 
 
@@ -359,6 +391,88 @@ async def test_fixed_replies_use_the_language_of_the_turn(language: str) -> None
         assert voice.tts.requested == [(FIXED_REPLIES[language][reply], language)]
 
 
+# The live trace
+
+
+async def test_trace_shows_each_stage_with_its_text() -> None:
+    async with serving(Voice(model("Once upon a time."))) as voice:
+        await voice.ask()  # Before the trace, so it is not part of it.
+        voice.trace.start()
+        voice.stt.understood = "Tell me a story"
+        await voice.ask()
+        state = voice.trace.state()
+    [turn] = state.turns
+    assert not turn.running
+    assert turn.record == voice.last
+    assert (turn.record.provider, turn.record.model, turn.record.skill) == ("test", "model", None)
+    assert turn.record.wake_word == "alexa"
+    assert turn.texts == {
+        "transcript": "Tell me a story",
+        "detected_language": "en",
+        "submitted": "Tell me a story",
+        "reply": "Once upon a time.",
+    }
+    assert "story" not in repr(state) + repr(voice.records)
+
+
+async def test_trace_shows_what_was_rejected_and_only_there(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    async with serving(Voice()) as voice:
+        voice.trace.start()
+        voice.stt.understood, voice.stt.language = "Quelle heure est-il ?", "fr"
+        await voice.ask()
+        [turn] = voice.trace.state().turns
+    assert turn.texts == {"transcript": "Quelle heure est-il ?", "detected_language": "fr"}
+    assert "reason=language_not_configured" in caplog.text
+    assert f"turn={turn.record.turn_id}" in caplog.text
+    assert "Quelle" not in caplog.text
+
+
+async def test_stopped_trace_takes_nothing_from_a_running_turn() -> None:
+    async with serving(Voice()) as voice:
+        voice.trace.start()
+        voice.tts.pause = pause = Pause()
+        request = Request()
+        voice.pipeline.accept(request)
+        await asyncio.wait_for(pause.entered.wait(), 3)
+        [turn] = voice.trace.state().turns
+        assert (turn.running, turn.stage, turn.decided) == (True, "tts", False)
+        assert turn.texts["submitted"] == "What time is it?"
+        assert voice.device.turn is not None
+        kept = voice.device.turn.trace
+        voice.trace.stop()
+        assert voice.trace.state().turns == ()
+        voice.trace.start()  # A new one, which the old turn is no part of.
+        pause.open.set()
+        await eventually(lambda: voice.records)
+        assert voice.trace.state().turns == ()
+        assert kept is not None and kept._texts == {}
+    assert voice.last.outcome == "answered"
+
+
+async def test_trace_is_bounded_and_ends_by_itself() -> None:
+    trace = VoiceTrace(seconds=0.05)
+    voice = Voice()
+    voice.trace = voice.pipeline._trace = trace
+    trace.start()
+    voice.device.accepting = True
+    for _ in range(MAX_TURNS + 5):
+        voice.pipeline.accept(Request())
+    assert len(trace.state().turns) == MAX_TURNS
+    assert trace.state().turns[1].record.failure == "newer_request"
+    await eventually(lambda: not trace.state().active)
+    assert trace.state().turns == ()
+    assert not trace._turns
+
+
+def test_failure_tone_is_short_and_begins_and_ends_silently() -> None:
+    seconds = len(FAILURE_TONE) / TONE_FORMAT.bytes_per_second
+    assert 0.3 < seconds < 0.6
+    assert FAILURE_TONE[:2] == FAILURE_TONE[-2:] == bytes(2)
+
+
 # Conversations
 
 
@@ -388,7 +502,7 @@ async def test_busy_conversation_is_not_replaced() -> None:
         conversation = voice.device.conversation
         assert conversation is not None
         lease = voice.conversations.claim(conversation)
-        assert (await voice.ask()).sent[-1] == "error"
+        assert (await voice.ask()).played == [FAILURE_TONE]
         assert voice.last.failure == "conversation_busy"
         assert voice.device.conversation == conversation
         lease.release()
@@ -410,7 +524,10 @@ async def test_newer_request_replaces_a_turn(stage: str) -> None:
         service.pause = None
         await eventually(lambda: len(voice.records) == 2)
         assert [record.outcome for record in voice.records] == ["superseded", "answered"]
-        assert first.sent == ["listening ended"]
+        assert first.sent == ["listening ended"]  # And no tone.
+        ended = voice.records[0]
+        assert (ended.failed_stage, ended.failure) == (stage, "newer_request")
+        assert ended.stages[-1].outcome == "interrupted"
         assert second.sent[-1] == "reply"
 
 
@@ -427,6 +544,29 @@ async def test_interrupted_reply_counts_as_answered() -> None:
             ("answered", "cut"),
             ("answered", "played"),
         ]
+        assert request.played != [FAILURE_TONE]
+        assert voice.records[0].stages[-1].outcome == "interrupted"
+
+
+async def test_interrupted_failure_tone_ends_the_turn() -> None:
+    async with serving(Voice()) as voice:
+        voice.stt.error = "unavailable"
+        request, following = Request(), Request()
+        request.playing = Pause()
+        voice.pipeline.accept(request)
+        await asyncio.wait_for(request.playing.entered.wait(), 3)
+        voice.stt.error = None
+        request.close()
+        voice.pipeline.accept(following)
+        await eventually(lambda: len(voice.records) == 2)
+    assert request.sent == ["listening ended", "audio-stop"]
+    first = voice.records[0]
+    assert (first.outcome, first.failure, first.failure_tone) == (
+        "failed",
+        "unavailable",
+        "unconfirmed",
+    )
+    assert following.sent[-1] == "reply"
 
 
 async def test_lost_connection_ends_the_turn() -> None:
@@ -438,6 +578,8 @@ async def test_lost_connection_ends_the_turn() -> None:
         request.close()
         await eventually(lambda: voice.records)
         assert voice.last.outcome == "disconnected"
+        assert (voice.last.failed_stage, voice.last.failure) == ("stt", "request_closed")
+        assert request.played == []
         assert voice.stt.active == 0
 
 
