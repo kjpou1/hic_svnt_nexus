@@ -1,6 +1,6 @@
 # Milestone 03 — Inference & General Conversation
 
-**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.4 are accepted; subsequent implementation details remain provisional.  
+**Status:** Approved high-level direction; living specification. Checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.4 are accepted; 03.4A is implemented and awaits review; subsequent implementation details remain provisional.  
 **Date:** 2026-12-27  
 **Project:** Hic Svnt Nexus  
 **Code baseline:** Milestone 02, accepted at `beee3cd42e9e3b6da4f7b51cc8b36cbf404ae3f9`. Verify the current clean main HEAD, including subsequent documentation-only commits, before starting this milestone.
@@ -100,7 +100,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
-1. **Next: minimal text integration** of the frontend and the AgentEngine. It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
+1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: implemented, awaiting review; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
 2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5. The follow-up issues #5, #6 and #7 are investigated alongside it.
 3. **Then: enhanced context management**, beyond the basic selection in step 1.
 
@@ -186,7 +186,7 @@ base_url = "https://openrouter.ai/api/v1"
 api_key_env = "OPENROUTER_API_KEY"
 ```
 
-- `adapter` is `ollama_native`, `openai_compatible` or `anthropic_native`. Only `ollama_native` has an adapter, and it cannot be activated yet; see section 6.4.
+- `adapter` is `ollama_native`, `openai_compatible` or `anthropic_native`. Only `ollama_native` has an adapter; section 6.5 defines when it may be activated.
 - `base_url` is required and includes any version prefix.
 - Profile and provider names match `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, so that environment variables can address them.
 - `api_key_env` matches `^[A-Z][A-Z0-9_]*$` and does not start with `NEXUS_`.
@@ -625,7 +625,7 @@ Other error bodies are not read. Other exceptions propagate unchanged, because t
 | --- | --- | --- |
 | `max_concurrent_generations` | 1 | Active invocations of the provider; see the [concurrency policy](#concurrency-policy) |
 | `read_timeout` | 30 seconds | Longest wait for bytes from the service, including its headers and loading a model. Any bytes restart it. Replaces the client's read timeout; the client's other timeouts still apply |
-| `overall_timeout` | 120 seconds | The deadline of a whole invocation, counted from its admission, even if data keeps arriving |
+| `overall_timeout` | 120 seconds | The deadline of a whole invocation, counted from its admission, even if data keeps arriving. Not a hard limit for a run: it is noticed only when the provider continues; see [section 6.5](#two-kinds-of-deadlines) |
 | `cleanup_timeout` | 5 seconds | Longest time for closing a response |
 
 The adapter validates the profile again, because copying one skips validation, and uses only the validated result. As from environment variables, text such as `"4"` is accepted and converted. The stricter rules for `OllamaOptions` are unchanged. Adapters that do not exist yet must honour these settings when they are built.
@@ -821,6 +821,103 @@ The stage changed no production source: `src/` is identical to its baseline, `bb
 
 **Requirements before runtime activation** are unchanged. All those in the [closure record for 03.2B.3](#closure-record-for-032b3) remain in force: stalled consumers, exhaustion of the connection pool, and cooperative cancellation. Issue #7 does not replace the one about the connection pool. The runtime does not construct the adapter, and enabled inference stays refused.
 
+## 6.5 Checkpoint 03.4A — Minimal text integration
+
+**Status:** design approved by Kenneth on 2026-12-27. Implemented; **awaiting independent source-code review**. No request to a real model has been made through the engine; Kenneth will do that after the review.
+
+A message that matches no phrase is answered by the configured local model, and the answer appears in the browser as it arrives. Decisions: [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md). Lessons: [Teachable Moment 06](../learning/Nexus-Teachable-Moment-06-From-Model-to-Browser.md).
+
+### Activation
+
+`NexusRuntime` constructs the provider and one shared HTTP client, and closes the client when it stops, after the requests have ended. Such a runtime cannot be started again. It refuses to be created, with a message that quotes no configured value, unless all of this holds:
+
+- the active profile has the adapter `ollama_native`, a model and no `api_key_env`,
+- the host of its `base_url` is loopback,
+- `backend.host` is loopback. `--lan` and `--port` are applied to the settings first, so the address that is really used is judged.
+
+With inference enabled, requests whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` or `backend.host` get HTTP 400. **The restriction to this computer is temporary**; see [D8](../roadmap/deferred-work.md#d8-inference-beyond-this-computer). With inference disabled, everything behaves as before.
+
+### Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `inference.system_prompt` | A short text | First message of every request |
+| `inference.max_output_tokens` | 1024 | Tokens, counted by the service. Not a number of text deltas |
+| `inference.max_history_characters` | 4000 | Earlier turns sent with a message; 0 sends none |
+| `backend.send_timeout` | 10 s | Longest wait for a client to accept one piece of a streamed response |
+
+The values are engineering policies, not measured optima.
+
+### Execution
+
+1. The router decides first. A match makes no model call. A router or skill that fails does not lead to the model.
+2. Without a match and without a provider, the reply is the unsupported one, as before.
+3. Otherwise the engine builds the request, calls the provider once and reports `model_started` and `answer_delta` events.
+4. It reads the stream to its end and checks the whole sequence, as [section 6.3](#what-a-consumer-must-do) requires.
+5. It commits only an answer with the reason `stop` and visible text other than whitespace, after the provider has cleaned up. The text is kept exactly.
+
+| Event | Fields besides `run_id` | Meaning |
+| --- | --- | --- |
+| `model_started` | `provider`, `model` | As configured, not as reported by the service |
+| `answer_delta` | `text` | A piece of a provisional answer. `run_completed` holds the one that counts |
+
+| `run_failed` code | Cause |
+| --- | --- |
+| `model_busy` | `busy`, `rate_limited` |
+| `timeout` | `timeout` |
+| `model_unavailable` | `unavailable`, `model_not_found`, `authentication_failed` |
+| `answer_truncated` | The reason `length` |
+| `model_failed` | Any other inference error, an invalid sequence, no visible text, or a cancellation inside the provider |
+
+The provider's refusal arrives after the run has started. `model_busy` is therefore a failed run with HTTP 200, while a busy *conversation* is an HTTP 409.
+
+### Context
+
+The request has the system prompt, the selected history and the current message. The selection goes back from the latest turn, takes whole turns only, and ends at the first that does not fit. The current message is never shortened. Each committed turn now records its outcome, and `unsupported` turns are left out. Turns answered by skills are included.
+
+Characters only approximate tokens. Whether a prompt fits into `num_ctx` is not checked, and Ollama may shorten it silently. This question stays open.
+
+### Two kinds of deadlines
+
+| | Inference deadlines | Delivery deadline |
+| --- | --- | --- |
+| Settings | `read_timeout`, `overall_timeout` | `send_timeout` |
+| Limits | The service | The client |
+| At its end | `run_failed` with `timeout` | The response is abandoned, and a warning logged |
+
+The engine adds no limit of its own. **`overall_timeout` does not limit a run from end to end:** while a client holds an event, the provider cannot notice it. Such a run ends after its delivery deadline, plus cleanup.
+
+| Delivery fails | Result |
+| --- | --- |
+| Before the commit | The run is cancelled, and nothing is saved |
+| After the commit | The turn stays. Only the last event is lost |
+
+### Measurements
+
+One log line for each model call, at the level INFO. It has no text of the conversation. Unknown values are `unknown`, never zero.
+
+- **Measured by Nexus:** `result`, `first_text_s`, `elapsed_s`, `delivery_s` (the part of it during which the consumer held an event) and `text_deltas`.
+- **Reported by the service**, after a valid end only: input, cached and output tokens, and its own durations.
+
+This is the minimum for 03.4A. It does not replace stage 03.2B.5.
+
+### Requirements before activation
+
+| Requirement | Solution | Evidence |
+| --- | --- | --- |
+| Stalled consumers | Delivery deadline | Reproduced with a prototype and with the integrated engine: [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md); `test_inference_api.py` |
+| Exhaustion of the connection pool | A separate pool for each exchange. **Replaces** the requirement to notice exhaustion and replace the client | EXP-008; `test_inference_client.py` |
+| Cooperative cancellation | Every wait has a limit, each level closes the one below, and the client outlives the requests | Tests for each phase; the limits of the approach remain |
+
+### Known limitations
+
+- The socket of a stalled client stays open until the client goes away.
+- Clients that read very slowly may lose large answers.
+- Code that blocks the event loop, or keeps ignoring cancellation, cannot be interrupted.
+- A model may repeat outdated answers of skills from the history, such as an earlier time.
+- Usage of failed calls is lost, except after a valid end.
+- Issues #5, #6 and #7 are unchanged.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -835,7 +932,7 @@ The execution stream will distinguish model text deltas from lifecycle events. T
 
 The existing awaitable-based `_limit()` cannot directly wrap an entire generator across outward yields. Specify streaming-safe deadlines and network inactivity handling before integration. Distinguish cancellation of the local run from interruption of upstream computation and billing.
 
-**Outstanding engineering question: slow consumers.** A client that reads slowly or stops reading may delay the run and keep its conversation busy without a time limit. This follows from reading the code and has not been tested; see [ADR 0002](../adr/0002-harness-execution-architecture.md). It must be reproduced over a real connection before a solution is selected.
+**Outstanding engineering question: slow consumers.** A client that reads slowly or stops reading may delay the run and keep its conversation busy without a time limit. It must be reproduced over a real connection before a solution is selected; see [ADR 0002](../adr/0002-harness-execution-architecture.md). **Reproduced on 2026-12-27** in [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md), with a prototype in place of the engine's inference branch. Decided in [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and implemented in 03.4A; see [section 6.5](#two-kinds-of-deadlines).
 
 Limit concurrent generations for each provider, with one as the default, and answer with a controlled busy response rather than an unbounded queue. Section 6.4 has the approved policy. Deterministic requests remain available.
 
@@ -883,4 +980,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** none beyond the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A and stages 03.2B.1 to 03.2B.4. Minimal integration is next in the delivery order, but it and stage 03.2B.5 require explicit authorization. No live inference by Claude, inference activation or AgentEngine modification yet.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C and 03.2A, stages 03.2B.1 to 03.2B.4, and the implementation of 03.4A up to its independent review. Stage 03.2B.5 requires explicit authorization. No live inference by Claude.

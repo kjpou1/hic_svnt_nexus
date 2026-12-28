@@ -7,10 +7,25 @@ They are unrelated to the runtime's ``EventBus``, which may drop events.
 from dataclasses import dataclass, field
 from typing import Literal
 
-from hic_svnt_nexus.harness.context import ConversationId, RunId
+from hic_svnt_nexus.harness.context import ConversationId, Outcome, RunId
 
-Outcome = Literal["answered", "unsupported"]
-FailureCode = Literal["skill_failed", "timeout", "internal_error"]
+FailureCode = Literal[
+    "skill_failed",
+    "timeout",
+    "internal_error",
+    "model_busy",
+    "model_unavailable",
+    "model_failed",
+    "answer_truncated",
+]
+
+
+class RunFailure(Exception):
+    """An expected way for a run to fail; the cause, if any, is attached."""
+
+    def __init__(self, code: FailureCode) -> None:
+        super().__init__(code)
+        self.code: FailureCode = code
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,8 +62,30 @@ class SkillFinished:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelStarted:
+    """No skill matched, so a model was asked. Names what is configured."""
+
+    run_id: RunId
+    provider: str
+    model: str
+    type: Literal["model_started"] = field(default="model_started", init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerDelta:
+    """An exact piece of an answer in progress; not necessarily one token.
+
+    Provisional: only ``RunCompleted`` holds an answer that counts.
+    """
+
+    run_id: RunId
+    text: str
+    type: Literal["answer_delta"] = field(default="answer_delta", init=False)
+
+
+@dataclass(frozen=True, slots=True)
 class RunCompleted:
-    """Terminal: the turn is part of the conversation."""
+    """Terminal: the turn is part of the conversation, whether or not this arrives."""
 
     run_id: RunId
     response: AssistantResponse
@@ -65,4 +102,12 @@ class RunFailed:
     type: Literal["run_failed"] = field(default="run_failed", init=False)
 
 
-RunEvent = RunStarted | SkillStarted | SkillFinished | RunCompleted | RunFailed
+RunEvent = (
+    RunStarted
+    | SkillStarted
+    | SkillFinished
+    | ModelStarted
+    | AnswerDelta
+    | RunCompleted
+    | RunFailed
+)

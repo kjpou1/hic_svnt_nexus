@@ -8,6 +8,8 @@ const VALID = {
   run_started: (event) => isText(event.conversation_id),
   skill_started: (event) => isText(event.skill),
   skill_finished: (event) => isText(event.skill) && Number.isFinite(event.seconds),
+  model_started: (event) => isText(event.provider) && isText(event.model),
+  answer_delta: (event) => isText(event.text),
   run_completed: ({ response }) =>
     isObject(response) && isText(response.text) && OUTCOMES.includes(response.outcome),
   run_failed: (event) => isText(event.code) && isText(event.message),

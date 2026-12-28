@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from hic_svnt_nexus.backend.dependencies import RuntimeDependency
+from hic_svnt_nexus.backend.streaming import LimitedStreamingResponse
 from hic_svnt_nexus.harness.context import (
     ClientId,
     ConversationBusyError,
@@ -73,10 +74,18 @@ async def create_conversation(runtime: RuntimeDependency) -> ConversationRespons
 )
 async def send_message(
     events: Annotated[AsyncGenerator[RunEvent], Depends(open_run)],
+    runtime: RuntimeDependency,
 ) -> StreamingResponse:
-    """Run a message and stream its events; closing the request cancels the run."""
-    return StreamingResponse(
-        _encode(events), media_type=_NDJSON, headers={"Cache-Control": "no-store"}
+    """Run a message and stream its events.
+
+    Closing the request cancels the run, and so does not reading the response. A run
+    that has already completed stays completed, even if its last event is not delivered.
+    """
+    return LimitedStreamingResponse(
+        _encode(events),
+        send_timeout=runtime.settings.backend.send_timeout,
+        media_type=_NDJSON,
+        headers={"Cache-Control": "no-store"},
     )
 
 

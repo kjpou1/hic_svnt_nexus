@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 import pytest
 import pytest_asyncio
+from fixtures.inference import Pause, ScriptedProvider
 from fixtures.satellite import device_config, running_satellite
 from fixtures.server import serving
 from playwright.async_api import Browser, Locator, Page, async_playwright, expect
@@ -18,6 +19,11 @@ from hic_svnt_nexus.core.config import AssistantConfig, BackendConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.inference import (
+    InferenceError,
+    InferenceEvent,
+    InferenceStarted,
+)
 from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
@@ -140,6 +146,15 @@ class Backend:
     runtime: NexusRuntime
     network: FaultInjector
     slow: SlowSkill
+    _skills: SkillRegistry
+
+    def use_model(self, *script: InferenceEvent | InferenceError | Pause) -> ScriptedProvider:
+        """Answer unmatched messages with ``script``, as if by a model."""
+        provider = ScriptedProvider(InferenceStarted("local", "scripted"), *script)
+        self.runtime.agent = AgentEngine(
+            FirstWordRouter(), self._skills, self.runtime.conversations, provider=provider
+        )
+        return provider
 
 
 class ChatPage:
@@ -159,6 +174,10 @@ class ChatPage:
     @property
     def reply(self) -> Locator:
         return self.last.locator("[data-field=reply]")
+
+    @property
+    def draft(self) -> Locator:
+        return self.last.locator("[data-field=draft]")
 
     @property
     def events(self) -> Locator:
@@ -198,21 +217,23 @@ async def backend() -> AsyncGenerator[Backend]:
         )
         runtime: NexusRuntime = app.state.runtime
         slow = SlowSkill()
-        skills = [
-            DateTimeSkill(runtime.settings.assistant.timezone),
-            EchoSkill(),
-            CrashSkill(),
-            slow,
-        ]
+        skills = SkillRegistry(
+            [
+                DateTimeSkill(runtime.settings.assistant.timezone),
+                EchoSkill(),
+                CrashSkill(),
+                slow,
+            ]
+        )
         runtime.agent = AgentEngine(
             FirstWordRouter(),
-            SkillRegistry(skills),
+            skills,
             runtime.conversations,
             max_text_length=MAX_MESSAGE_LENGTH,
         )
         network = FaultInjector(app)
         async with serving(network) as url:
-            yield Backend(url, runtime, network, slow)
+            yield Backend(url, runtime, network, slow, skills)
 
 
 @pytest_asyncio.fixture(loop_scope="session")

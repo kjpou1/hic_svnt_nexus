@@ -6,10 +6,12 @@ from typing import Any
 
 import pytest
 from conftest import MAX_MESSAGE_LENGTH, Backend, ChatPage, Fault
+from fixtures.inference import Pause
 from fixtures.satellite import eventually
 from playwright.async_api import Route, expect
 
 from hic_svnt_nexus.harness.context import ConversationBusyError, ConversationId
+from hic_svnt_nexus.harness.inference import InferenceError, InferenceFinished, TextDelta
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -163,6 +165,7 @@ async def test_errors_that_prove_nothing_are_unknown(chat: ChatPage, status: int
 
 
 STARTED: dict[str, object] = {"type": "run_started", "run_id": "a"}
+DELTA: dict[str, object] = {"type": "answer_delta", "run_id": "a", "text": "partial"}
 COMPLETED: dict[str, object] = {
     "type": "run_completed",
     "run_id": "a",
@@ -217,6 +220,9 @@ def completed_with(**changes: object) -> dict[str, object]:
         pytest.param([STARTED | {"conversation_id": "other"}, COMPLETED], id="other conversation"),
         pytest.param([STARTED, {"type": "skill_finished", "run_id": "a"}, COMPLETED], id="step"),
         pytest.param([STARTED, None, COMPLETED], id="not an event"),
+        pytest.param([STARTED, DELTA | {"text": 5}, COMPLETED], id="delta is not text"),
+        pytest.param([STARTED, DELTA | {"run_id": "b"}, COMPLETED], id="delta of another run"),
+        pytest.param([STARTED, {"type": "model_started", "run_id": "a"}, COMPLETED], id="model"),
     ],
 )
 async def test_malformed_events_are_unknown(chat: ChatPage, events: list[Any]) -> None:
@@ -231,6 +237,88 @@ async def test_unfamiliar_event_types_are_shown_by_name(chat: ChatPage) -> None:
     await chat.ask(QUESTION, "Answered")
     await expect(chat.reply).to_have_text("forged")
     await expect(chat.events).to_have_text(["Run a started", "new_step", "Run completed"])
+
+
+STOP = InferenceFinished("stop")
+
+
+async def test_answer_of_a_model_appears_as_it_arrives(chat: ChatPage, backend: Backend) -> None:
+    first, second = Pause(), Pause()
+    backend.use_model(first, TextDelta("One <b>"), TextDelta("two"), second, STOP)
+    await chat.say("Count")
+    await expect(chat.events.last).to_have_text("Model scripted started")
+    first.open.set()
+    await expect(chat.draft).to_have_text("One <b>two")
+    await expect(chat.reply).to_be_empty()
+    await chat.expect_status("Working")
+
+    second.open.set()
+    await chat.expect_status("Answered")
+    await expect(chat.reply).to_have_text("One <b>two")
+    await expect(chat.draft).to_be_empty()
+    await expect(chat.last.locator("b")).to_have_count(0)
+    # Pieces of text are not listed as events.
+    await expect(chat.events).to_have_text(
+        [re.compile("^Run .* started$"), "Model scripted started", "Run completed"]
+    )
+
+
+async def test_final_answer_replaces_the_draft(chat: ChatPage) -> None:
+    await answer_with(chat, STARTED, DELTA, COMPLETED)
+    await chat.ask("Count", "Answered")
+    await expect(chat.reply).to_have_text("forged")
+    await expect(chat.last).not_to_contain_text("partial")
+
+
+@pytest.mark.parametrize(
+    ("end", "code", "message"),
+    [
+        (InferenceFinished("length"), "answer_truncated", "was cut off"),
+        (InferenceError("unavailable"), "model_unavailable", "not available"),
+    ],
+)
+async def test_unfinished_answer_stays_visible_as_a_draft(
+    chat: ChatPage,
+    backend: Backend,
+    end: InferenceFinished | InferenceError,
+    code: str,
+    message: str,
+) -> None:
+    backend.use_model(TextDelta("partial"), end)
+    conversation = await ask_for_conversation(chat)
+    await chat.ask("Count", "Failed")
+    await expect(chat.draft).to_have_text("partial")
+    await expect(chat.reply).to_contain_text(message)
+    await expect(chat.events.last).to_have_text(f"Run failed ({code})")
+    assert finished_messages(backend, conversation) == [QUESTION]
+
+
+async def test_stop_ends_a_model_answer(chat: ChatPage, backend: Backend) -> None:
+    pause = Pause()
+    provider = backend.use_model(TextDelta("partial"), pause, STOP)
+    conversation = await ask_for_conversation(chat)
+    assert provider.requests == []
+    await chat.say("Count")
+    await expect(chat.draft).to_have_text("partial")
+    await chat.stop.click()
+    await chat.expect_status("Stopped")
+    await expect(chat.draft).to_have_text("partial")
+    await eventually(lambda: provider.active == 0)
+    await eventually(lambda: finished_messages(backend, conversation) == [QUESTION])
+
+    pause.open.set()
+    await chat.ask("Count", "Answered")
+
+
+async def test_lost_model_answer_is_unknown_and_not_sent_again(
+    chat: ChatPage, backend: Backend
+) -> None:
+    provider = backend.use_model(TextDelta("partial"), STOP)
+    backend.network.fault = "end early"
+    await chat.ask("Count", "Result unknown")
+    await chat.page.wait_for_timeout(300)  # Time for an unwanted retry.
+    assert backend.network.messages == 1
+    assert len(provider.requests) == 1
 
 
 async def test_invalid_message_is_returned_to_the_input(chat: ChatPage) -> None:

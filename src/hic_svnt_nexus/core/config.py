@@ -23,6 +23,7 @@ from pydantic import (
     ConfigDict,
     Field,
     HttpUrl,
+    NonNegativeInt,
     PositiveInt,
     SecretStr,
     StringConstraints,
@@ -38,6 +39,8 @@ from pydantic_settings import (
     SettingsError,
     TomlConfigSettingsSource,
 )
+
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 
 DEFAULT_CONFIG_FILE = Path("config/nexus.toml")
 DEFAULT_ENV_FILE = Path(".env")
@@ -73,6 +76,9 @@ class BackendConfig(_ConfigModel):
     host: NonEmptyStr = "127.0.0.1"
     port: Port = 8000
     frontend_dir: Path = Path("frontend")
+    # How long a client may take to accept the next piece of a streamed response.
+    # A policy, not a measured optimum; see ADR 0005.
+    send_timeout: Seconds = 10.0
 
 
 class AssistantConfig(_ConfigModel):
@@ -167,7 +173,8 @@ class InferenceProfile(_ConfigModel):
     max_concurrent_generations: PositiveInt = 1
     # Longest silence of the service, including the time it needs to load a model.
     read_timeout: Seconds = 30.0
-    # For a whole invocation, even if data keeps arriving.
+    # For a whole invocation, even if data keeps arriving. Not a hard limit for a run: it
+    # goes unnoticed while a client holds an event, which send_timeout limits.
     overall_timeout: Seconds = 120.0
     # For releasing the resources of an invocation, in addition to its deadline.
     cleanup_timeout: Seconds = 5.0
@@ -200,15 +207,16 @@ class InferenceProfile(_ConfigModel):
             raise _RuleError("base_url must not contain a query or fragment")
         if url.scheme == "http":
             host = (url.host or "").strip("[]")
-            if self.api_key_env is not None and not _is_loopback(host):
+            if self.api_key_env is not None and not is_loopback(host):
                 raise _RuleError("a profile with api_key_env must use https, except on loopback")
             if not _is_local_form(host):
                 raise _RuleError("base_url must use https unless its host has a local form")
         return self
 
 
-def _is_loopback(host: str) -> bool:
+def is_loopback(host: str) -> bool:
     """Whether ``host`` names this machine. A proxy could still carry the traffic elsewhere."""
+    host = host.strip("[]")
     if host == "localhost":
         return True
     try:
@@ -229,12 +237,20 @@ def _is_local_form(host: str) -> bool:
         return "." not in host or host.endswith((".local", ".home.arpa"))
 
 
+_GENERATION = GenerationPolicy()
+
+
 class InferenceConfig(_ConfigModel):
     """Provider profiles for general conversation, and which of them to use."""
 
     enabled: bool = False
     active_profile: ProfileName | None = None
     profiles: dict[ProfileName, InferenceProfile] = {}
+    system_prompt: NonEmptyStr = _GENERATION.system_prompt
+    # Counted by the service, and may include tokens that are not visible.
+    max_output_tokens: PositiveInt = _GENERATION.max_output_tokens
+    # Earlier turns sent with a message; 0 sends none.
+    max_history_characters: NonNegativeInt = _GENERATION.max_history_characters
 
     @model_validator(mode="after")
     def _check_active_profile(self) -> Self:

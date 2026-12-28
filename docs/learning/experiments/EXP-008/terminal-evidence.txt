@@ -1,0 +1,187 @@
+NEXUS - EXP-008 terminal evidence
+Date: 2026-12-27. Operator: Claude, on Kenneth's MacBook. No request to Ollama was made.
+Source revision: 07f13e69353441eb63088d310c6a0f8ae52db780, src/ unchanged.
+macOS 26.6.2 (25G83), Darwin 25.6.0 arm64, Python 3.12.1.
+net.inet.tcp: sendspace 131072, recvspace 131072, autorcvbufmax 4194304, autosndbufmax 4194304.
+reproduce.py SHA-256: 7cf5de706db9ede20caa7816811c8e8a73f17f0c684ce79fdc2fc05f4767c4ac
+
+Sections 1 and 2 are the complete, unedited output files of one run each.
+Section 3 was copied from the session of the first exploration. That output had been
+filtered with grep, head or tail when it was produced, and is not complete.
+
+In the output, "refused" after HTTP 409 is the script's own word for a response without
+run events, and "deltas sent" counts a delta once the route asked for the next event.
+
+=== 1. uv run --frozen python docs/learning/experiments/EXP-008/reproduce.py --loop asyncio ===
+
+event loop asyncio.unix_events._UnixSelectorEventLoop
+uvicorn 0.58.0, starlette 1.11.2, fastapi 0.168.5, httpx 0.29.0, httpcore 1.0.9, anyio 4.16.0, uvloop 0.24.0
+
+== 1. A client that stops reading; overall_timeout 3 s, one place
+ 1.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6523
+ 2.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6523
+ 4.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6523
+ 8.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6523
+same conversation:  HTTP 409, refused 
+other conversation: HTTP 200, run_failed busy
+the client reads again: run_failed (timeout) after 0.00 s
+      then: conversation free, places taken 0, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6524
+another client closes instead: conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 6538
+
+== 2. How much is buffered before a run stalls
+  1000 unread deltas, about    87 KB of events: completed (1000 sent)
+  2000 unread deltas, about   174 KB of events: completed (2000 sent)
+  4000 unread deltas, about   348 KB of events: completed (4000 sent)
+  6000 unread deltas, about   522 KB of events: completed (6000 sent)
+  8000 unread deltas, about   696 KB of events: STALLED (6537 sent)
+ 16000 unread deltas, about  1392 KB of events: STALLED (6543 sent)
+
+== 3. A limit of 1.0 s for each send; at the limit: raise
+freed: True, 1.23 s after the request
+1 s later: conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 1, deltas sent 6538
+committed turns: 0
+shutdown with the client still connected: 1.14 s
+
+== 3. A limit of 1.0 s for each send; at the limit: return
+freed: True, 1.19 s after the request
+1 s later: conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 1, deltas sent 6523
+committed turns: 0
+shutdown with the client still connected: 1.14 s
+
+== 4. Clients that read slowly
+600 KB/s, send limit  1 s, overall_timeout 60 s, 20000 deltas: freed after  1.91 s; client saw run_completed after 3.53 s
+200 KB/s, send limit  1 s, overall_timeout  3 s, endless deltas: freed after  1.25 s; client saw no terminal event after 4.73 s
+200 KB/s, send limit 10 s, overall_timeout  3 s, endless deltas: freed after  4.22 s; client saw run_failed (timeout) after 7.63 s
+200 KB/s, send limit 10 s, overall_timeout 60 s, 20000 deltas: freed after  5.58 s; client saw run_completed after 10.18 s
+ 20 KB/s, send limit  1 s, overall_timeout  3 s, endless deltas: freed after  2.04 s; client saw no terminal event after 45.77 s
+ 20 KB/s, send limit 10 s, overall_timeout  3 s, endless deltas: freed after 11.03 s; client saw no terminal event after 45.77 s
+ 20 KB/s, send limit  1 s, overall_timeout 60 s, 1024 deltas: freed after  0.03 s; client saw run_completed after 5.18 s
+
+== 5. 150 ordinary disconnects; at most 4 connections to Ollama
+while text arrives: pool entries left 0, pool connections left 0, conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 791
+while Ollama is silent: pool entries left 0, pool connections left 0, conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 150
+before Ollama's headers: pool entries left 0, pool connections left 0, conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 0
+
+== 6. 50 interrupted cleanups of answers that were received completely
+one pool of 4: {'interrupted': 4, "InferenceError('timeout')": 46}; connections still open: 4
+separate pools: {'interrupted': 50}; connections still open: 0
+
+== 7. Cost of 200 sequential exchanges without interruption
+one pool: 0.68 ms each
+separate pools, one TLS context: 1.09 ms each
+separate pools, a TLS context each: 10.66 ms each
+
+=== 2. uv run --frozen python docs/learning/experiments/EXP-008/reproduce.py --loop uvloop ===
+
+event loop uvloop.Loop
+uvicorn 0.58.0, starlette 1.11.2, fastapi 0.168.5, httpx 0.29.0, httpcore 1.0.9, anyio 4.16.0, uvloop 0.24.0
+
+== 1. A client that stops reading; overall_timeout 3 s, one place
+ 1.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6700
+ 2.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6700
+ 4.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6700
+ 8.0 s: conversation HELD, places taken 1, connections to Ollama 1, server tasks 1, client connections 1, deltas sent 6700
+same conversation:  HTTP 409, refused 
+other conversation: HTTP 200, run_failed busy
+the client reads again: run_failed (timeout) after 0.00 s
+      then: conversation free, places taken 0, connections to Ollama 0, server tasks 1, client connections 1, deltas sent 6701
+another client closes instead: conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 6701
+
+== 2. How much is buffered before a run stalls
+  1000 unread deltas, about    87 KB of events: completed (1000 sent)
+  2000 unread deltas, about   174 KB of events: completed (2000 sent)
+  4000 unread deltas, about   348 KB of events: completed (4000 sent)
+  6000 unread deltas, about   522 KB of events: completed (6000 sent)
+  8000 unread deltas, about   696 KB of events: STALLED (6700 sent)
+ 16000 unread deltas, about  1392 KB of events: STALLED (6700 sent)
+
+== 3. A limit of 1.0 s for each send; at the limit: raise
+freed: True, 1.23 s after the request
+1 s later: conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 1, deltas sent 6700
+committed turns: 0
+shutdown with the client still connected: 1.16 s
+
+== 3. A limit of 1.0 s for each send; at the limit: return
+freed: True, 1.22 s after the request
+1 s later: conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 1, deltas sent 6700
+committed turns: 0
+shutdown with the client still connected: 1.16 s
+
+== 4. Clients that read slowly
+600 KB/s, send limit  1 s, overall_timeout 60 s, 20000 deltas: freed after  1.67 s; client saw run_completed after 3.62 s
+200 KB/s, send limit  1 s, overall_timeout  3 s, endless deltas: freed after  1.34 s; client saw no terminal event after 4.83 s
+200 KB/s, send limit 10 s, overall_timeout  3 s, endless deltas: freed after  3.01 s; client saw run_failed (timeout) after 6.47 s
+200 KB/s, send limit 10 s, overall_timeout 60 s, 20000 deltas: freed after  5.84 s; client saw run_completed after 10.24 s
+ 20 KB/s, send limit  1 s, overall_timeout  3 s, endless deltas: freed after  1.22 s; client saw no terminal event after 31.96 s
+ 20 KB/s, send limit 10 s, overall_timeout  3 s, endless deltas: freed after 11.57 s; client saw no terminal event after 47.14 s
+ 20 KB/s, send limit  1 s, overall_timeout 60 s, 1024 deltas: freed after  0.03 s; client saw run_completed after 5.17 s
+
+== 5. 150 ordinary disconnects; at most 4 connections to Ollama
+while text arrives: pool entries left 0, pool connections left 0, conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 780
+while Ollama is silent: pool entries left 0, pool connections left 0, conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 150
+before Ollama's headers: pool entries left 0, pool connections left 0, conversation free, places taken 0, connections to Ollama 0, server tasks 0, client connections 0, deltas sent 0
+
+== 6. 50 interrupted cleanups of answers that were received completely
+one pool of 4: {'interrupted': 4, "InferenceError('timeout')": 46}; connections still open: 4
+separate pools: {'interrupted': 50}; connections still open: 0
+
+== 7. Cost of 200 sequential exchanges without interruption
+one pool: 0.59 ms each
+separate pools, one TLS context: 0.89 ms each
+separate pools, a TLS context each: 10.27 ms each
+
+=== 3. First exploration, with the scripts in original-scripts.txt (asyncio's loop) ===
+
+--- stall.py (deltas had a run_id of one character, about 47 bytes for each event)
+--- rcvbuf=None; overall_timeout=3s, one place
+t= 1.0s sent=9784 busy=True active=1 upstream_open=1
+t= 3.0s sent=9784 busy=True active=1 upstream_open=1
+t= 8.0s sent=9784 busy=True active=1 upstream_open=1
+same conversation: (409, '{"detail":"conversation is busy: e62ed42a949b433eb8a69190df2f416b"}')
+other conversation: (200, '{"run_id": "r", "code": "timeout", "message": "busy", "type": "run_failed"}')
+after client closes: busy=False active=0 upstream_open=0
+--- rcvbuf=4096; overall_timeout=3s, one place
+t= 1.0s sent=8459 busy=True active=1 upstream_open=1
+t= 3.0s sent=8459 busy=True active=1 upstream_open=1
+t= 8.0s sent=8459 busy=True active=1 upstream_open=1
+same conversation: (409, '{"detail":"conversation is busy: 4f186009e1264fdc9fac53772cb5e0de"}')
+other conversation: (200, '{"run_id": "r", "code": "timeout", "message": "busy", "type": "run_failed"}')
+after client closes: busy=False active=0 upstream_open=0
+500, 1000, 2000, 4000 and 8000 deltas, unread, default buffers: finished=True
+16000 deltas, unread, default buffers: finished=False
+
+--- disconnect.py
+while streaming: 150 disconnects, 4 connections -> pool requests=0 connections=0 active=0 upstream_open=0
+while silent: 150 disconnects, 4 connections -> pool requests=0 connections=0 active=0 upstream_open=148
+before upstream headers: 150 disconnects, 4 connections -> pool requests=0 connections=0 active=0 upstream_open=0
+(The 148 are a defect of this stub: it slept without noticing that its client had gone.
+reproduce.py corrects it.)
+
+--- fix.py, limit of 1 s; traceback of "raise" omitted
+ERROR:    Exception in ASGI application
+TimeoutError
+ERROR:    Cancel 0 running task(s), timeout graceful shutdown exceeded
+--- raise
+freed after 1.28s active=0 upstream_open=1
+server connections still held 3s later: 1 tasks 0
+connections 2.5s after shutdown request: 1
+ERROR:    ASGI callable returned without completing response.
+ERROR:    Cancel 0 running task(s), timeout graceful shutdown exceeded
+--- return
+   [send limit reached]
+freed after 1.28s active=0 upstream_open=1
+server connections still held 3s later: 1 tasks 0
+connections 2.5s after shutdown request: 1
+slow reader (~600 KB/s) completed=True after 2.6s
+
+--- held.py, a copy of fix.py that looks again one second later
+freed after 1.28s active=0 upstream_open=1
+upstream_open 1s later: 0
+server connections still held 3s later: 1 tasks 0
+
+--- pool.py
+shared pool of 4: 50 interrupted cleanups -> {'cancelled': 4, "InferenceError('timeout')": 46}; upstream sockets open=4; tracked=0
+own pool per exchange: 50 interrupted cleanups -> {'cancelled': 50}; upstream sockets open=0; tracked=0
+shared: 0.66 ms per exchange
+own: 1.06 ms per exchange
+own, new ssl: 10.52 ms per exchange

@@ -1,0 +1,272 @@
+"""Model answers through the running application, over real sockets.
+
+Everything between the client and the scripted service is the application's own code.
+"""
+
+import asyncio
+import json
+import logging
+import socket
+import time
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+from fixtures.inference import Pause
+from fixtures.ollama_server import OllamaServer, ollama_serving
+from fixtures.satellite import device_config, eventually, running_satellite
+from fixtures.server import serving
+from httpx import AsyncClient
+
+from hic_svnt_nexus.backend.app import create_app
+from hic_svnt_nexus.core.config import BackendConfig, DeviceConfig, Settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ConversationBusyError, ConversationId, Turn
+from hic_svnt_nexus.inference.client import IsolatedConnections
+
+ENDLESS = 10_000_000
+# Every escaped character takes six bytes on its way to the client, and two before.
+LARGE = "\u00e9" * 400_000
+
+
+@dataclass
+class Nexus:
+    client: AsyncClient
+    runtime: NexusRuntime
+    ollama: OllamaServer
+
+    async def create(self) -> str:
+        return (await self.client.post("/api/conversations")).json()["id"]
+
+    async def ask(self, conversation: str, text: str = "Tell me a joke") -> list[dict[str, Any]]:
+        response = await self.client.post(
+            f"/api/conversations/{conversation}/messages", json={"text": text}
+        )
+        assert response.status_code == 200
+        return [json.loads(line) for line in response.text.splitlines()]
+
+    def history(self, conversation: str) -> tuple[Turn, ...] | None:
+        """The committed turns, or ``None`` while a run owns the conversation."""
+        try:
+            lease = self.runtime.conversations.claim(ConversationId(conversation))
+        except ConversationBusyError:
+            return None
+        lease.release()
+        return lease.history
+
+    @property
+    def open_transports(self) -> int:
+        client = self.runtime._inference_client
+        assert client is not None
+        assert isinstance(client._transport, IsolatedConnections)
+        return len(client._transport._open)
+
+    async def nothing_is_held(self, conversation: str) -> None:
+        await eventually(lambda: self.history(conversation) is not None)
+        await eventually(lambda: self.open_transports == 0)
+        await eventually(lambda: self.ollama.open_connections == 0)
+
+    def connect(self, conversation: str) -> socket.socket:
+        """Send a message over a plain socket, which reads only when told to."""
+        connection = socket.socket()
+        # Small, so that less has to be sent before a client that does not read matters.
+        connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        connection.connect(("127.0.0.1", self.client.base_url.port))
+        connection.setblocking(False)
+        body = b'{"text":"Tell me a joke"}'
+        connection.sendall(
+            b"POST /api/conversations/%s/messages HTTP/1.1\r\nHost: localhost\r\n"
+            b"Content-Type: application/json\r\nContent-Length: %d\r\n\r\n%s"
+            % (conversation.encode(), len(body), body)
+        )
+        return connection
+
+
+@asynccontextmanager
+async def running_nexus(
+    ollama: OllamaServer,
+    *,
+    send_timeout: float = 30,
+    devices: tuple[DeviceConfig, ...] = (),
+    **limits: object,
+) -> AsyncGenerator[Nexus]:
+    async with ollama_serving(ollama):
+        settings = Settings(
+            backend=BackendConfig(send_timeout=send_timeout),
+            devices=devices,
+            inference=ollama.settings(**limits),
+        )
+        app = create_app(settings)
+        async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
+            yield Nexus(client, app.state.runtime, ollama)
+
+
+def types(events: list[dict[str, Any]]) -> list[str]:
+    return [event["type"] for event in events]
+
+
+async def test_text_arrives_while_the_model_is_still_answering() -> None:
+    pause = Pause()
+    async with running_nexus(OllamaServer("One", pause, " two")) as nexus:
+        conversation = await nexus.create()
+        async with nexus.client.stream(
+            "POST", f"/api/conversations/{conversation}/messages", json={"text": "Count"}
+        ) as response:
+            lines = response.aiter_lines()
+            events = [json.loads(await anext(lines)) for _ in range(3)]
+            assert types(events) == ["run_started", "model_started", "answer_delta"]
+            assert events[1]["model"] == "scripted"
+            assert events[2]["text"] == "One"
+            busy = f"/api/conversations/{conversation}/messages"
+            assert (await nexus.client.post(busy, json={"text": "x"})).status_code == 409
+            pause.open.set()
+            events = [json.loads(line) async for line in lines]
+        assert types(events) == ["answer_delta", "run_completed"]
+        assert events[-1]["response"] == {"text": "One two", "outcome": "answered", "skill": None}
+        assert nexus.history(conversation) == (Turn("Count", "One two"),)
+        await nexus.nothing_is_held(conversation)
+
+
+async def test_request_has_the_configured_input_and_committed_history() -> None:
+    async with running_nexus(OllamaServer("Hello")) as nexus:
+        conversation = await nexus.create()
+        await nexus.ask(conversation, "What day is it?")
+        assert nexus.ollama.requests == []
+        nexus.ollama.reason = "length"
+        assert (await nexus.ask(conversation, "cut off"))[-1]["code"] == "answer_truncated"
+        nexus.ollama.reason = "stop"
+        await nexus.ask(conversation, "again")
+        sent = nexus.ollama.requests[-1]
+        roles = [message["role"] for message in sent["messages"]]
+        assert roles == ["system", "user", "assistant", "user"]
+        assert sent["messages"][0]["content"] == nexus.runtime.settings.inference.system_prompt
+        assert sent["messages"][1]["content"] == "What day is it?"
+        assert sent["messages"][-1]["content"] == "again"
+        assert sent["options"] == {"num_predict": 1024}
+
+
+async def test_busy_model_affects_neither_skills_nor_devices() -> None:
+    pause = Pause()
+    async with running_satellite() as satellite:
+        devices = (device_config(satellite.port),)
+        async with running_nexus(OllamaServer("a", pause), devices=devices) as nexus:
+            first, second = await nexus.create(), await nexus.create()
+            answer = asyncio.create_task(nexus.ask(first))
+            await pause.entered.wait()
+
+            failed = (await nexus.ask(second))[-1]
+            assert (failed["type"], failed["code"]) == ("run_failed", "model_busy")
+            assert nexus.history(second) == ()
+            assert (await nexus.ask(second, "What time is it?"))[-1]["type"] == "run_completed"
+            await eventually(lambda: satellite.count("ping") >= 1)
+            pings = satellite.count("ping")
+            await eventually(lambda: satellite.count("ping") > pings)
+            assert satellite.connections == 1
+
+            pause.open.set()
+            assert (await answer)[-1]["type"] == "run_completed"
+            assert len(nexus.ollama.requests) == 1
+
+
+async def test_unreachable_service_leaves_skills_available() -> None:
+    ollama = OllamaServer()
+    async with ollama_serving(ollama):
+        inference = ollama.settings()
+    app = create_app(Settings(inference=inference))
+    async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
+        nexus = Nexus(client, app.state.runtime, ollama)
+        conversation = await nexus.create()
+        assert (await nexus.ask(conversation))[-1]["code"] == "model_unavailable"
+        assert (await nexus.ask(conversation, "What time is it?"))[-1]["type"] == "run_completed"
+        await nexus.nothing_is_held(conversation)
+
+
+# Clients that do not read, or go away
+
+
+async def test_client_that_stops_reading_loses_its_run_before_the_commit(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    ollama = OllamaServer("some text ", repeat=ENDLESS)
+    async with running_nexus(ollama, send_timeout=0.3) as nexus:
+        conversation = await nexus.create()
+        with nexus.connect(conversation):
+            await eventually(lambda: ollama.open_connections == 1)
+            assert nexus.history(conversation) is None
+            await nexus.nothing_is_held(conversation)
+            assert nexus.history(conversation) == ()
+            assert "accepted no data for 0.3 s" in caplog.text
+            assert "result=cancelled" in caplog.text
+
+            # The only place is free again, although the client is still connected.
+            ollama.repeat = 1
+            assert (await nexus.ask(conversation))[-1]["type"] == "run_completed"
+
+
+async def test_run_stays_completed_if_the_client_does_not_accept_the_last_event(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    # The single delta fills the buffers. It is accepted, but nothing after it.
+    async with running_nexus(OllamaServer(LARGE), send_timeout=0.5) as nexus:
+        conversation = await nexus.create()
+        with nexus.connect(conversation):
+            await eventually(lambda: bool(nexus.history(conversation)))
+            assert "accepted no data" not in caplog.text
+            await eventually(lambda: "accepted no data" in caplog.text)
+            await nexus.nothing_is_held(conversation)
+        assert nexus.history(conversation) == (Turn("Tell me a joke", LARGE),)
+        assert "run_completed after" in caplog.text
+
+
+async def test_client_that_reads_slowly_gets_the_whole_answer() -> None:
+    async with running_nexus(OllamaServer(LARGE), send_timeout=10) as nexus:
+        conversation = await nexus.create()
+        received = bytearray()
+        with nexus.connect(conversation) as connection:
+            loop = asyncio.get_running_loop()
+            async with asyncio.timeout(20):
+                while b"0\r\n\r\n" not in received[-10:]:
+                    received += await loop.sock_recv(connection, 100_000)
+                    await asyncio.sleep(0.002)
+        assert b'"run_completed"' in received[-200:]
+        assert nexus.history(conversation) == (Turn("Tell me a joke", LARGE),)
+
+
+@pytest.mark.parametrize("phase", ["before the headers", "silent", "streaming"])
+async def test_disconnects_leave_nothing_behind(phase: str) -> None:
+    pause = Pause()
+    ollama = {
+        "before the headers": OllamaServer("a", headers=pause),
+        "silent": OllamaServer("a", pause),
+        "streaming": OllamaServer("some text ", repeat=ENDLESS),
+    }[phase]
+    async with running_nexus(ollama) as nexus:
+        conversation = await nexus.create()
+        for count in range(1, 31):
+            with nexus.connect(conversation):
+                await eventually(lambda count=count: len(ollama.requests) == count)
+                await asyncio.sleep(0.001 * (count % 5))
+            await nexus.nothing_is_held(conversation)
+        assert nexus.history(conversation) == ()
+
+        pause.open.set()
+        ollama.repeat = 1
+        assert (await nexus.ask(conversation))[-1]["type"] == "run_completed"
+
+
+async def test_shutdown_does_not_wait_for_a_client_that_does_not_read() -> None:
+    ollama = OllamaServer("some text ", repeat=ENDLESS)
+    async with running_nexus(ollama) as nexus:
+        conversation = await nexus.create()
+        connection = nexus.connect(conversation)
+        await eventually(lambda: ollama.open_connections == 1)
+        leaving = time.monotonic()
+    # The server allows a second for unfinished requests; see fixtures/server.py.
+    assert time.monotonic() - leaving < 5
+    assert nexus.history(conversation) == ()
+    assert nexus.open_transports == 0
+    connection.close()

@@ -82,12 +82,31 @@ def test_serve_refuses_settings_debugging(
     assert "synthetic-secret" not in error + caplog.text
 
 
-def test_serve_refuses_enabled_inference(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: pytest.fail("the server started"))
+@pytest.fixture
+def _enabled_inference(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NEXUS_INFERENCE__ENABLED", "true")
     monkeypatch.setenv("NEXUS_INFERENCE__PROFILES__OLLAMA__MODEL", "any")
+
+
+@pytest.mark.usefixtures("_enabled_inference")
+def test_serve_starts_with_local_inference(monkeypatch: pytest.MonkeyPatch) -> None:
+    options: dict[str, Any] = {}
+    monkeypatch.setattr(uvicorn, "run", lambda _app, **kwargs: options.update(kwargs))
+    main(["serve", "--config", EXAMPLE])
+    assert options["host"] == "127.0.0.1"
+
+
+@pytest.mark.usefixtures("_enabled_inference")
+@pytest.mark.parametrize(("arguments", "host"), [(["--lan"], None), ([], "192.168.1.2")])
+def test_serve_refuses_inference_while_reachable_from_the_network(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arguments: list[str],
+    host: str | None,
+) -> None:
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: pytest.fail("the server started"))
+    if host is not None:
+        monkeypatch.setenv("NEXUS_BACKEND__HOST", host)
     with pytest.raises(SystemExit):
-        main(["serve", "--config", EXAMPLE])
-    assert "no inference adapter is implemented yet" in capsys.readouterr().err
+        main(["serve", "--config", EXAMPLE, *arguments])
+    assert "reachable from the network" in capsys.readouterr().err

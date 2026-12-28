@@ -46,6 +46,15 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
     except ConfigurationError as err:
         parser.error(f"invalid configuration: {err}")
 
+    # Applied to the settings, so that the runtime judges the address that is really used.
+    changes: dict[str, object] = {}
+    if lan:
+        changes["host"] = "0.0.0.0"
+    if port is not None:
+        changes["port"] = port
+    backend = settings.backend.model_copy(update=changes)
+    settings = settings.model_copy(update={"backend": backend})
+
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
     )
@@ -57,8 +66,8 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
     # Access logs are off because the frontend polls continuously.
     uvicorn.run(
         app,
-        host="0.0.0.0" if lan else settings.backend.host,
-        port=settings.backend.port if port is None else port,
+        host=backend.host,
+        port=backend.port,
         workers=1,
         access_log=False,
         # Do not let an unfinished conversation request delay shutdown for long.

@@ -3,12 +3,17 @@
 import logging
 from datetime import UTC, datetime
 
-from hic_svnt_nexus.core.config import Settings
+import httpx
+
+from hic_svnt_nexus.core.config import InferenceConfig, InferenceProfile, Settings, is_loopback
 from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.inference.client import create_inference_client
+from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
@@ -25,13 +30,15 @@ class NexusRuntime:
     """Coordinates startup and shutdown of all long-lived components."""
 
     def __init__(self, settings: Settings) -> None:
-        # Every entry point needs a runtime, so none can bypass this. Checked before
-        # anything is created, and before any credential would be needed.
+        # Every entry point needs a runtime, so none can bypass these checks. They come
+        # before anything is created, and no credential is read.
+        self._inference_client: httpx.AsyncClient | None = None
+        provider: OllamaProvider | None = None
         if settings.inference.enabled:
-            raise InferenceActivationError(
-                "inference is enabled, but no inference adapter is implemented yet; "
-                "set inference.enabled to false"
-            )
+            profile = _check_inference(settings)
+            # Shared by all invocations, so it is closed only when the runtime stops.
+            self._inference_client = create_inference_client()
+            provider = _create_provider(self._inference_client, profile)
         self.settings = settings
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
@@ -46,6 +53,8 @@ class NexusRuntime:
             self.conversations,
             step_timeout=assistant.step_timeout,
             max_text_length=assistant.max_message_length,
+            provider=provider,
+            generation=_generation_policy(settings.inference),
         )
         self._started_at: datetime | None = None
 
@@ -58,14 +67,23 @@ class NexusRuntime:
         """Start all components; does not wait for devices to connect."""
         if self._started_at is not None:
             raise RuntimeError("runtime already started")
+        if self._inference_client is not None and self._inference_client.is_closed:
+            raise RuntimeError("a runtime with inference cannot be started again")
         self._started_at = datetime.now(UTC)
         self._supervisor.start("event-log", self._log_events)
         self.devices.start()
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
 
     async def stop(self) -> None:
-        """Cancel all tasks and wait for connections to close."""
-        await self._supervisor.stop()
+        """Cancel all tasks and wait for connections to close.
+
+        Call it after the runs have ended, because they need the inference client.
+        """
+        try:
+            await self._supervisor.stop()
+        finally:
+            if self._inference_client is not None:
+                await self._inference_client.aclose()
         self._started_at = None
         _LOGGER.info("Runtime stopped")
 
@@ -73,3 +91,48 @@ class NexusRuntime:
         with self.events.subscribe() as queue:
             while True:
                 _LOGGER.info("%s", await queue.get())
+
+
+def _check_inference(settings: Settings) -> InferenceProfile:
+    """Return the active profile if it may be used, without quoting configured values.
+
+    Keeping everything on this machine is a restriction of the first integration, until
+    the API has authentication; see ADR 0005.
+    """
+    inference = settings.inference
+    # Repeats rules of the configuration, because copying settings skips them.
+    profile = inference.profiles.get(inference.active_profile or "")
+    if profile is None or profile.model is None:
+        raise InferenceActivationError("inference needs an active profile with a model")
+    if profile.adapter != "ollama_native":
+        raise InferenceActivationError(
+            "only the ollama_native adapter is implemented; "
+            "choose another active_profile or set inference.enabled to false"
+        )
+    if profile.api_key_env is not None:
+        raise InferenceActivationError("the ollama_native adapter does not support api_key_env")
+    if not is_loopback(profile.base_url.host or ""):
+        raise InferenceActivationError(
+            "for now, inference is limited to services on this computer; "
+            "the active profile needs a base_url with a loopback host"
+        )
+    if not is_loopback(settings.backend.host):
+        raise InferenceActivationError(
+            "for now, inference is refused while Nexus is reachable from the network; "
+            "listen on loopback, without --lan, or set inference.enabled to false"
+        )
+    return profile
+
+
+def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> OllamaProvider:
+    try:
+        return OllamaProvider(client, profile)
+    except ValueError as err:
+        # The adapter's messages are fixed texts.
+        raise InferenceActivationError(str(err)) from err
+
+
+def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
+    return GenerationPolicy(
+        inference.system_prompt, inference.max_output_tokens, inference.max_history_characters
+    )

@@ -154,7 +154,7 @@ async def test_unsupported_request_completes_with_an_honest_reply() -> None:
         started.run_id, AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
     )
     assert not harness.skill.contexts
-    assert harness.history(conversation) == (Turn("unsupported", UNSUPPORTED_TEXT),)
+    assert harness.history(conversation) == (Turn("unsupported", UNSUPPORTED_TEXT, "unsupported"),)
 
 
 async def test_later_run_sees_earlier_turns_of_its_own_conversation_only() -> None:

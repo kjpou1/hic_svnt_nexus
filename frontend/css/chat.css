@@ -113,6 +113,10 @@
   margin-bottom: 0.5rem;
 }
 
+.draft {
+  color: var(--muted);
+}
+
 .reply-meta {
   display: flex;
   flex-wrap: wrap;

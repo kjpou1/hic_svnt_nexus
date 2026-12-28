@@ -1,12 +1,14 @@
 """Requests, conversations and the context of a run."""
 
 from dataclasses import dataclass
-from typing import NewType, Protocol
+from typing import Literal, NewType, Protocol
 
 ClientId = NewType("ClientId", str)
 ConversationId = NewType("ConversationId", str)
 RunId = NewType("RunId", str)
 UserId = NewType("UserId", str)
+
+Outcome = Literal["answered", "unsupported"]
 
 LOCAL_USER = UserId("local")
 """The only user until authentication exists."""
@@ -44,6 +46,7 @@ class Turn:
 
     user: str
     assistant: str
+    outcome: Outcome = "answered"
 
 
 @dataclass(frozen=True, slots=True)

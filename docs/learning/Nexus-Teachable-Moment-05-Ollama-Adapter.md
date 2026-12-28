@@ -477,6 +477,8 @@ a record that has already arrived
 
 **6. A generator that is suspended at a `yield` does nothing.** No timer runs in it, and cancelling the consumer's task does not reach it, because the task is waiting somewhere else. Time passes, but only the next step notices. Until then, the connection and the place stay taken. With a limit of one, a single stalled consumer blocks all inference of the provider. This is a known limitation, not a solved problem: it belongs to the work on slow consumers, before inference is activated.
 
+*Added later:* [EXP-008](experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md) reproduced this over a real connection. An **execution deadline** limits how long the answer may take to produce, and works only while the provider waits for the service. A client that does not read needs a **delivery deadline**, held by the code that sends to it. Neither replaces the other. [Teachable Moment 06](Nexus-Teachable-Moment-06-From-Model-to-Browser.md) continues from here.
+
 ### Decisions that follow
 
 | Question | Decision | Reason |

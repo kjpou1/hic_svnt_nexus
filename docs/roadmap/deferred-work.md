@@ -22,6 +22,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D5. Model routing](#d5-model-routing) | Enhancement |
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
+| [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | Enhancement; lifts a temporary restriction |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 
 ## Blockers that are not deferred
@@ -30,9 +31,11 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 **Before the runtime activates inference (03.4)**
 
+All of these are implemented in [03.4A](../specifications/milestone-03-inference.md#65-checkpoint-034a--minimal-text-integration), which awaits independent review. They stay listed until it is accepted. [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) changed the second one, with Kenneth's approval: separate connection pools prevent the exhaustion, instead of noticing it and replacing the client.
+
 | Requirement | Source |
 | --- | --- |
-| A stalled consumer must not hold its place, its connection and its conversation without limit. Reproduce it over a real connection before choosing a solution | Specification, [03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3) and [section 7](../specifications/milestone-03-inference.md#7-later-design-constraints--not-yet-detailed-contracts); [ADR 0002](../adr/0002-harness-execution-architecture.md) |
+| A stalled consumer must not hold its place, its connection and its conversation without limit. Reproduce it over a real connection before choosing a solution. Reproduced in [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md) | Specification, [03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3) and [section 7](../specifications/milestone-03-inference.md#7-later-design-constraints--not-yet-detailed-contracts); [ADR 0002](../adr/0002-harness-execution-architecture.md) |
 | Exhaustion of the client's connection pool by interrupted cleanups must be noticed, and the client replaced without harming active invocations | Specification, [03.2B.3](../specifications/milestone-03-inference.md#stage-032b3--admission-deadlines-cancellation-and-cleanup) |
 | The limits of cooperative cancellation must be addressed | Specification, [closure record for 03.2B.3](../specifications/milestone-03-inference.md#closure-record-for-032b3) |
 | The runtime owns the HTTP client and gives it enough connections | Specification, sections [3](../specifications/milestone-03-inference.md#3-architectural-direction) and 6.4 |
@@ -148,6 +151,16 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Dependencies:** the voice pipeline; the thinking experiment of 03.2B.4; possibly routing between profiles (D5).
 - **Reconsider:** when spoken conversations work and the experiment shows what thinking costs in waiting time.
 - **Related:** [section 6.4](../specifications/milestone-03-inference.md#stage-032b1--adapter-foundations); [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-001](../learning/experiments/EXP-001-Local-Model-Comparison.md); [Teachable Moment 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md).
+
+## D8. Inference beyond this computer
+
+- **Reference:** [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md), decision 4; [section 6.5](../specifications/milestone-03-inference.md#activation).
+- **Capability:** using a model on another computer, such as Nexus on a Raspberry Pi with Ollama on a MacBook, and using inference while Nexus is reachable from the network.
+- **Decided:** the restriction to loopback is temporary. It belongs to the first integration, not to the architecture.
+- **Reason for deferral:** the API has no authentication, and plain HTTP exposes conversations to the network.
+- **Dependencies:** for access from the network, the security blockers above. For a remote service only, a decision about trusted networks and TLS, and measurements of `send_timeout` and new connections there.
+- **Reconsider:** when Nexus moves to the Raspberry Pi.
+- **Related:** [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md); [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md).
 
 ## Follow-up investigations
 

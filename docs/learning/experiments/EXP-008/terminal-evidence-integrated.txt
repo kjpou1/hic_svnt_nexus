@@ -1,0 +1,116 @@
+NEXUS - EXP-008, second part: terminal evidence of the integrated engine
+Date: 2026-12-27. Operator: Claude, on Kenneth's MacBook. No request to Ollama was made.
+Source: the uncommitted implementation of 03.4A on 07f13e69353441eb63088d310c6a0f8ae52db780.
+macOS 26.6.2 (25G83), Python 3.12.1, same library versions as terminal-evidence.txt.
+Complete, unedited output files of one run each. Afterwards, only a comment for the linter
+was added to the script. "output_tokens=5" is a constant of the scripted service.
+
+=== 1. PYTHONPATH=tests uv run --frozen python docs/learning/experiments/EXP-008/reproduce_integrated.py --loop asyncio ===
+
+event loop asyncio.unix_events._UnixSelectorEventLoop
+
+== A client that stops reading; overall_timeout 3 s, send_timeout practically none
+  1 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  4 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  8 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+same conversation:          HTTP 409
+      log: Model call of run 8969ff9fff744f678707d4bad96d0f6a: provider=unknown model=unknown result=busy first_text_s=unknown elapsed_s=0.000 delivery_s=0.000 text_deltas=0
+other conversation, model:  HTTP 200 run_failed model_busy
+other conversation, skill:  HTTP 200 run_completed
+      log: Model call of run b62237ec02274fd39c1bb095dd4ba165: provider=ollama model=scripted result=cancelled first_text_s=0.026 elapsed_s=9.259 delivery_s=9.079 text_deltas=6523
+shutdown with the client still connected: 1.21 s
+
+== A client that stops reading; overall_timeout 3 s, send_timeout 10 s
+  1 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  4 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  8 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+same conversation:          HTTP 409
+      log: Model call of run be76accb83724de787eaf65a53503a44: provider=unknown model=unknown result=busy first_text_s=unknown elapsed_s=0.000 delivery_s=0.000 text_deltas=0
+other conversation, model:  HTTP 200 run_failed model_busy
+other conversation, skill:  HTTP 200 run_completed
+      log: A client accepted no data for 10 s; its response was abandoned
+      log: Model call of run 57c97bf7f3174960a5e87cba5f9f66ee: provider=ollama model=scripted result=cancelled first_text_s=0.027 elapsed_s=10.239 delivery_s=10.046 text_deltas=6523
+free after 10.24 s: conversation free, 0 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 1
+      log: Model call of run 6ffbb1b1aa6b45dda9e1883971c3ac42: provider=ollama model=scripted result=stop first_text_s=0.002 elapsed_s=0.003 delivery_s=0.000 text_deltas=1 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+same conversation:          HTTP 200 run_completed
+shutdown with the client still connected: 1.20 s
+
+== The client does not accept the last event; send_timeout 1 s
+      log: Model call of run 739f794a0acb4254a81ff39caeab1b8d: provider=ollama model=scripted result=stop first_text_s=0.006 elapsed_s=0.008 delivery_s=0.002 text_deltas=1 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+while the last event waits:    conversation free, 1 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 1
+      log: A client accepted no data for 1 s; its response was abandoned
+after its delivery was given up: conversation free, 1 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+
+== Clients that read slowly; default send_timeout of 10 s
+      log: Model call of run b4ab85d15e1246c6b8f68bc8d63cb77f: provider=ollama model=scripted result=stop first_text_s=0.026 elapsed_s=5.596 delivery_s=5.170 text_deltas=20000 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+200 KB/s, 20000 deltas, overall_timeout 60 s: free after 5.60 s; client saw run_completed after 10.08 s; 1 turn(s)
+      log: Model call of run 0540a50ef3554514b51e7a39abfdf87e: provider=ollama model=scripted result=timeout first_text_s=0.029 elapsed_s=3.015 delivery_s=2.677 text_deltas=14957
+200 KB/s, endless deltas, overall_timeout 3 s: free after 3.02 s; client saw run_failed after 7.26 s; 0 turn(s)
+      log: A client accepted no data for 10 s; its response was abandoned
+      log: Model call of run bba02b358119407f948be78664852d31: provider=ollama model=scripted result=cancelled first_text_s=0.027 elapsed_s=11.042 delivery_s=10.818 text_deltas=9603
+20 KB/s, endless deltas, overall_timeout 3 s: free after 11.04 s; client saw no terminal event after 45.70 s; 0 turn(s)
+      log: Model call of run 4304495039ed469b9a64fa772e0aa13d: provider=ollama model=scripted result=stop first_text_s=0.004 elapsed_s=0.038 delivery_s=0.007 text_deltas=1024 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+20 KB/s, 1024 deltas, overall_timeout 60 s: free after 0.04 s; client saw run_completed after 5.08 s; 1 turn(s)
+
+== 150 disconnects while text arrives
+conversation free, 0 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+
+== 50 interrupted cleanups; each pool has room for one connection
+{'request ended by the cancellation': 50}
+conversation free, 0 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+next request: HTTP 200 run_completed
+
+=== 2. The same with --loop uvloop ===
+
+event loop uvloop.Loop
+
+== A client that stops reading; overall_timeout 3 s, send_timeout practically none
+  1 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  4 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  8 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+same conversation:          HTTP 409
+      log: Model call of run d3b1517cb01541899704f2ba30007741: provider=unknown model=unknown result=busy first_text_s=unknown elapsed_s=0.000 delivery_s=0.000 text_deltas=0
+other conversation, model:  HTTP 200 run_failed model_busy
+other conversation, skill:  HTTP 200 run_completed
+      log: Model call of run 4df00603b2b74b6894d372fe424eca12: provider=ollama model=scripted result=cancelled first_text_s=0.034 elapsed_s=9.195 delivery_s=9.015 text_deltas=6701
+shutdown with the client still connected: 1.14 s
+
+== A client that stops reading; overall_timeout 3 s, send_timeout 10 s
+  1 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  4 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+  8 s: conversation HELD, places taken 1, connection pools 1, connections to Ollama 1
+same conversation:          HTTP 409
+      log: Model call of run 2add508b4f1b458bb4fbd99dd06a50e6: provider=unknown model=unknown result=busy first_text_s=unknown elapsed_s=0.000 delivery_s=0.000 text_deltas=0
+other conversation, model:  HTTP 200 run_failed model_busy
+other conversation, skill:  HTTP 200 run_completed
+      log: A client accepted no data for 10 s; its response was abandoned
+      log: Model call of run 5b73e201ff144f19b118107684f3b631: provider=ollama model=scripted result=cancelled first_text_s=0.033 elapsed_s=10.230 delivery_s=10.057 text_deltas=6701
+free after 10.23 s: conversation free, 0 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+      log: Model call of run 7fd1bc8dcd3c41d48b34c77b325ddd80: provider=ollama model=scripted result=stop first_text_s=0.001 elapsed_s=0.002 delivery_s=0.000 text_deltas=1 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+same conversation:          HTTP 200 run_completed
+shutdown with the client still connected: 1.12 s
+
+== The client does not accept the last event; send_timeout 1 s
+      log: Model call of run 40dfb8265e7645b49b369699f00a1799: provider=ollama model=scripted result=stop first_text_s=0.006 elapsed_s=0.008 delivery_s=0.002 text_deltas=1 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+while the last event waits:    conversation free, 1 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+      log: A client accepted no data for 1 s; its response was abandoned
+after its delivery was given up: conversation free, 1 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+
+== Clients that read slowly; default send_timeout of 10 s
+      log: Model call of run 9b4f2f5700a046bfa2054ef30317c9f3: provider=ollama model=scripted result=stop first_text_s=0.033 elapsed_s=4.509 delivery_s=4.040 text_deltas=20000 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+200 KB/s, 20000 deltas, overall_timeout 60 s: free after 4.51 s; client saw run_completed after 10.18 s; 1 turn(s)
+      log: Model call of run ae415f3d4c994c1d9e274362b1a468ee: provider=ollama model=scripted result=timeout first_text_s=0.033 elapsed_s=3.001 delivery_s=2.648 text_deltas=13024
+200 KB/s, endless deltas, overall_timeout 3 s: free after 3.01 s; client saw run_failed after 6.38 s; 0 turn(s)
+      log: A client accepted no data for 10 s; its response was abandoned
+      log: Model call of run c47605cd6a3646038293a2511e78fc30: provider=ollama model=scripted result=cancelled first_text_s=0.033 elapsed_s=11.583 delivery_s=11.337 text_deltas=9879
+20 KB/s, endless deltas, overall_timeout 3 s: free after 11.55 s; client saw no terminal event after 47.03 s; 0 turn(s)
+      log: Model call of run 4d859396a3b9474daa660b700132a91d: provider=ollama model=scripted result=stop first_text_s=0.006 elapsed_s=0.036 delivery_s=0.010 text_deltas=1024 input_tokens=12 cached_input_tokens=unknown output_tokens=5 service_total_s=unknown service_load_s=unknown service_prompt_s=unknown service_generation_s=unknown
+20 KB/s, 1024 deltas, overall_timeout 60 s: free after 0.04 s; client saw run_completed after 5.08 s; 1 turn(s)
+
+== 150 disconnects while text arrives
+conversation free, 0 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+
+== 50 interrupted cleanups; each pool has room for one connection
+{'request ended by the cancellation': 50}
+conversation free, 0 turn(s) committed, places taken 0, connection pools 0, connections to Ollama 0
+next request: HTTP 200 run_completed

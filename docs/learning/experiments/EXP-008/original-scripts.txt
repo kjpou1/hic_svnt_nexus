@@ -1,0 +1,316 @@
+EXP-008 - scripts of the first exploration, verbatim, in the order of their use.
+Kept as a record. They contain an absolute path; use reproduce.py to repeat the experiment.
+held.py was fix.py with sed substitutions and is included as it ran.
+
+=== common.py ===
+
+import asyncio, json, socket, time, logging, sys
+sys.path[:0]=["/Users/kenneth/Public/projects/python/lobotomy/hic_svnt_nexus-inference/tests"]
+from contextlib import aclosing, asynccontextmanager
+from dataclasses import dataclass
+import httpx, uvicorn
+from hic_svnt_nexus.backend.app import create_app
+from hic_svnt_nexus.core.config import Settings, InferenceProfile
+from hic_svnt_nexus.harness.context import *
+from hic_svnt_nexus.harness.events import *
+from hic_svnt_nexus.harness.inference import *
+from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
+
+@dataclass(frozen=True)
+class Delta:
+    run_id: str
+    text: str
+    type: str = "answer_delta"
+
+class ProtoEngine:
+    """Same ownership as AgentEngine, streaming from a provider."""
+    def __init__(s, store, provider): s.store, s.provider, s.sent, s.error = store, provider, 0, None
+    @asynccontextmanager
+    async def open_run(s, request):
+        lease = s.store.claim(request.conversation_id)
+        try:
+            async with aclosing(s.run(request, lease)) as events: yield events
+        finally: lease.release()
+    async def run(s, request, lease):
+        yield RunStarted("r", request.conversation_id)
+        text = ""
+        req = InferenceRequest((Message("user", request.text),), GenerationOptions(1000))
+        try:
+            async with aclosing(s.provider.stream(req)) as events:
+                async for e in events:
+                    if isinstance(e, TextDelta):
+                        text += e.text; yield Delta("r", e.text); s.sent += 1
+        except InferenceError as err:
+            s.error = err.code
+            lease.release(); yield RunFailed("r", "timeout", err.code); return
+        lease.commit(Turn(request.text, text)); lease.release()
+        yield RunCompleted("r", AssistantResponse(text, "answered"))
+
+class Ollama:
+    """Stub upstream: `count` records, `delay` between them."""
+    def __init__(s, count, delay=0, size=4): s.count, s.delay, s.size, s.open, s.total = count, delay, size, 0, 0
+    async def handle(s, r, w):
+        s.open += 1; s.total += 1
+        try:
+            while True:
+                head = await r.readuntil(b"\r\n\r\n")
+                n = int(head.lower().split(b"content-length: ")[1].split(b"\r\n")[0]); await r.readexactly(n)
+                w.write(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+                def put(o):
+                    d = json.dumps(o).encode()+b"\n"; w.write(b"%x\r\n%s\r\n" % (len(d), d))
+                for _ in range(s.count):
+                    put({"message": {"role":"assistant","content":"x"*s.size},"done":False}); await w.drain()
+                    if s.delay: await asyncio.sleep(s.delay)
+                put({"message": {"role":"assistant","content":""},"done":True,"done_reason":"stop"}); w.write(b"0\r\n\r\n"); await w.drain()
+        except (asyncio.IncompleteReadError, ConnectionError): pass
+        finally: s.open -= 1; w.close()
+
+@asynccontextmanager
+async def setup(ollama, limits=httpx.Limits(), transport=None, patch=None, **profile):
+    up = await asyncio.start_server(ollama.handle, "127.0.0.1", 0)
+    url = "http://127.0.0.1:%d" % up.sockets[0].getsockname()[1]
+    prof = InferenceProfile.model_validate(dict(provider="ollama", adapter="ollama_native", base_url=url, model="m", **profile))
+    kw = {"transport": transport} if transport else {"limits": limits}
+    client = httpx.AsyncClient(trust_env=False, timeout=5, **kw)
+    provider = OllamaProvider(client, prof)
+    app = create_app(Settings())
+    rt = app.state.runtime
+    rt.agent = ProtoEngine(rt.conversations, provider)
+    if patch: patch(app)
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning", timeout_graceful_shutdown=1))
+    t = asyncio.create_task(server.serve())
+    while not server.started: await asyncio.sleep(.01)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    try: yield rt, provider, client, port, server
+    finally:
+        server.should_exit = True
+        await t; await client.aclose(); up.close()
+
+async def new(port):
+    async with httpx.AsyncClient(trust_env=False) as c:
+        return (await c.post(f"http://127.0.0.1:{port}/api/conversations")).json()["id"]
+
+async def send(port, conv, text="hi"):
+    async with httpx.AsyncClient(trust_env=False, timeout=30) as c:
+        r = await c.post(f"http://127.0.0.1:{port}/api/conversations/{conv}/messages", json={"text": text})
+        return r.status_code, (r.text.splitlines()[-1][:90] if r.text else "")
+
+def stalled(port, conv, rcvbuf=None):
+    s = socket.socket()
+    if rcvbuf: s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+    s.connect(("127.0.0.1", port))
+    b = b'{"text":"hi"}'
+    s.sendall(b"POST /api/conversations/%s/messages HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s" % (conv.encode(), len(b), b))
+    return s
+
+def busy(rt, conv):
+    try: rt.conversations.claim(conv).release(); return False
+    except ConversationBusyError: return True
+
+=== stall.py ===
+
+from common import *
+async def main():
+    for rcv in (None, 4096):
+        o = Ollama(200_000)
+        async with setup(o, overall_timeout=3, cleanup_timeout=1) as (rt, p, c, port, srv):
+            conv = await new(port); s = stalled(port, conv, rcv); t0 = time.monotonic()
+            print(f"--- rcvbuf={rcv}; overall_timeout=3s, one place")
+            for wait in (1, 3, 8):
+                await asyncio.sleep(wait - (time.monotonic()-t0) if wait > time.monotonic()-t0 else 0)
+                print(f"t={time.monotonic()-t0:4.1f}s sent={rt.agent.sent} busy={busy(rt,conv)} active={p._active} upstream_open={o.open}")
+            print("same conversation:", await send(port, conv)); print("other conversation:", await send(port, await new(port)))
+            s.close(); await asyncio.sleep(.3)
+            print(f"after client closes: busy={busy(rt,conv)} active={p._active} upstream_open={o.open}")
+    # How much text fits before anything stalls?
+    for n in (500, 1000, 2000, 4000, 8000, 16000):
+        o = Ollama(n)
+        async with setup(o) as (rt, p, c, port, srv):
+            conv = await new(port); s = stalled(port, conv); await asyncio.sleep(1.5)
+            print(f"{n} deltas, unread, default buffers: finished={not busy(rt,conv)}"); s.close(); await asyncio.sleep(.1)
+asyncio.run(main())
+
+=== disconnect.py ===
+
+from common import *
+import random
+async def main():
+    for mode in ("while streaming", "while silent", "before upstream headers"):
+        o = Ollama(10_000, delay=.002 if mode=="while streaming" else 60)
+        if mode.startswith("before"):
+            async def silent(r, w):
+                o.open += 1
+                try: await r.read(100000); await r.read()
+                finally: o.open -= 1; w.close()
+            o.handle = silent
+        async with setup(o, limits=httpx.Limits(max_connections=4), cleanup_timeout=1) as (rt, p, c, port, srv):
+            conv = await new(port); pool = c._transport._pool
+            for i in range(150):
+                s = stalled(port, conv); await asyncio.sleep(random.uniform(.005,.03)); s.close()
+                for _ in range(200):
+                    if not busy(rt, conv): break
+                    await asyncio.sleep(.005)
+                else: print("still busy", i); break
+            await asyncio.sleep(.3)
+            print(f"{mode}: 150 disconnects, 4 connections -> pool requests={len(pool._requests)} connections={len(pool.connections)} active={p._active} upstream_open={o.open}")
+asyncio.run(main())
+
+=== fix.py ===
+
+from common import *
+import os
+from fastapi.responses import StreamingResponse
+from hic_svnt_nexus.backend.routes import conversations as route
+from starlette.requests import ClientDisconnect
+LIMIT = 1.0
+def make(how):
+    class Bounded(StreamingResponse):
+        async def stream_response(self, send):
+            async def limited(m):
+                async with asyncio.timeout(LIMIT): await send(m)
+            try: await super().stream_response(limited)
+            except TimeoutError:
+                if how == "raise": raise
+                print("   [send limit reached]")
+    return Bounded
+def fds(): return len(os.listdir("/dev/fd"))
+async def main():
+    for how in ("raise", "return"):
+        route.StreamingResponse = make(how)
+        o = Ollama(200_000)
+        async with setup(o, overall_timeout=60) as (rt, p, c, port, srv):
+            print("---", how)
+            conv = await new(port); t0 = time.monotonic(); s = stalled(port, conv)
+            while not busy(rt, conv): await asyncio.sleep(.005)
+            while busy(rt, conv) and time.monotonic()-t0 < 10: await asyncio.sleep(.01)
+            print(f"freed after {time.monotonic()-t0:.2f}s active={p._active} upstream_open={o.open}")
+            await asyncio.sleep(3)
+            print("server connections still held 3s later:", len(srv.server_state.connections), "tasks", len(srv.server_state.tasks))
+            t1 = time.monotonic(); srv.should_exit = True
+            while srv.servers and any(x.is_serving() for x in srv.servers): await asyncio.sleep(.01)
+            await asyncio.sleep(2.5)
+            print("connections 2.5s after shutdown request:", len(srv.server_state.connections))
+            s.close()
+    # slow but alive reader: must succeed
+    route.StreamingResponse = make("return"); o = Ollama(20_000)
+    async with setup(o, overall_timeout=60) as (rt, p, c, port, srv):
+        conv = await new(port); s = stalled(port, conv); s.setblocking(False); loop = asyncio.get_running_loop(); last=b""; t0=time.monotonic()
+        while b"run_completed" not in last:
+            try: d = await asyncio.wait_for(loop.sock_recv(s, 60000), 3)
+            except TimeoutError: break
+            if not d: break
+            last = (last+d)[-200000:]; await asyncio.sleep(.1)
+        print(f"slow reader (~600 KB/s) completed={b'run_completed' in last} after {time.monotonic()-t0:.1f}s"); s.close()
+asyncio.run(main())
+
+=== held.py ===
+
+from common import *
+import os
+from fastapi.responses import StreamingResponse
+from hic_svnt_nexus.backend.routes import conversations as route
+from starlette.requests import ClientDisconnect
+LIMIT = 1.0
+def make(how):
+    class Bounded(StreamingResponse):
+        async def stream_response(self, send):
+            async def limited(m):
+                async with asyncio.timeout(LIMIT): await send(m)
+            try: await super().stream_response(limited)
+            except TimeoutError:
+                if how == "raise": raise
+                print("   [send limit reached]")
+    return Bounded
+def fds(): return len(os.listdir("/dev/fd"))
+async def main():
+    for how in ("return",):
+        route.StreamingResponse = make(how)
+        o = Ollama(200_000)
+        async with setup(o, overall_timeout=60) as (rt, p, c, port, srv):
+            print("---", how)
+            conv = await new(port); t0 = time.monotonic(); s = stalled(port, conv)
+            while not busy(rt, conv): await asyncio.sleep(.005)
+            while busy(rt, conv) and time.monotonic()-t0 < 10: await asyncio.sleep(.01)
+            print(f"freed after {time.monotonic()-t0:.2f}s active={p._active} upstream_open={o.open}")
+            await asyncio.sleep(1); print("upstream_open 1s later:", o.open); await asyncio.sleep(2)
+            print("server connections still held 3s later:", len(srv.server_state.connections), "tasks", len(srv.server_state.tasks))
+            t1 = time.monotonic(); srv.should_exit = True
+            while srv.servers and any(x.is_serving() for x in srv.servers): await asyncio.sleep(.01)
+            await asyncio.sleep(2.5)
+            print("connections 2.5s after shutdown request:", len(srv.server_state.connections))
+            s.close()
+    # slow but alive reader: must succeed
+    route.StreamingResponse = make("return"); o = Ollama(20_000)
+    async with setup(o, overall_timeout=60) as (rt, p, c, port, srv):
+        conv = await new(port); s = stalled(port, conv); s.setblocking(False); loop = asyncio.get_running_loop(); last=b""; t0=time.monotonic()
+        while b"run_completed" not in last:
+            try: d = await asyncio.wait_for(loop.sock_recv(s, 60000), 3)
+            except TimeoutError: break
+            if not d: break
+            last = (last+d)[-200000:]; await asyncio.sleep(.1)
+        print(f"slow reader (~600 KB/s) completed={b'run_completed' in last} after {time.monotonic()-t0:.1f}s"); s.close()
+asyncio.run(main())
+
+=== pool.py ===
+
+"""Exhaustion by interrupted cleanup, and a transport that gives each exchange its own pool."""
+from common import *
+import ssl
+from fixtures.ollama import PROFILE, REQUEST
+from pydantic import HttpUrl
+class Interrupted(httpx.AsyncByteStream):
+    def __init__(s, st): s.st = st
+    async def __aiter__(s):
+        async for d in s.st: yield d
+    async def aclose(s):
+        asyncio.current_task().cancel(); await s.st.aclose()
+class Interrupting(httpx.AsyncBaseTransport):
+    def __init__(s, **k): s.t = httpx.AsyncHTTPTransport(trust_env=False, **k)
+    async def handle_async_request(s, r):
+        x = await s.t.handle_async_request(r); x.stream = Interrupted(x.stream); return x
+    async def aclose(s): await s.t.aclose()
+class Own(httpx.AsyncByteStream):
+    def __init__(s, st, t, open_): s.st, s.t, s.open = st, t, open_
+    async def __aiter__(s):
+        async for d in s.st: yield d
+    async def aclose(s):
+        try: await s.st.aclose()
+        finally:
+            await s.t.aclose(); s.open.discard(s.t)
+class PerExchange(httpx.AsyncBaseTransport):
+    def __init__(s, make): s.make, s.open = make, set()
+    async def handle_async_request(s, r):
+        t = s.make(); s.open.add(t)
+        try: x = await t.handle_async_request(r)
+        except BaseException:
+            try: await t.aclose()
+            finally: s.open.discard(t)
+            raise
+        x.stream = Own(x.stream, t, s.open); return x
+    async def aclose(s):
+        for t in list(s.open): await t.aclose()
+        s.open.clear()
+async def main():
+    o = Ollama(3); up = await asyncio.start_server(o.handle, "127.0.0.1", 0)
+    url = "http://127.0.0.1:%d" % up.sockets[0].getsockname()[1]
+    ctx = ssl.create_default_context()
+    async def once(p): return [e async for e in p.stream(REQUEST)][-1]
+    for name, tr in (("shared pool of 4", Interrupting(limits=httpx.Limits(max_connections=4))),
+                     ("own pool per exchange", PerExchange(lambda: Interrupting(verify=ctx)))):
+        c = httpx.AsyncClient(transport=tr, trust_env=False, timeout=httpx.Timeout(5, pool=.1))
+        p = OllamaProvider(c, PROFILE.model_copy(update={"base_url": HttpUrl(url)}))
+        res = {}
+        for _ in range(50):
+            t = asyncio.create_task(once(p)); await asyncio.wait([t])
+            k = "cancelled" if t.cancelled() else repr(t.exception()); res[k] = res.get(k, 0) + 1
+        await asyncio.sleep(.1)
+        print(f"{name}: 50 interrupted cleanups -> {res}; upstream sockets open={o.open}; tracked={len(getattr(tr,'open',[]))}")
+        await c.aclose()
+    # cost
+    for name, tr in (("shared", httpx.AsyncHTTPTransport(trust_env=False)), ("own", PerExchange(lambda: httpx.AsyncHTTPTransport(trust_env=False, verify=ctx))), ("own, new ssl", PerExchange(lambda: httpx.AsyncHTTPTransport(trust_env=False)))):
+        c = httpx.AsyncClient(transport=tr, trust_env=False); p = OllamaProvider(c, PROFILE.model_copy(update={"base_url": HttpUrl(url)}))
+        await once(p); t0 = time.perf_counter()
+        for _ in range(200): await once(p)
+        print(f"{name}: {(time.perf_counter()-t0)/200*1000:.2f} ms per exchange"); await c.aclose()
+    up.close()
+asyncio.run(main())

@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import FastAPI
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from hic_svnt_nexus.backend.lifespan import runtime_lifespan
@@ -20,6 +21,13 @@ def create_app(settings: Settings) -> FastAPI:
         title=settings.app_name, version=settings.app_version, lifespan=runtime_lifespan(runtime)
     )
     app.state.runtime = runtime
+    if settings.inference.enabled:
+        # Otherwise, a website could point its own name at this address and use the model
+        # through the browser. The runtime has made sure that the address is local.
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=["localhost", "127.0.0.1", "[::1]", settings.backend.host],
+        )
     app.include_router(health.router, prefix="/api")
     app.include_router(devices.router, prefix="/api")
     app.include_router(conversations.router, prefix="/api")

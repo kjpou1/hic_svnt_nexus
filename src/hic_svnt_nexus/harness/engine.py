@@ -23,10 +23,13 @@ from hic_svnt_nexus.harness.events import (
     RunCompleted,
     RunEvent,
     RunFailed,
+    RunFailure,
     RunStarted,
     SkillFinished,
     SkillStarted,
 )
+from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall
+from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
 from hic_svnt_nexus.harness.router import Router
 from hic_svnt_nexus.harness.skill import SkillCall, SkillLookup, SkillResult
 
@@ -38,19 +41,19 @@ _FAILURE_MESSAGES: dict[FailureCode, str] = {
     "skill_failed": "Something went wrong while handling your request.",
     "timeout": "Your request took too long.",
     "internal_error": "Something went wrong inside Nexus.",
+    "model_busy": "The language model is busy with other requests. Try again in a moment.",
+    "model_unavailable": "The language model is not available.",
+    "model_failed": "The language model did not give a usable answer.",
+    "answer_truncated": "The answer became too long and was cut off. "
+    "It is not part of the conversation.",
 }
 
 
-class _RunFailure(Exception):
-    """An expected way for a run to fail; the cause is attached."""
-
-    def __init__(self, code: FailureCode) -> None:
-        super().__init__(code)
-        self.code: FailureCode = code
-
-
 class AgentEngine:
-    """Runs requests: route, execute at most one skill, respond.
+    """Runs requests: route, then execute one skill or ask the model, and respond.
+
+    The model is asked only if no skill matches. A router or skill that fails does not
+    lead to it. Without a provider, such requests are answered as unsupported.
 
     The engine creates no tasks. A run executes in the task that consumes its
     events, and cancelling that task cancels the run.
@@ -64,12 +67,16 @@ class AgentEngine:
         *,
         step_timeout: float = 30.0,
         max_text_length: int = 4000,
+        provider: InferenceProvider | None = None,
+        generation: GenerationPolicy | None = None,
     ) -> None:
         self._router = router
         self._skills = skills
         self._conversations = conversations
         self._step_timeout = step_timeout
         self._max_text_length = max_text_length
+        self._provider = provider
+        self._generation = generation or GenerationPolicy()
 
     @asynccontextmanager
     async def open_run(self, request: RunRequest) -> AsyncGenerator[AsyncGenerator[RunEvent]]:
@@ -112,7 +119,15 @@ class AgentEngine:
             try:
                 call = await self._route(context)
                 if call is None:
-                    response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
+                    if self._provider is None:
+                        response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
+                    else:
+                        model_call = ModelCall(self._provider, context, self._generation)
+                        async with aclosing(model_call.events()) as events:
+                            async for event in events:
+                                yield event
+                        # The provider has released its resources by now.
+                        response = AssistantResponse(model_call.answer, "answered")
                 else:
                     yield SkillStarted(run_id, call.skill)
                     skill_started = time.monotonic()
@@ -122,10 +137,12 @@ class AgentEngine:
                 # Completion boundary. Nothing may await between here and the
                 # terminal event, so cancellation falls either before the
                 # commit or after the run has completed.
-                lease.commit(Turn(context.text, response.text))
+                lease.commit(Turn(context.text, response.text, response.outcome))
                 terminal = RunCompleted(run_id, response)
-            except _RunFailure as err:
-                _LOGGER.error("Run %s failed: %s", run_id, err.code, exc_info=err.__cause__)
+            except RunFailure as err:
+                # An inference error says no more than its code, which is logged already.
+                cause = None if isinstance(err.__cause__, InferenceError) else err.__cause__
+                _LOGGER.error("Run %s failed: %s", run_id, err.code, exc_info=cause)
                 terminal = RunFailed(run_id, err.code, _FAILURE_MESSAGES[err.code])
             except Exception:
                 _LOGGER.exception("Run %s failed: internal_error", run_id)
@@ -161,7 +178,7 @@ class AgentEngine:
             task = asyncio.current_task()
             if task is None or task.cancelling():
                 raise
-            raise _RunFailure(failure) from err
+            raise RunFailure(failure) from err
         except Exception as err:
             # A step may also raise a TimeoutError of its own.
-            raise _RunFailure("timeout" if limit.expired() else failure) from err
+            raise RunFailure("timeout" if limit.expired() else failure) from err

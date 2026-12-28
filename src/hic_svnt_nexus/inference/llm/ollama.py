@@ -1,7 +1,4 @@
-"""Provider for Ollama's native chat API.
-
-Not connected to the application yet.
-"""
+"""Provider for Ollama's native chat API."""
 
 import asyncio
 import logging

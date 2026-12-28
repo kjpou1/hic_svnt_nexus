@@ -575,3 +575,28 @@ def test_private_files_are_ignored_by_git(path: str, ignored: bool) -> None:
         pytest.skip("not a Git checkout")
     command = ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "--no-index", "-q", path]
     assert subprocess.run(command, cwd=ROOT, check=False).returncode == (0 if ignored else 1)
+
+
+def test_generation_limits_have_defaults() -> None:
+    inference = InferenceConfig()
+    assert "Nexus" in inference.system_prompt
+    assert (inference.max_output_tokens, inference.max_history_characters) == (1024, 4000)
+    assert Settings().backend.send_timeout == 10
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("system_prompt", " "),
+        ("max_output_tokens", 0),
+        ("max_output_tokens", -1),
+        ("max_history_characters", -1),
+    ],
+)
+def test_invalid_generation_limits_are_refused(name: str, value: object) -> None:
+    with pytest.raises(ValidationError):
+        InferenceConfig.model_validate({name: value})
+
+
+def test_history_can_be_turned_off() -> None:
+    assert InferenceConfig(max_history_characters=0).max_history_characters == 0

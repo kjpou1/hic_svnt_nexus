@@ -31,6 +31,8 @@ function describeEvent(event) {
       return `Skill ${event.skill} started`;
     case "skill_finished":
       return `Skill ${event.skill} finished in ${(event.seconds * 1000).toFixed(1)} ms`;
+    case "model_started":
+      return `Model ${event.model} started`;
     case "run_completed":
       return "Run completed";
     case "run_failed":
@@ -137,6 +139,7 @@ function addExchange(chat, text) {
   scrollToEnd();
   return {
     status: field("status"),
+    draft: field("draft"),
     reply: field("reply"),
     details: field("details"),
     summary: field("summary"),
@@ -146,6 +149,11 @@ function addExchange(chat, text) {
 }
 
 function addEvent(exchange, event) {
+  // Text in progress, which may still turn out to be incomplete.
+  if (event.type === "answer_delta") {
+    exchange.draft.append(event.text);
+    return;
+  }
   const item = document.createElement("li");
   item.textContent = describeEvent(event);
   if (event.run_id) item.title = `Run ${event.run_id}`;
@@ -156,6 +164,8 @@ function addEvent(exchange, event) {
 
 function showOutcome(exchange, { kind, text }) {
   setStatus(exchange.status, ...OUTCOMES[kind]);
+  // Only the final answer counts. Without one, what arrived stays visible as a draft.
+  if (kind === "answered") exchange.draft.textContent = "";
   exchange.reply.textContent = text;
   const count = exchange.events.childElementCount;
   const elapsed = Math.round(performance.now() - exchange.started);

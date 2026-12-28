@@ -59,7 +59,7 @@ The first development milestone is to establish a maintainable, testable assista
 
 ## Running Nexus
 
-Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date, without an LLM. It does not yet process speech.
+Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date without an LLM. With [local inference](#local-inference) enabled, a model on the same computer answers everything else. Nexus does not yet process speech.
 
 ```bash
 cp config/nexus.example.toml config/nexus.toml   # then describe your devices
@@ -75,6 +75,27 @@ id=$(curl -s -X POST http://127.0.0.1:8000/api/conversations | python3 -c 'impor
 curl -N --json '{"text": "What time is it?"}' "http://127.0.0.1:8000/api/conversations/$id/messages"
 ```
 
+### Local inference
+
+This needs [Ollama](https://ollama.com) with an installed model on the same computer. In `config/nexus.toml`:
+
+```toml
+[inference]
+enabled = true
+active_profile = "ollama"
+
+[inference.profiles.ollama]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://localhost:11434"
+model = "your-model"    # a name from `ollama list`
+```
+
+- Questions that Nexus can answer itself never reach the model.
+- Text appears muted while it arrives. Only a complete answer becomes part of the conversation.
+- **For now, everything must stay on this computer:** Nexus refuses to start if Ollama is elsewhere, or with `--lan`. It also refuses requests under other host names than local ones.
+- For each answer, the log has the durations and token counts, but no text of the conversation.
+
 ### Configuration
 
 Nexus combines these sources; the first one that sets a value wins, field by field:
@@ -89,7 +110,7 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
 
-Inference profiles can be described under `[inference]`, but **no provider is implemented yet**: profiles are checked and otherwise unused, and Nexus refuses to start with `enabled = true`. `config/nexus.example.toml` and `.env.example` show the format.
+Inference profiles are described under `[inference]`. Only the `ollama_native` adapter is implemented; other profiles are checked and otherwise unused. `config/nexus.example.toml` and `.env.example` show the format.
 
 - **Keys** belong in the environment or in `.env`, which Git ignores but which is not encrypted. The configuration holds only the variable's name. Nexus parses the whole `.env` file, but resolves only the key of the profile being activated.
 - **Names** starting with `NEXUS_` are reserved for settings, so `api_key_env` can't refer to one.
