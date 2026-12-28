@@ -1,16 +1,19 @@
 # Handoff: Milestone 03, observability (stage 03.2B.5)
 
-Written 2026-12-28 for the independent reviewer, and for whoever continues with voice. Read `AGENTS.md` first, then sections 6.6 to 6.8 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
+Written 2026-12-28 for whoever designs checkpoint 03.2B.5D, and afterwards continues with voice. Read `AGENTS.md` first, then sections 6.6 to 6.8 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
 
 ## Where things stand
 
 | Checkpoint | Content | Status |
 | --- | --- | --- |
 | 03.2B.5A | One record for each request | Accepted after independent review and one correction |
-| 03.2B.5B | Optional local file, JSON Lines | Reviewed and corrected; **awaits final acceptance** |
-| 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Demonstrated live, reviewed and corrected; **awaits final acceptance** |
+| 03.2B.5B | Optional local file, JSON Lines | Accepted 2026-12-28 after independent review and corrections |
+| 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Accepted 2026-12-28 after a live demonstration, independent review and corrections |
+| 03.2B.5D | Local Activity View | **Next: design authorized, implementation not** |
 
-Everything is on `feature/observability`. It must not be merged into `main` before Kenneth has accepted it.
+Kenneth accepted B and C with the corrections in `dc1911c`; see the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5b-and-032b5c).
+
+**Do not merge yet.** The whole stage is merged into `main` after checkpoint D has been implemented, reviewed and accepted. Until then, `feature/observability` and its worktree stay active.
 
 ## How it fits together
 
@@ -60,7 +63,7 @@ core/runtime.py              passes each record to the destinations, and owns th
 2. **Isolation of the network (P2):** a proxy named by the environment could have carried traces past the isolation of the tests. The exporter now ignores the environment. **Keep `trust_env` off** when changing it.
 3. **Bounds of the storage (P3):** a line larger than a whole file is now refused before any file is touched.
 
-## For the reviewer
+## Where to look in the code
 
 Most important first:
 
@@ -83,9 +86,27 @@ Sections [6.6](../specifications/milestone-03-inference.md#limitations), 6.7 and
 - The log does not check names delivered by a defective provider.
 - Overlapping runs say nothing about simultaneous computation on the GPU.
 
-## What comes next
+## Next task: checkpoint 03.2B.5D — Local Activity View
 
-**Changed by Kenneth on 2026-12-28.** The next priority is **end-to-end voice interaction with the physical Donkey devices**, including speech recognition and speech synthesis. It is outside Milestone 03, and needs its own specification and approval. What exists today:
+**Authorized by Kenneth on 2026-12-28 as a design task.** Present a design and obtain approval before any implementation. Its scope is not specified yet; only the name and the place in the order are decided. It takes up the frontend view from [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). Analysis over longer periods, a database and cost projections stay deferred there.
+
+What the design has to respect:
+
+- The request records are the only source, and hold no text of conversations. The frontend shows actual state, and unknown values as unknown.
+- Verified and unverified usage, and measurements of Nexus and of the service, stay apart.
+- The frontend is plain HTML, CSS and JavaScript, and uses documented APIs. There is no API for records yet.
+- Reading must not block the event loop or disturb the writer.
+
+Questions for the design, not decisions:
+
+- Where do the records come from: the file, which is off by default, or a bounded list in memory, which is empty after a restart?
+- What does the view show if storage is off, files have been replaced, or a line is damaged?
+- Who may see it? The API has no authentication, and activity reveals habits. With `--lan`, other devices could read it.
+- Does it need conversation identifiers at all?
+
+## What comes after it
+
+**Decided by Kenneth on 2026-12-28.** After checkpoint D, the next priority is **end-to-end voice interaction with the physical Donkey devices**, including speech recognition and speech synthesis. It is outside Milestone 03, and needs its own specification and approval. What exists today:
 
 - Nexus connects to a Donkey over Wyoming, and measures and discards its audio. Devices do not reach the harness.
 - No service for speech recognition or synthesis has been chosen. `AGENTS.md` asks for heavyweight inference to stay in external services.
@@ -96,10 +117,10 @@ Sections [6.6](../specifications/milestone-03-inference.md#limitations), 6.7 and
 
 | Requirement | Kept in |
 | --- | --- |
-| Final acceptance of 03.2B.5B and C | This handoff |
+| Checkpoint 03.2B.5D, before the stage is merged | This handoff |
 | Enhanced context management, the rest of 03.3 | [D2](../roadmap/deferred-work.md#d2-advanced-context-management), with the observed losses and open questions |
 | A small reproducible evaluation with documented results (03.6) | [D3](../roadmap/deferred-work.md#d3-evaluation-harness) |
 | Checks with a physical device, and the browser tests again before acceptance | [Section 8](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria) |
 | Validation record and final handoff | [Section 10](../specifications/milestone-03-inference.md#10-decision-and-documentation-process) |
 
-**Deferred without a date:** a dashboard, history and costs ([D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs)); [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations) about concurrency and cancellation; evaluation of models and of intent classification beyond the small set ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)).
+**Deferred without a date:** history over longer periods and costs ([D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs)); [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations) about concurrency and cancellation; evaluation of models and of intent classification beyond the small set ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)).

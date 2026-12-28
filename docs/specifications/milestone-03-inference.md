@@ -91,7 +91,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoint A accepted; B and C reviewed independently and corrected, and await final acceptance. See sections 6.4 and 6.6 to [6.8](#68-checkpoint-032b5c--export-to-langsmith) |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted. Stage 5, telemetry: checkpoints A, B and C accepted; D, a local activity view, is to be designed next. See sections 6.4 and 6.6 to [6.8](#68-checkpoint-032b5c--export-to-langsmith) |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest, enhanced context management, is postponed until after voice interaction |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
@@ -101,10 +101,10 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 **Revised delivery order**, approved by Kenneth on 2026-12-27. It changes the order of work, not the requirements:
 
 1. **Minimal text integration** of the frontend and the AgentEngine, as checkpoint 03.4A: accepted on 2026-12-28; see [section 6.5](#65-checkpoint-034a--minimal-text-integration). It takes what it needs from 03.3, 03.4 and 03.5, including the basic bounded context and every requirement that applies before activation.
-2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoint A is accepted; B and C are reviewed independently and corrected, and await final acceptance. The follow-up issues #5, #6 and #7 are still open.
+2. **Directly afterwards: local telemetry and observability**, stage 03.2B.5: checkpoints A, B and C are accepted. Checkpoint D, [Local Activity View](../handoffs/milestone03-observability.md#next-task-checkpoint-032b5d--local-activity-view), was added by Kenneth on 2026-12-28 and is the next design task. The follow-up issues #5, #6 and #7 are still open.
 3. **Then: enhanced context management**, beyond the basic selection in step 1. Postponed; see below.
 
-**Changed by Kenneth on 2026-12-28:** after observability, the next priority is end-to-end voice interaction with the physical Donkey devices, including speech recognition and speech synthesis. It is outside the scope of this milestone ([section 9](#9-out-of-scope)) and needs its own specification. Enhanced context management and evaluation (03.6) come after it. **Their requirements are unchanged, and Milestone 03 is not complete without them.** They are kept in [D2](../roadmap/deferred-work.md#d2-advanced-context-management) and [D3](../roadmap/deferred-work.md#d3-evaluation-harness).
+**Changed by Kenneth on 2026-12-28:** after observability, including checkpoint D, the next priority is end-to-end voice interaction with the physical Donkey devices, including speech recognition and speech synthesis. It is outside the scope of this milestone ([section 9](#9-out-of-scope)) and needs its own specification. Enhanced context management and evaluation (03.6) come after it. **Their requirements are unchanged, and Milestone 03 is not complete without them.** They are kept in [D2](../roadmap/deferred-work.md#d2-advanced-context-management) and [D3](../roadmap/deferred-work.md#d3-evaluation-harness).
 
 Other enhancements stay deferred, as recorded in the [register of deferred work](../roadmap/deferred-work.md).
 
@@ -484,7 +484,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are [reviewed independently and corrected, and await final acceptance](#independent-review-of-032b5b-and-032b5c). Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), and checkpoint C, [export to LangSmith](#68-checkpoint-032b5c--export-to-langsmith), are [accepted](#closure-record-for-032b5b-and-032b5c) too. Checkpoint D, [Local Activity View](../handoffs/milestone03-observability.md#next-task-checkpoint-032b5d--local-activity-view), is authorized for design only. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -1082,7 +1082,7 @@ The limitations above remain.
 
 ## 6.7 Checkpoint 03.2B.5B — Stored records
 
-Implemented on 2026-12-28, [reviewed independently and corrected](#independent-review-of-032b5b-and-032b5c), and awaiting final acceptance. It stores the records of section 6.6, whose types are unchanged. There is no new dependency.
+Implemented on 2026-12-28, [reviewed independently and corrected](#independent-review-of-032b5b-and-032b5c), and [accepted](#closure-record-for-032b5b-and-032b5c) on the same day. It stores the records of section 6.6, whose types are unchanged. There is no new dependency.
 
 ```toml
 [observability.jsonl]
@@ -1145,7 +1145,7 @@ The types of Python are not enforced when the program runs, so a defective provi
 
 ## 6.8 Checkpoint 03.2B.5C — Export to LangSmith
 
-Implemented on 2026-12-28, [reviewed independently and corrected](#independent-review-of-032b5b-and-032b5c), and awaiting final acceptance. Kenneth carried out the [acceptance demonstration](#acceptance-demonstration) successfully on the same day. The decisions are in [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
+Implemented on 2026-12-28, [reviewed independently and corrected](#independent-review-of-032b5b-and-032b5c), and [accepted](#closure-record-for-032b5b-and-032b5c) on the same day. Kenneth carried out the [acceptance demonstration](#acceptance-demonstration) successfully on the same day. The decisions are in [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
 
 ```toml
 [observability.langsmith]
@@ -1276,6 +1276,14 @@ The tests for the three findings failed with the reviewed code and pass with the
 | Browser tests | 186 passed on Chromium, Firefox and WebKit |
 | Live demonstration | Not repeated. It was carried out before the corrections |
 
+### Closure record for 03.2B.5B and 03.2B.5C
+
+Kenneth Pouncey accepted both checkpoints on 2026-12-28, including the three corrections in `dc1911cf912b53095fe3c69f0c89583be1283987`. [ADR 0006](../adr/0006-optional-export-to-langsmith.md) is accepted with them.
+
+- **Basis:** the live demonstration, the independent static source-code review by ChatGPT, and the validation of the corrections above. The corrections themselves were not reviewed independently.
+- **Limitations:** those of sections 6.7 and 6.8 remain.
+- **Merge:** not yet. Kenneth decided that stage 03.2B.5 is merged into `main` as a whole, after checkpoint D has been implemented, reviewed and accepted. Until then, `feature/observability` and its worktree stay active.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -1338,4 +1346,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. Checkpoints B and C are reviewed independently and corrected, and await final acceptance. Nothing of the stage may be merged into `main` before Kenneth has accepted them. No further work on observability is authorized. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoints A, B and C of stage 03.2B.5 are accepted but not merged. The **design** of checkpoint D, Local Activity View, is authorized; its implementation is not. Nothing of the stage may be merged into `main` before checkpoint D has been implemented, reviewed and accepted. No live inference by Claude.

@@ -1,6 +1,6 @@
 # ADR 0006: optional export of request records to LangSmith
 
-Status: proposed, 2026-12-28. The integration was requested by Kenneth Pouncey for checkpoint 03.2B.5C. It is implemented, and Kenneth demonstrated it live on the same day. ChatGPT's independent static source-code review found the architecture sound; its [findings](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c) are corrected. It becomes accepted when Kenneth accepts the checkpoint.
+Status: accepted by Kenneth Pouncey, 2026-12-28, for checkpoint 03.2B.5C. It is implemented, and Kenneth demonstrated it live on the same day. ChatGPT's independent static source-code review found the architecture sound; its [findings](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c) are corrected.
 
 ## Context
 
