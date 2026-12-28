@@ -14,10 +14,10 @@ ok      synthesis, refused (422): no trace
 ok      synthesis, damaged reference voice: no trace
 ok      synthesis, abandoned before the answer: no trace
 ok      synthesis, abandoned within the answer: no trace
-ok      Searched: 5056 new bytes in stt.log
-ok      Searched: 1080 new bytes in tts.log
+ok      Searched: 1920 new bytes in tts.log
+ok      Searched: 7312 new bytes in stt.log
         Searched: new files in data
         Searched: new files in /private/tmp
         Searched: new files in tmp
-Not covered: failures inside the models, memory, swap, backups, other computers.
-At least one check FAILED.
+Not covered: failures inside the models, memory, swap, backups, other computers, and files of the services in other folders.
+At least one check FAILED. The gate stays closed.

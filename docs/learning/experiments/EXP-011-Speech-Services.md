@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, 04.2b
-- **Status:** **Incomplete.** All experiments passed [from the page](#from-the-page). The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) has only preliminary results, and has to be repeated. **The privacy gate is not confirmed**
+- **Status:** **Incomplete.** All experiments passed [from the page](#from-the-page). The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) found nothing with copies of the corrected versions, and has to be repeated with the services that will be used. **The privacy gate is not confirmed**
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Nobody has judged the voice yet
 - **Evidence:** [`benchmark.py`](EXP-011/benchmark.py), its [trial round](EXP-011/trial.jsonl), the 21 results that Kenneth saved [from the page](EXP-011/page/), and the privacy check with the [corrected](EXP-011/privacy-check-corrected-servers.txt) and the [old](EXP-011/privacy-check-old-servers.txt) servers
 
@@ -37,7 +37,7 @@ It records the revision of Nexus, the checksums of servers, samples and voice, t
 
 Every row has 10 repetitions, as the [protocol](../../specifications/milestone-04-speech-services.md#8-benchmarks) requires, also the reply of 1000 characters.
 
-**What counts as measured under load:** Ollama must generate before the request, during it, and still after it, without a pause of more than 2 s. Otherwise the value is written as `invalid` with its reason, is left out of the summary, and is measured again, at most three times. If Ollama does not generate at all, the benchmark ends, and the summary says `INCOMPLETE`.
+**What counts as measured under load:** Ollama must generate before the request, during it, and still after it, without a pause of more than 2 s. Otherwise the value is written as `invalid` with its reason, is left out of the summary, and is measured again, at most three times. In a short try with the real services, the longest pause was 0.18 s. If Ollama does not generate at all, the benchmark ends, and the summary says `INCOMPLETE`.
 
 **What counts as a delay of the event loop:** also blocking before the first suspension of the work, and directly before its end. The version of the benchmark at `df50820` missed both, so **its values for the event loop, also those of the trial below, are lower limits.**
 
@@ -104,12 +104,12 @@ Kenneth ran every sample and every sentence once in the Lab, with the services t
 
 `scripts/speech_privacy_check.py` sent a sentence with rare words, defective requests and abandoned ones. After each, it searched the output of both services, new files in the temporary folders, `data/`, and the log of Nexus at `DEBUG`, for the words, the recording, and the reference voice with its text.
 
-**These results come from the first version of the check and are preliminary.** After each request it waited a fixed time, and it only named what it could not search. The present version fails in these cases:
+**The corrected servers were checked again with the present version of the check, as copies on loopback. The old servers were only checked with the first version,** which waited a fixed time and only named what it could not search. The present version fails in these cases:
 
 - Something could not be searched: a folder or file that cannot be read, a file above 200 MB, output that was shortened or replaced, output that also goes elsewhere or through a buffer, or an unknown temporary folder.
 - A request may be unfinished: the services must have used no processor time for 3 s. For an abandoned request, they must also have worked on it before, and then complete another request.
 
-**Processor time is evidence from outside and no proof.** The check has to be repeated, best with the services that will be used.
+**Processor time is evidence from outside and no proof.** The check has to be repeated with the services that will be used.
 
 | Request | Corrected servers | Old servers |
 |---|---|---|
@@ -127,11 +127,11 @@ Kenneth ran every sample and every sentence once in the Lab, with the services t
 
 | # | Item | State |
 |---|---|---|
-| 1 | Whisper logs no transcript | Preliminary for the version on disk. Review and commit are open |
-| 2 | TTS logs no text | Preliminary, and only from outside, for the version on disk. Review and commit are open |
+| 1 | Whisper logs no transcript | Shown for the version on disk. Review and commit are open |
+| 2 | TTS logs no text | Shown only from outside, for the version on disk. Review and commit are open |
 | 3 | Recordings of the past | `/tmp/talkwithme-last.weba` still exists |
 | 4, 5 | Local access only | **Open** for all three services |
-| 6 | A test phrase leaves no trace | **Open.** Preliminary for the copies. To be repeated with the corrected check and the services that will be used |
+| 6 | A test phrase leaves no trace | **Open.** Shown for the copies. To be repeated with the services that will be used |
 
 **Nothing here opens the gate.** Kenneth confirms each item.
 
