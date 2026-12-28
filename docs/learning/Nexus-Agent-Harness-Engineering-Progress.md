@@ -1,6 +1,6 @@
 # Agent harness engineering — study progress
 
-**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1 was added afterwards, to sections 1, 6, 9, 10 and 11. Its part 04.1a is accepted; 04.1b, the Lab page, was reviewed and **awaits the follow-up review** of two corrections. Neither changes a maturity.
+**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1, device audio and the Lab, was added afterwards to sections 1, 6, 9, 10, 11 and 13. It was **accepted and closed on 2026-12-28**, at `1631f5f`. It raises no maturity: the voice pipeline does not exist yet.
 
 It connects what we study with what Nexus really does. It is **not the product roadmap**: priorities are in the [Milestone 03 specification](../specifications/milestone-03-inference.md#5-checkpoint-plan), and postponed work is in the [register](../roadmap/deferred-work.md). If they disagree with this document, they apply.
 
@@ -39,7 +39,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 | 10 | [Observability](#10-observability) | Validated within its approved scope | Stages for voice |
 | 11 | [Evaluation](#11-evaluation) | **Pending**; only experiments | 03.6, after voice |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not scheduled |
-| 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Specification |
+| 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Speech services (04.2), design in review |
 
 **In one sentence:** Nexus has a sound engine for one pass, which either executes one skill or asks one model. It is not yet an agent that decides, acts and observes repeatedly.
 
@@ -96,7 +96,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Nexus:** leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py), admission in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py), and [supervisor.py](../../src/hic_svnt_nexus/core/supervisor.py). Time-limited loans of a device, in [session.py](../../src/hic_svnt_nexus/devices/wyoming/session.py) and [loan.py](../../src/hic_svnt_nexus/devices/wyoming/loan.py).
 - **Study:** **[Teachable Moment 08: ownership, borrowing and leasing](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md)**; [EXP-002](experiments/EXP-002-Local-Inference-Concurrency-and-Mixed-Workloads.md), [EXP-006](experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md), [EXP-007](experiments/EXP-007-Cancellation-and-Timeout-Recovery.md), [EXP-010](experiments/EXP-010-Device-Audio.md); ADRs [0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and [0007](../adr/0007-lending-devices-to-experiments.md).
 - **Evidence:** `test_ollama_limits.py`, `test_conversations.py`, `test_device_loan.py`, `test_lab_api.py`, and [four overlapping live runs](Nexus-Teachable-Moment-07-Observability.md#overlap-calculated-from-the-records).
-- **Remaining:** follow-up review of 04.1b; [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
+- **Remaining:** [issues #5, #6 and #7](../roadmap/deferred-work.md#follow-up-investigations). Whether the GPU computes answers simultaneously is unknown.
 
 ## 7. Context management
 
@@ -156,10 +156,10 @@ It connects what we study with what Nexus really does. It is **not the product r
 
 - **Principle:** voice is another way into the same harness, not a second harness.
 - **Sources:** unverified; no lesson or chapter about voice is known.
-- **Nexus:** the link to a device is validated: [devices/wyoming/](../../src/hic_svnt_nexus/devices/wyoming/) connects, reconnects, and measures and discards audio. **Speech recognition, synthesis and the path to the harness do not exist.** The modules in `voice/`, `inference/stt/` and `inference/tts/` are empty.
-- **Study:** [Milestone 01 validation](../specifications/milestone-01-validation.md).
+- **Nexus:** the link to a device is validated: [devices/wyoming/](../../src/hic_svnt_nexus/devices/wyoming/) connects, reconnects, plays sounds, matches their acknowledgements and recovers. Audio of the microphone is measured and discarded. The [Lab](../../src/hic_svnt_nexus/lab/README.md) exercises all of it. **Speech recognition, synthesis and the path to the harness do not exist.** The modules in `voice/`, `inference/stt/` and `inference/tts/` are empty.
+- **Study:** [Milestone 01 validation](../specifications/milestone-01-validation.md); [EXP-010](experiments/EXP-010-Device-Audio.md), on turn-taking and acknowledgement; [EXP-009](experiments/EXP-009-Voice-Design-Measurements.md), on the speech services.
 - **Evidence:** `test_wyoming_*.py`, and a physical Donkey in Milestones [01](../specifications/milestone-01-validation.md) and [02](../specifications/milestone-02-validation.md).
-- **Remaining:** **next**, with its own specification; see the [handoff](../handoffs/milestone03-observability.md#what-comes-after-it) and [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3).
+- **Remaining:** speech services (04.2, [design](../specifications/milestone-04-speech-services.md) in review), conversation (04.3), and records (04.4), all in the [specification](../specifications/milestone-04-voice.md#11-checkpoints); also [issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3).
 
 ## Maintaining this document
 

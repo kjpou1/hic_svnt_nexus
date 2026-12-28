@@ -14,7 +14,7 @@ It is for engineering and learning. It is **not** part of answering a request, a
 | Checkpoint | Adds |
 |---|---|
 | **04.1** | Connection, capture, playback, interruption, acknowledgement and recovery of a device |
-| 04.2 | STT and TTS on their own, with their times |
+| 04.2 | STT and TTS on their own, with their times. [Designed](milestone-04-speech-services.md#7-experiments-in-the-lab), awaiting review |
 | 04.3 | Speech detection, endpointing and the voice pipeline |
 | [D10](../roadmap/deferred-work.md#d10-second-speech-detector-and-comparison) | WebRTC against Silero, also on the Raspberry Pi |
 
@@ -276,32 +276,32 @@ Applied together with the approval of this document:
 
 ### Automated, with the simulated device
 
-- [ ] Each experiment passes, and fails with the right code.
-- [ ] An interrupted reply gives `cut`; a missing, repeated or stale acknowledgement gives `out_of_step`. No event claims that a sound was heard.
-- [ ] **After the release, the device is refused** to a second experiment until the boundary has passed. The recovery completes although the experiment was cancelled and its task has ended, also if the first attempts fail.
-- [ ] **The deadline ends the loan** while the experiment is suspended: with a client that stops reading, and with one that reads slowly.
-- [ ] A cancellation between the claim and the first event releases the device (04.1b: over a real connection).
-- [ ] The buffer of messages never exceeds its limit, and an overflow ends the loan.
-- [ ] A second experiment is refused. **Every row of the table about [release](#release-on-every-path)** except the last leaves the device free and behaving as before, also with a cancellation during the release.
-- [ ] Without experiments, the device receives the same messages as at the baseline.
-- [ ] Script and route yield the same events for the same simulated device.
-- [ ] `borrowed` is true exactly while a device is borrowed, and both places in the frontend show it.
-- [ ] After a graceful shutdown during an experiment, the log contains "Runtime stopped". If a task ignores cancellation, it contains the error that names it, and not "Runtime stopped".
-- [ ] 403, 404, 409, 415 and 422; a missing or other content type, a foreign `Origin`, and a cross-site request; no audio in any event or log line.
-- [ ] [`lab/README.md`](../../src/hic_svnt_nexus/lab/README.md) explains purpose, boundaries, ownership, use and extension of the Lab. Each later checkpoint updates it, and it calls nothing available that is not implemented.
-- [ ] `lab/` does not import `harness/`, and nothing but the route and scripts imports `lab/`.
-- [ ] Browser tests: start, action, result, stop, unknown result, both themes, narrow layout, keyboard.
-- [ ] The criteria of 04.1 in the Milestone 04 specification stay unchanged.
+- [x] Each experiment passes, and fails with the right code.
+- [x] An interrupted reply gives `cut`; a missing, repeated or stale acknowledgement gives `out_of_step`. No event claims that a sound was heard.
+- [x] **After the release, the device is refused** to a second experiment until the boundary has passed. The recovery completes although the experiment was cancelled and its task has ended, also if the first attempts fail.
+- [x] **The deadline ends the loan** while the experiment is suspended: with a client that stops reading, and with one that reads slowly.
+- [x] A cancellation between the claim and the first event releases the device (04.1b: over a real connection).
+- [x] The buffer of messages never exceeds its limit, and an overflow ends the loan.
+- [x] A second experiment is refused. **Every row of the table about [release](#release-on-every-path)** except the last leaves the device free and behaving as before, also with a cancellation during the release.
+- [x] Without experiments, the device receives the same messages as at the baseline.
+- [x] Script and route yield the same events for the same simulated device.
+- [x] `borrowed` is true exactly while a device is borrowed, and both places in the frontend show it.
+- [x] After a graceful shutdown during an experiment, the log contains "Runtime stopped". If a task ignores cancellation, it contains the error that names it, and not "Runtime stopped".
+- [x] 403, 404, 409, 415 and 422; a missing or other content type, a foreign `Origin`, and a cross-site request; no audio in any event or log line.
+- [x] [`lab/README.md`](../../src/hic_svnt_nexus/lab/README.md) explains purpose, boundaries, ownership, use and extension of the Lab. Each later checkpoint updates it, and it calls nothing available that is not implemented.
+- [x] `lab/` does not import `harness/`, and nothing but the route and scripts imports `lab/`.
+- [x] Browser tests: start, action, result, stop, unknown result, both themes, narrow layout, keyboard.
+- [x] The criteria of 04.1 in the Milestone 04 specification stay unchanged.
 
 ### Physical, with the Donkey
 
-- [ ] All five experiments pass from the page, and at least playback and recovery from the terminal.
-- [ ] A person confirms that the sounds were heard, that the interruption was immediate, and that the sound after a recovery was complete.
-- [ ] *Stop* during a sound, and closing the browser: the next wake word works.
-- [ ] The chat answers during an experiment.
-- [ ] While an experiment runs, a wake word reaches only the experiment, and another browser tab shows the ownership.
-- [ ] The process **of Nexus** is killed during a sound that the page started. (04.1a showed this for the script only.) After the next start, the device becomes ready and the next sound is played.
-- [ ] The results are added to EXP-010.
+- [x] All five experiments pass from the page, and at least playback and recovery from the terminal.
+- [x] A person confirms that the sounds were heard, that the interruption was immediate, and that the sound after a recovery was complete.
+- [x] *Stop* during a sound, and closing the browser: the next wake word works.
+- [x] The chat answers during an experiment.
+- [x] While an experiment runs, a wake word reaches only the experiment, and another browser tab shows the ownership.
+- [x] The process **of Nexus** is killed during a sound that the page started. (04.1a showed this for the script only.) After the next start, the device becomes ready and the next sound is played.
+- [x] The results are added to EXP-010.
 
 The Raspberry Pi is not part of 04.1.
 
@@ -314,7 +314,7 @@ The Raspberry Pi is not part of 04.1.
 
 04.1b begins after the review of 04.1a. Checkpoint 04.1 is complete with both.
 
-**State, 2026-12-28:** 04.1a is accepted. 04.1b is implemented. Its independent review approved the architecture, the frontend, the streaming and the restrictions of access, and asked for two corrections, which are included and await the follow-up review. Of the physical criteria, capture and interruption **from the page**, and listening to sounds that the page started, still need a person. [EXP-010, part F](../learning/experiments/EXP-010-Device-Audio.md#8-part-f-a-complete-nexus-with-the-lab-page) has the others.
+**State, 2026-12-28: checkpoint 04.1 is closed.** 04.1a was accepted before. The follow-up review of 04.1b, at `1631f5f`, found both corrections resolved. The physical criteria are confirmed in EXP-010: [part F](../learning/experiments/EXP-010-Device-Audio.md#8-part-f-a-complete-nexus-with-the-lab-page) without a person, and [part G](../learning/experiments/EXP-010-Device-Audio.md#9-part-g-the-page-with-a-person) with Kenneth. Killing a Nexus that has voice enabled is left for 04.3, and access from other computers for the deployment on the Raspberry Pi.
 
 What 04.1b defined more precisely than this document:
 

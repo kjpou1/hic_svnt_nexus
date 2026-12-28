@@ -25,7 +25,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | **Mandatory before Nexus is deployed on the Raspberry Pi;** does not block local voice |
 | [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; a minimal local view is delivered with checkpoint 03.2B.5D, the rest stays deferred |
 | [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
-| [D11. Experiment Lab](#d11-experiment-lab) | Resumed with checkpoint 04.1; later parts deferred |
+| [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -225,7 +225,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 ## D11. Experiment Lab
 
 - **Status:** **resumed on 2026-12-28** as a permanent part of the frontend, within Milestone 04; see its [specification](../specifications/experiment-lab.md). Kenneth had first recorded it as a separate proposal.
-- **In progress:** experiments with a device (checkpoint 04.1). Speech services (04.2), the voice pipeline (04.3) and the comparison of detectors (D10) add their own sections to the specification.
+- **Delivered and accepted on 2026-12-28:** experiments with a device (checkpoint 04.1). Speech services (04.2), the voice pipeline (04.3) and the comparison of detectors (D10) add their own sections to the specification.
 - **Still deferred:** benchmarks of inference, evaluation of routing, experiments with context management, and evaluation of agents. No work on them is authorized.
 - **Not a replacement** for the evaluation harness (D3): an experiment shows how something behaves, and an evaluation judges it repeatedly.
 

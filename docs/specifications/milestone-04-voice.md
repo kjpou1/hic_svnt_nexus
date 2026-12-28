@@ -1,6 +1,6 @@
 # Milestone 04: voice conversation with a Donkey
 
-**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. Checkpoint 04.1a is accepted, and 04.1b is implemented and awaits review; everything else is not implemented.
+**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Checkpoint 04.1 is closed.** The [detailed design of 04.2](milestone-04-speech-services.md) awaits its independent review. Nothing after 04.1 is implemented.
 **Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
 
 ## 1. Goal
@@ -544,16 +544,20 @@ Voice requests, bounded queue, playback, acknowledgements and recovery, and the 
 
 Two commits, reviewed separately: **04.1a**, the device audio runtime with the experiments and their script, and **04.1b**, the route and the page of the Lab. The criteria below belong to 04.1a; those of the Lab are in [its specification](experiment-lab.md#10-acceptance).
 
-- [ ] On the Donkey, a wake word is answered with a test sound, through an experiment of the Lab.
-- [ ] A wake word during a long sound cuts it and starts a new request. The time of each message is recorded.
-- [ ] An empty `transcript` closes the microphone.
-- [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback (the Lab script was killed in 04.1a, and a complete Nexus in 04.1b). Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
-- [ ] Heartbeats continue while 60 s of audio are sent.
-- [ ] Automated: every row of the table in section 7, among them a stale acknowledgement from the last connection, and one repeated during the next playback; no error reaches a second playback; the state stays a single place.
-- [ ] Automated: full queue, by size and by number of pieces; an obsolete request sends nothing, also if it was waiting to send; `audio-stop` after every `audio-start`, or the connection ends and the next one sends it.
-- [ ] With voice disabled, the device behaves as before.
+**Closed on 2026-12-28,** with the code at `1631f5f`, after independent reviews of both parts and the physical checks in [EXP-010](../learning/experiments/EXP-010-Device-Audio.md).
+
+- [x] On the Donkey, a wake word is answered with a test sound, through an experiment of the Lab.
+- [x] A wake word during a long sound cuts it and starts a new request. The time of each message is recorded.
+- [x] An empty `transcript` closes the microphone.
+- [x] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback (the Lab script was killed in 04.1a, and a complete Nexus in 04.1b). Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
+- [x] Heartbeats continue while 60 s of audio are sent.
+- [x] Automated: every row of the table in section 7, among them a stale acknowledgement from the last connection, and one repeated during the next playback; no error reaches a second playback; the state stays a single place.
+- [x] Automated: full queue, by size and by number of pieces; an obsolete request sends nothing, also if it was waiting to send; `audio-stop` after every `audio-start`, or the connection ends and the next one sends it.
+- [x] With voice disabled, the device behaves as before.
 
 ### Checkpoint 04.2: speech services
+
+The [detailed design](milestone-04-speech-services.md) makes this section and section 9 precise, and names where it differs from them.
 
 Contracts, both adapters, configuration, activation rules, and experiments in the Lab for each service, with their times. The script can print a transcript and write a reply on request.
 
@@ -564,7 +568,7 @@ Contracts, both adapters, configuration, activation rules, and experiments in th
 
 ### Checkpoint 04.3: conversation
 
-Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. The Lab gets speech detection, endpointing and the pipeline. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
+Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. The Lab gets speech detection, endpointing and the pipeline. **Device event history and observability of the voice pipeline** are planned here too, and need their design together with this checkpoint. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
 
 - [ ] On the Donkey: the time without a model; a general question; a follow-up that needs the previous turn; one request in each configured language.
 - [ ] In a quiet room, a wake word without a request ends quietly.
