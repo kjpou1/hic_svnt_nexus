@@ -2,9 +2,9 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, 04.2b
-- **Status:** **Incomplete.** All experiments passed [from the page](#from-the-page). The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) found nothing with copies of the corrected versions, and has to be repeated with the services that will be used. **The privacy gate is not confirmed**
-- **Operator and analysis:** Claude, on Kenneth's MacBook. Nobody has judged the voice yet
-- **Evidence:** [`benchmark.py`](EXP-011/benchmark.py), its [trial round](EXP-011/trial.jsonl), the 21 results that Kenneth saved [from the page](EXP-011/page/), and the privacy check with the [corrected](EXP-011/privacy-check-corrected-servers.txt) and the [old](EXP-011/privacy-check-old-servers.txt) servers
+- **Status:** **The benchmark is complete** and valid as a measurement of warm services, with [two qualifications](#what-this-run-does-not-show). All experiments passed [from the page](#from-the-page). **Still open:** nobody has judged the voice, and the [check of the servers' traces](#4-traces-of-requests) has to be repeated with the services that will be used. **The privacy gate is not confirmed**
+- **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran the complete benchmark. Nobody has judged the voice yet
+- **Evidence:** [`benchmark.py`](EXP-011/benchmark.py), its [complete run](EXP-011/benchmark.jsonl) and its [trial round](EXP-011/trial.jsonl), the 21 results that Kenneth saved [from the page](EXP-011/page/), and the privacy check with the [corrected](EXP-011/privacy-check-corrected-servers.txt) and the [old](EXP-011/privacy-check-old-servers.txt) servers
 
 Only fixed sentences and synthetic voices were used. No speech of a person was sent.
 
@@ -20,7 +20,7 @@ Only fixed sentences and synthetic voices were used. No speech of a person was s
 
 ## 2. Running the benchmark
 
-Takes about 16 minutes, estimated from the trial. Meanwhile, nothing else should use the GPU, above all no experiments of the Lab.
+Takes about 16 minutes. Meanwhile, nothing else should use the GPU, above all no experiments of the Lab. The complete run was started without step 2; see [its limits](#what-this-run-does-not-show).
 
 1. `config/nexus.toml` needs `[voice.stt]` and `[voice.tts]`, **with `seed = 7`.** The samples must exist: `uv run python scripts/speech_samples.py`.
 2. **Start both services again directly before,** on `127.0.0.1`, with `PYTHONUNBUFFERED=1` and their output in files. The benchmark does not need the last two, but the [privacy check](#4-traces-of-requests) does. Their first requests are measured separately.
@@ -53,7 +53,64 @@ Every row has 10 repetitions, as the [protocol](../../specifications/milestone-0
 
 Both servers were copies on loopback, started for this, and not those that Kenneth runs.
 
-## 3. The trial round
+## 3. Results
+
+### The complete run
+
+Ten rounds, run by Kenneth on 2026-12-28 with Nexus at `922b81a`, on the computer and with the models of the [setup below](#setup-of-the-trial). 272 values, none of them invalid. The longest pause of Ollama under load was 0.32 s.
+
+| Seconds until complete: median (slowest) | Idle | While Ollama generates |
+|---|---|---|
+| Recognition, 1.5 s of speech | 0.86 (1.05) | 1.57 (1.99) |
+| Recognition, 4.8 s | 0.81 (1.11) | 1.56 (1.91) |
+| Recognition, 18.5 s | 0.86 (1.25) | 2.02 (2.33) |
+| Synthesis, 26 characters | 0.78 (0.94) | 2.63 (2.84) |
+| Synthesis, 101 characters | 1.78 (1.91) | 7.36 (7.77) |
+| Synthesis, 337 characters | 4.86 (5.16) | **`timeout` in 7 of 10;** the others 18.19, 18.24 and 19.98 |
+| Synthesis, 1000 characters | 15.38 (15.89) | **`timeout` in 10 of 10** |
+
+| Seconds until the first audio: median (slowest) | Idle | While Ollama generates |
+|---|---|---|
+| 26 characters | 0.46 (0.57) | 1.23 (1.38) |
+| 101 characters | 0.47 (0.54) | 1.23 (1.49) |
+| 337 characters | 0.49 (0.60) | 1.05 (1.18), from the three that were complete |
+| 1000 characters | 0.61 (0.77) | Not known |
+
+| Other rows, idle | |
+|---|---|
+| Italian, recognition | 0.71 (0.89) short, 0.67 (0.94) medium, 0.85 (1.46) long |
+| Spanish, recognition | 0.78 (1.33) short, 0.74 (1.28) medium, 0.95 (1.09) long |
+| After an abandoned request | Recognition 1.29 (1.53) instead of 0.86, synthesis 0.80 (0.94) instead of 0.78 |
+| Longest delay of the event loop | 16 ms during synthesis, 1 ms during recognition, 5 ms without work |
+| Words | 0 errors in every recording but the long Italian one, which had 2 of 55 in all ten rounds |
+| Language | Right every time |
+| **Silence and faint noise** | **"Thank you." in all 20,** as English |
+
+**Judged by the [criteria of the protocol](../../specifications/milestone-04-speech-services.md#8-benchmarks):**
+
+| Criterion | Result |
+|---|---|
+| Idle, recognition and synthesis are complete within their limits | Passed |
+| The event loop is never blocked for more than 50 ms | Passed |
+| Every clean sentence gets the right language | Passed |
+
+**What follows:**
+
+- **The limit of 1000 characters does not fit 20 s of synthesis** when something else generates at the same time. For voice, 04.3 proposes 300, with about 100 preferred. 300 are only confirmed for an idle computer, and 100 for both.
+- The time of recognition hardly depends on the length of the speech.
+- A transcript of a recording without speech must not be trusted.
+
+### What this run does not show
+
+| | |
+|---|---|
+| **No cold start** | Both servers had been running for a long time (53 minutes and almost 5 hours) and had served other requests, although the [instructions](#2-running-the-benchmark) ask for a restart. The two values marked `first` in the evidence, 1.09 s and 1.47 s, are therefore **not** first requests after a start. All values are warm. Only the trial measured services that had just been started |
+| **Uncertain revision of the servers** | Both processes were started before the last change of their files. The evidence contains checksums of the **files**, so they do not identify the code that ran. The benchmark cannot see this |
+| Not on loopback | The servers listened on all interfaces. Only synthetic speech was sent |
+
+Kenneth decided to keep the run as qualified evidence for times, and not to repeat it. It says nothing about the privacy of the corrected servers.
+
+### The trial round
 
 **One value for each row. It shows that the benchmark works, and where to look, and is no result.**
 
@@ -76,7 +133,7 @@ Both servers were copies on loopback, started for this, and not those that Kenne
 | Language | Right for all nine |
 | **Silence and faint noise** | **"Thank you."** for both, as English |
 
-**What it suggests, and the full run has to show:**
+**What it suggested, before the complete run:**
 
 - **The limit of 1000 characters does not fit the limit of 20 s** once Ollama works at the same time. Even 337 characters nearly reached it. The specification then requires a lower limit of characters before 04.3.
 - Playing the first audio at once would hide most of that wait: it came after about 1 s, also under load.
