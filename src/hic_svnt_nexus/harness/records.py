@@ -1,0 +1,125 @@
+"""What is recorded about each request, for whoever wants to observe it.
+
+No record holds text of the conversation. Durations are in seconds and measured by
+Nexus, except for what is under ``ModelCallRecord.reported``.
+"""
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Literal, Self
+
+from hic_svnt_nexus.harness.context import ClientId, ConversationId, Outcome, RunId
+from hic_svnt_nexus.harness.events import FailureCode
+from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinished, TokenUsage
+
+RunOutcome = Literal["completed", "failed", "cancelled"]
+ModelOutcome = (
+    InferenceErrorCode | Literal["completed", "cancelled", "internal_cancellation", "defect"]
+)
+RefusalReason = Literal["invalid_request", "conversation_not_found", "conversation_busy"]
+
+
+@dataclass(frozen=True, slots=True)
+class StepRecord:
+    """Routing, or the execution of one skill."""
+
+    name: str
+    # Since the run began.
+    offset_seconds: float
+    seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class RunClock:
+    """The time base of one run: a single wall-clock time, and monotonic offsets from it."""
+
+    started_at: datetime
+    began: float
+
+    @classmethod
+    def start(cls) -> Self:
+        return cls(datetime.now(UTC), time.monotonic())
+
+    def elapsed(self) -> float:
+        return time.monotonic() - self.began
+
+    def step(self, name: str, offset: float) -> StepRecord:
+        """Record a step that began at ``offset`` and ends now."""
+        return StepRecord(name, offset, self.elapsed() - offset)
+
+
+@dataclass(frozen=True, slots=True)
+class ModelCallRecord:
+    """One invocation of a provider, however it ended."""
+
+    offset_seconds: float
+    seconds: float
+    # About the stream only: a completed one may still hold a truncated or empty answer.
+    outcome: ModelOutcome
+    # As configured; None if the provider refused before it began.
+    provider: str | None
+    model: str | None
+    # Until text arrived in Nexus, not in a browser. Includes delivery before that text.
+    first_text_seconds: float | None
+    # Time in which the consumer held an event, such as for a slow client.
+    delivery_seconds: float
+    delivery_before_first_text_seconds: float | None
+    # Pieces of text, which are not tokens.
+    text_deltas: int
+    history_turns: int
+    history_turns_sent: int
+    history_characters_sent: int
+    # Claimed by the service; None if its terminal record never arrived.
+    reported: InferenceFinished | None
+    # Whether the stream that carried the report also ended as the protocol requires.
+    # It says nothing about whether the service counted correctly.
+    report_verified: bool
+
+    @property
+    def verified_usage(self) -> TokenUsage | None:
+        """The usage to count: never the one reported by a stream that proved invalid."""
+        if self.reported is None or not self.report_verified:
+            return None
+        return self.reported.usage
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    """One run, from the claim of its conversation until all of its resources are released."""
+
+    run_id: RunId
+    conversation_id: ConversationId
+    client_id: ClientId
+    started_at: datetime
+    seconds: float
+    conversation_held_seconds: float
+    # "completed" means that the turn is part of the conversation.
+    outcome: RunOutcome
+    failure: FailureCode | None
+    response: Outcome | None
+    # The consumer asked for more after the terminal event. It proves neither that the
+    # event was sent nor that a client received it: a server may discard it silently.
+    terminal_event_consumed: bool
+    route: StepRecord | None
+    skill: StepRecord | None
+    model_call: ModelCallRecord | None
+
+
+@dataclass(frozen=True, slots=True)
+class RefusedRequest:
+    """A request that did not become a run.
+
+    The conversation is not named, because an unknown name may be any text.
+    """
+
+    client_id: ClientId
+    refused_at: datetime
+    reason: RefusalReason
+
+
+RequestRecord = RunRecord | RefusedRequest
+RunObserver = Callable[[RequestRecord], None]
+"""Called once for each request, when it has ended. It runs in the event loop, so it
+must not block. Its errors are logged and do not affect the request."""

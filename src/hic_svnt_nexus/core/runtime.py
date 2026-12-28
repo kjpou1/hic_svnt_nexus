@@ -15,6 +15,7 @@ from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
@@ -55,6 +56,7 @@ class NexusRuntime:
             max_text_length=assistant.max_message_length,
             provider=provider,
             generation=_generation_policy(settings.inference),
+            observer=log_record,
         )
         self._started_at: datetime | None = None
 

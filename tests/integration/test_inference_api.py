@@ -18,12 +18,14 @@ from fixtures.inference import Pause
 from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.satellite import device_config, eventually, running_satellite
 from fixtures.server import serving
+from fixtures.tasks import running
 from httpx import AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import BackendConfig, DeviceConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ConversationBusyError, ConversationId, Turn
+from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.inference.client import IsolatedConnections
 
 ENDLESS = 10_000_000
@@ -55,6 +57,12 @@ class Nexus:
             return None
         lease.release()
         return lease.history
+
+    def record_runs(self) -> list[RequestRecord]:
+        """Collect records from now on, instead of logging them."""
+        records: list[RequestRecord] = []
+        self.runtime.agent._observer = records.append
+        return records
 
     @property
     def open_transports(self) -> int:
@@ -153,20 +161,18 @@ async def test_busy_model_affects_neither_skills_nor_devices() -> None:
         devices = (device_config(satellite.port),)
         async with running_nexus(OllamaServer("a", pause), devices=devices) as nexus:
             first, second = await nexus.create(), await nexus.create()
-            answer = asyncio.create_task(nexus.ask(first))
-            await pause.entered.wait()
+            async with running(nexus.ask(first), pause.entered) as answer:
+                failed = (await nexus.ask(second))[-1]
+                assert (failed["type"], failed["code"]) == ("run_failed", "model_busy")
+                assert nexus.history(second) == ()
+                assert (await nexus.ask(second, "What time is it?"))[-1]["type"] == "run_completed"
+                await eventually(lambda: satellite.count("ping") >= 1)
+                pings = satellite.count("ping")
+                await eventually(lambda: satellite.count("ping") > pings)
+                assert satellite.connections == 1
 
-            failed = (await nexus.ask(second))[-1]
-            assert (failed["type"], failed["code"]) == ("run_failed", "model_busy")
-            assert nexus.history(second) == ()
-            assert (await nexus.ask(second, "What time is it?"))[-1]["type"] == "run_completed"
-            await eventually(lambda: satellite.count("ping") >= 1)
-            pings = satellite.count("ping")
-            await eventually(lambda: satellite.count("ping") > pings)
-            assert satellite.connections == 1
-
-            pause.open.set()
-            assert (await answer)[-1]["type"] == "run_completed"
+                pause.open.set()
+                assert (await answer)[-1]["type"] == "run_completed"
             assert len(nexus.ollama.requests) == 1
 
 
@@ -198,8 +204,8 @@ async def test_client_that_stops_reading_loses_its_run_before_the_commit(
             assert nexus.history(conversation) is None
             await nexus.nothing_is_held(conversation)
             assert nexus.history(conversation) == ()
+            await eventually(lambda: "result=cancelled" in caplog.text)
             assert "accepted no data for 0.3 s" in caplog.text
-            assert "result=cancelled" in caplog.text
 
             # The only place is free again, although the client is still connected.
             ollama.repeat = 1
@@ -219,7 +225,31 @@ async def test_run_stays_completed_if_the_client_does_not_accept_the_last_event(
             await eventually(lambda: "accepted no data" in caplog.text)
             await nexus.nothing_is_held(conversation)
         assert nexus.history(conversation) == (Turn("Tell me a joke", LARGE),)
-        assert "run_completed after" in caplog.text
+        await eventually(lambda: "run_completed after" in caplog.text)
+
+
+async def test_records_of_clients_that_stop_reading() -> None:
+    ollama = OllamaServer("some text ", repeat=ENDLESS)
+    async with running_nexus(ollama, send_timeout=0.5) as nexus:
+        records = nexus.record_runs()
+        # The first is closed by another task than the one that ran it; see EXP-008.
+        with nexus.connect(await nexus.create()):
+            await eventually(lambda: len(records) == 1)
+        ollama.pieces, ollama.repeat = (LARGE,), 1
+        with nexus.connect(await nexus.create()):
+            await eventually(lambda: len(records) == 2)
+        await nexus.ask(await nexus.create())
+        await eventually(lambda: len(records) == 3)
+    before, after, read = records
+    assert isinstance(before, RunRecord)
+    assert isinstance(after, RunRecord)
+    assert isinstance(read, RunRecord)
+    assert before.model_call is not None
+    assert (before.outcome, before.model_call.outcome) == ("cancelled", "cancelled")
+    assert before.model_call.delivery_seconds >= 0.4
+    assert (after.outcome, after.terminal_event_consumed) == ("completed", False)
+    assert after.conversation_held_seconds < after.seconds
+    assert (read.outcome, read.terminal_event_consumed) == ("completed", True)
 
 
 async def test_client_that_reads_slowly_gets_the_whole_answer() -> None:

@@ -24,7 +24,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
 | [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | Enhancement; lifts a temporary restriction |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
-| [T1. Unsupervised tasks in two tests](#test-maintenance) | Test maintenance |
+| [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
 ## Blockers that are not deferred
 
@@ -67,7 +67,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** local instrumentation, with its requirements unchanged. Section 8 requires it for acceptance of Milestone 03. LangSmith and richer tracing are enhancements.
 - **Reason for rescheduling:** end-to-end integration comes first. An integrated run also shows which measurements matter.
 - **Exists since 03.4A:** one log line for each model call, with the [measurements of section 6.5](../specifications/milestone-03-inference.md#measurements). It is a minimum and does not complete this item.
-- **Known gaps for 03.2B.5:**
+- **Resumed on 2026-12-28:** [checkpoint 03.2B.5A](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) adds one record for each request. It is implemented and awaits independent review. It is meant to close the gaps about completion and acceptance, and about history.
+- **Known gaps for 03.2B.5**, as found before checkpoint A:
   - Usage and service durations are unknown for calls that end without a terminal record.
   - **Completion by the provider and acceptance by the run are not distinguished** (independent review of 03.4A). Usage and timings may come from a stream that proves invalid afterwards, and `result` may be `stop` although the run fails.
   - There are only log lines: nothing collects, compares or displays them.
@@ -195,9 +196,10 @@ The live investigations of stage 03.2B.4 are concluded, but left three questions
 
 ## Test maintenance
 
-| Item | T1. Unsupervised tasks in two tests |
+| Item | T1. Unsupervised tasks in tests |
 | --- | --- |
 | **Source** | Independent review of [03.4A](../specifications/milestone-03-inference.md#closure-record-for-034a), 2026-12-28; not blocking |
+| **Status** | The two tests named below use `running()` since checkpoint 03.2B.5A. **Still open:** older tests with the same pattern, found then: four in `tests/unit/test_engine.py`, about cancellation of the consuming task, and two in `tests/integration/test_conversations_api.py`, about a busy conversation and about shutdown |
 | **Finding** | `test_conversation_is_busy_during_an_answer_and_others_are_not` in `tests/unit/test_generation.py` and `test_busy_model_affects_neither_skills_nor_devices` in `tests/integration/test_inference_api.py` call `asyncio.create_task` directly. If an assertion fails, the task may outlive its test |
 | **To do** | Use `running()` from `tests/fixtures/tasks.py`, as other tests do |
 | **Reconsider** | With the next change to these tests |

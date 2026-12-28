@@ -13,6 +13,7 @@ from hic_svnt_nexus.harness.context import (
     ConversationId,
     ConversationNotFoundError,
     InvalidRequestError,
+    RequestError,
     RunContext,
     RunRequest,
     Turn,
@@ -27,6 +28,7 @@ from hic_svnt_nexus.harness.events import (
     SkillFinished,
     SkillStarted,
 )
+from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import PhraseRouter, PhraseRule, Router
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -101,12 +103,14 @@ class Harness:
     ) -> None:
         self.skill = FakeSkill(behavior)
         self.store = InMemoryConversationStore()
+        self.records: list[RequestRecord] = []
         self.engine = AgentEngine(
             router or FakeRouter(),
             SkillRegistry([self.skill]),
             self.store,
             step_timeout=limits.get("step_timeout", 5.0),
             max_text_length=int(limits.get("max_text_length", 100)),
+            observer=self.records.append,
         )
 
     def history(self, conversation: ConversationId) -> tuple[Turn, ...]:
@@ -497,3 +501,58 @@ async def test_failed_commit_is_not_reported_as_completed() -> None:
     assert isinstance(failed, RunFailed)
     assert failed.code == "internal_error"
     assert lease.released
+
+
+# Records; those about model calls are in test_generation.py
+
+
+async def test_records_of_refused_requests() -> None:
+    harness = Harness(max_text_length=5)
+    conversation = harness.store.create()
+    for id, text in ((conversation, " "), (conversation, "too long"), ("unknown", "hello")):
+        with pytest.raises(RequestError):
+            await harness.run(ConversationId(id), text)
+    async with harness.engine.open_run(request(conversation)):
+        with pytest.raises(ConversationBusyError):
+            await harness.run(conversation, "hello")
+        refused = list(harness.records)
+    assert all(isinstance(record, RefusedRequest) for record in refused)
+    assert [record.reason for record in refused if isinstance(record, RefusedRequest)] == [
+        "invalid_request",
+        "invalid_request",
+        "conversation_not_found",
+        "conversation_busy",
+    ]
+
+
+async def test_refusal_error_from_the_consumer_is_not_a_refusal() -> None:
+    harness = Harness()
+    with pytest.raises(ConversationBusyError):
+        async with harness.engine.open_run(request(harness.store.create())):
+            raise ConversationBusyError("another request")
+    [record] = harness.records
+    assert isinstance(record, RunRecord)
+
+
+async def test_records_of_skills() -> None:
+    async def fail(context: RunContext) -> str:
+        raise RuntimeError
+
+    harness = Harness()
+    events = await harness.run(harness.store.create(), "hello")
+    await harness.run(harness.store.create(), "unsupported")
+    failing = Harness(fail)
+    await failing.run(failing.store.create(), "hello")
+    done, unsupported, failed = [*harness.records, *failing.records]
+    assert isinstance(done, RunRecord)
+    assert isinstance(unsupported, RunRecord)
+    assert isinstance(failed, RunRecord)
+
+    [finished] = [event for event in events if isinstance(event, SkillFinished)]
+    assert done.skill is not None
+    assert (done.skill.name, done.skill.seconds) == ("fake", finished.seconds)
+    assert (done.outcome, done.response, done.model_call) == ("completed", "answered", None)
+    assert (unsupported.outcome, unsupported.response) == ("completed", "unsupported")
+    assert unsupported.skill is None
+    assert (failed.outcome, failed.failure) == ("failed", "skill_failed")
+    assert failed.skill is not None

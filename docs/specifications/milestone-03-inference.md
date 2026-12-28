@@ -91,7 +91,7 @@ OpenAI Chat Completions compatibility is useful but does not guarantee identical
 | 03.1B | Raw model inference | Isolated native Ollama request and response inspection | Accepted 2026-12-27; see its closure record |
 | 03.1C | Streaming protocols | Inspect native and compatible wire formats, terminal signals, usage and errors | Accepted 2026-12-27; see its closure record |
 | 03.2A | Provider abstraction | Neutral contract, request/result types and fake provider | Accepted 2026-12-27; see its closure record |
-| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted; stage 5, telemetry, is next. See section 6.4 |
+| 03.2B | Adapter implementation | Async Ollama adapter and deterministic protocol tests, in five stages | Stages 1 to 4 accepted; stage 5, telemetry, has begun. See sections 6.4 and [6.6](#66-checkpoint-032b5a--request-records) |
 | 03.2C | Observability | Instrument the first provider; measure time to first text, duration and usage | Merged into stage 03.2B.5; not a separate checkpoint |
 | 03.3 | Model context | System prompt, roles, bounded history and output budget | Basic part in 03.4A; the rest follows as enhanced context management |
 | 03.4 | Harness integration | Optional fallback, lifecycle events, deadlines, cancellation and ownership tests | Accepted 2026-12-28 with 03.4A; see the [closure record](#closure-record-for-034a) |
@@ -482,7 +482,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Planned; rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is implemented and awaits independent review; the rest is planned. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -912,7 +912,7 @@ One log line for each model call, at the level INFO. It has no text of the conve
 - **Measured by Nexus:** `result`, `first_text_s`, `elapsed_s`, `delivery_s` (the part of it during which the consumer held an event) and `text_deltas`.
 - **Reported by the service**, once its terminal record has arrived, even if the stream then proves invalid: input, cached and output tokens, and its own durations.
 
-This is the minimum for 03.4A. It does not replace stage 03.2B.5.
+This is the minimum for 03.4A. It does not replace stage 03.2B.5, whose [first checkpoint](#66-checkpoint-032b5a--request-records) changed where these lines come from.
 
 ### Requirements before activation
 
@@ -997,6 +997,70 @@ All these criteria are met. The remaining criteria of section 8 belong to the mi
 
 **Still open:** telemetry (03.2B.5), issues #5, #6 and #7, and everything in the [register](../roadmap/deferred-work.md). Work on telemetry has not started.
 
+## 6.6 Checkpoint 03.2B.5A — Request records
+
+Implemented on 2026-12-28 and awaiting independent review. The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records in a file, and LangSmith, are later checkpoints that need their own approval.
+
+**One record for each request.** `AgentEngine` accepts an optional `observer`, a function that receives a `RunRecord` or a `RefusedRequest` when the request has ended. The types are in `harness/records.py`. The runtime passes `log_record` from `observability/log.py`, which writes the operational log. Run events, the HTTP API, the provider contract and the commit boundary are unchanged.
+
+### Ownership
+
+| Part | Created and finished by | Handed on |
+| --- | --- | --- |
+| Run | `open_run()`, from the claim of the conversation until everything is released | To the observer |
+| Routing, skill | `_execute()` | In the run's recording |
+| Model call | `ModelCall.events()`, when it ends in any way | Collected by `_execute()` |
+
+The recording and its clock are passed as arguments. A `ContextVar` would not do: with a client that stops reading, the run begins in one task and is closed by another, where resetting the variable raises `ValueError`. This was reproduced with the real engine on 2026-12-28.
+
+The observer runs in the event loop and must not block. An error that it raises is logged, and changes neither the result nor a cancellation. Without an observer, the engine writes no summaries; it still logs failures.
+
+### Three facts that are kept apart
+
+| Request | Run: `outcome` | `failure` | Model call: `outcome` | `reported` | Verified |
+| --- | --- | --- | --- | --- | --- |
+| Success | `completed` | none | `completed` | `stop` | Yes |
+| Truncated answer | `failed` | `answer_truncated` | `completed` | `length` | Yes |
+| Answer of whitespace | `failed` | `model_failed` | `completed` | `stop` | Yes |
+| Error of the provider, such as a timeout | `failed` | its code | its code | none | No |
+| Refused by the provider | `failed` | `model_busy` | `busy`, without provider and model | none | No |
+| Invalid after its terminal record | `failed` | its code | its code | present | **No** |
+| Cancelled | `cancelled` | none | `cancelled` | none, or present if cancelled during cleanup | No |
+| Events never read | `cancelled` | none | no model call | | |
+| Refused by the engine | `RefusedRequest` with its reason; there is no run | | | | |
+
+**Verified usage.** Everything the service claims is under `reported`. `report_verified` is true only if the stream also ended as the protocol requires. Measurements of usage must read `verified_usage`, which is `None` otherwise. In the log, unverified values have names of their own, such as `unverified_output_tokens`. A truncated answer counts as verified, because the service completed the stream and reported the work; to count successful runs only, look at the run's `outcome` as well. Verified does not mean that the service counted correctly.
+
+**Consumed, sent and received are different.** `terminal_event_consumed` says that the consumer asked for more after the last event. Nothing records whether the event was *sent*: Uvicorn discards data for a client that has left, without an error. Nothing can record whether a browser *received* it.
+
+### Times
+
+- One wall-clock time for each run, `started_at`. Everything else is a monotonic duration or an offset from it, so overlapping runs can be compared.
+- `first_text_seconds` ends when text arrives in Nexus. It includes `delivery_before_first_text_seconds`, because the client receives `model_started` before the service is contacted.
+- `conversation_held_seconds` ends when the conversation is free. `seconds` also includes delivery of the last event and cleanup.
+- Throughput is not recorded. Calculate it from verified output tokens and the generation time of the service. Those tokens may include some that are not visible.
+- `history_turns`, `history_turns_sent` and `history_characters_sent` show what the model was given.
+
+### Changes to the log
+
+- The logger is `hic_svnt_nexus.observability.log`. Both lines are written when the request has ended, and the duration of a run now starts when its conversation is claimed.
+- Without a report from the service, its values are left out, as before.
+- Refused requests have a line: `Request refused: conversation_busy`.
+
+### Limitations
+
+- `cancelled` does not say why: a client that left, a stalled client and a shutdown look the same. The warning about a stalled client does not name the run.
+- A request that FastAPI rejects never reaches the engine and is not recorded, such as one without `text`.
+- Nothing is recorded before the request has ended. If the process dies, its record is lost.
+- The log shows only part of a record. History, offsets and `terminal_event_consumed` have no output until records can be stored.
+- Usage is unknown for calls that end without a terminal record. The service may still have done work.
+- The admission place and the connection are not measured by themselves. By contract, both are released when the model call ends. Whether Ollama has stopped computing is unknown.
+- None of this establishes the causes of issues #5, #6 and #7.
+
+### Evidence
+
+`test_generation.py`, `test_engine.py` and `test_observability_log.py` cover every row above, overlapping runs, failing observers and the absence of conversation text. `test_inference_api.py` covers stalled clients over real sockets. Services are scripted; no model was contacted.
+
 ## 7. Later design constraints — not yet detailed contracts
 
 ### Inference and streaming
@@ -1059,4 +1123,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Stage 03.2B.5 requires explicit authorization. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is committed on `feature/observability` and awaits independent review; it is not accepted or merged. The rest of the stage requires explicit authorization. No live inference by Claude.

@@ -3,7 +3,8 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
-from contextlib import aclosing
+from datetime import UTC
+from typing import cast
 
 import pytest
 from fixtures.inference import Pause, ScriptedProvider
@@ -14,6 +15,7 @@ from hic_svnt_nexus.harness.context import (
     ClientId,
     ConversationBusyError,
     ConversationId,
+    ConversationNotFoundError,
     RunContext,
     RunId,
     RunRequest,
@@ -32,6 +34,7 @@ from hic_svnt_nexus.harness.events import (
 )
 from hic_svnt_nexus.harness.generation import GenerationPolicy, build_request, select_history
 from hic_svnt_nexus.harness.inference import (
+    CompletionReason,
     GenerationOptions,
     InferenceError,
     InferenceErrorCode,
@@ -45,9 +48,16 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
+from hic_svnt_nexus.harness.records import (
+    ModelCallRecord,
+    RequestRecord,
+    RunObserver,
+    RunRecord,
+)
 from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.harness.skill import SkillCall
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.registry import SkillRegistry
 
@@ -61,8 +71,13 @@ class Chat:
     """An engine with one conversation."""
 
     def __init__(
-        self, provider: InferenceProvider, policy: GenerationPolicy = POLICY, max_turns: int = 50
+        self,
+        provider: InferenceProvider,
+        policy: GenerationPolicy = POLICY,
+        max_turns: int = 50,
+        observer: RunObserver | None = None,
     ) -> None:
+        self.records: list[RequestRecord] = []
         self.store = InMemoryConversationStore(max_turns=max_turns)
         self.engine = AgentEngine(
             PhraseRouter(PHRASES),
@@ -70,6 +85,7 @@ class Chat:
             self.store,
             provider=provider,
             generation=policy,
+            observer=observer or self.records.append,
         )
         self.id = self.store.create()
 
@@ -77,6 +93,13 @@ class Chat:
         request = RunRequest(id or self.id, ClientId("test"), text)
         async with self.engine.open_run(request) as events:
             return [event async for event in events]
+
+    @property
+    def run_record(self) -> RunRecord:
+        """The latest record, which must be about a run."""
+        record = self.records[-1]
+        assert isinstance(record, RunRecord)
+        return record
 
     @property
     def history(self) -> tuple[Turn, ...]:
@@ -269,10 +292,11 @@ async def test_conversation_is_busy_during_an_answer_and_others_are_not() -> Non
     async with running(chat.ask(), pause.entered) as task:
         with pytest.raises(ConversationBusyError):
             await chat.ask()
-        other = asyncio.create_task(chat.ask(id=chat.store.create()))
-        pause.open.set()
-        assert isinstance((await task)[-1], RunCompleted)
-        assert isinstance((await other)[-1], RunCompleted)
+        pause.entered.clear()
+        async with running(chat.ask(id=chat.store.create()), pause.entered) as other:
+            pause.open.set()
+            assert isinstance((await task)[-1], RunCompleted)
+            assert isinstance((await other)[-1], RunCompleted)
 
 
 async def test_commit_waits_for_the_cleanup_of_the_provider() -> None:
@@ -345,74 +369,243 @@ async def test_completed_answer_stays_committed_if_its_last_event_is_not_deliver
     assert chat.history == (Turn("Hello", "a"),)
 
 
-# Measurements
+# Records
 
 
-def model_calls(caplog: pytest.LogCaptureFixture) -> list[dict[str, str]]:
-    lines = [
-        record.getMessage()
-        for record in caplog.records
-        if record.getMessage().startswith("Model call")
-    ]
-    return [dict(item.split("=") for item in line.split(": ")[1].split()) for line in lines]
+def model_call(record: RunRecord) -> ModelCallRecord:
+    assert record.model_call is not None
+    return record.model_call
 
 
-async def test_measurements_separate_deltas_from_tokens_and_hold_no_text(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.INFO)
-    finished = InferenceFinished(
+async def test_record_of_an_answer() -> None:
+    reported = InferenceFinished(
         "stop", TokenUsage(input_tokens=30, output_tokens=9), InferenceTimings(total_seconds=1.5)
     )
-    chat = Chat(ScriptedProvider(STARTED, TextDelta(SECRET), TextDelta("!"), finished))
-    await chat.ask(SECRET)
-    [call] = model_calls(caplog)
-    assert float(call.pop("first_text_s")) <= float(call.pop("elapsed_s"))
-    assert float(call.pop("delivery_s")) >= 0
-    assert call == {
-        "provider": "local",
-        "model": "small",
-        "result": "stop",
-        "text_deltas": "2",
-        "output_tokens": "9",
-        "input_tokens": "30",
-        "cached_input_tokens": "unknown",
-        "service_total_s": "1.500",
-        "service_load_s": "unknown",
-        "service_prompt_s": "unknown",
-        "service_generation_s": "unknown",
-    }
-    assert SECRET not in caplog.text
+    chat = Chat(ScriptedProvider(STARTED, TextDelta("a"), TextDelta("b"), reported))
+    [started, *_] = await chat.ask()
+    run = chat.run_record
+    assert isinstance(started, RunStarted)
+    assert (run.run_id, run.conversation_id, run.client_id) == (started.run_id, chat.id, "test")
+    assert (run.outcome, run.failure, run.response) == ("completed", None, "answered")
+    assert run.terminal_event_consumed
+    assert run.started_at.tzinfo is UTC
+    assert run.skill is None
+
+    call = model_call(run)
+    assert (call.provider, call.model, call.outcome) == ("local", "small", "completed")
+    assert call.text_deltas == 2
+    assert call.reported == reported
+    assert call.verified_usage == reported.usage
+    assert reported.usage.cached_input_tokens is None
+
+    # Every part lies within the whole.
+    assert run.route is not None
+    assert 0 <= run.route.offset_seconds
+    assert run.route.offset_seconds + run.route.seconds <= call.offset_seconds
+    assert call.offset_seconds + call.seconds <= run.conversation_held_seconds <= run.seconds
+    assert call.first_text_seconds is not None
+    assert call.delivery_before_first_text_seconds is not None
+    assert call.delivery_before_first_text_seconds <= call.first_text_seconds <= call.seconds
+    assert call.delivery_before_first_text_seconds <= call.delivery_seconds <= call.seconds
+
+
+async def test_record_counts_the_history_that_was_sent_and_left_out() -> None:
+    chat = Chat(ScriptedProvider(STARTED, TextDelta("four"), STOP))
+    for text in ("12345678", "12", "1234"):  # Turns of 12, 6 and 8 characters; 20 may be sent.
+        await chat.ask(text)
+    await chat.ask()
+    call = model_call(chat.run_record)
+    assert (call.history_turns, call.history_turns_sent) == (3, 2)
+    assert call.history_characters_sent == 14
+
+
+FINISHED = InferenceFinished("stop", TokenUsage(input_tokens=30, output_tokens=9))
+TRUNCATED = InferenceFinished("length", TokenUsage(input_tokens=30, output_tokens=7))
+ODD = InferenceFinished(cast(CompletionReason, "odd"), TokenUsage(output_tokens=7))
 
 
 @pytest.mark.parametrize(
-    ("script", "result"),
+    ("script", "failure", "outcome", "reported", "verified"),
     [
-        ([InferenceError("busy")], "busy"),
-        ([STARTED, TextDelta("a"), InferenceFinished("length")], "length"),
-        ([STARTED, TextDelta("a")], "invalid_response"),
-        ([STARTED, STOP], "stop"),
+        ([InferenceError("busy")], "model_busy", "busy", None, False),
+        ([STARTED, InferenceError("timeout")], "timeout", "timeout", None, False),
+        ([STARTED, TextDelta("a")], "model_failed", "invalid_response", None, False),
+        # Complete streams without a usable answer: the service has done the work.
+        ([STARTED, TextDelta("a"), TRUNCATED], "answer_truncated", "completed", TRUNCATED, True),
+        ([STARTED, TextDelta(" "), FINISHED], "model_failed", "completed", FINISHED, True),
+        # The report arrived, but what followed it proves the stream invalid.
+        (
+            [STARTED, FINISHED, TextDelta("a")],
+            "model_failed",
+            "invalid_response",
+            FINISHED,
+            False,
+        ),
+        # Not a reason that the contract knows, so the stream did not end as it requires.
+        ([STARTED, TextDelta("a"), ODD], "model_failed", "invalid_response", ODD, False),
+        (
+            [STARTED, FINISHED, InferenceError("unavailable")],
+            "model_unavailable",
+            "unavailable",
+            FINISHED,
+            False,
+        ),
     ],
 )
-async def test_failed_calls_are_measured_too(
-    caplog: pytest.LogCaptureFixture, script: list[InferenceEvent], result: str
+async def test_records_of_failed_runs(
+    script: list[InferenceEvent],
+    failure: FailureCode,
+    outcome: str,
+    reported: InferenceFinished | None,
+    verified: bool,
 ) -> None:
-    caplog.set_level(logging.INFO)
-    await Chat(ScriptedProvider(*script)).ask()
-    [call] = model_calls(caplog)
-    assert call["result"] == result
+    chat = Chat(ScriptedProvider(*script))
+    await chat.ask()
+    run, call = chat.run_record, model_call(chat.run_record)
+    assert (run.outcome, run.failure, run.response) == ("failed", failure, None)
+    assert run.terminal_event_consumed
+    assert (call.outcome, call.reported, call.report_verified) == (outcome, reported, verified)
+    assert call.verified_usage == (reported.usage if reported and verified else None)
+    # Refused by the provider before it began.
+    assert (call.provider is None) is (script[0] is not STARTED)
 
 
-async def test_cancelled_call_is_measured_with_the_time_of_a_slow_client(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.INFO)
+async def test_defect_of_a_provider_is_recorded() -> None:
+    class Defective:
+        async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
+            yield STARTED
+            raise LookupError("defect")
+
+    chat = Chat(Defective())
+    await chat.ask()
+    assert chat.run_record.failure == "internal_error"
+    assert model_call(chat.run_record).outcome == "defect"
+
+
+@pytest.mark.parametrize("reported", [None, FINISHED])
+async def test_record_of_a_cancelled_run(reported: InferenceFinished | None) -> None:
+    pause = Pause()
+    # With a report, the run is cancelled while the provider still cleans up.
+    script = [STARTED, TextDelta("a"), *([reported] if reported else [])]
+    chat = Chat(ScriptedProvider(*script, pause))
+    async with running(chat.ask(), pause.entered) as task:
+        assert chat.records == []
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    run, call = chat.run_record, model_call(chat.run_record)
+    assert (run.outcome, run.failure, run.response) == ("cancelled", None, None)
+    assert not run.terminal_event_consumed
+    assert (call.outcome, call.reported) == ("cancelled", reported)
+    assert not call.report_verified
+    assert call.verified_usage is None
+
+
+async def test_time_of_a_slow_client_is_recorded_when_another_task_closes_the_run() -> None:
     chat = Chat(ScriptedProvider(STARTED, TextDelta("a"), STOP))
     request = RunRequest(chat.id, ClientId("test"), "Hello")
-    async with chat.engine.open_run(request) as events, aclosing(events):
-        while not isinstance(await anext(events), AnswerDelta):
-            pass
+
+    async with chat.engine.open_run(request) as events:
+
+        async def read_until_text() -> None:
+            async for event in events:
+                if isinstance(event, AnswerDelta):
+                    return
+                await asyncio.sleep(0.02)
+
+        await asyncio.create_task(read_until_text())
         await asyncio.sleep(0.02)
-    [call] = model_calls(caplog)
-    assert call["result"] == "cancelled"
-    assert float(call["delivery_s"]) >= 0.015
+    call = model_call(chat.run_record)
+    assert call.outcome == "cancelled"
+    assert call.delivery_before_first_text_seconds is not None
+    assert call.delivery_before_first_text_seconds >= 0.015
+    assert call.delivery_seconds >= 0.03
+
+
+async def test_completed_run_whose_last_event_is_not_consumed() -> None:
+    chat = Chat(ScriptedProvider(STARTED, TextDelta("a"), STOP))
+    request = RunRequest(chat.id, ClientId("test"), "Hello")
+    async with chat.engine.open_run(request) as events:
+        while not isinstance(await anext(events), RunCompleted):
+            pass
+    assert chat.run_record.outcome == "completed"
+    assert not chat.run_record.terminal_event_consumed
+    assert model_call(chat.run_record).outcome == "completed"
+
+
+async def test_run_whose_events_are_never_read_is_recorded() -> None:
+    chat = Chat(ScriptedProvider())
+    async with chat.engine.open_run(RunRequest(chat.id, ClientId("test"), "Hello")):
+        pass
+    run = chat.run_record
+    assert run.outcome == "cancelled"
+    assert (run.route, run.skill, run.model_call) == (None, None, None)
+
+
+async def test_overlapping_runs_have_separate_records() -> None:
+    pause = Pause()
+
+    class Mixed:
+        async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
+            text = request.messages[-1].content
+            yield STARTED
+            for _ in range(len(text)):
+                yield TextDelta("a")
+            if text == "slow":
+                pause.entered.set()
+                await pause.open.wait()
+            yield InferenceFinished("stop", TokenUsage(output_tokens=len(text)))
+
+    chat = Chat(Mixed())
+    async with running(chat.ask("slow"), pause.entered) as task:
+        other = chat.store.create()
+        await chat.ask("fast one", id=other)
+        pause.open.set()
+        await task
+    fast, slow = chat.records
+    assert isinstance(fast, RunRecord)
+    assert isinstance(slow, RunRecord)
+    assert (fast.conversation_id, slow.conversation_id) == (other, chat.id)
+    assert fast.run_id != slow.run_id
+    assert (model_call(fast).text_deltas, model_call(slow).text_deltas) == (8, 4)
+    # The times show that one ran within the other.
+    assert slow.started_at <= fast.started_at
+    assert fast.seconds < slow.seconds
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_failing_observer_changes_nothing(
+    cancelled: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(record: RequestRecord) -> None:
+        raise OSError("disk full")
+
+    pause = Pause()
+    chat = Chat(ScriptedProvider(STARTED, TextDelta("a"), pause, STOP), observer=fail)
+    async with running(chat.ask(), pause.entered) as task:
+        if cancelled:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            pause.open.set()
+            assert isinstance((await task)[-1], RunCompleted)
+    assert chat.history == (() if cancelled else (Turn("Hello", "a"),))
+    with pytest.raises(ConversationNotFoundError):
+        await chat.ask(id=ConversationId("unknown"))
+    assert caplog.text.count("Observing a request failed") == 2
+
+
+async def test_no_record_holds_text(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    script = [STARTED, TextDelta(SECRET), FINISHED]
+    chat = Chat(ScriptedProvider(*script), GenerationPolicy(SECRET, 7, 1000))
+    await chat.ask(SECRET)
+    await chat.ask(SECRET)
+    with pytest.raises(ConversationNotFoundError):
+        await chat.ask(SECRET, id=ConversationId(SECRET))
+    assert len(chat.records) == 3
+    for record in chat.records:
+        log_record(record)
+        assert SECRET not in f"{record!r}"
+    assert SECRET not in caplog.text

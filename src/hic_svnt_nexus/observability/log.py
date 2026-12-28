@@ -1,0 +1,70 @@
+"""Writes a summary of each request to the operational log."""
+
+import logging
+
+from hic_svnt_nexus.harness.records import (
+    ModelCallRecord,
+    RefusedRequest,
+    RequestRecord,
+    RunOutcome,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_OUTCOMES: dict[RunOutcome, str] = {
+    "completed": "run_completed",
+    "failed": "run_failed",
+    "cancelled": "cancelled",
+}
+
+
+def log_record(record: RequestRecord) -> None:
+    """Log ``record``; a ``RunObserver``."""
+    if isinstance(record, RefusedRequest):
+        _LOGGER.info("Request refused: %s", record.reason)
+        return
+    if record.model_call is not None:
+        measurements = _measurements(record.model_call)
+        _LOGGER.info(
+            "Model call of run %s: %s",
+            record.run_id,
+            " ".join(f"{name}={_describe(value)}" for name, value in measurements.items()),
+        )
+    _LOGGER.info("Run %s: %s after %.3fs", record.run_id, _OUTCOMES[record.outcome], record.seconds)
+
+
+def _measurements(call: ModelCallRecord) -> dict[str, object]:
+    reported = call.reported
+    result = call.outcome
+    if reported is not None and call.outcome == "completed":
+        result = reported.reason
+    measured: dict[str, object] = {
+        "provider": call.provider,
+        "model": call.model,
+        "result": result,
+        "first_text_s": call.first_text_seconds,
+        "elapsed_s": call.seconds,
+        "delivery_s": call.delivery_seconds,
+        "text_deltas": call.text_deltas,
+    }
+    if reported is None:
+        return measured
+    usage, timings = reported.usage, reported.timings
+    claimed: dict[str, object] = {
+        "input_tokens": usage.input_tokens,
+        "cached_input_tokens": usage.cached_input_tokens,
+        "output_tokens": usage.output_tokens,
+        "service_total_s": timings.total_seconds,
+        "service_load_s": timings.load_seconds,
+        "service_prompt_s": timings.prompt_seconds,
+        "service_generation_s": timings.generation_seconds,
+    }
+    # Under other names, so that nobody adds them up with valid ones.
+    prefix = "" if call.report_verified else "unverified_"
+    return measured | {f"{prefix}{name}": value for name, value in claimed.items()}
+
+
+def _describe(value: object) -> str:
+    if value is None:
+        return "unknown"
+    return f"{value:.3f}" if isinstance(value, float) else str(value)

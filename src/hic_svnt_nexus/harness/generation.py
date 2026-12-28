@@ -1,15 +1,16 @@
 """Answering a request with a model: its input, its checks and its measurements."""
 
 import asyncio
-import logging
 import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
+from typing import get_args
 
 from hic_svnt_nexus.harness.context import RunContext, Turn
 from hic_svnt_nexus.harness.events import AnswerDelta, FailureCode, ModelStarted, RunFailure
 from hic_svnt_nexus.harness.inference import (
+    CompletionReason,
     GenerationOptions,
     InferenceError,
     InferenceErrorCode,
@@ -21,8 +22,7 @@ from hic_svnt_nexus.harness.inference import (
     Message,
     TextDelta,
 )
-
-_LOGGER = logging.getLogger(__name__)
+from hic_svnt_nexus.harness.records import ModelCallRecord, ModelOutcome, RunClock
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are Nexus, a personal assistant. Answer concisely, in the language of the user. "
@@ -87,10 +87,16 @@ class ModelCall:
     """One invocation of a provider for one run. Do not reuse it."""
 
     def __init__(
-        self, provider: InferenceProvider, context: RunContext, policy: GenerationPolicy
+        self,
+        provider: InferenceProvider,
+        context: RunContext,
+        policy: GenerationPolicy,
+        clock: RunClock,
     ) -> None:
         self._provider = provider
         self._run_id = context.run_id
+        self._history_turns = len(context.history)
+        self._clock = clock
         self._request = build_request(context, policy)
         self._pieces: list[str] = []
         self._started: InferenceStarted | None = None
@@ -98,6 +104,13 @@ class ModelCall:
         self._first_text_at: float | None = None
         # Time in which the consumer held an event, such as for a slow client.
         self._delivery_seconds = 0.0
+        self._delivery_before_first_text: float | None = None
+        self._record: ModelCallRecord | None = None
+
+    @property
+    def record(self) -> ModelCallRecord | None:
+        """The measurements; ``None`` until ``events`` has begun and ended."""
+        return self._record
 
     @property
     def answer(self) -> str:
@@ -111,8 +124,8 @@ class ModelCall:
         released its resources. Otherwise raises ``RunFailure``. Time limits are the
         provider's: a second one here could not tell a slow model from a slow client.
         """
-        began = time.monotonic()
-        result = "cancelled"
+        began = self._clock.elapsed()
+        outcome: ModelOutcome = "cancelled"
         try:
             async with aclosing(self._provider.stream(self._request)) as stream:
                 async for event in stream:
@@ -123,27 +136,28 @@ class ModelCall:
                             yield report
                         finally:
                             self._delivery_seconds += time.monotonic() - held
-            if self._finished is None:
+            # Types are not enforced at runtime, so the reason could be anything.
+            if self._finished is None or self._finished.reason not in get_args(CompletionReason):
                 raise InferenceError("invalid_response")
-            result = self._finished.reason
+            outcome = "completed"
             self._check_answer()
         except RunFailure:
             raise  # Complete according to the protocol, but not usable.
         except InferenceError as err:
-            result = err.code
+            outcome = err.code
             raise RunFailure(_FAILURES[err.code]) from err
         except asyncio.CancelledError as err:
             # As for skills: without a request to this task, something else was cancelled.
             task = asyncio.current_task()
             if task is None or task.cancelling():
                 raise
-            result = "internal_cancellation"
+            outcome = "internal_cancellation"
             raise RunFailure("model_failed") from err
         except Exception:
-            result = "defect"
+            outcome = "defect"
             raise
         finally:
-            self._log(result, began)
+            self._record = self._measure(outcome, began)
 
     def _accept(self, event: InferenceEvent, began: float) -> ModelStarted | AnswerDelta | None:
         """Check the position of ``event``; a provider may be defective."""
@@ -154,7 +168,8 @@ class ModelCall:
                     return ModelStarted(self._run_id, event.provider, event.model)
                 case TextDelta() if self._started is not None:
                     if self._first_text_at is None:
-                        self._first_text_at = time.monotonic() - began
+                        self._first_text_at = self._clock.elapsed() - began
+                        self._delivery_before_first_text = self._delivery_seconds
                     self._pieces.append(event.text)
                     return AnswerDelta(self._run_id, event.text)
                 case InferenceFinished() if self._started is not None:
@@ -168,43 +183,26 @@ class ModelCall:
         assert self._finished is not None
         if self._finished.reason == "length":
             raise RunFailure("answer_truncated")
-        # Types are not enforced at runtime, so the reason could be anything.
-        if self._finished.reason != "stop" or not self.answer.strip():
+        if not self.answer.strip():
             raise RunFailure("model_failed")
 
-    def _log(self, result: str, began: float) -> None:
-        """Record measurements, but never any text of the conversation."""
-        elapsed = time.monotonic() - began
-        measurements: dict[str, object] = {
-            "provider": self._started and self._started.provider,
-            "model": self._started and self._started.model,
-            "result": result,
-            # Measured here.
-            "first_text_s": self._first_text_at,
-            "elapsed_s": elapsed,
-            "delivery_s": self._delivery_seconds,
-            "text_deltas": len(self._pieces),
-        }
-        if self._finished is not None:
-            usage, timings = self._finished.usage, self._finished.timings
-            # Reported by the service.
-            measurements |= {
-                "input_tokens": usage.input_tokens,
-                "cached_input_tokens": usage.cached_input_tokens,
-                "output_tokens": usage.output_tokens,
-                "service_total_s": timings.total_seconds,
-                "service_load_s": timings.load_seconds,
-                "service_prompt_s": timings.prompt_seconds,
-                "service_generation_s": timings.generation_seconds,
-            }
-        _LOGGER.info(
-            "Model call of run %s: %s",
-            self._run_id,
-            " ".join(f"{name}={_describe(value)}" for name, value in measurements.items()),
+    def _measure(self, outcome: ModelOutcome, began: float) -> ModelCallRecord:
+        # Between the system prompt and the current message.
+        history = self._request.messages[1:-1]
+        return ModelCallRecord(
+            offset_seconds=began,
+            seconds=self._clock.elapsed() - began,
+            outcome=outcome,
+            provider=self._started and self._started.provider,
+            model=self._started and self._started.model,
+            first_text_seconds=self._first_text_at,
+            delivery_seconds=self._delivery_seconds,
+            delivery_before_first_text_seconds=self._delivery_before_first_text,
+            text_deltas=len(self._pieces),
+            history_turns=self._history_turns,
+            history_turns_sent=len(history) // 2,
+            history_characters_sent=sum(len(message.content) for message in history),
+            reported=self._finished,
+            # A report may be followed by an error, or the call cancelled before its end.
+            report_verified=outcome == "completed",
         )
-
-
-def _describe(value: object) -> str:
-    if value is None:
-        return "unknown"
-    return f"{value:.3f}" if isinstance(value, float) else str(value)

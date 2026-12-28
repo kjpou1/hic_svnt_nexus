@@ -2,14 +2,17 @@
 
 import asyncio
 import logging
-import time
 from collections.abc import AsyncGenerator, Awaitable
 from contextlib import aclosing, asynccontextmanager
 from copy import deepcopy
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from hic_svnt_nexus.harness.context import (
+    ConversationBusyError,
     ConversationLease,
+    ConversationNotFoundError,
     ConversationStore,
     InvalidRequestError,
     RunContext,
@@ -30,6 +33,16 @@ from hic_svnt_nexus.harness.events import (
 )
 from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
+from hic_svnt_nexus.harness.records import (
+    ModelCallRecord,
+    RefusalReason,
+    RefusedRequest,
+    RequestRecord,
+    RunClock,
+    RunObserver,
+    RunRecord,
+    StepRecord,
+)
 from hic_svnt_nexus.harness.router import Router
 from hic_svnt_nexus.harness.skill import SkillCall, SkillLookup, SkillResult
 
@@ -49,6 +62,50 @@ _FAILURE_MESSAGES: dict[FailureCode, str] = {
 }
 
 
+@dataclass(slots=True)
+class _Recording:
+    """What is known about one run so far.
+
+    ``open_run`` owns it and passes it on explicitly. A context variable would not do:
+    a run may begin in one task and be closed by another.
+    """
+
+    run_id: RunId
+    request: RunRequest
+    clock: RunClock = field(default_factory=RunClock.start)
+    released_after: float | None = None
+    terminal: RunCompleted | RunFailed | None = None
+    terminal_event_consumed: bool = False
+    route: StepRecord | None = None
+    skill: StepRecord | None = None
+    model_call: ModelCallRecord | None = None
+
+    def conversation_released(self) -> None:
+        if self.released_after is None:
+            self.released_after = self.clock.elapsed()
+
+    def finish(self) -> RunRecord:
+        self.conversation_released()
+        assert self.released_after is not None
+        terminal = self.terminal
+        completed = isinstance(terminal, RunCompleted)
+        return RunRecord(
+            run_id=self.run_id,
+            conversation_id=self.request.conversation_id,
+            client_id=self.request.client_id,
+            started_at=self.clock.started_at,
+            seconds=self.clock.elapsed(),
+            conversation_held_seconds=self.released_after,
+            outcome="cancelled" if terminal is None else "completed" if completed else "failed",
+            failure=terminal.code if isinstance(terminal, RunFailed) else None,
+            response=terminal.response.outcome if completed else None,
+            terminal_event_consumed=self.terminal_event_consumed,
+            route=self.route,
+            skill=self.skill,
+            model_call=self.model_call,
+        )
+
+
 class AgentEngine:
     """Runs requests: route, then execute one skill or ask the model, and respond.
 
@@ -57,6 +114,8 @@ class AgentEngine:
 
     The engine creates no tasks. A run executes in the task that consumes its
     events, and cancelling that task cancels the run.
+
+    ``observer`` receives one record for each request, after everything it used was released.
     """
 
     def __init__(
@@ -69,6 +128,7 @@ class AgentEngine:
         max_text_length: int = 4000,
         provider: InferenceProvider | None = None,
         generation: GenerationPolicy | None = None,
+        observer: RunObserver | None = None,
     ) -> None:
         self._router = router
         self._skills = skills
@@ -77,6 +137,7 @@ class AgentEngine:
         self._max_text_length = max_text_length
         self._provider = provider
         self._generation = generation or GenerationPolicy()
+        self._observer = observer
 
     @asynccontextmanager
     async def open_run(self, request: RunRequest) -> AsyncGenerator[AsyncGenerator[RunEvent]]:
@@ -85,6 +146,32 @@ class AgentEngine:
         Entering raises a ``RequestError`` if the request is refused. Leaving
         always releases the conversation, even if no event was consumed.
         """
+        try:
+            text, lease = self._admit(request)
+        except (InvalidRequestError, ConversationNotFoundError, ConversationBusyError) as err:
+            self._report(
+                RefusedRequest(request.client_id, datetime.now(UTC), _describe_refusal(err))
+            )
+            raise
+        recording = _Recording(RunId(uuid4().hex), request)
+        try:
+            context = RunContext(
+                run_id=recording.run_id,
+                conversation_id=request.conversation_id,
+                client_id=request.client_id,
+                user_id=request.user_id,
+                text=text,
+                history=lease.history,
+            )
+            async with aclosing(self._execute(context, lease, recording)) as events:
+                yield events
+        finally:
+            lease.release()
+            # Nothing here awaits, so a cancellation cannot prevent the report.
+            self._report(recording.finish())
+
+    def _admit(self, request: RunRequest) -> tuple[str, ConversationLease]:
+        """Check the message and claim its conversation."""
         text = request.text.strip()
         if not text:
             raise InvalidRequestError("the message is empty")
@@ -92,68 +179,71 @@ class AgentEngine:
             raise InvalidRequestError(
                 f"the message is longer than {self._max_text_length} characters"
             )
-        lease = self._conversations.claim(request.conversation_id)
+        return text, self._conversations.claim(request.conversation_id)
+
+    def _report(self, record: RequestRecord) -> None:
+        if self._observer is None:
+            return
         try:
-            context = RunContext(
-                run_id=RunId(uuid4().hex),
-                conversation_id=request.conversation_id,
-                client_id=request.client_id,
-                user_id=request.user_id,
-                text=text,
-                history=lease.history,
-            )
-            async with aclosing(self._execute(context, lease)) as events:
-                yield events
-        finally:
-            lease.release()
+            self._observer(record)
+        except Exception:
+            # Isolation boundary: observing a request must not change its result.
+            _LOGGER.exception("Observing a request failed")
 
     async def _execute(
-        self, context: RunContext, lease: ConversationLease
+        self, context: RunContext, lease: ConversationLease, recording: _Recording
     ) -> AsyncGenerator[RunEvent]:
-        run_id = context.run_id
-        started = time.monotonic()
-        outcome = "cancelled"
+        run_id, clock = context.run_id, recording.clock
+        yield RunStarted(run_id, context.conversation_id)
+        terminal: RunCompleted | RunFailed
         try:
-            yield RunStarted(run_id, context.conversation_id)
-            terminal: RunCompleted | RunFailed
+            began = clock.elapsed()
             try:
                 call = await self._route(context)
-                if call is None:
-                    if self._provider is None:
-                        response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
-                    else:
-                        model_call = ModelCall(self._provider, context, self._generation)
+            finally:
+                recording.route = clock.step("route", began)
+            if call is None:
+                if self._provider is None:
+                    response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
+                else:
+                    model_call = ModelCall(self._provider, context, self._generation, clock)
+                    try:
                         async with aclosing(model_call.events()) as events:
                             async for event in events:
                                 yield event
-                        # The provider has released its resources by now.
-                        response = AssistantResponse(model_call.answer, "answered")
-                else:
-                    yield SkillStarted(run_id, call.skill)
-                    skill_started = time.monotonic()
+                    finally:
+                        recording.model_call = model_call.record
+                    # The provider has released its resources by now.
+                    response = AssistantResponse(model_call.answer, "answered")
+            else:
+                yield SkillStarted(run_id, call.skill)
+                began = clock.elapsed()
+                try:
                     result = await self._execute_skill(call, context)
-                    yield SkillFinished(run_id, call.skill, time.monotonic() - skill_started)
-                    response = AssistantResponse(result.text, "answered", call.skill)
-                # Completion boundary. Nothing may await between here and the
-                # terminal event, so cancellation falls either before the
-                # commit or after the run has completed.
-                lease.commit(Turn(context.text, response.text, response.outcome))
-                terminal = RunCompleted(run_id, response)
-            except RunFailure as err:
-                # An inference error says no more than its code, which is logged already.
-                cause = None if isinstance(err.__cause__, InferenceError) else err.__cause__
-                _LOGGER.error("Run %s failed: %s", run_id, err.code, exc_info=cause)
-                terminal = RunFailed(run_id, err.code, _FAILURE_MESSAGES[err.code])
-            except Exception:
-                _LOGGER.exception("Run %s failed: internal_error", run_id)
-                terminal = RunFailed(run_id, "internal_error", _FAILURE_MESSAGES["internal_error"])
-            # Released first, so that a client may reply to the terminal event
-            # immediately without finding the conversation busy.
-            lease.release()
-            outcome = terminal.type
-            yield terminal
-        finally:
-            _LOGGER.info("Run %s: %s after %.3fs", run_id, outcome, time.monotonic() - started)
+                finally:
+                    recording.skill = clock.step(call.skill, began)
+                yield SkillFinished(run_id, call.skill, recording.skill.seconds)
+                response = AssistantResponse(result.text, "answered", call.skill)
+            # Completion boundary. Nothing may await between here and the
+            # terminal event, so cancellation falls either before the
+            # commit or after the run has completed.
+            lease.commit(Turn(context.text, response.text, response.outcome))
+            terminal = RunCompleted(run_id, response)
+        except RunFailure as err:
+            # An inference error says no more than its code, which is recorded already.
+            cause = None if isinstance(err.__cause__, InferenceError) else err.__cause__
+            _LOGGER.error("Run %s failed: %s", run_id, err.code, exc_info=cause)
+            terminal = RunFailed(run_id, err.code, _FAILURE_MESSAGES[err.code])
+        except Exception:
+            _LOGGER.exception("Run %s failed: internal_error", run_id)
+            terminal = RunFailed(run_id, "internal_error", _FAILURE_MESSAGES["internal_error"])
+        # Released first, so that a client may reply to the terminal event
+        # immediately without finding the conversation busy.
+        lease.release()
+        recording.conversation_released()
+        recording.terminal = terminal
+        yield terminal
+        recording.terminal_event_consumed = True
 
     async def _route(self, context: RunContext) -> SkillCall | None:
         return await self._limit(self._router.route(context), "internal_error")
@@ -182,3 +272,15 @@ class AgentEngine:
         except Exception as err:
             # A step may also raise a TimeoutError of its own.
             raise RunFailure("timeout" if limit.expired() else failure) from err
+
+
+def _describe_refusal(
+    error: InvalidRequestError | ConversationNotFoundError | ConversationBusyError,
+) -> RefusalReason:
+    match error:
+        case InvalidRequestError():
+            return "invalid_request"
+        case ConversationNotFoundError():
+            return "conversation_not_found"
+        case ConversationBusyError():
+            return "conversation_busy"
