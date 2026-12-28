@@ -4,15 +4,10 @@ Everything that reaches the file is checked here, because types are not enforced
 runtime: a defective provider could put any text where a name or a reason belongs.
 """
 
-import asyncio
-import contextlib
 import errno
 import json
-import logging
 import os
-import queue
 import re
-import threading
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -37,8 +32,11 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
 )
-
-_LOGGER = logging.getLogger(__name__)
+from hic_svnt_nexus.observability.background import (
+    QUEUE_SIZE,
+    STOP_TIMEOUT,
+    BackgroundWriter,
+)
 
 SCHEMA_VERSION = 1
 UNRECOGNIZED = "unrecognized"
@@ -55,8 +53,6 @@ _GENERATED_ID = re.compile(r"[0-9a-f]{32}")
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Larger integers are no counts, and not every reader of JSON can represent them.
 MAX_NUMBER = 2**53
-_QUEUE_SIZE = 1000
-_STOP_TIMEOUT = 2.0
 
 
 def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dict[str, object]:
@@ -163,6 +159,26 @@ def _number(value: object) -> int | float | None:
     return value if 0 <= value <= MAX_NUMBER else None
 
 
+def append_line(path: Path, line: bytes) -> None:
+    """Write ``line`` completely or raise ``OSError``. Only its owner may read a new file."""
+    file = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        size = os.fstat(file).st_size
+        # Ends a line that a crash left incomplete.
+        if size and os.pread(file, 1, size - 1) != b"\n":
+            line = b"\n" + line
+        written = 0
+        try:
+            written = os.write(file, line)
+        finally:
+            if 0 < written < len(line):
+                os.ftruncate(file, size)
+        if written < len(line):
+            raise OSError("the line was not written completely")
+    finally:
+        os.close(file)
+
+
 class LineSink(Protocol):
     """Where the lines go. It is used by one thread, and may block."""
 
@@ -198,21 +214,7 @@ class BoundedFile:
         # One more byte for ending a line that a crash left incomplete.
         if size and size + len(line) + 1 > self.max_bytes:
             self._rotate()
-        file = os.open(self.path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
-        try:
-            size = os.fstat(file).st_size
-            if size and os.pread(file, 1, size - 1) != b"\n":
-                line = b"\n" + line
-            written = 0
-            try:
-                written = os.write(file, line)
-            finally:
-                if 0 < written < len(line):
-                    os.ftruncate(file, size)
-            if written < len(line):
-                raise OSError("the line was not written completely")
-        finally:
-            os.close(file)
+        append_line(self.path, line)
 
     def _rotate(self) -> None:
         for number in range(self.max_files - 1, 0, -1):
@@ -224,13 +226,10 @@ class BoundedFile:
         return self.path.with_name(f"{self.path.name}.{number}") if number else self.path
 
 
-class JsonlWriter:
+class JsonlWriter(BackgroundWriter[bytes]):
     """A ``RunObserver`` that stores records without making anyone wait for the disk.
 
-    Files offer no asynchronous access, so one thread writes. It is a daemon: a disk that
-    never answers must not keep Nexus from ending. The same holds for a remote ``sink``.
-    Records that do not fit into the queue, or cannot be written, are lost, counted and
-    mentioned in the log.
+    The same holds for a remote ``sink``. See ``BackgroundWriter`` about losses.
     """
 
     def __init__(
@@ -239,100 +238,13 @@ class JsonlWriter:
         names: Collection[str],
         *,
         subject: str = "request records",
-        queue_size: int = _QUEUE_SIZE,
-        stop_timeout: float = _STOP_TIMEOUT,
+        queue_size: int = QUEUE_SIZE,
+        stop_timeout: float = STOP_TIMEOUT,
     ) -> None:
-        self._sink = sink
-        self._subject = subject
+        super().__init__(sink.append, subject, queue_size=queue_size, stop_timeout=stop_timeout)
         self._names = frozenset(names)
-        self._queue_size = queue_size
-        self._stop_timeout = stop_timeout
-        self._queue: queue.Queue[bytes | None] | None = None
-        self._thread: threading.Thread | None = None
-        self._ending = threading.Event()
-        self._dropped = 0
-
-    def start(self) -> None:
-        """Begin to store records. If no thread is available, they are lost."""
-        lines: queue.Queue[bytes | None] = queue.Queue(self._queue_size)
-        # A new one, because the thread of an earlier start may still need its own.
-        self._ending = threading.Event()
-        thread = threading.Thread(
-            target=self._write_all, args=(lines, self._ending), name=self._subject, daemon=True
-        )
-        try:
-            thread.start()
-        except RuntimeError:
-            _LOGGER.error("Storing %s is impossible: no thread is available", self._subject)
-            return
-        self._queue, self._thread = lines, thread
 
     def __call__(self, record: RequestRecord) -> None:
         """Hand over ``record`` without waiting."""
-        if self._queue is None:
-            self._drop("storage is not running")
-            return
         line = json.dumps(to_json(record, self._names, datetime.now(UTC)), allow_nan=False)
-        try:
-            self._queue.put_nowait(line.encode() + b"\n")
-        except queue.Full:
-            self._drop("too many are waiting")
-
-    async def stop(self) -> None:
-        """Store what is waiting, but give up after a time limit."""
-        lines, thread = self._queue, self._thread
-        self._queue = self._thread = None
-        if lines is None or thread is None:
-            return
-        await asyncio.to_thread(self._finish, lines, thread, self._ending)
-        if thread.is_alive():
-            _LOGGER.error("Storing %s did not end in time; some may be lost", self._subject)
-        if self._dropped:
-            _LOGGER.error("Storing %s: %d were not stored in total", self._subject, self._dropped)
-
-    def _finish(
-        self,
-        lines: queue.Queue[bytes | None],
-        thread: threading.Thread,
-        ending: threading.Event,
-    ) -> None:
-        try:
-            lines.put(None, timeout=self._stop_timeout / 2)
-        except queue.Full:
-            # The thread is stuck, and cannot be interrupted. Once it continues, it notices
-            # this after the last line. If it has continued just now, it may already wait
-            # for another line, but then there is room for the marker.
-            ending.set()
-            with contextlib.suppress(queue.Full):
-                lines.put_nowait(None)
-            return
-        thread.join(self._stop_timeout / 2)
-
-    def _drop(self, reason: str) -> None:
-        self._dropped += 1
-        # Once, because the cause may last.
-        if self._dropped == 1:
-            _LOGGER.error("Storing %s: some are being lost: %s", self._subject, reason)
-
-    def _write_all(self, lines: queue.Queue[bytes | None], ending: threading.Event) -> None:
-        """Run in the thread, until ``None`` arrives, or ``ending`` is set and nothing waits."""
-        lost = 0
-        while not (ending.is_set() and lines.empty()) and (line := lines.get()) is not None:
-            try:
-                self._sink.append(line)
-            except Exception as error:  # noqa: BLE001 -- the thread must survive anything
-                lost += 1
-                if lost == 1:
-                    code = error.errno if isinstance(error, OSError) else None
-                    _LOGGER.error(
-                        "Storing %s failed: %s%s",
-                        self._subject,
-                        type(error).__name__,
-                        f" ({os.strerror(code)})" if code else "",
-                    )
-            else:
-                if lost:
-                    _LOGGER.warning("Storing %s works again; %d were lost", self._subject, lost)
-                    lost = 0
-        if lost:
-            _LOGGER.error("Storing %s: %d could not be written", self._subject, lost)
+        self.put(line.encode() + b"\n")
