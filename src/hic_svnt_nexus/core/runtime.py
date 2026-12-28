@@ -102,8 +102,9 @@ class NexusRuntime:
 
         Call it after the runs have ended, because they need the inference client.
         """
+        stopped = False
         try:
-            await self._supervisor.stop()
+            stopped = await self._supervisor.stop()
         finally:
             try:
                 if self._inference_client is not None:
@@ -111,7 +112,11 @@ class NexusRuntime:
             finally:
                 await asyncio.gather(*(writer.stop() for writer in self._record_writers))
         self._started_at = None
-        _LOGGER.info("Runtime stopped")
+        if stopped:
+            _LOGGER.info("Runtime stopped")
+        else:
+            # It does not end itself by force, because that would hide the defect.
+            _LOGGER.error("The shutdown of the runtime is incomplete")
 
     def _observe(self, record: RequestRecord) -> None:
         try:

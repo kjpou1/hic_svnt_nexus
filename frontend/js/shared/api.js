@@ -53,6 +53,17 @@ export async function* sendMessage(conversationId, text, signal) {
   yield* readJsonLines(response.body);
 }
 
+/** Run an experiment of the Lab and yield its events. Aborting ends it. */
+export async function* runExperiment(deviceId, experiment, settings, signal) {
+  const response = await request(`/api/lab/devices/${encodeURIComponent(deviceId)}/${experiment}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+    signal,
+  });
+  yield* readJsonLines(response.body);
+}
+
 /** Yield one value per line, however the network divided the bytes. */
 export async function* readJsonLines(stream) {
   const reader = stream.getReader();

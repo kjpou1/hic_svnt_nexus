@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from hic_svnt_nexus.backend.lifespan import runtime_lifespan
-from hic_svnt_nexus.backend.routes import activity, conversations, devices, health
+from hic_svnt_nexus.backend.routes import activity, conversations, devices, health, lab
 from hic_svnt_nexus.core.config import Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 
@@ -36,6 +36,7 @@ def create_app(settings: Settings, env_file: Path | None = None) -> FastAPI:
     app.include_router(devices.router, prefix="/api")
     app.include_router(conversations.router, prefix="/api")
     app.include_router(activity.router, prefix="/api")
+    app.include_router(lab.router, prefix="/api")
 
     frontend = settings.backend.frontend_dir
     if frontend.is_dir():

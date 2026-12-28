@@ -1,0 +1,237 @@
+/* The Lab: experiments on one side, the chosen one with its last run on the other. */
+
+.lab {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.875rem;
+}
+
+.lab-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.lab-choices {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.5rem;
+}
+
+.lab-choices label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.lab-choices label:hover {
+  background: var(--hover);
+}
+
+.lab-choices label:has(:checked) {
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+.lab-choices:disabled label {
+  cursor: default;
+}
+
+.lab-choices small {
+  margin-left: auto;
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.lab input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.lab-main > .panel {
+  min-width: 0;
+  padding: 1rem;
+}
+
+.lab-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lab-heading h2 {
+  flex: 1;
+  font-size: 1.15rem;
+}
+
+.lab .quiet-button:disabled {
+  opacity: 0.45;
+  border-color: var(--border);
+  color: inherit;
+}
+
+.lab .primary:enabled {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.lab h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.lab-expected {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.1rem;
+  font-size: 0.875rem;
+  list-style: disc;
+}
+
+.lab-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.875rem;
+}
+
+.lab-options input[type="number"] {
+  width: 5rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: var(--raised);
+}
+
+.lab-heading p {
+  flex: 1;
+}
+
+#lab-availability {
+  margin-top: 0.75rem;
+}
+
+#lab-availability:empty {
+  display: none;
+}
+
+.lab-action,
+#lab-run {
+  margin-top: 0.875rem;
+}
+
+.lab-action {
+  padding: 0.875rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 1.15rem;
+  font-weight: 650;
+  background: var(--accent-soft);
+}
+
+.lab-checks {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.lab-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.lab-checks small {
+  color: var(--muted);
+}
+
+.lab .facts {
+  max-width: 34rem;
+  margin-top: 0.75rem;
+}
+
+#lab-heard {
+  margin-top: 0.75rem;
+}
+
+.lab-messages {
+  overflow-x: auto;
+  outline-offset: -2px;
+}
+
+.lab-messages table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-messages :is(th, td) {
+  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.lab-messages :is(th, td).numeric {
+  text-align: end;
+}
+
+.lab-messages th {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.lab-messages small {
+  color: var(--muted);
+}
+
+/* Beside the words in the same row. */
+.lab-messages tr[data-direction] td:first-child {
+  box-shadow: inset 3px 0 var(--direction);
+}
+
+.lab-messages [data-direction="sent"] {
+  --direction: var(--accent);
+}
+
+.lab-messages [data-direction="received"] {
+  --direction: var(--pending);
+}
+
+.lab-messages [data-direction="person"] {
+  --direction: var(--text);
+  font-weight: 600;
+}
+
+.lab-messages [data-direction="person"] td:nth-child(4) {
+  white-space: normal;
+}
+
+#lab-running {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
+@media (max-width: 70rem) {
+  .lab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

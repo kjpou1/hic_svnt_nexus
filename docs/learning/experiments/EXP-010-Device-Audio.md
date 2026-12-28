@@ -1,11 +1,11 @@
 # EXP-010 — Playback, Acknowledgement and Recovery of the Donkey
 
 - **Date:** 2026-12-28
-- **Checkpoint:** Milestone 04, 04.1a
-- **Status:** Complete within its [limitations](#8-limitations). **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
+- **Checkpoint:** Milestone 04, 04.1a; part F belongs to 04.1b
+- **Status:** Complete within its [limitations](#9-limitations). **Confirmed in a controlled test:** a wake word during the recovery boundary is recognized, shown with a red light, and starts nothing. See [part C](#5-part-c-with-a-person)
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Kenneth ran part C and listened; nobody listened to the others
-- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`
-- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt)
+- **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`. Part F used the code of 04.1b that is committed together with it
+- **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt); [`nexus_with_page.py`](EXP-010/nexus_with_page.py) with its [output](EXP-010/nexus_with_page-output.txt)
 
 ## 1. Research questions
 
@@ -40,6 +40,7 @@ uv run --frozen python docs/learning/experiments/EXP-010/shutdown_signals.py    
 uv run --frozen python docs/learning/experiments/EXP-010/with_person.py CONFIG_FILE     # C
 uv run python scripts/device_lab.py recovery DEVICE --repeat 3                          # D
 uv run --frozen python docs/learning/experiments/EXP-010/suspended_deadline.py          # E
+uv run --group browser python docs/learning/experiments/EXP-010/nexus_with_page.py HOST  # F
 ```
 
 ## 3. Part A: the protocol of the device
@@ -126,14 +127,32 @@ The limit was 0.2 s, and the reader of the generator was busy for 0.6 s.
 
 One run of a demonstration, whose outcome follows from how `asyncio` works.
 
-## 8. Limitations
+## 8. Part F: a complete Nexus with the Lab page
 
-- **Acknowledged is not heard.** Only part C has a listener.
+`nexus serve` ran as a process of its own, and a browser without a window operated the real page. **Nobody listened.**
+
+| Step | Observed |
+|---|---|
+| Connection, playback of 3 s, and recovery, from the page | All passed. Slowest heartbeat 8 ms; acknowledged 0.161 s after the end; boundary 6.15 s |
+| Another page during an experiment | Showed "In use by the Lab". A second experiment got 409, `device_busy`. The chat answered, and the device stayed borrowed |
+| *Stop*, 2 s into a tone of 10 s | Released after 0.01 s, and recovered after another 8.92 s, because the old tone went on to its end. The next sound was acknowledged normally |
+| The page closed at the same moment | Released after 0.02 s, and recovered after another 8.92 s. The next sound was acknowledged normally |
+| **The process of Nexus killed** (`SIGKILL`), 2 s into a tone of 15 s | Exit status -9, and no "Runtime stopped" in the log. The page showed "Result unknown" |
+| Nexus started again | Connected after 0.33 s. The first experiment asked for the boundary at 0.068 s, and **two old acknowledgements arrived at 12.317 s,** when the old tone had ended. One more second later, the next sound began, and was acknowledged 0.272 s after its end |
+
+**Two different processes were killed in this document.** Part D killed the script of the Lab, which contains only a device session. Part F killed a complete Nexus with its HTTP server, during a sound that its page had started. The outcome was the same, because the recovery happens at the next start and does not depend on the process that ended.
+
+Connected after 0.33 s does not mean that the device was silent: Nexus without voice prepares a connection only for an experiment. That is why the boundary belongs to the experiment here. From 04.3 on, it belongs to the start of Nexus.
+
+## 9. Limitations
+
+- **Acknowledged is not heard.** Only part C has a listener. Capture and interruption were not run from the page here, because they need a person.
 - One device, one firmware version, one network, few repetitions. The times are observations and not limits.
-- **Only the process of the Lab script was killed, and never a complete Nexus.** Both use the same session. But Nexus cannot play a sound before 04.1b, so killing it during one is **open**, and so is its start with voice enabled (04.3).
+- Nexus was killed once, and with a device that is not used for voice. Its start with voice enabled is **open** until 04.3.
+- Part F used Chromium only. The automated tests of the page use three browsers, with a simulated device.
 - Part B used a small server and not Nexus.
 
-## 9. What we learned
+## 10. What we learned
 
 - **Teachable Moment candidate: "Reading the source gives a hypothesis; the device gives the answer."** Everything measured agreed with the source. Only the measurement without the boundary showed that the problem really occurs, and when.
 - **An early acknowledgement proves nothing by itself.** A stale one looks exactly like an interruption until the real one arrives. A test of the Lab found this: the first version reported `cut`. Experiments now wait until the sound would have ended.

@@ -14,7 +14,18 @@ const sidebarSection = document.getElementById("sidebar-devices");
 const links = document.getElementById("device-links");
 const offlineCount = document.getElementById("offline-count");
 
-const stateOf = (device) => STATES[device.state] ?? [device.state, "pending"];
+/** Nexus renews a connection on purpose too. A lost one has an error since the last contact. */
+function isRecovering({ state, last_communication: contact, last_error_at: failed }) {
+  if (state !== "reconnecting" || !contact) return false;
+  return !failed || Date.parse(failed) < Date.parse(contact);
+}
+
+/** The label and tone of a device. */
+export function stateOf(device) {
+  if (device.borrowed) return ["In use by the Lab", "pending"];
+  if (isRecovering(device)) return ["Recovering", "pending"];
+  return STATES[device.state] ?? [device.state, "pending"];
+}
 const orUnknown = (value) => value ?? "Not reported";
 const yesNo = (value) => (value == null ? "Not reported" : value ? "Yes" : "No");
 const time = (value) => (value ? new Date(value).toLocaleString() : "Never");
@@ -73,7 +84,7 @@ function renderCard(device) {
   root.id = `device-${device.id}`;
   field("name").textContent = device.name;
   setStatus(field("state"), ...stateOf(device));
-  if (device.last_error && device.state !== "connected") {
+  if (device.last_error && stateOf(device)[1] === "bad") {
     field("error").textContent = device.last_error;
     field("error").hidden = false;
   }

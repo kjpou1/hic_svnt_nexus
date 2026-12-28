@@ -1,6 +1,6 @@
 # Milestone 04: voice conversation with a Donkey
 
-**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. Checkpoint 04.1 is being implemented; everything else is not.
+**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. Checkpoint 04.1a is accepted, and 04.1b is implemented and awaits review; everything else is not implemented.
 **Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
 
 ## 1. Goal
@@ -547,7 +547,7 @@ Two commits, reviewed separately: **04.1a**, the device audio runtime with the e
 - [ ] On the Donkey, a wake word is answered with a test sound, through an experiment of the Lab.
 - [ ] A wake word during a long sound cuts it and starts a new request. The time of each message is recorded.
 - [ ] An empty `transcript` closes the microphone.
-- [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback (only the Lab script was killed in 04.1a; a complete Nexus can be tested from 04.1b on). Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
+- [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback (the Lab script was killed in 04.1a, and a complete Nexus in 04.1b). Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
 - [ ] Heartbeats continue while 60 s of audio are sent.
 - [ ] Automated: every row of the table in section 7, among them a stale acknowledgement from the last connection, and one repeated during the next playback; no error reaches a second playback; the state stays a single place.
 - [ ] Automated: full queue, by size and by number of pieces; an obsolete request sends nothing, also if it was waiting to send; `audio-stop` after every `audio-start`, or the connection ends and the next one sends it.

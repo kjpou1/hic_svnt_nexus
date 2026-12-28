@@ -4,17 +4,16 @@ A permanent place to try single parts of Nexus, and to see what really happens. 
 
 | State | What |
 |---|---|
-| **Implemented** (checkpoint 04.1a) | Five experiments with a device, and their script for the terminal |
-| **Specified, not implemented** (04.1b) | The Lab page in the frontend, and its HTTP route |
+| **Implemented** (checkpoint 04.1) | Five experiments with a device, their page in the frontend with its HTTP route, and their script for the terminal |
 | **Planned, not designed in detail** (04.2, 04.3) | Experiments with speech recognition, speech synthesis, speech detection and the voice pipeline |
-| **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); access from other computers, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
+| **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); **access from other computers**, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
 
 The [specification](../../../docs/specifications/experiment-lab.md) is authoritative. This file explains how to use and extend what exists.
 
 ## Architecture
 
 ```text
- Browser: Lab page ──> backend/routes/lab.py ──┐      (both planned, 04.1b)
+ Browser: Lab page ──> backend/routes/lab.py ──┐
                                                ├──> lab/device.py ──> DeviceManager.borrow()
  Terminal: scripts/device_lab.py ──────────────┘    experiments             │
                                                                             v
@@ -22,18 +21,20 @@ The [specification](../../../docs/specifications/experiment-lab.md) is authorita
                                                      (also used by production)
 ```
 
-- **One implementation of each experiment.** The script contains no steps of its own, and neither will the route. Both only choose an experiment and pass on its events.
+- **One implementation of each experiment.** Neither the script nor the route contains steps of its own. Both only choose an experiment and pass on its events, and the page only shows them.
 - **The real device code.** Experiments use the same session, voice requests, playback and recovery that conversations will use, so they test that code and not a copy.
 
 | File | Content |
 |---|---|
 | `device.py` | The experiments, as async generators |
 | `events.py` | What they report |
+| [`backend/routes/lab.py`](../backend/routes/lab.py) | Who may use the Lab, the settings, and the loan for the lifetime of a request |
+| [`frontend/js/lab/`](../../../frontend/js/lab/) | The page. All its texts about experiments are in `experiments.js` |
 
 ## Dependency boundaries
 
 - The Lab **never imports `harness/`**.
-- Production code **never imports the Lab**. Only the script does, and later the route.
+- Production code **never imports the Lab**. Only the script and the route do.
 - At present the Lab imports nothing from Nexus but the contracts in `devices/base.py`. It knows neither Wyoming nor HTTP.
 
 [`tests/unit/test_boundaries.py`](../../../tests/unit/test_boundaries.py) enforces all three.
@@ -60,11 +61,27 @@ with devices.borrow(device_id, MAX_LOAN_SECONDS) as device:
 
 [Teachable Moment 08](../../../docs/learning/Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md) explains how this design came about. The decisions are in [ADR 0007](../../../docs/adr/0007-lending-devices-to-experiments.md), which follows the streaming pattern of [ADR 0001](../../../docs/adr/0001-http-streaming-for-conversations.md).
 
-## Available experiments
+## Using the Lab
 
-**Stop Nexus first:** a device serves one client at a time. Run from the root of the repository, with the identifier of a device from `config/nexus.toml`:
+**While Nexus runs:** open the *Lab* page, choose an experiment and press *Start*.
+
+- The page says what to expect from the device, and asks for wake words at the right moment. During a recovery, **a red light after a wake word is expected:** the device heard it, and is not allowed to start anything.
+- *Stop*, closing and reloading the page end the experiment. Other pages of Nexus can be used meanwhile, and the chat answers.
+- Every page, also in other browser tabs, shows the device as "In use by the Lab", and then as "Recovering" until it is available again.
+- *Save result* writes the events to a file on your computer. Nexus stores nothing, and the page forgets results when it is reloaded.
+- It works only in a browser on the computer that runs Nexus.
+
+The page uses `POST /api/lab/devices/{device_id}/{experiment}`, whose answer is one JSON object per line. The [specification](../../../docs/specifications/experiment-lab.md#6-http-interface) lists its refusals.
+
+**While Nexus is stopped:** use the script. A device serves one client at a time. Run from the root of the repository, with the identifier of a device from `config/nexus.toml`:
 
     uv run python scripts/device_lab.py playback donkey-01 --seconds 3
+
+- Options: `--repeat N` and `--config FILE` for all; `--seconds` (0.2 to 60) and `--sound tone` or `silence` for `playback`.
+- The output is one JSON object per line. The log goes to the standard error stream. To keep a result, redirect the output to a file.
+- The exit status is 0 only if every repetition passed.
+
+## Available experiments
 
 | Experiment | Objective | Measures | Wake word |
 |---|---|---|---|
@@ -74,16 +91,13 @@ with devices.borrow(device_id, MAX_LOAN_SECONDS) as device:
 | `interruption` | Does the wake word cut a reply and begin a new request? | Whether it was `cut`; time until the new request | Twice |
 | `recovery` | Is the device usable after a connection lost during a sound? | Duration of the boundary, acknowledgements during it, result of the next sound | No |
 
-- Options: `--repeat N` and `--config FILE` for all; `--seconds` (0.2 to 60) and `--sound tone` or `silence` for `playback`.
-- The output is one JSON object per line. The log goes to the standard error stream. To keep a result, redirect the output to a file: the Lab stores nothing.
-- The exit status is 0 only if every repetition passed.
-
 **Results:** `passed`; `failed`, if a check did not pass; or `error` with a code, if the experiment could not be completed. Without `experiment_finished`, the result is unknown.
 
 **Limitations:**
 
 - **Acknowledged is not heard.** The device confirms that it processed the end of the audio. Only a person can say whether a sound was audible.
 - A repeated or stale acknowledgement first looks like an interruption. Experiments therefore wait until the sound would have ended before they report a result.
+- Pieces of audio without any content are not recorded. They would divide a pause in two, or look like an open microphone.
 - Faults of the device cannot be provoked from here. The simulated device covers them in tests, and the scripts of [EXP-010](../../../docs/learning/experiments/EXP-010-Device-Audio.md) on the real one.
 - One run shows how something behaved once. It is not an evaluation.
 
@@ -97,9 +111,11 @@ First extend the [specification](../../../docs/specifications/experiment-lab.md)
 4. **Use production components.** If an operation is missing, add it to their contract, and not a second implementation here.
 5. **Take times when something happens,** and not when the event is delivered.
 6. **Claim only what was observed.** A check states its observation.
-7. **List it** in `scripts/device_lab.py`, in the route once that exists, and in the table above.
+7. **List it** in `scripts/device_lab.py`, in the route, in the table above, and with its texts in `frontend/js/lab/experiments.js`. Say what the device will do, above all if that looks like a fault.
 
 **Tests**, with simulated devices ([`tests/integration/test_device_lab.py`](../../../tests/integration/test_device_lab.py)): it passes; each check can fail; each error has its code; closing it early leaves nothing behind; no content appears in events or logs.
+
+The route is tested over real connections in [`test_lab_api.py`](../../../tests/integration/test_lab_api.py), and the page in three browsers in [`tests/frontend/test_lab.py`](../../../tests/frontend/test_lab.py).
 
 **Reproducible evidence:** record a result that supports a decision as `docs/learning/experiments/EXP-NNN-Title.md`, with the exact commands, the revision, the versions of Nexus and the device, the settings, the unedited output, and the limitations. State what a person observed separately from what was measured.
 

@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-28  
 **Milestone:** 04 — Voice conversation  
-**Checkpoint:** 04.1a — Device audio runtime  
-**Status:** Describes the implementation of 04.1a. The first independent source-code review approved the architecture and asked for corrections; they are included here, and **await the follow-up review**. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
+**Checkpoint:** 04.1a — Device audio runtime; evidence over HTTP from 04.1b  
+**Status:** Describes the implementation of 04.1a, accepted after two independent source-code reviews. What 04.1b added to sections 9 and 10 **awaits review**. [ADR 0007](../adr/0007-lending-devices-to-experiments.md) holds the decisions, and the [Experiment Lab specification](../specifications/experiment-lab.md#4-shared-interface-and-ownership) the rules. Both are authoritative; this note explains the reasons.
 
 **Kind of evidence:** automated tests with a simulated device, a small program without Nexus, and runs on the physical Donkey, some with a listener, among them a controlled test of a wake word during the recovery; see [EXP-010](experiments/EXP-010-Device-Audio.md).
 
@@ -284,7 +284,7 @@ Release is a decision, and takes no time. Availability is a fact about the outsi
 
 No cleanup can be promised for the second case. The design therefore does not need it: a loan is never stored, so it cannot be left behind, and **the next loan assumes nothing about the state of the device.** On the Donkey, **the script of the Lab** was killed during a tone of 10 s and started again. It waited for the end of the old tone, and the next one was acknowledged normally.
 
-**A complete Nexus process was not killed during a sound.** It cannot play one yet: that needs the route of the Lab (04.1b) or the voice pipeline (04.3). The session is the same code, but its start within Nexus is not covered by this evidence.
+**The same with a complete Nexus** (04.1b): its process was killed during a tone of 15 s that the Lab page had started. After the next start, two old acknowledgements arrived, 12.2 s after the question of the boundary, and the next sound was acknowledged normally. These are two separate experiments with two different programs ([EXP-010, parts D and F](experiments/EXP-010-Device-Audio.md)).
 
 The end of a process also proves nothing: after `SIGTERM`, the exit status was the same whether a task had cleaned up or not.
 
@@ -308,7 +308,14 @@ In [`test_device_loan.py`](../../tests/integration/test_device_loan.py), unless 
 
 The tests of fencing hold the send lock on purpose, so the order of events is fixed and does not depend on timing. Removing each check made at least one of them fail.
 
-They do not show what a real HTTP client causes, because the route of the Lab does not exist yet (04.1b). The slow reader is simulated by not asking for events.
+In these tests, the slow reader is simulated by not asking for events. **With real HTTP connections** (04.1b), in [`test_lab_api.py`](../../tests/integration/test_lab_api.py):
+
+| Claim | Test |
+|---|---|
+| **The deadline holds for a client that reads slowly,** and never exceeds `send_timeout` | `test_deadline_holds_for_a_client_that_reads_slowly` |
+| A client that stops reading loses the device | `test_client_that_stops_reading_loses_the_device` |
+| Released, although the experiment never began and could not clean up | `test_cancellation_between_the_claim_and_the_first_event` |
+| Refused before the status is sent, also while recovering | `test_busy_and_recovering_devices_are_refused` |
 
 ## 11. Where these ideas come from
 

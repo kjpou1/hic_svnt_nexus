@@ -66,7 +66,7 @@ cp config/nexus.example.toml config/nexus.toml   # then describe your devices
 uv run nexus serve
 ```
 
-Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, and the Activity page shows recent requests. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, the Activity page shows recent requests, and the [Lab page](src/hic_svnt_nexus/lab/README.md) runs experiments with a device. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
 
 To ask a question from the command line:
 

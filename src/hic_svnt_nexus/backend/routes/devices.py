@@ -58,6 +58,8 @@ class DeviceResponse(BaseModel):
     last_error: str | None
     last_error_at: datetime | None
     audio: AudioResponse
+    borrowed: bool
+    """Whether an experiment of the Lab has the device for itself."""
 
     @classmethod
     def from_status(cls, status: DeviceStatus) -> Self:
@@ -78,6 +80,7 @@ class DeviceResponse(BaseModel):
             last_error=status.last_error,
             last_error_at=status.last_error_at,
             audio=AudioResponse.model_validate(status.audio),
+            borrowed=status.borrowed,
         )
 
 

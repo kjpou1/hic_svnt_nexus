@@ -1,0 +1,75 @@
+# 2026-12-28 09:51, run by Claude
+
+1. The experiments that need nobody, from the page
+  Connection: Passed
+    Passed Heartbeats were answered Observed: 3
+    Ready after 1.04 s
+    Connected after 0.017 s
+    Identified after another 0.01 s
+    Slowest heartbeat 0.008 s
+  Playback: Passed
+    Passed Sound was acknowledged as complete Observed: played
+    Sent within 0.001 s
+    Acknowledged 0.161 s after its natural end
+  Recovery: Passed
+    Passed Lost sound was not counted as played Observed: unconfirmed
+    Passed Sound was acknowledged as complete Observed: played
+    Waited for earlier audio 6.154 s
+    Acknowledgements meanwhile 2
+    Sent within 0 s
+    Acknowledged 0.254 s after its natural end
+
+2. Ownership in another page, and the chat during an experiment
+  The other page shows: In use by the Lab
+  A second experiment: 409 device_busy
+  The chat answered, device borrowed: True
+  Playback: Passed
+    Passed Sound was acknowledged as complete Observed: played
+    Sent within 0.137 s
+    Acknowledged 0.171 s after its natural end
+    Slowest heartbeat 0.072 s
+
+3. Stop during a sound of 10 s
+  The page shows: Stopped
+  Released after 0.01 s
+  Recovered after another 8.92 s
+  Next sound: Passed
+    Passed Sound was acknowledged as complete Observed: played
+    Sent within 0 s
+    Acknowledged 0.173 s after its natural end
+
+4. The page is closed during a sound of 10 s
+  Released after 0.02 s
+  Recovered after another 8.92 s
+  Next sound: Passed
+    Passed Sound was acknowledged as complete Observed: played
+    Sent within 0 s
+    Acknowledged 0.423 s after its natural end
+
+5. The process of Nexus is killed during a sound of 15 s
+  Exit status -9
+  The page shows: Result unknown
+  The events ended without a result. The experiment may or may not have been completed.
+  'Runtime stopped' in the log: False
+  Started again, device connected after 0.33 s
+  Next sound, from the same page: Passed
+    Passed Sound was acknowledged as complete Observed: played
+    Sent within 0 s
+    Acknowledged 0.272 s after its natural end
+    Slowest heartbeat 0.01 s
+    0.061 |  | Nexus → device | describe asks what the device is | 
+    0.067 | +0.006 | Device → Nexus | info describes itself | 
+    0.068 | +0.001 | Nexus → device | audio-stop ends a sound | 
+    10.069 | +10.001 | Nexus → device | ping heartbeat | 
+    10.080 | +0.011 | Device → Nexus | pong answers the heartbeat | 
+    12.317 | +2.237 | Device → Nexus | played acknowledges the end of a sound | 
+    12.317 | +0.000 | Device → Nexus | played acknowledges the end of a sound | 
+    13.319 | +1.002 | Nexus → device | run-satellite allows voice requests | 
+    13.319 | +0.000 | Nexus → you | Listen: is the tone complete, without gaps? | 
+    13.330 | +0.011 | Nexus → device | audio-start begins a sound | 
+    13.330 | +0.000 | Nexus → device | audio-chunk audio | 10 pieces, 48,000 bytes
+    13.331 | +0.001 | Nexus → device | audio-stop ends a sound | 
+    14.602 | +1.271 | Device → Nexus | played acknowledges the end of a sound | 
+  'Runtime stopped' after the graceful end: True
+
+Errors in the log of Nexus: []

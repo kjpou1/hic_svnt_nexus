@@ -314,6 +314,18 @@ The Raspberry Pi is not part of 04.1.
 
 04.1b begins after the review of 04.1a. Checkpoint 04.1 is complete with both.
 
+**State, 2026-12-28:** 04.1a is accepted. 04.1b is implemented and awaits its independent review. Of the physical criteria, capture and interruption **from the page**, and listening to sounds that the page started, still need a person. [EXP-010, part F](../learning/experiments/EXP-010-Device-Audio.md#8-part-f-a-complete-nexus-with-the-lab-page) has the others.
+
+What 04.1b defined more precisely than this document:
+
+| | |
+|---|---|
+| Settings of more than 1,000 bytes | Refused with 413 |
+| "Leaving the page" | Closing or reloading it. Changing to another page of Nexus does not end an experiment, so the chat can be used meanwhile |
+| A connection that Nexus renews on purpose | Shown as "Recovering", and not as "Offline, reconnecting". The backend still reports `reconnecting`; the page sees that there was no error since the last contact |
+| A task that ignores its cancellation during the shutdown | Named after 5 s, for all supervised tasks. This was missing in 04.1a. An experiment itself belongs to its request, so Uvicorn cancels it and would report it, without its name |
+| Empty pieces of audio | Not recorded. Before, they could divide a gap in two, and let a closed microphone fail its check |
+
 ## 11. Learning
 
 | Topic of [Agent Harness Engineering](../learning/Nexus-Agent-Harness-Engineering-Progress.md) | What the Lab shows |

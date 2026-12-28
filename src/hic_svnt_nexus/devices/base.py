@@ -212,7 +212,10 @@ type VoiceRequestHandler = Callable[[VoiceRequest], None]
 
 @dataclass(frozen=True, slots=True)
 class DeviceMessage:
-    """A message on the connection, or consecutive pieces of audio."""
+    """A message on the connection, or consecutive pieces of audio.
+
+    Pieces without any audio are not recorded.
+    """
 
     sent: bool
     """Whether Nexus sent it."""

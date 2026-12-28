@@ -100,6 +100,8 @@ class Loan:
         if self._ended is not None:
             return
         now, size = time.monotonic(), len(event.payload or b"")
+        if AudioChunk.is_type(event.type) and not size:
+            return  # Would divide a pause in two, or look like an open microphone.
         last = self._messages[-1] if self._messages else None
         if last and AudioChunk.is_type(event.type) and (last.sent, last.type) == (sent, event.type):
             self._messages[-1] = replace(

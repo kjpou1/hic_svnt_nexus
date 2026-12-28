@@ -205,6 +205,36 @@ async def test_gap_is_measured_on_arrival_and_not_when_the_experiment_reads(
     assert measured(events)["largest_arrival_gap"] == pytest.approx(pause, abs=0.1)
 
 
+async def test_empty_pieces_do_not_hide_a_gap_or_look_like_an_open_microphone() -> None:
+    pause = 0.25
+
+    class SendsEmptyPieces(Person):
+        async def react(self, action: ActionNeeded) -> None:
+            if action.action != "say_wake_word":
+                return
+            await satellite.wake()
+            await satellite.send_audio(0)  # Before any audio.
+            await satellite.send_audio(0.5)
+            for _ in range(4):
+                await asyncio.sleep(pause / 4)
+                await satellite.send_audio(0)
+            await satellite.send_audio(0.5)
+            await eventually(lambda: satellite.count("transcript"))
+            for _ in range(8):  # Longer than audio may be on its way.
+                await satellite.send_audio(0)
+                await asyncio.sleep(0.02)
+
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        events = await conduct(satellite, lab.capture, SendsEmptyPieces(satellite, says=1))
+    assert result(events) == ("passed", None)
+    values = measured(events)
+    assert values["largest_arrival_gap"] == pytest.approx(pause, abs=0.08)
+    assert values["pieces_after_closing"] == 0
+    audio = [e for e in events if isinstance(e, MessageSeen) and e.message == "audio-chunk"]
+    assert sum(message.count for message in audio) == 2
+
+
 def test_arrival_gap_spans_other_messages() -> None:
     def audio(at: float, until: float, gap: float) -> DeviceMessage:
         return DeviceMessage(False, "audio-chunk", at, until, count=3, largest_gap=gap)
