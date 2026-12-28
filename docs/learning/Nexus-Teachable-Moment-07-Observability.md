@@ -273,3 +273,34 @@ Omitting or replacing the identifier would remove the first two links, but also 
 5. **Verified tokens are not a verified answer.** "Verified" means that the stream carrying the report ended as the protocol requires. All five reports here are verified, and so was the one of request 7 in section 2, whose 1,024 tokens produced no usable answer. Nobody evaluated the five answers of this session.
 6. **Useful insight does not need the conversation.** Overlap, waiting time, loading, caching and consumption all became visible without one word of text. What stays invisible is whether an answer was good. That needs an [evaluation](../roadmap/deferred-work.md#d3-evaluation-harness) with prompts made for it, not a recording of private conversations.
 7. **Token counts can become cost projections.** Input, cached input and output are counted separately, as paid services usually charge them. The same records could one day estimate what this use would cost in the cloud. Other models count tokens differently, so it would be an estimate. **Nothing calculates costs today;** see the [register](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs).
+
+## 12. Looking at our own records
+
+Checkpoint 03.2B.5D adds a page to Nexus that shows these records, without LangSmith and without the internet. It needed no new measurement:
+
+```text
+AgentEngine: one record for each request
+  ├── log             operational: what is happening now?
+  └── checked JSON line
+        ├── local file        storage: what happened?
+        │     └── Activity    local view: how did it go, and what overlapped?
+        └── LangSmith         external traces, only if enabled
+```
+
+| | Log | File | Activity page | LangSmith |
+|---|---|---|---|---|
+| Good for | Watching a running system | Keeping evidence | Finding a slow or failed request | Advanced analysis |
+| Leaves this computer | No | No | No | Yes, without text |
+
+**One instrumentation, several uses.** The page cannot disagree with the file, because it only reads it. It can also show nothing that the file does not hold, so the privacy decided in section 10 needed no second decision. When voice adds stages to a record, all four can profit from it.
+
+![Activity page in dark colors: summary, a timeline with four overlapping requests, a table, and the details of one request](images/TM07-activity-large-dark-detail.webp)
+
+*Invented records, made to show every outcome; this is not a measurement. More: [desktop, light](images/TM07-activity-desktop-light.webp), [desktop with details](images/TM07-activity-desktop-dark-detail.webp), [tablet](images/TM07-activity-tablet-light.webp), [phone](images/TM07-activity-phone-dark.webp), [details on a phone](images/TM07-activity-phone-light-detail.webp).*
+
+What building it taught:
+
+1. **A view must say what it is based on.** "Last 7 days" is what somebody asked for. How far the records reach, and whether a limit was hit, is what they got. A total without that is easily believed too much.
+2. **The scale decides what can be seen.** Four requests within 4 s are one invisible dot in a day. The timeline therefore shows one group of activity at a time.
+3. **Inactivity begins when the last request ends,** not when the last one started. Otherwise a single long answer would look like a pause.
+4. **A time limit does not stop a thread.** If the disk hangs, giving up after 2 s is not enough: a page that asks every 5 s would collect blocked threads. So there is never more than one.

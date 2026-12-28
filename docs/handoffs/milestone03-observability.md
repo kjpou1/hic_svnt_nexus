@@ -1,6 +1,6 @@
 # Handoff: Milestone 03, observability (stage 03.2B.5)
 
-Written 2026-12-28 for whoever designs checkpoint 03.2B.5D, and afterwards continues with voice. Read `AGENTS.md` first, then sections 6.6 to 6.8 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
+Written 2026-12-28 for whoever reviews checkpoint 03.2B.5D, and afterwards continues with voice. Read `AGENTS.md` first, then sections 6.6 to 6.9 of the [specification](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records), which hold the exact contracts. It continues the [handoff for text integration](milestone03-text-integration.md). **Milestone 03 is not complete.**
 
 ## Where things stand
 
@@ -9,11 +9,11 @@ Written 2026-12-28 for whoever designs checkpoint 03.2B.5D, and afterwards conti
 | 03.2B.5A | One record for each request | Accepted after independent review and one correction |
 | 03.2B.5B | Optional local file, JSON Lines | Accepted 2026-12-28 after independent review and corrections |
 | 03.2B.5C | Optional export to LangSmith (EU); isolation of all tests | Accepted 2026-12-28 after a live demonstration, independent review and corrections |
-| 03.2B.5D | Local Activity View | **Next: design authorized, implementation not** |
+| 03.2B.5D | Local Activity View | **Implemented 2026-12-28; page approved by Kenneth; awaiting independent source-code review** |
 
 Kenneth accepted B and C with the corrections in `dc1911c`; see the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5b-and-032b5c).
 
-**Do not merge yet.** The whole stage is merged into `main` after checkpoint D has been implemented, reviewed and accepted. Until then, `feature/observability` and its worktree stay active.
+**Do not merge yet.** The whole stage is merged into `main` after checkpoint D has been reviewed and accepted. Until then, `feature/observability` and its worktree stay active.
 
 ## How it fits together
 
@@ -26,6 +26,7 @@ core/runtime.py              passes each record to the destinations, and owns th
                              JsonlWriter: bounded queue and one thread for each destination
                              BoundedFile: files that replace each other
   observability/langsmith.py a second destination for the same checked lines
+observability/activity.py    reads the files back, for the Activity page
 ```
 
 ## Properties to keep
@@ -51,11 +52,12 @@ core/runtime.py              passes each record to the destinations, and owns th
 
 | Kind | Result |
 | --- | --- |
-| Automated, 2026-12-28 | Ruff and Pyright without findings; 1103 standard tests; 186 browser tests on Chromium, Firefox and WebKit |
+| Automated, 2026-12-28 | Ruff and Pyright without findings; 1154 standard tests; 234 browser tests on Chromium, Firefox and WebKit, both with checkpoint D |
 | Live, by Kenneth, 2026-12-28 | Ten requests with the log, and five with the file and LangSmith; see [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md) |
 | **Not run** | Physical devices; failures against the real LangSmith; Raspberry Pi and Linux |
 | Source-code review | Independent review by ChatGPT, 2026-12-28, up to `0de1732`: sound architecture, three findings (two P2, one P3), all [corrected](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c). It was static; the reviewer ran no tests and contacted no external service |
-| **Not repeated** | The live demonstration, after the corrections |
+| LangSmith after the corrections | Kenneth reported on 2026-12-28 that it works again with the local configuration. The demonstration with five requests was not repeated |
+| Source-code review of checkpoint D | **Outstanding** |
 
 ## Findings of the review
 
@@ -86,23 +88,24 @@ Sections [6.6](../specifications/milestone-03-inference.md#limitations), 6.7 and
 - The log does not check names delivered by a defective provider.
 - Overlapping runs say nothing about simultaneous computation on the GPU.
 
-## Next task: checkpoint 03.2B.5D — Local Activity View
+## Checkpoint 03.2B.5D — Local Activity View
 
-**Authorized by Kenneth on 2026-12-28 as a design task.** Present a design and obtain approval before any implementation. Its scope is not specified yet; only the name and the place in the order are decided. It takes up the frontend view from [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). Analysis over longer periods, a database and cost projections stay deferred there.
+**Implemented on 2026-12-28, awaiting independent source-code review.** Kenneth approved the visual design and functionality of the page on the same day; the checkpoint itself is not accepted yet. The contract, limitations and evidence are in [section 6.9](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view). Analysis over longer periods, a database and cost projections stay deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs).
 
-What the design has to respect:
+| The design left open | Decided |
+| --- | --- |
+| File, or a list in memory? | The file. Storage stays off by default, and the page explains how to enable it |
+| Storage off, files replaced, damaged lines? | Each is shown as such; damaged lines are counted |
+| Who may see it? | Only this computer, even with `--lan` |
+| Conversation identifiers? | Not needed, so not returned |
 
-- The request records are the only source, and hold no text of conversations. The frontend shows actual state, and unknown values as unknown.
-- Verified and unverified usage, and measurements of Nexus and of the service, stay apart.
-- The frontend is plain HTML, CSS and JavaScript, and uses documented APIs. There is no API for records yet.
-- Reading must not block the event loop or disturb the writer.
+Where to look:
 
-Questions for the design, not decisions:
+1. `src/hic_svnt_nexus/observability/activity.py`: limits, rotation, the single thread, totals and groups.
+2. `src/hic_svnt_nexus/backend/routes/activity.py`: who may ask.
+3. `frontend/js/activity/`: the page, its timeline, details and formats.
 
-- Where do the records come from: the file, which is off by default, or a bounded list in memory, which is empty after a restart?
-- What does the view show if storage is off, files have been replaced, or a line is damaged?
-- Who may see it? The API has no authentication, and activity reveals habits. With `--lan`, other devices could read it.
-- Does it need conversation identifiers at all?
+The scripts of the frontend moved into folders: `chat/`, `overview/`, `activity/` and `shared/`. Older handoffs name the previous paths.
 
 ## What comes after it
 

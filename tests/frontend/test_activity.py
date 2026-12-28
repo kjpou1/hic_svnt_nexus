@@ -1,0 +1,391 @@
+"""The activity page, with records from a temporary file."""
+
+import json
+import re
+from collections.abc import AsyncGenerator, Callable, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from conftest import FRONTEND
+from fixtures.records import CALL, RUN
+from fixtures.server import serving
+from playwright.async_api import Browser, Locator, Page, Route, expect
+
+from hic_svnt_nexus.backend.app import create_app
+from hic_svnt_nexus.core.config import (
+    BackendConfig,
+    JsonlConfig,
+    ObservabilityConfig,
+    Settings,
+)
+from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
+from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
+from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.observability.jsonl import to_json
+
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
+NAMES = {"local", "small", "large", "datetime"}
+REPORT = InferenceFinished("stop", TokenUsage(1200, 40, 900), InferenceTimings(2.2, 0.25, 0.1, 1.6))
+
+
+def run(name: str, start: datetime, seconds: float, **changes: Any) -> RequestRecord:
+    """A run whose identifier begins with ``name``, which is hexadecimal."""
+    call = replace(CALL, seconds=seconds - 0.1, reported=REPORT)
+    return replace(
+        RUN,
+        run_id=RunId(name.ljust(32, "0")),
+        conversation_id=ConversationId("f" * 32),
+        started_at=start,
+        seconds=seconds,
+        **({"model_call": call} | changes),
+    )
+
+
+def examples() -> list[RequestRecord]:
+    """One request with a skill, and ten minutes later six others, four of them at once."""
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    unverified = replace(CALL, model="large", outcome="invalid_response", reported=REPORT)
+    skill = StepRecord("datetime", 0.1, 0.02)
+    failure: dict[str, Any] = {"outcome": "failed", "failure": "model_failed"}
+    return [
+        run("aaaa0000", now - timedelta(minutes=10), 0.15, skill=skill, model_call=None),
+        *(run(f"bbbb000{n}", now + timedelta(milliseconds=5 * n), 4 + n / 10) for n in range(4)),
+        run(
+            "cccc0000",
+            now + timedelta(seconds=6),
+            2.5,
+            model_call=replace(unverified, report_verified=False),
+            **failure,
+        ),
+        RefusedRequest(ClientId("test"), now + timedelta(seconds=7), "conversation_busy"),
+    ]
+
+
+@dataclass
+class ActivityPage:
+    page: Page
+    file: Path
+
+    def store(self, *records: RequestRecord) -> None:
+        with self.file.open("a", encoding="utf-8") as file:
+            for record in records:
+                file.write(json.dumps(to_json(record, NAMES, datetime.now(UTC))) + "\n")
+
+    @property
+    def rows(self) -> Locator:
+        return self.page.locator("#activity-rows tr")
+
+    @property
+    def bars(self) -> Locator:
+        return self.page.locator("#timeline-lanes button")
+
+    @property
+    def detail(self) -> Locator:
+        return self.page.get_by_role("dialog")
+
+    @property
+    def summary(self) -> Locator:
+        return self.page.locator("#activity-summary > div")
+
+    def row(self, name: str) -> Locator:
+        return self.rows.filter(has_text=name)
+
+    async def refresh(self) -> None:
+        await self.page.get_by_role("button", name="Refresh").click()
+
+    async def column(self, name: str) -> list[str]:
+        headers = await self.page.locator("#activity-columns th").all_inner_texts()
+        position = [header.strip() for header in headers].index(name) + 1
+        return await self.rows.locator(f"td:nth-child({position})").all_inner_texts()
+
+
+Opener = Callable[..., Any]
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Opener]:
+    """Return a function that serves records and opens the page, which must not raise errors."""
+    closing: list[Any] = []
+    errors: list[str] = []
+
+    async def open_page(
+        records: Sequence[RequestRecord] = (), *, enabled: bool = True, width: int = 1600
+    ) -> ActivityPage:
+        file = tmp_path / "requests.jsonl"
+        app = create_app(
+            Settings(
+                backend=BackendConfig(frontend_dir=FRONTEND),
+                observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=enabled, path=file)),
+            )
+        )
+        server = serving(app)
+        url = await server.__aenter__()
+        closing.append(server)
+        context = await browser.new_context(viewport={"width": width, "height": 1000})
+        closing.append(context)
+        page = await context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        activity = ActivityPage(page, file)
+        activity.store(*records)
+        await page.goto(f"{url}/#activity")
+        return activity
+
+    yield open_page
+    for resource in reversed(closing):
+        if hasattr(resource, "close"):
+            await resource.close()
+        else:
+            await resource.__aexit__(None, None, None)
+    assert not errors
+
+
+async def test_page_is_reached_by_navigation(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    heading = activity.page.get_by_role("heading", name="Activity", exact=True)
+    await expect(heading).to_be_visible()
+    await activity.page.get_by_role("link", name="Overview").click()
+    await expect(heading).to_be_hidden()
+    link = activity.page.get_by_role("link", name="Activity")
+    await link.click()
+    await expect(heading).to_be_visible()
+    await expect(link).to_have_attribute("aria-current", "page")
+    await expect(activity.page).to_have_title(re.compile("^Activity"))
+
+
+async def test_summary_shows_verified_values_and_their_basis(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    requests, completion, duration, tokens, cache = [activity.summary.nth(n) for n in range(5)]
+    await expect(requests).to_contain_text("7")
+    await expect(requests).to_contain_text("5 completed")
+    await expect(requests).to_contain_text("1 failed")
+    await expect(requests).to_contain_text("1 refused")
+    await expect(completion).to_contain_text("71.4%")
+    await expect(duration).to_contain_text("3.21 s")
+    # The failed call reported 1,200 and 40 more, but in an invalid stream.
+    await expect(tokens).to_contain_text("4,800 in")
+    await expect(tokens).to_contain_text("160 out")
+    await expect(tokens).to_contain_text("From 4 of 5 model calls")
+    await expect(cache).to_contain_text("75%")
+
+
+async def test_unknown_values_are_not_shown_as_zero(open_activity: Opener) -> None:
+    activity = await open_activity(examples()[-1:])
+    await expect(activity.rows).to_have_count(1)
+    assert await activity.column("Duration") == ["—"]
+    assert await activity.column("Tokens in") == ["—"]
+    await expect(activity.summary.nth(2)).to_contain_text("—")
+    await expect(activity.summary.nth(3)).to_contain_text("— in")
+
+
+async def test_filters(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await expect(activity.rows).to_have_count(7)
+    outcome = activity.page.get_by_label("Outcome", exact=True)
+    model = activity.page.get_by_label("Model", exact=True)
+    await outcome.select_option("Failed")
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.bars).to_have_count(1)
+    # The rate of completion among failures would mean nothing.
+    await expect(activity.summary.nth(1)).to_contain_text("71.4%")
+
+    await model.select_option("small")
+    none = activity.page.get_by_role("heading", name="No matching requests")
+    await expect(none).to_be_visible()
+    await expect(activity.page.get_by_role("table")).to_be_hidden()
+    await outcome.select_option("All")
+    await expect(activity.rows).to_have_count(4)
+    await expect(activity.summary.nth(1)).to_contain_text("100%")
+    await model.select_option("Without a model")
+    await expect(activity.rows).to_have_count(2)
+
+    await activity.page.get_by_text("1 hour", exact=True).click()
+    await outcome.select_option("Cancelled")
+    await expect(none).to_be_visible()
+    await activity.page.get_by_role("button", name="Show all requests").click()
+    await expect(activity.rows).to_have_count(7)
+
+
+async def test_sorting_keeps_unknown_values_last(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await expect(activity.rows).to_have_count(7)
+    header = activity.page.get_by_role("columnheader", name="Duration")
+    await header.get_by_role("button").click()
+    await expect(header).to_have_attribute("aria-sort", "descending")
+    longest = ["4.30 s", "4.20 s", "4.10 s", "4.00 s", "2.50 s", "150 ms", "—"]
+    assert await activity.column("Duration") == longest
+    await header.get_by_role("button").click()
+    await expect(header).to_have_attribute("aria-sort", "ascending")
+    assert await activity.column("Duration") == [*reversed(longest[:-1]), "—"]
+
+
+async def test_details_keep_the_sources_apart(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await activity.row("bbbb0002").click()
+    await expect(activity.detail).to_contain_text("bbbb0002".ljust(32, "0"))
+    # The list stays in use beside it.
+    await expect(activity.rows.first).to_be_visible()
+    nexus = activity.detail.locator("section", has_text="Measured by Nexus")
+    provider = activity.detail.locator("section", has_text="Reported by the provider")
+    history = activity.detail.locator("section", has_text="Conversation history")
+    await expect(nexus).to_contain_text("Routing")
+    await expect(nexus).to_contain_text(re.compile(r"Model call\s*4\.10 s"))
+    await expect(nexus).to_contain_text(re.compile(r"First visible text\s*600 ms"))
+    await expect(nexus).not_to_contain_text("Skill")
+    await expect(provider).to_contain_text(re.compile("^Reported by the provider\\s*Verified"))
+    await expect(provider).to_contain_text(re.compile(r"Model loading\s*250 ms"))
+    await expect(provider).to_contain_text(re.compile(r"Generation speed\s*25\.0 tokens/s"))
+    await expect(provider).to_contain_text(re.compile(r"Cached input\s*900 \(75%\)"))
+    await expect(history).to_contain_text("Turns sent")
+
+
+async def test_unverified_usage_is_marked(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await activity.row("cccc0000").click()
+    await expect(activity.detail).to_contain_text("The model gave no usable answer")
+    await expect(activity.detail).to_contain_text("Not verified")
+    await expect(activity.detail).to_contain_text(re.compile(r"Input tokens\s*1,200"))
+    # Not calculated from unverified values.
+    await expect(activity.detail).to_contain_text(re.compile(r"Generation speed\s*—"))
+
+
+async def test_details_of_a_skill_and_of_a_refused_request(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await activity.row("aaaa0000").click()
+    await expect(activity.detail).to_contain_text(re.compile(r"Skill datetime\s*20 ms"))
+    await expect(activity.detail).to_contain_text("No model was called")
+    await activity.row("Refused").click()
+    await expect(activity.detail).to_contain_text("The conversation was busy")
+    await expect(activity.detail).to_contain_text("nothing was measured")
+
+
+async def test_timeline_shows_overlap_and_follows_the_selection(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    group = activity.page.locator("#timeline-group")
+    await expect(group).to_contain_text("6 requests · up to 4 overlapping")
+    boxes = [await activity.bars.filter(has_text=f"bbbb000{n}").bounding_box() for n in range(4)]
+    # Each has a lane of its own, and all share a part of the time.
+    assert len({box["y"] for box in boxes if box}) == 4
+    assert max(box["x"] for box in boxes if box) < min(
+        box["x"] + box["width"] for box in boxes if box
+    )
+
+    await activity.row("aaaa0000").click()
+    await expect(group).to_contain_text("1 request · no overlap")
+    await activity.page.get_by_role("button", name="Later group").click()
+    await expect(activity.page.get_by_role("button", name="Later group")).to_be_disabled()
+    await activity.bars.filter(has_text="bbbb0001").click()
+    await expect(activity.row("bbbb0001")).to_have_attribute("data-selected", "")
+    await expect(activity.detail).to_contain_text("bbbb0001")
+
+
+async def test_selection_survives_a_refresh(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    # With the keyboard, because WebKit does not focus a button that is clicked.
+    await activity.row("bbbb0001").get_by_role("button").press("Enter")
+    await expect(activity.detail).to_be_visible()
+    activity.store(run("dddd0000", datetime.now(UTC) - timedelta(seconds=3), 2))
+    # Without a click: the page asks again by itself.
+    await expect(activity.rows).to_have_count(8, timeout=8000)
+    await expect(activity.row("bbbb0001")).to_have_attribute("data-selected", "")
+    await expect(activity.detail).to_contain_text("bbbb0001")
+    focused = await activity.page.evaluate("document.activeElement.closest('tr')?.dataset.key")
+    assert focused == "bbbb0001".ljust(32, "0")
+
+    await activity.page.get_by_label("Outcome", exact=True).select_option("Failed")
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.detail).to_contain_text("bbbb0001")
+    await activity.page.keyboard.press("Escape")
+    await expect(activity.detail).to_be_hidden()
+
+
+async def test_details_cover_a_small_screen(open_activity: Opener) -> None:
+    activity = await open_activity(examples(), width=390)
+    await expect(activity.rows).to_have_count(7)
+    assert await activity.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    await activity.rows.nth(2).click()
+    await expect(activity.detail).to_be_visible()
+    box = await activity.detail.bounding_box()
+    assert box is not None
+    assert (box["x"], box["width"]) == (0, 390)
+    await activity.page.keyboard.press("Escape")
+    await expect(activity.detail).to_be_hidden()
+    await expect(activity.rows.nth(2).get_by_role("button")).to_be_focused()
+
+
+async def test_selected_period_and_covered_data_are_distinguished(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    coverage = activity.page.locator("#activity-coverage")
+    await expect(coverage).to_contain_text("Selected: last 24 hours. Read: 7 records, ")
+    await expect(coverage).not_to_contain_text("Incomplete")
+
+    async def limited(route: Route) -> None:
+        response = await route.fetch()
+        answer = await response.json()
+        answer["coverage"] |= {
+            "limited": True,
+            "covers_period": False,
+            "complete_from": "2026-12-01T12:00:00Z",
+            "skipped_lines": 2,
+        }
+        await route.fulfill(json=answer)
+
+    await activity.page.route("**/api/activity*", limited)
+    await activity.refresh()
+    await expect(coverage).to_contain_text(re.compile("Incomplete: a read limit .* Dec 1.*miss"))
+    await expect(coverage).to_contain_text("2 damaged lines skipped")
+
+
+async def test_states_without_data(open_activity: Opener) -> None:
+    activity = await open_activity()
+    state = activity.page.locator("#activity-state")
+    await expect(state).to_contain_text("No requests recorded yet")
+    activity.store(*examples())
+    await activity.refresh()
+    await expect(activity.rows).to_have_count(7)
+    await expect(state).to_be_hidden()
+
+
+async def test_disabled_storage_is_explained(open_activity: Opener) -> None:
+    activity = await open_activity(examples(), enabled=False)
+    state = activity.page.locator("#activity-state")
+    await expect(state).to_contain_text("Request records are not stored")
+    await expect(state).to_contain_text("[observability.jsonl]")
+    await expect(activity.page.get_by_role("table")).to_be_hidden()
+
+
+async def test_failed_refresh_keeps_data_but_marks_it(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await expect(activity.rows).to_have_count(7)
+    problem = activity.page.locator("#activity-problem")
+    await activity.page.route("**/api/activity*", lambda route: route.abort())
+    await activity.refresh()
+    await expect(problem).to_contain_text("Showing the data of")
+    await expect(activity.rows).to_have_count(7)
+    await activity.page.unroute("**/api/activity*")
+    await activity.page.route(
+        "**/api/activity*", lambda route: route.fulfill(status=403, json={"detail": "x"})
+    )
+    await activity.refresh()
+    await expect(activity.page.locator("#activity-state")).to_contain_text("Nexus computer")
+    await expect(activity.rows.first).to_be_hidden()
+    await activity.page.unroute("**/api/activity*")
+    await activity.refresh()
+    await expect(activity.rows.first).to_be_visible()
+    await expect(problem).to_be_hidden()
+
+
+async def test_hidden_page_does_not_ask(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await expect(activity.rows).to_have_count(7)
+    await activity.page.get_by_role("link", name="Overview").click()
+    asked: list[str] = []
+    activity.page.on(
+        "request", lambda request: asked.append(request.url) if "activity?" in request.url else None
+    )
+    await activity.page.wait_for_timeout(5500)
+    assert not asked

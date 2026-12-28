@@ -1,4 +1,4 @@
-import { ApiError, createConversation, sendMessage } from "./api.js";
+import { ApiError, createConversation, sendMessage } from "../shared/api.js";
 import { validated } from "./events.js";
 
 const REFUSALS = {

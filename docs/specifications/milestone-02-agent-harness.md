@@ -119,7 +119,7 @@ Refusals before streaming: 404 for an unknown conversation, 409 for a busy one, 
 
 ## Browser chat
 
-`js/api.js` handles HTTP and NDJSON, `js/events.js` validates run events, `js/conversation.js` turns a run into one outcome, and `js/chat.js` updates the page. Skill names are displayed as received; no code depends on which skills or phrases exist. Unknown event types are shown by name.
+`js/shared/api.js` handles HTTP and NDJSON, `js/chat/events.js` validates run events, `js/chat/conversation.js` turns a run into one outcome, and `js/chat/chat.js` updates the page. Skill names are displayed as received; no code depends on which skills or phrases exist. Unknown event types are shown by name.
 
 | Outcome | Shown when | Message text |
 |---|---|---|

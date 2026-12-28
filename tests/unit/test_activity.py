@@ -1,0 +1,408 @@
+"""Reading stored requests back: files that change, damaged lines, limits and totals."""
+
+import asyncio
+import json
+import threading
+from collections.abc import Iterable
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fixtures.records import CALL, NOW, RUN
+
+from hic_svnt_nexus.core.config import JsonlConfig
+from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
+from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
+from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord
+from hic_svnt_nexus.observability import activity
+from hic_svnt_nexus.observability.activity import (
+    Activity,
+    ActivityLog,
+    Reading,
+    StoredRefusal,
+    StoredRun,
+    read_records,
+    summarize,
+)
+from hic_svnt_nexus.observability.jsonl import BoundedFile, to_json
+
+NAMES = {"local", "small", "other"}
+CONVERSATION = "b" * 32
+
+
+def run(number: int, start: float = 0, seconds: float | None = None, **changes: Any) -> RunRecord:
+    """A run that began ``start`` seconds after ``NOW``."""
+    return replace(
+        RUN,
+        run_id=RunId(f"{number:032x}"),
+        conversation_id=ConversationId(CONVERSATION),
+        started_at=NOW + timedelta(seconds=start),
+        seconds=RUN.seconds if seconds is None else seconds,
+        **changes,
+    )
+
+
+def refusal(start: float) -> RefusedRequest:
+    return RefusedRequest(ClientId("test"), NOW + timedelta(seconds=start), "conversation_busy")
+
+
+def with_usage(usage: TokenUsage, *, verified: bool = True) -> Any:
+    return replace(CALL, reported=InferenceFinished("stop", usage), report_verified=verified)
+
+
+def line(record: RequestRecord) -> bytes:
+    if isinstance(record, RunRecord):
+        end = record.started_at + timedelta(seconds=record.seconds)
+    else:
+        end = record.refused_at
+    return json.dumps(to_json(record, NAMES, end)).encode() + b"\n"
+
+
+def write(path: Path, records: Iterable[RequestRecord]) -> None:
+    path.write_bytes(b"".join(map(line, records)))
+
+
+def numbers(reading: Reading) -> list[int]:
+    return [int(record.run_id, 16) for record in reading.records if isinstance(record, StoredRun)]
+
+
+def evaluate(path: Path, *records: RequestRecord, **filters: Any) -> Activity:
+    write(path, records)
+    options = {"period": "all", "model": None, "outcome": None, "now": NOW} | filters
+    return summarize(read_records(path, 4), **options)
+
+
+@pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / "requests.jsonl"
+
+
+# Reading
+
+
+def test_current_and_replaced_files_are_read_newest_first(path: Path) -> None:
+    file = BoundedFile(path, 3000, 3)
+    for number in range(6):
+        file.append(line(run(number, number)))
+    assert path.with_name("requests.jsonl.2").exists()
+    reading = read_records(path, 3)
+    assert numbers(reading) == [5, 4, 3, 2, 1, 0]
+    assert reading == replace(reading, limited=False, skipped_lines=0, unreadable_files=0)
+
+
+def test_missing_files_are_no_error(path: Path) -> None:
+    assert read_records(path / "missing", 4) == Reading([])
+    # As in the middle of a rotation.
+    write(path.with_name("requests.jsonl.1"), [run(1)])
+    assert numbers(read_records(path, 4)) == [1]
+
+
+@pytest.mark.parametrize("moment", [0, 1, 2])
+def test_rotation_while_opening_neither_repeats_nor_loses_records(
+    path: Path, monkeypatch: pytest.MonkeyPatch, moment: int
+) -> None:
+    write(path.with_name("requests.jsonl.1"), [run(1, 1)])
+    write(path, [run(2, 2)])
+    original = Path.open
+    opened = 0
+
+    def rotate_first(self: Path, *args: Any, **kwargs: Any) -> Any:
+        nonlocal opened
+        if opened == moment:
+            opened += 1
+            path.with_name("requests.jsonl.1").replace(path.with_name("requests.jsonl.2"))
+            path.replace(path.with_name("requests.jsonl.1"))
+        opened += 1
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", rotate_first)
+    assert numbers(read_records(path, 4)) == [2, 1]
+
+
+def test_damaged_lines_are_skipped_and_counted(path: Path) -> None:
+    stored: dict[str, Any] = json.loads(line(run(3)))
+    wrong = [
+        b"{",
+        b"\xff\xfe",
+        b"null",
+        b"[" * 100_000,
+        json.dumps(stored | {"schema_version": 2}).encode(),
+        json.dumps(stored | {"kind": "other"}).encode(),
+        json.dumps(stored | {"started_at": "yesterday"}).encode(),
+        json.dumps(stored | {"started_at": "2026-12-28T00:00:00"}).encode(),
+        json.dumps(stored | {"measured_by_nexus": {"seconds": -1}}).encode(),
+        json.dumps(stored | {"outcome": "Private words"}).encode(),
+    ]
+    path.write_bytes(line(run(1, 1)) + b"\n".join(wrong) + b"\n\n" + line(run(2, 2)))
+    reading = read_records(path, 4)
+    assert numbers(reading) == [2, 1]
+    assert reading.skipped_lines == len(wrong)
+
+
+def test_line_that_is_still_being_written_is_ignored(path: Path) -> None:
+    path.write_bytes(line(run(1)) + line(run(2))[:50])
+    reading = read_records(path, 4)
+    assert numbers(reading) == [1]
+    assert reading.skipped_lines == 0
+
+
+def test_file_that_cannot_be_opened_does_not_hide_others(path: Path) -> None:
+    write(path, [run(1)])
+    path.with_name("requests.jsonl.1").mkdir()
+    reading = read_records(path, 4)
+    assert numbers(reading) == [1]
+    assert reading.unreadable_files == 1
+
+
+def test_reading_changes_nothing(path: Path) -> None:
+    path.write_bytes(line(run(1)) + b"damaged")
+    before = (path.read_bytes(), path.stat().st_mtime_ns)
+    read_records(path, 4)
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    assert list(path.parent.iterdir()) == [path]
+
+
+def test_number_of_records_is_limited(path: Path) -> None:
+    write(path, [run(number, number) for number in range(5)])
+    reading = read_records(path, 4, max_records=3)
+    assert (numbers(reading), reading.limited) == ([4, 3, 2], True)
+    assert not read_records(path, 4, max_records=5).limited
+
+
+def test_number_of_bytes_is_limited_across_files(path: Path) -> None:
+    write(path.with_name("requests.jsonl.1"), [run(number, number) for number in range(3)])
+    write(path, [run(number, number) for number in range(3, 5)])
+    length = path.stat().st_size // 2
+    reading = read_records(path, 4, max_bytes=length * 3 + length // 2)
+    # The line that was cut by the limit is not damaged.
+    assert (numbers(reading), reading.limited, reading.skipped_lines) == ([4, 3, 2], True, 0)
+
+
+def test_number_of_open_files_is_limited(path: Path) -> None:
+    write(path, [run(1)])
+    write(path.with_name(f"requests.jsonl.{activity.MAX_FILES}"), [run(2)])
+    reading = read_records(path, 1000)
+    assert (numbers(reading), reading.limited) == ([1], True)
+
+
+# Totals
+
+
+def test_unknown_and_unverified_usage_is_not_counted(path: Path) -> None:
+    result = evaluate(
+        path,
+        run(1, model_call=with_usage(TokenUsage(100, 10, 60))),
+        run(2, model_call=with_usage(TokenUsage(50, 5))),
+        run(3, model_call=with_usage(TokenUsage(None, 7))),
+        run(4, model_call=with_usage(TokenUsage(9000, 9000, 9000), verified=False)),
+        run(5, model_call=with_usage(TokenUsage(None, None))),
+        run(6, model_call=replace(CALL, reported=None, report_verified=False)),
+        run(7, model_call=None),
+    ).summary
+    assert result is not None
+    assert (result.input.tokens, result.input.calls) == (150, 2)
+    assert (result.output.tokens, result.output.calls) == (22, 3)
+    assert (result.cached_input.tokens, result.cached_input.calls) == (60, 1)
+    # The second call did not say how much was cached.
+    assert result.cache_hit_rate == 0.6
+    assert result.model_calls == 6
+
+
+def test_totals_without_measurements_are_unknown_and_not_zero(path: Path) -> None:
+    result = evaluate(path, refusal(0)).summary
+    assert result is not None
+    assert result.input.tokens is result.output.tokens is result.cached_input.tokens is None
+    assert result.duration.seconds is result.first_text.seconds is result.cache_hit_rate is None
+    assert (result.total, result.refused, result.completion_rate) == (1, 1, 0)
+
+
+def test_completion_rate_counts_all_requests(path: Path) -> None:
+    result = evaluate(
+        path,
+        run(1, seconds=1),
+        run(2, seconds=3),
+        run(3, seconds=8, outcome="failed", failure="timeout"),
+        run(4, seconds=0, outcome="cancelled"),
+        refusal(0),
+    ).summary
+    assert result is not None
+    assert (result.completed, result.failed, result.cancelled, result.refused) == (2, 1, 1, 1)
+    assert result.completion_rate == 0.4
+    assert (result.duration.seconds, result.duration.requests) == (3, 4)
+    # From the start of the request, not of the model call.
+    assert result.first_text.seconds == pytest.approx(0.6)
+
+
+def test_outcome_narrows_the_list_but_not_the_summary(path: Path) -> None:
+    records = [run(1), run(2, 1, outcome="failed", failure="timeout"), refusal(2)]
+    result = evaluate(path, *records, outcome="failed")
+    assert result.summary is not None
+    assert (result.summary.total, result.matching, len(result.requests)) == (3, 1, 1)
+    [refused] = evaluate(path, *records, outcome="refused").requests
+    assert isinstance(refused.record, StoredRefusal)
+    assert refused.record.reason == "conversation_busy"
+
+
+def test_model_and_period_apply_to_everything(path: Path) -> None:
+    other = replace(CALL, model="other")
+    records = [run(1, -7200), run(2, -60, model_call=other), run(3, -30, model_call=None)]
+    result = evaluate(path, *records, period="1h")
+    assert result.summary is not None
+    assert (result.summary.total, result.matching) == (2, 2)
+    assert result.models == ["other", "small"]
+    assert evaluate(path, *records, model="other").matching == 1
+    assert evaluate(path, *records, model="").matching == 1
+
+
+def test_list_is_limited_but_totals_are_not(path: Path) -> None:
+    result = evaluate(path, *(run(number, number) for number in range(activity.MAX_LISTED + 5)))
+    assert result.summary is not None
+    assert result.summary.total == result.matching == activity.MAX_LISTED + 5
+    assert len(result.requests) == activity.MAX_LISTED
+    assert result.requests[0].record.started_at > result.requests[-1].record.started_at
+
+
+def test_conversation_is_not_passed_on(path: Path) -> None:
+    text = evaluate(path, run(1)).model_dump_json()
+    assert CONVERSATION not in text
+    assert "conversation_id" not in text
+
+
+# Coverage: what was asked for, and what the answer is based on
+
+
+@pytest.mark.parametrize(
+    ("period", "max_records", "limited", "covered"),
+    [
+        ("all", 10, False, True),
+        ("all", 2, True, False),
+        # Everything of the last hour was read, although older records exist.
+        ("1h", 2, True, True),
+        ("24h", 2, True, False),
+    ],
+)
+def test_coverage(
+    path: Path, period: activity.Period, max_records: int, limited: bool, covered: bool
+) -> None:
+    write(path, [run(1, -9000), run(2, -8000), run(3, -60)])
+    reading = read_records(path, 4, max_records=max_records)
+    coverage = summarize(reading, period, None, None, NOW).coverage
+    assert coverage is not None
+    assert (coverage.limited, coverage.covers_period) == (limited, covered)
+    assert (coverage.complete_from is not None) == limited
+    assert coverage.newest == NOW - timedelta(seconds=60)
+    assert (coverage.period_start is None) == (period == "all")
+
+
+def test_coverage_is_incomplete_if_a_file_is_unreadable(path: Path) -> None:
+    write(path, [run(1)])
+    path.with_name("requests.jsonl.1").mkdir()
+    coverage = summarize(read_records(path, 4), "all", None, None, NOW).coverage
+    assert coverage is not None
+    assert not coverage.covers_period
+
+
+# Groups
+
+
+def groups(result: Activity) -> list[float]:
+    return [(item.group - NOW).total_seconds() for item in reversed(result.requests)]
+
+
+def test_group_ends_with_inactivity_and_not_with_distant_starts(path: Path) -> None:
+    # The second starts 50 s after the first, but only 10 s after its end.
+    result = evaluate(path, run(1, 0, 40), run(2, 50, 1), run(3, 81, 1))
+    assert groups(result) == [0, 0, 81]
+
+
+def test_long_request_keeps_its_group_open_after_shorter_ones(path: Path) -> None:
+    result = evaluate(path, run(2, 5, 1), run(1, 0, 100), run(3, 120, 1))
+    assert groups(result) == [0, 0, 0]
+
+
+def test_filters_do_not_divide_groups(path: Path) -> None:
+    failed: dict[str, Any] = {"outcome": "failed", "failure": "timeout"}
+    result = evaluate(
+        path, run(1, 0, 1, **failed), run(2, 2, 50), run(3, 60, 1, **failed), outcome="failed"
+    )
+    assert groups(result) == [0, 0]
+
+
+# Blocking and failing disks
+
+
+async def query(log: ActivityLog) -> Activity:
+    return await log.query("all", None, None, datetime.now(UTC))
+
+
+async def test_blocked_disk_never_occupies_more_than_one_thread(
+    path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(path, [run(1)])
+    release = threading.Event()
+    calls: list[threading.Thread] = []
+
+    def blocked(*args: Any) -> Reading:
+        calls.append(threading.current_thread())
+        release.wait(10)
+        return read_records(*args)
+
+    monkeypatch.setattr(activity, "read_records", blocked)
+    log = ActivityLog(JsonlConfig(enabled=True, path=path), timeout=0.05)
+    try:
+        for _ in range(3):
+            answers = await asyncio.gather(*(query(log) for _ in range(5)))
+            assert {answer.storage for answer in answers} == {"unavailable"}
+        assert len(calls) == 1
+        # It must not keep Nexus from ending.
+        assert calls[0].daemon
+    finally:
+        release.set()
+    await asyncio.to_thread(calls[0].join, 5)
+    # Afterwards, records are read again, and not only those of the blocked read.
+    write(path, [run(1), run(2, 1)])
+    assert (await query(log)).matching == 2
+    assert len(calls) == 2
+
+
+async def test_cancelled_request_does_not_disturb_others(
+    path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(path, [run(1)])
+    release = threading.Event()
+
+    def slow(*args: Any) -> Reading:
+        release.wait(10)
+        return read_records(*args)
+
+    monkeypatch.setattr(activity, "read_records", slow)
+    log = ActivityLog(JsonlConfig(enabled=True, path=path), timeout=5)
+    async with asyncio.TaskGroup() as group:
+        leaving, staying = group.create_task(query(log)), group.create_task(query(log))
+        await asyncio.sleep(0.01)
+        leaving.cancel()
+        await asyncio.sleep(0.01)
+        release.set()
+    assert staying.result().matching == 1
+
+
+async def test_states_of_the_storage(path: Path) -> None:
+    write(path, [run(1)])
+    assert await query(ActivityLog(JsonlConfig(path=path))) == Activity(storage="disabled")
+    missing = JsonlConfig(enabled=True, path=path.with_name("missing"))
+    assert (await query(ActivityLog(missing))).storage == "empty"
+    unusable = JsonlConfig(enabled=True, path=path / "below-a-file")
+    assert (await query(ActivityLog(unusable))).storage == "unavailable"
+
+
+async def test_failing_thread_is_reported(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(self: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    log = ActivityLog(JsonlConfig(enabled=True, path=path))
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", fail)
+        assert (await query(log)).storage == "unavailable"
+    assert (await query(log)).storage == "empty"

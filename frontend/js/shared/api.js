@@ -19,13 +19,18 @@ async function request(path, options) {
   return response;
 }
 
-async function getJson(path) {
-  const response = await request(path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+async function getJson(path, signals = []) {
+  const signal = AbortSignal.any([...signals, AbortSignal.timeout(TIMEOUT_MS)]);
+  const response = await request(path, { signal });
   return response.json();
 }
 
 export const getHealth = () => getJson("/api/health");
 export const getDevices = () => getJson("/api/devices");
+
+/** Recent requests; `filters` are the parameters of the API. */
+export const getActivity = (filters, signal) =>
+  getJson(`/api/activity?${new URLSearchParams(filters)}`, [signal]);
 
 /** Start a conversation and return its identifier. */
 export async function createConversation(signal) {

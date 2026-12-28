@@ -1,5 +1,5 @@
 import { Conversation } from "./conversation.js";
-import { instantiate, setStatus } from "./dom.js";
+import { instantiate, setStatus } from "../shared/dom.js";
 
 const OUTCOMES = {
   answered: ["Answered", "good"],

@@ -1,4 +1,4 @@
-import { describe, instantiate, setStatus, setText } from "./dom.js";
+import { describe, instantiate, setStatus, setText } from "../shared/dom.js";
 
 const STATES = {
   connected: ["Online", "good"],

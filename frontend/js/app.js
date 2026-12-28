@@ -1,9 +1,9 @@
-import { getDevices, getHealth } from "./api.js";
-import { markDevicesUnknown, renderDevices } from "./devices.js";
-import { describe, setStatus, setText } from "./dom.js";
+import { getDevices, getHealth } from "./shared/api.js";
+import { markDevicesUnknown, renderDevices } from "./overview/devices.js";
+import { describe, setStatus, setText } from "./shared/dom.js";
 
 const POLL_INTERVAL_MS = 2000;
-const VIEWS = { chat: "Chat", overview: "Overview" };
+const VIEWS = { chat: "Chat", overview: "Overview", activity: "Activity" };
 
 const sidebar = document.getElementById("sidebar");
 const backendStatus = document.getElementById("backend-status");

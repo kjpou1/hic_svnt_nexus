@@ -25,6 +25,7 @@ from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.activity import ActivityLog
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
@@ -65,6 +66,7 @@ class NexusRuntime:
         self._record_writers = _create_record_writers(
             settings, [skill.name for skill in skills], env_file
         )
+        self.activity = ActivityLog(settings.observability.jsonl)
         self.agent = AgentEngine(
             PhraseRouter(PHRASES),
             SkillRegistry(skills),

@@ -1,0 +1,794 @@
+/* The activity page: summary, filters, timeline, and a table with details beside it. */
+
+.console {
+  /* Validated for contrast and color blindness on both surfaces; rows are labelled too. */
+  --stage-route: light-dark(#007f9e, #1f9fbd);
+  --stage-skill: light-dark(#c0468a, #e06aa6);
+  --stage-model: light-dark(#6a4ce2, #9179e6);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-height: 0;
+  padding: 1.25rem clamp(1rem, 2vw, 2rem);
+  overflow-y: auto;
+}
+
+.console-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.console-header h1 {
+  flex: 1;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.console .notice {
+  margin: 0;
+}
+
+.quiet-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 550;
+  background: var(--raised);
+}
+
+.quiet-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.quiet-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.console-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  margin: auto;
+  padding: 3rem 1rem;
+  text-align: center;
+}
+
+.console-state h2 {
+  font-size: 1.15rem;
+}
+
+.console-state p {
+  max-width: 36rem;
+  color: var(--muted);
+}
+
+.console-state pre {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  text-align: start;
+  background: var(--surface);
+}
+
+.console-content {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.console-content[data-stale] > :not(.toolbar) {
+  opacity: 0.6;
+}
+
+.panel,
+.metrics {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.panel > header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem;
+}
+
+.panel h2 {
+  font-size: 0.95rem;
+}
+
+.console .icon-button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 0.5rem;
+}
+
+.console .icon-button:disabled {
+  opacity: 0.35;
+  background: none;
+}
+
+/* Outcomes: always a word, with the color as a second sign. */
+
+.outcome,
+.legend li {
+  white-space: nowrap;
+}
+
+.outcome::before,
+.legend li::before {
+  content: "";
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: var(--outcome);
+}
+
+[data-outcome] {
+  --outcome: var(--muted);
+}
+
+[data-outcome="completed"] {
+  --outcome: var(--good);
+}
+
+[data-outcome="failed"] {
+  --outcome: var(--bad);
+}
+
+[data-outcome="refused"] {
+  --outcome: var(--pending);
+}
+
+:is(td, .tip, .detail-outcome) .outcome {
+  text-transform: capitalize;
+}
+
+/* Summary */
+
+.metrics {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1fr 1.4fr 1.1fr;
+}
+
+.metrics > div {
+  min-width: 0;
+  padding: 0.75rem 1rem;
+}
+
+.metrics > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.metrics dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.metrics dd:not(.note) {
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.metrics dd:not(.note):has(span) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.metrics dd small {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.metrics .note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+/* Filters */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.toolbar .segmented label {
+  padding: 0.2rem 0.75rem;
+  white-space: nowrap;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.choice select {
+  max-width: 14rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+}
+
+.coverage {
+  flex: 1 1 20rem;
+  font-size: 0.8rem;
+  text-align: end;
+  color: var(--muted);
+}
+
+.coverage strong {
+  font-weight: 600;
+  color: var(--pending);
+}
+
+/* Timeline */
+
+.timeline {
+  position: relative;
+}
+
+.timeline > header p {
+  flex: 1;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.stepper {
+  display: flex;
+}
+
+.timeline-plot {
+  position: relative;
+  margin: 0 1.75rem 0 1rem;
+}
+
+.timeline-lanes {
+  position: relative;
+  /* Below the labels of the axis, and scrolling only with many lanes. */
+  height: calc(var(--lanes) * 1.625rem);
+  min-height: 3.25rem;
+  margin-top: 1.4rem;
+}
+
+.timeline-axis {
+  position: absolute;
+  inset: -1.4rem 0 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.timeline-axis span {
+  position: absolute;
+  inset-block: 0;
+  padding-left: 0.3rem;
+  border-left: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.timeline-lanes button {
+  position: absolute;
+  top: calc(var(--lane) * 1.625rem + 0.125rem);
+  min-width: 0.5rem;
+  height: 1.375rem;
+  padding: 0;
+  /* Shows the end of a bar that touches the next one. */
+  border: 1px solid var(--surface);
+  border-radius: 0.3rem;
+  text-align: start;
+  color: var(--on-accent);
+  background: var(--outcome);
+  container-type: inline-size;
+}
+
+/* A second sign besides the color. */
+.timeline-lanes [data-outcome="failed"] {
+  background-image: repeating-linear-gradient(135deg, #0003 0 3px, #0000 3px 8px);
+}
+
+.timeline-lanes button:hover {
+  filter: brightness(1.12);
+}
+
+.timeline-lanes [aria-pressed="true"] {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.timeline-lanes span {
+  display: none;
+  padding: 0 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+@container (min-width: 5.5rem) {
+  .timeline-lanes span {
+    display: block;
+  }
+}
+
+.timeline > footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding: 0.5rem 1rem 0.625rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 0.75rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+/* Table and details */
+
+.workspace {
+  display: flex;
+  flex: 1;
+  gap: 0.875rem;
+  min-height: 0;
+}
+
+.workspace-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.requests {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.table-scroll {
+  flex: 1;
+  overflow: auto;
+  border-radius: 0 0 var(--radius) var(--radius);
+  outline-offset: -2px;
+}
+
+.requests table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.requests :is(th, td) {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.requests :is(th, td):first-child {
+  padding-left: 1rem;
+}
+
+.requests :is(th, td).numeric {
+  text-align: end;
+}
+
+.requests tr:last-child td {
+  border-bottom: 0;
+}
+
+.requests th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.requests th button {
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.requests th button:hover,
+.requests th[aria-sort] button {
+  color: var(--text);
+}
+
+.requests th button::after {
+  content: "↓";
+  margin-left: 0.25rem;
+  visibility: hidden;
+}
+
+.requests th[aria-sort] button::after {
+  visibility: visible;
+}
+
+.requests th[aria-sort="ascending"] button::after {
+  content: "↑";
+}
+
+.requests td button {
+  padding: 0;
+}
+
+.requests td small {
+  color: var(--muted);
+}
+
+.requests tbody tr {
+  cursor: pointer;
+}
+
+.requests tbody tr:hover {
+  background: var(--hover);
+}
+
+.requests tbody tr[data-selected] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.detail {
+  padding: 0;
+  color: inherit;
+}
+
+.detail[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail > header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail:not(:modal) {
+  position: static;
+  flex: none;
+  width: 24rem;
+  margin: 0;
+}
+
+.detail:modal {
+  width: min(32rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+
+.detail::backdrop {
+  background: #0006;
+}
+
+.detail-body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 1rem;
+  padding: 0.875rem 1rem 1.25rem;
+  overflow-y: auto;
+}
+
+.detail-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.detail-outcome .outcome {
+  font-weight: 650;
+}
+
+.identifier {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.identifier code {
+  flex: 1;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.detail section {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}
+
+.detail h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.facts {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.stages {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.stages li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 1rem;
+}
+
+.stages .value {
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 0.625rem;
+  border-radius: 0.2rem;
+  background: var(--hover);
+}
+
+.track .bar {
+  position: absolute;
+  inset-block: 0;
+  min-width: 3px;
+  border-radius: 0.2rem;
+  background: var(--stage);
+}
+
+.track .marker {
+  position: absolute;
+  inset-block: -0.2rem;
+  width: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+[data-stage="route"] {
+  --stage: var(--stage-route);
+}
+
+[data-stage="skill"] {
+  --stage: var(--stage-skill);
+}
+
+[data-stage="model"] {
+  --stage: var(--stage-model);
+}
+
+.verification {
+  display: grid;
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--good);
+}
+
+.verification[data-verified="false"] {
+  color: var(--pending);
+}
+
+.verification .note {
+  font-weight: 400;
+}
+
+/* What the table leaves out if there is little room; the details have all of it. */
+@container (max-width: 60rem) {
+  .requests [data-minor="1"] {
+    display: none;
+  }
+}
+
+@container (max-width: 56rem) {
+  .requests [data-minor="2"] {
+    display: none;
+  }
+}
+
+@container (max-width: 50rem) {
+  .requests [data-minor="3"] {
+    display: none;
+  }
+}
+
+@container (max-width: 43rem) {
+  .requests [data-minor="4"] {
+    display: none;
+  }
+}
+
+/* Also in js/activity/activity.js. The page scrolls, and the details stay in sight. */
+@media (min-width: 80rem) {
+  .detail:not(:modal) {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: calc(100dvh - 2.5rem);
+  }
+
+  .table-scroll {
+    max-height: 32rem;
+  }
+}
+
+/* With enough room, only the table and the details scroll. */
+@media (min-width: 80rem) and (min-height: 56rem) {
+  .console-content {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .workspace-main {
+    min-height: 0;
+  }
+
+  .detail:not(:modal) {
+    max-height: 100%;
+  }
+
+  .table-scroll {
+    max-height: none;
+  }
+}
+
+@media (max-width: 70rem) {
+  .metrics {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .metrics > div {
+    grid-column: span 2;
+  }
+
+  /* Two wide ones above three narrow ones. */
+  .metrics > div:is(:nth-child(1), :nth-child(4)) {
+    grid-column: span 3;
+    order: -1;
+  }
+
+  .metrics > div:is(:nth-child(2), :nth-child(3), :nth-child(5)) {
+    border-top: 1px solid var(--border);
+  }
+
+  .metrics > div:nth-child(2) {
+    border-left: 0;
+  }
+
+  .coverage {
+    text-align: start;
+  }
+}
+
+@media (max-width: 40rem) {
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .metrics > div:is(:nth-child(1), :nth-child(4)) {
+    grid-column: 1 / -1;
+  }
+
+  .metrics > div {
+    grid-column: auto;
+  }
+
+  .metrics > div:nth-child(4) {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  .metrics > div:nth-child(5) {
+    grid-column: 1 / -1;
+    border-left: 0;
+  }
+
+  .metrics dd:not(.note) {
+    font-size: 1.15rem;
+  }
+
+  .toolbar .segmented {
+    flex: 1 1 100%;
+  }
+
+  .choice {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+
+  .choice select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .requests :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+
+  .timeline > header {
+    flex-wrap: wrap;
+  }
+
+  .timeline > header p {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .timeline .stepper {
+    margin-left: auto;
+  }
+}

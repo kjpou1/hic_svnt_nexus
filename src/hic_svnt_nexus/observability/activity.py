@@ -1,0 +1,496 @@
+"""Reads stored request records back, for a view of recent activity.
+
+The files belong to ``jsonl.BoundedFile``, which may append to or replace them at any
+moment. Nothing here changes them, and what is read is limited.
+"""
+
+import asyncio
+import contextlib
+import logging
+import os
+import threading
+from collections.abc import Iterable, Sequence
+from concurrent.futures import Future
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Annotated, BinaryIO, Literal, Self
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
+
+from hic_svnt_nexus.core.config import JsonlConfig
+
+_LOGGER = logging.getLogger(__name__)
+
+MAX_RECORDS = 2000
+MAX_BYTES = 4_000_000
+# Each is held open during a read.
+MAX_FILES = 64
+MAX_LISTED = 200
+READ_TIMEOUT = 2.0
+# Requests belong to one group until nothing has been running for this long.
+GROUP_GAP = timedelta(seconds=30)
+
+Period = Literal["1h", "24h", "7d", "all"]
+PERIODS: dict[Period, timedelta | None] = {
+    "1h": timedelta(hours=1),
+    "24h": timedelta(days=1),
+    "7d": timedelta(days=7),
+    "all": None,
+}
+OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
+
+Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+Count = Annotated[int, Field(ge=0)]
+Seconds = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+# Stored records, as far as the view needs them. Fields that are not named here, such as
+# the conversation's identifier, are dropped while reading and cannot be passed on.
+
+
+class _Stored(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True, strict=True)
+
+
+class Step(_Stored):
+    offset_seconds: Seconds | None
+    seconds: Seconds | None
+
+
+class SkillStep(Step):
+    name: Name | None
+
+
+class RunMeasurements(_Stored):
+    """Measured by Nexus."""
+
+    seconds: Seconds | None
+    route: Step | None
+    skill: SkillStep | None
+
+
+class ModelMeasurements(_Stored):
+    """Measured by Nexus. ``first_text_seconds`` counts from the start of the call."""
+
+    offset_seconds: Seconds | None
+    seconds: Seconds | None
+    first_text_seconds: Seconds | None
+    history_turns: Count | None
+    history_turns_sent: Count | None
+    history_characters_sent: Count | None
+
+
+class Usage(_Stored):
+    input_tokens: Count | None
+    cached_input_tokens: Count | None
+    output_tokens: Count | None
+
+
+class Timings(_Stored):
+    total_seconds: Seconds | None
+    load_seconds: Seconds | None
+    prompt_seconds: Seconds | None
+    generation_seconds: Seconds | None
+
+
+class ServiceReport(_Stored):
+    """Claimed by the service. ``verified`` applies to ``timings`` too."""
+
+    verified: bool
+    reason: Word | None
+    verified_usage: Usage | None
+    unverified_usage: Usage | None
+    timings: Timings | None
+
+
+class ModelCall(_Stored):
+    outcome: Word | None
+    provider: Name | None
+    model: Name | None
+    measured_by_nexus: ModelMeasurements
+    reported_by_service: ServiceReport | None
+
+
+class StoredRun(_Stored):
+    schema_version: Literal[1]
+    kind: Literal["run"]
+    recorded_at: AwareDatetime
+    started_at: AwareDatetime
+    run_id: Word
+    client_id: Word
+    outcome: Word | None
+    failure: Word | None
+    measured_by_nexus: RunMeasurements
+    model_call: ModelCall | None
+
+    @property
+    def model(self) -> str | None:
+        return self.model_call.model if self.model_call else None
+
+    @property
+    def verified_usage(self) -> Usage | None:
+        report = self.model_call.reported_by_service if self.model_call else None
+        return report.verified_usage if report and report.verified else None
+
+    @property
+    def ended_at(self) -> datetime:
+        try:
+            return self.started_at + timedelta(seconds=self.measured_by_nexus.seconds or 0)
+        except OverflowError:  # Only in a file that something else has written.
+            return self.started_at
+
+
+class StoredRefusal(_Stored):
+    schema_version: Literal[1]
+    kind: Literal["refused_request"]
+    recorded_at: AwareDatetime
+    # Has no duration, so one name for the time of both kinds is enough here.
+    started_at: AwareDatetime = Field(validation_alias="refused_at")
+    client_id: Word
+    reason: Word | None
+
+    @property
+    def outcome(self) -> str:
+        return "refused"
+
+    @property
+    def model(self) -> None:
+        return None
+
+    @property
+    def ended_at(self) -> datetime:
+        return self.started_at
+
+
+StoredRecord = Annotated[StoredRun | StoredRefusal, Field(discriminator="kind")]
+_RECORD: TypeAdapter[StoredRun | StoredRefusal] = TypeAdapter(StoredRecord)
+
+
+# The answer to the view
+
+
+class TokenTotal(BaseModel):
+    """``tokens`` is null, not zero, if no call reported them verifiably."""
+
+    tokens: int | None
+    calls: int
+
+    @classmethod
+    def of(cls, values: Iterable[int | None]) -> Self:
+        known = [value for value in values if value is not None]
+        return cls(tokens=sum(known) if known else None, calls=len(known))
+
+
+class Average(BaseModel):
+    seconds: float | None
+    requests: int
+
+    @classmethod
+    def of(cls, values: Iterable[float | None]) -> Self:
+        known = [value for value in values if value is not None]
+        return cls(seconds=sum(known) / len(known) if known else None, requests=len(known))
+
+
+class Summary(BaseModel):
+    """Everything in the period and of the model, whatever its outcome."""
+
+    total: int
+    completed: int
+    failed: int
+    cancelled: int
+    refused: int
+    unrecognized: int
+    completion_rate: float | None
+    """Completed requests among all, including cancelled and refused ones."""
+    duration: Average
+    first_text: Average
+    model_calls: int
+    """Including those whose usage is unknown or not verified."""
+    input: TokenTotal
+    output: TokenTotal
+    cached_input: TokenTotal
+    cache_hit_rate: float | None
+    """Among the calls that reported both input and cached input."""
+
+
+class Coverage(BaseModel):
+    """What the answer is based on, as opposed to what was asked for."""
+
+    period_start: datetime | None
+    """Null for all retained records."""
+    records_read: int
+    oldest: datetime | None
+    newest: datetime | None
+    limited: bool
+    """Older records are retained, but were not read because of a limit."""
+    complete_from: datetime | None
+    """With ``limited``: everything that began later was read."""
+    covers_period: bool
+    """Whether all retained records of the period were read."""
+    skipped_lines: int
+    unreadable_files: int
+
+
+class ActivityRequest(BaseModel):
+    group: datetime
+    """Start of the group: requests without a longer pause between them."""
+    record: StoredRecord
+
+
+class Activity(BaseModel):
+    storage: Literal["ok", "empty", "disabled", "unavailable"]
+    summary: Summary | None = None
+    coverage: Coverage | None = None
+    models: list[str] = []
+    """All that occur in the records that were read, whatever the filters."""
+    matching: int = 0
+    """How many match all filters; ``requests`` holds the newest of them."""
+    requests: list[ActivityRequest] = []
+
+
+# Reading
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """What was found; ``records`` are in the order in which they began, latest first."""
+
+    records: Sequence[StoredRun | StoredRefusal] = ()
+    limited: bool = False
+    skipped_lines: int = 0
+    unreadable_files: int = 0
+
+
+def read_records(
+    path: Path, max_files: int, *, max_records: int = MAX_RECORDS, max_bytes: int = MAX_BYTES
+) -> Reading:
+    """Read the newest records of ``path`` and of the files that it replaced. Blocks."""
+    with contextlib.ExitStack() as stack:
+        files, unreadable, limited = _open_all(path, max_files, stack)
+        records: list[StoredRun | StoredRefusal] = []
+        skipped = 0
+        for file in files:
+            if max_bytes <= 0 or len(records) >= max_records:
+                limited = True
+                break
+            try:
+                size = os.fstat(file.fileno()).st_size
+                file.seek(max(0, size - max_bytes))
+                data = file.read(min(size, max_bytes))
+            except OSError:
+                unreadable += 1
+                continue
+            lines = data.split(b"\n")
+            # Still being written, or left behind by a crash.
+            lines.pop()
+            if size > max_bytes:
+                limited = True
+                # Its beginning was not read.
+                del lines[:1]
+            max_bytes -= len(data)
+            for position in range(len(lines) - 1, -1, -1):
+                if not lines[position].strip():
+                    continue
+                if len(records) >= max_records:
+                    limited = True
+                    break
+                try:
+                    records.append(_RECORD.validate_json(lines[position]))
+                except ValidationError:
+                    skipped += 1
+    records.sort(key=lambda record: record.started_at, reverse=True)
+    return Reading(records, limited, skipped, unreadable)
+
+
+def _open_all(
+    path: Path, max_files: int, stack: contextlib.ExitStack
+) -> tuple[list[BinaryIO], int, bool]:
+    """Open all files, newest first, before any is read.
+
+    A rotation meanwhile only moves files towards the end, where they are found again
+    and recognized. While a file is open, no other can get its identity.
+    """
+    files: list[BinaryIO] = []
+    seen: set[tuple[int, int]] = set()
+    unreadable = 0
+    for number in range(min(max_files, MAX_FILES)):
+        numbered = path.with_name(f"{path.name}.{number}") if number else path
+        try:
+            file = stack.enter_context(numbered.open("rb"))
+            status = os.fstat(file.fileno())
+        except FileNotFoundError:
+            continue
+        except OSError:
+            unreadable += 1
+            continue
+        if (status.st_dev, status.st_ino) not in seen:
+            seen.add((status.st_dev, status.st_ino))
+            files.append(file)
+    more = max_files > MAX_FILES and path.with_name(f"{path.name}.{MAX_FILES}").exists()
+    return files, unreadable, more
+
+
+class ActivityLog:
+    """Reads the configured files without making the event loop wait.
+
+    There is at most one read at a time, shared by everyone who asks meanwhile. If the
+    disk does not answer, they give up, but the read stays the only one until it ends.
+    Its thread is a daemon, so that it cannot keep Nexus from ending.
+    """
+
+    def __init__(self, config: JsonlConfig, *, timeout: float = READ_TIMEOUT) -> None:
+        self._config = config
+        self._timeout = timeout
+        self._reading: Future[Reading] | None = None
+
+    async def query(
+        self, period: Period, model: str | None, outcome: OutcomeFilter | None, now: datetime
+    ) -> Activity:
+        """Describe recent requests; an empty ``model`` selects those without one."""
+        if not self._config.enabled:
+            return Activity(storage="disabled")
+        try:
+            reading = await self._read()
+        except (OSError, RuntimeError, TimeoutError) as error:
+            _LOGGER.warning("Request records cannot be read: %s", type(error).__name__)
+            return Activity(storage="unavailable")
+        if not reading.records and reading.unreadable_files:
+            return Activity(storage="unavailable")
+        return summarize(reading, period, model, outcome, now)
+
+    async def _read(self) -> Reading:
+        reading = self._reading
+        if reading is None or reading.done():
+            reading = self._reading = self._start()
+        try:
+            # Neither a time limit nor a client that leaves can cancel a running future.
+            return await asyncio.wait_for(asyncio.wrap_future(reading), self._timeout)
+        finally:
+            if reading.done() and self._reading is reading:
+                self._reading = None  # Do not keep the records in memory.
+
+    def _start(self) -> Future[Reading]:
+        future: Future[Reading] = Future()
+        future.set_running_or_notify_cancel()
+
+        def work() -> None:
+            try:
+                future.set_result(read_records(self._config.path, self._config.max_files))
+            except BaseException as error:  # noqa: BLE001 -- handed to those who wait
+                future.set_exception(error)
+
+        threading.Thread(target=work, name="read request records", daemon=True).start()
+        return future
+
+
+# Evaluation
+
+
+def summarize(
+    reading: Reading,
+    period: Period,
+    model: str | None,
+    outcome: OutcomeFilter | None,
+    now: datetime,
+) -> Activity:
+    """Select records and calculate totals from them, without counting unknown as zero."""
+    records = reading.records
+    length = PERIODS[period]
+    start = now - length if length else None
+    selected = [
+        (group, record)
+        for group, record in zip(_groups(records), records, strict=True)
+        if (start is None or record.started_at >= start)
+        and (model is None or (record.model or "") == model)
+    ]
+    listed = [item for item in selected if outcome is None or item[1].outcome == outcome]
+    # Records are stored when requests end, so this is where the part that was read begins.
+    complete_from = min((record.recorded_at for record in records), default=None)
+    return Activity(
+        storage="ok" if records else "empty",
+        summary=_summary([record for _, record in selected]),
+        coverage=Coverage(
+            period_start=start,
+            records_read=len(records),
+            oldest=records[-1].started_at if records else None,
+            newest=records[0].started_at if records else None,
+            limited=reading.limited,
+            complete_from=complete_from if reading.limited else None,
+            covers_period=not reading.unreadable_files
+            and (
+                not reading.limited
+                or (start is not None and complete_from is not None and start >= complete_from)
+            ),
+            skipped_lines=reading.skipped_lines,
+            unreadable_files=reading.unreadable_files,
+        ),
+        models=sorted({record.model for record in records if record.model}),
+        matching=len(listed),
+        requests=[
+            ActivityRequest(group=group, record=record) for group, record in listed[:MAX_LISTED]
+        ],
+    )
+
+
+def _groups(records: Sequence[StoredRun | StoredRefusal]) -> list[datetime]:
+    """Return for each record when its group began.
+
+    A group ends when nothing has been running for ``GROUP_GAP``. Filters must not matter
+    here: the time between two failures is no pause if something else was running.
+    """
+    groups: list[datetime] = []
+    active_until: datetime | None = None
+    for record in reversed(records):
+        if active_until is None or record.started_at - active_until >= GROUP_GAP:
+            groups.append(record.started_at)
+        else:
+            groups.append(groups[-1])
+        active_until = max(active_until or record.ended_at, record.ended_at)
+    groups.reverse()
+    return groups
+
+
+def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
+    runs = [record for record in records if isinstance(record, StoredRun)]
+    calls = [run.model_call for run in runs if run.model_call]
+    usages = [run.verified_usage for run in runs if run.verified_usage]
+    outcomes = [record.outcome for record in records]
+    counts = {
+        name: outcomes.count(name) for name in ("completed", "failed", "cancelled", "refused")
+    }
+    cached = [
+        (usage.cached_input_tokens, usage.input_tokens)
+        for usage in usages
+        if usage.cached_input_tokens is not None and usage.input_tokens is not None
+    ]
+    cacheable = sum(tokens for _, tokens in cached)
+    return Summary(
+        total=len(records),
+        **counts,
+        unrecognized=len(records) - sum(counts.values()),
+        completion_rate=counts["completed"] / len(records) if records else None,
+        duration=Average.of(run.measured_by_nexus.seconds for run in runs),
+        first_text=Average.of(_first_text(call) for call in calls),
+        model_calls=len(calls),
+        input=TokenTotal.of(usage.input_tokens for usage in usages),
+        output=TokenTotal.of(usage.output_tokens for usage in usages),
+        cached_input=TokenTotal.of(usage.cached_input_tokens for usage in usages),
+        cache_hit_rate=sum(hit for hit, _ in cached) / cacheable if cacheable else None,
+    )
+
+
+def _first_text(call: ModelCall) -> float | None:
+    """Return the time from the start of the request, which is what somebody waits for."""
+    measured = call.measured_by_nexus
+    if measured.offset_seconds is None or measured.first_text_seconds is None:
+        return None
+    return measured.offset_seconds + measured.first_text_seconds

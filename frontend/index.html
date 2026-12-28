@@ -8,10 +8,12 @@
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/chat.css">
     <link rel="stylesheet" href="css/overview.css">
+    <link rel="stylesheet" href="css/activity.css">
     <!-- Not a module, so that the chosen theme applies before the first paint. -->
-    <script src="js/theme.js"></script>
+    <script src="js/shared/theme.js"></script>
     <script type="module" src="js/app.js"></script>
-    <script type="module" src="js/chat.js"></script>
+    <script type="module" src="js/chat/chat.js"></script>
+    <script type="module" src="js/activity/activity.js"></script>
   </head>
   <body>
     <svg hidden>
@@ -19,6 +21,11 @@
       <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M20 15a3 3 0 0 1-3 3H9l-5 3V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3Z"/></symbol>
       <symbol id="icon-overview" viewBox="0 0 24 24"><path d="M4 4h7v7H4ZM13 4h7v4h-7ZM13 11h7v9h-7ZM4 14h7v6H4Z"/></symbol>
+      <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M4 6h9M8 12h12M6 18h8"/></symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9L19 9M19 4v5h-5"/></symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="icon-previous" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+      <symbol id="icon-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
       <symbol id="icon-device" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7h.01"/></symbol>
       <symbol id="icon-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
       <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></symbol>
@@ -39,6 +46,7 @@
           <svg aria-hidden="true"><use href="#icon-overview"/></svg>Overview
           <span id="offline-count" class="badge" hidden></span>
         </a>
+        <a href="#activity" data-view-link="activity"><svg aria-hidden="true"><use href="#icon-activity"/></svg>Activity</a>
       </nav>
       <div class="sidebar-lists">
         <section id="chats" aria-labelledby="chats-heading" hidden>
@@ -103,6 +111,107 @@
         <h2 id="devices-heading">Devices</h2>
         <p id="devices-message">Loading devices…</p>
         <div id="devices"></div>
+      </section>
+
+      <section id="view-activity" class="console" aria-labelledby="activity-heading" hidden>
+        <header class="console-header">
+          <h1 id="activity-heading">Activity</h1>
+          <p id="activity-updated" class="note"></p>
+          <button id="activity-refresh" class="quiet-button" type="button">
+            <svg aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh
+          </button>
+        </header>
+        <p id="activity-problem" class="notice" role="status" hidden></p>
+
+        <div id="activity-state" class="console-state" role="status">
+          <h2 data-field="title">Loading activity…</h2>
+          <p data-field="text"></p>
+          <pre data-field="example" hidden></pre>
+        </div>
+
+        <div id="activity-content" class="console-content" hidden>
+          <dl id="activity-summary" class="metrics" aria-label="Summary"></dl>
+
+          <div class="toolbar">
+            <fieldset id="activity-period" class="segmented">
+              <legend class="visually-hidden">Time range</legend>
+              <label><input type="radio" name="period" value="1h">1 hour</label>
+              <label><input type="radio" name="period" value="24h" checked>24 hours</label>
+              <label><input type="radio" name="period" value="7d">7 days</label>
+              <label><input type="radio" name="period" value="all">All</label>
+            </fieldset>
+            <div class="choice">
+              <label for="activity-model">Model</label>
+              <select id="activity-model"></select>
+            </div>
+            <div class="choice" title="Narrows the timeline and the table, but not the summary">
+              <label for="activity-outcome">Outcome</label>
+              <select id="activity-outcome">
+                <option value="">All</option>
+                <option value="completed">Completed</option>
+                <option value="failed">Failed</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="refused">Refused</option>
+              </select>
+            </div>
+            <p id="activity-coverage" class="coverage"></p>
+          </div>
+
+          <div id="activity-none" class="console-state" hidden>
+            <h2>No matching requests</h2>
+            <p>No request that was read matches the time range and filters.</p>
+            <button id="activity-reset" class="quiet-button" type="button">Show all requests</button>
+          </div>
+
+          <div class="workspace">
+            <div class="workspace-main">
+              <section id="activity-timeline" class="panel timeline" aria-labelledby="timeline-heading">
+                <header>
+                  <h2 id="timeline-heading">Timeline</h2>
+                  <p id="timeline-group"></p>
+                  <div class="stepper">
+                    <button id="timeline-older" type="button" class="icon-button" aria-label="Earlier group"><svg aria-hidden="true"><use href="#icon-previous"/></svg></button>
+                    <button id="timeline-newer" type="button" class="icon-button" aria-label="Later group"><svg aria-hidden="true"><use href="#icon-next"/></svg></button>
+                  </div>
+                </header>
+                <div class="timeline-plot">
+                  <div id="timeline-axis" class="timeline-axis" aria-hidden="true"></div>
+                  <div id="timeline-lanes" class="timeline-lanes"></div>
+                </div>
+                <footer class="note">
+                  <ul class="legend" aria-label="Outcomes">
+                    <li data-outcome="completed">Completed</li>
+                    <li data-outcome="failed">Failed</li>
+                    <li data-outcome="cancelled">Cancelled</li>
+                    <li data-outcome="refused">Refused</li>
+                  </ul>
+                  <p>How long Nexus had each request open. Overlap does not prove simultaneous work on the GPU.</p>
+                </footer>
+                <div id="timeline-tip" class="tip" hidden></div>
+              </section>
+              <section id="activity-requests" class="panel requests" aria-labelledby="requests-heading">
+                <header>
+                  <h2 id="requests-heading">Requests</h2>
+                  <p id="activity-count" class="note"></p>
+                </header>
+                <div class="table-scroll" tabindex="0" role="region" aria-labelledby="requests-heading">
+                  <table>
+                    <thead><tr id="activity-columns"></tr></thead>
+                    <tbody id="activity-rows"></tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+            <!-- Beside the rest on wide screens, and above everything on others. -->
+            <dialog id="activity-detail" class="panel detail" aria-labelledby="detail-heading">
+              <header>
+                <h2 id="detail-heading">Request</h2>
+                <button id="detail-close" type="button" class="icon-button" aria-label="Close details"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
+              </header>
+              <div id="detail-body" class="detail-body"></div>
+            </dialog>
+          </div>
+        </div>
       </section>
     </main>
 

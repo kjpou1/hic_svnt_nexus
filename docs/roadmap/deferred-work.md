@@ -15,7 +15,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 
 | Item | Kind |
 | --- | --- |
-| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Accepted, checkpoints A to C; checkpoint D is to be designed next |
+| [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Accepted, checkpoints A to C; checkpoint D is implemented and awaits independent source-code review |
 | [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory; postponed until after voice interaction |
 | [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; postponed until after voice interaction |
 | [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
@@ -23,7 +23,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
 | [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | Enhancement; lifts a temporary restriction |
-| [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; the local view is resumed as checkpoint 03.2B.5D |
+| [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; a minimal local view is delivered with checkpoint 03.2B.5D, the rest stays deferred |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -76,7 +76,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - Nothing compares records or evaluates them over time; see [D9](#d9-observability-dashboard-history-and-costs).
   - Nexus sees overlapping calls, but not whether the GPU computes them at the same time, nor Ollama's state. The follow-ups [F1 to F3](#follow-up-investigations) need this.
 - **Dependencies:** minimal integration (03.4).
-- **Reconsider:** the design of checkpoint 03.2B.5D, [Local Activity View](../handoffs/milestone03-observability.md#next-task-checkpoint-032b5d--local-activity-view), is authorized. Nothing else is.
+- **Reconsider:** checkpoint 03.2B.5D, [Local Activity View](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view), is implemented and awaits independent source-code review. Nothing else is authorized.
 - **Related:** [ADR 0004](../adr/0004-inference-provider-contract.md); [EXP-004](../learning/experiments/EXP-004-Live-Ollama-Adapter-and-Normalized-Inference-Performance.md); [Teachable Moment 04, section 10](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md#10-observability-value-without-unnecessary-overhead).
 
 ## D2. Advanced context management
@@ -186,10 +186,17 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D9. Observability: dashboard, history and costs
 
-- **Resumed in part on 2026-12-28:** the first capability below is now checkpoint 03.2B.5D, [Local Activity View](../handoffs/milestone03-observability.md#next-task-checkpoint-032b5d--local-activity-view), authorized for design. The other two stay deferred.
+- **Delivered on 2026-12-28, awaiting independent source-code review:** a minimal view of recent requests, as checkpoint 03.2B.5D, [Local Activity View](../specifications/milestone-03-inference.md#69-checkpoint-032b5d--local-activity-view): totals, filters, a timeline of overlapping requests, and details of each. It reads the retained files, within limits.
+- **Still deferred:**
+  - history beyond the retained files, and a database such as SQLite;
+  - trends, percentiles, comparisons between periods or models, and alerts;
+  - cost projections;
+  - queries to LangSmith;
+  - requests that are still running, and access from other computers;
+  - stages for speech and devices, which need records first.
 - **Reference:** out of scope of [checkpoints A to C](../specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith), by Kenneth's decision.
 - **Capability:** three separate things, which need not come together:
-  - a view of requests and consumption in the Nexus frontend;
+  - a view of requests and consumption in the Nexus frontend, of which the minimal part is delivered;
   - analysis over longer periods, with records in a database such as SQLite;
   - projections of what the recorded token use would cost with paid models.
 - **Decided:**
@@ -197,7 +204,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - Text of conversations stays out. Unverified usage is never added up unnoticed.
   - A projection is an estimate: other models count tokens differently, and prices change.
 - **Reason for deferral** of the other two: the file and LangSmith answer today's questions. There is no paid provider yet.
-- **Dependencies:** for a view in the frontend, an API for records, and the security blockers above before access from the network. For costs, a maintained source of prices.
+- **Dependencies:** the security blockers above before access from the network. For costs, a maintained source of prices.
 - **Reconsider:** when a question about longer periods comes up that the file cannot answer, or before a paid provider is activated.
 - **Related:** [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#11-what-the-second-session-teaches).
 

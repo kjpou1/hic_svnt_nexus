@@ -64,7 +64,7 @@ Eventually a voice pipeline will transcribe audio and directly invoke the very s
 
 ### Follow one request through actual Nexus code
 
-1. `frontend/js/api.js` sends a JSON message to `POST /api/conversations/{id}/messages`.
+1. `frontend/js/shared/api.js` sends a JSON message to `POST /api/conversations/{id}/messages`.
 2. `backend/routes/conversations.py` uses FastAPI's `Depends(open_run)` to enter the run before streaming begins.
 3. The dependency constructs a `RunRequest` and enters the engine's async context manager:
 
@@ -368,7 +368,7 @@ All paths below refer to the Milestone 02 baseline of [Hic Svnt Nexus](https://g
 - `src/hic_svnt_nexus/harness/engine.py`: run ownership, generator execution, timeouts and completion.
 - `src/hic_svnt_nexus/harness/context.py`: request, immutable context and lease contracts.
 - `src/hic_svnt_nexus/memory/conversations.py`: bounded storage and exclusive leases.
-- `frontend/js/api.js`: HTTP request and NDJSON consumption.
+- `frontend/js/shared/api.js`: HTTP request and NDJSON consumption.
 - `docs/handoffs/milestone02.md`, `docs/specifications/milestone-02-agent-harness.md`, `docs/adr/0001-http-streaming-for-conversations.md`: established design guarantees.
 
 ---

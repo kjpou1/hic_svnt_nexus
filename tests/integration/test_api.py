@@ -78,10 +78,12 @@ async def test_serves_frontend() -> None:
         assert "Same body. New brain. My rules." in page.text
         for asset in (
             "/css/main.css",
-            "/js/api.js",
+            "/js/shared/api.js",
             "/js/app.js",
-            "/js/chat.js",
-            "/js/conversation.js",
-            "/js/events.js",
+            "/js/activity/activity.js",
+            "/js/overview/devices.js",
+            "/js/chat/chat.js",
+            "/js/chat/conversation.js",
+            "/js/chat/events.js",
         ):
             assert (await client.get(asset)).status_code == 200
