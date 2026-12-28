@@ -64,6 +64,8 @@ class QwenSynthesizer:
             "streaming_interval": _STREAMING_INTERVAL,
         }
         if seed is not None:
+            if not 1 <= seed <= 1000:  # Others are refused by the service.
+                raise ValueError("seed must be 1 to 1000")
             self._settings["seed"] = seed
 
     @property

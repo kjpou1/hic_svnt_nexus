@@ -14,7 +14,7 @@ from hic_svnt_nexus.core.config import (
     ConfigurationError,
     load_settings,
 )
-from hic_svnt_nexus.core.runtime import InferenceActivationError
+from hic_svnt_nexus.core.runtime import InferenceActivationError, VoiceActivationError
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -60,7 +60,7 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
     )
     try:
         app = create_app(settings, DEFAULT_ENV_FILE)
-    except InferenceActivationError as err:
+    except (InferenceActivationError, VoiceActivationError) as err:
         parser.error(str(err))
     # One process owns the runtime, so that each device has a single connection.
     # Access logs are off because the frontend polls continuously.

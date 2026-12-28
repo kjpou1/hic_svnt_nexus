@@ -6,6 +6,7 @@ import math
 import wave
 from email import message_from_bytes
 
+import httpx
 import pytest
 from fixtures.ollama import Body
 from fixtures.speech import (
@@ -140,10 +141,16 @@ async def test_request_for_a_reply() -> None:
 
 async def test_seed_is_sent_if_there_is_one() -> None:
     service = SpeechHttp(TTS)
-    tts = QwenSynthesizer(service.client, "http://localhost:1/", 5, VOICE, seed=0)
+    tts = QwenSynthesizer(service.client, "http://localhost:1/", 5, VOICE, seed=1)
     assert [piece async for piece in tts.synthesize(REPLY, "en")]
-    assert json.loads(service.requests[0].content)["seed"] == 0
+    assert json.loads(service.requests[0].content)["seed"] == 1
     assert str(service.requests[0].url) == "http://localhost:1/stream"
+
+
+@pytest.mark.parametrize("seed", [0, -1, 1001])
+def test_seed_that_the_service_would_refuse(seed: int) -> None:
+    with pytest.raises(ValueError, match="seed"):
+        QwenSynthesizer(httpx.AsyncClient(), "http://localhost:1", 5, VOICE, seed)
 
 
 async def test_samples_are_converted_and_limited() -> None:

@@ -97,6 +97,10 @@ model = "your-model"    # a name from `ollama list`
 - For each answer, the log has the durations and token counts, but no text of the conversation.
 - Nexus can also store one record for each request, without that text. This is off by default; see `[observability.jsonl]` in `config/nexus.example.toml`. The Activity page needs it, and works only on the computer that runs Nexus. The same records can be sent to LangSmith, a cloud service; see [section 6.8](docs/specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith).
 
+### Speech services
+
+Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. **Nothing uses them yet.** As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
+
 ### Configuration
 
 Nexus combines these sources; the first one that sets a value wins, field by field:

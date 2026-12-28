@@ -12,6 +12,7 @@ from hic_svnt_nexus.core.config import (
     InferenceConfig,
     InferenceProfile,
     Settings,
+    TextToSpeechConfig,
     is_loopback,
     resolve_api_key,
 )
@@ -24,6 +25,13 @@ from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
+from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
+from hic_svnt_nexus.inference.tts.qwen import (
+    MAX_REFERENCE_AUDIO_BYTES,
+    MAX_REFERENCE_TEXT_CHARACTERS,
+    QwenSynthesizer,
+    ReferenceVoice,
+)
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.activity import ActivityLog
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
@@ -31,6 +39,7 @@ from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
 
 _LOGGER = logging.getLogger(__name__)
 # Longer than for a file: the last record may need a new connection.
@@ -41,6 +50,10 @@ class InferenceActivationError(RuntimeError):
     """Inference is enabled but cannot be provided."""
 
 
+class VoiceActivationError(RuntimeError):
+    """A speech service is configured but cannot be used."""
+
+
 class NexusRuntime:
     """Coordinates startup and shutdown of all long-lived components."""
 
@@ -49,11 +62,17 @@ class NexusRuntime:
         # before anything is created, and before any credential is read.
         self._inference_client: httpx.AsyncClient | None = None
         provider: OllamaProvider | None = None
-        if settings.inference.enabled:
-            profile = _check_inference(settings)
-            # Shared by all invocations, so it is closed only when the runtime stops.
+        # One adapter for the whole process, so that all users share its single place.
+        self.speech_to_text: SpeechToText | None = None
+        self.text_to_speech: TextToSpeech | None = None
+        profile = _check_inference(settings) if settings.inference.enabled else None
+        voice = _check_voice(settings)
+        if profile is not None or settings.voice.stt or settings.voice.tts:
+            # Shared by all exchanges, so it is closed only when the runtime stops.
             self._inference_client = create_inference_client()
-            provider = _create_provider(self._inference_client, profile)
+            if profile is not None:
+                provider = _create_provider(self._inference_client, profile)
+            self._create_speech_services(self._inference_client, settings, voice)
         self.settings = settings
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
@@ -89,7 +108,7 @@ class NexusRuntime:
         if self._started_at is not None:
             raise RuntimeError("runtime already started")
         if self._inference_client is not None and self._inference_client.is_closed:
-            raise RuntimeError("a runtime with inference cannot be started again")
+            raise RuntimeError("a runtime with inference or speech cannot be started again")
         self._started_at = datetime.now(UTC)
         for writer in self._record_writers:
             writer.start()
@@ -100,7 +119,7 @@ class NexusRuntime:
     async def stop(self) -> None:
         """Cancel all tasks and wait for connections to close.
 
-        Call it after the runs have ended, because they need the inference client.
+        Call it after runs and experiments have ended, because they need the client.
         """
         stopped = False
         try:
@@ -117,6 +136,21 @@ class NexusRuntime:
         else:
             # It does not end itself by force, because that would hide the defect.
             _LOGGER.error("The shutdown of the runtime is incomplete")
+
+    def _create_speech_services(
+        self, client: httpx.AsyncClient, settings: Settings, voice: ReferenceVoice | None
+    ) -> None:
+        stt, tts = settings.voice.stt, settings.voice.tts
+        try:
+            if stt is not None:
+                self.speech_to_text = WhisperTranscriber(client, str(stt.base_url), stt.timeout)
+            if tts is not None and voice is not None:
+                self.text_to_speech = QwenSynthesizer(
+                    client, str(tts.base_url), tts.timeout, voice, tts.seed
+                )
+        except ValueError as err:
+            # The adapters' messages are fixed texts.
+            raise VoiceActivationError(str(err)) from err
 
     def _observe(self, record: RequestRecord) -> None:
         try:
@@ -160,6 +194,61 @@ def _check_inference(settings: Settings) -> InferenceProfile:
             "listen on loopback, without --lan, or set inference.enabled to false"
         )
     return profile
+
+
+def _check_voice(settings: Settings) -> ReferenceVoice | None:
+    """Check that the configured speech services may be used, without contacting them.
+
+    Returns the voice if there is synthesis. As for inference, everything stays on this
+    computer for now. That says nothing about who else can reach the services.
+    """
+    services = {"voice.stt": settings.voice.stt, "voice.tts": settings.voice.tts}
+    for name, service in services.items():
+        if service is None:
+            continue
+        if not is_loopback(service.base_url.host or ""):
+            raise VoiceActivationError(
+                "for now, speech is limited to services on this computer; "
+                f"{name}.base_url needs a loopback host"
+            )
+        if not is_loopback(settings.backend.host):
+            raise VoiceActivationError(
+                "for now, speech is refused while Nexus is reachable from the network; "
+                f"listen on loopback, without --lan, or remove [{name}]"
+            )
+    return None if settings.voice.tts is None else _read_voice(settings.voice.tts)
+
+
+def _read_voice(config: TextToSpeechConfig) -> ReferenceVoice:
+    audio = _read_file(config.reference_audio, MAX_REFERENCE_AUDIO_BYTES, "reference_audio")
+    # A character has at most four bytes.
+    text = _read_file(config.reference_text, 4 * MAX_REFERENCE_TEXT_CHARACTERS, "reference_text")
+    problem = "voice.tts.reference_text must be UTF-8 text"
+    try:
+        return ReferenceVoice(audio, text.decode("utf-8").strip())
+    except UnicodeDecodeError:
+        pass  # Raised below, without the original error, which holds the text.
+    except ValueError as err:
+        # A fixed text that names the setting.
+        problem = f"voice.tts.{err}"
+    raise VoiceActivationError(problem)
+
+
+def _read_file(path: Path, max_bytes: int, setting: str) -> bytes:
+    """Read ``path``, but not more than one byte over the limit, whatever it is."""
+    try:
+        if not path.is_file():  # A pipe could block the start forever.
+            raise FileNotFoundError
+        with path.open("rb") as file:
+            content = file.read(max_bytes + 1)
+    except OSError as err:
+        # Neither the path nor the original message, which has it.
+        reason = type(err).__name__
+    else:
+        if len(content) <= max_bytes:
+            return content
+        reason = f"more than {max_bytes} bytes"
+    raise VoiceActivationError(f"voice.tts.{setting} cannot be used: {reason}")
 
 
 def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> OllamaProvider:

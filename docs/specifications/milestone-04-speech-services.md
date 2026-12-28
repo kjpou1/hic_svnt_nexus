@@ -1,6 +1,6 @@
 # Checkpoint 04.2: speech service integration
 
-**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. 04.2a is authorized. 04.2b begins only after the review of 04.2a.
+**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a is implemented and awaits its independent review.** 04.2b begins only after it.
 **Code baseline:** `1631f5f`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md), whose [section 9](milestone-04-voice.md#9-speech-services) is approved and stays authoritative. This document makes it precise. Where it differs, [section 11](#11-differences-and-decisions) says so.
 
@@ -148,6 +148,7 @@ All are checked before a place is taken and before a connection exists, except t
 | Reference text | 1 to 1000 characters, in at most 4,000 bytes of UTF-8 | Start of Nexus | `VoiceActivationError` |
 | Time limits | More than 0 and at most 60 s, finite | Configuration, and again by the adapter, because copying settings skips validation | Nexus does not start |
 | Answer of STT | 64 KiB, counted while reading; its text at most 4000 characters | Adapter | `invalid_response` |
+| Seed for TTS | 1 to 1000, as the server requires | Configuration, and again by the adapter | Nexus does not start |
 | Reply of TTS | 0.1 to 60 s | `collect_speech` | `invalid_response` |
 
 Files are read only up to one byte more than their limit, so a wrong path cannot fill the memory.
@@ -288,7 +289,7 @@ base_url = "http://127.0.0.1:7500"
 timeout = 20.0
 reference_audio = "assets/donkey-reference-v5.wav"  # relative to where Nexus is started
 reference_text = "assets/donkey-reference-v5.txt"
-# seed = 7  # the same text then gives the same audio; without it, each reply varies
+# seed = 7  # 1 to 1000; the same text then gives the same audio; without it, each reply varies
 ```
 
 - **A service exists if its section does.** Without both, nothing is created, and Nexus behaves as today.
@@ -300,6 +301,7 @@ reference_text = "assets/donkey-reference-v5.txt"
 |---|---|
 | The address is on loopback, `http` or `https`, without credentials, query or fragment | Refused. Loopback says where Nexus sends, and **not who else can reach the service;** that is the [privacy gate](#9-privacy-validation) |
 | Nexus itself listens on loopback | Refused with `--lan`, as for inference |
+| The voice files are regular files | Refused. Reading a pipe could block the start |
 | Both files of the voice are readable and within their [bounds](#bounds); the text is UTF-8 and not blank | Refused |
 
 The services are **not contacted** at the start. An unreachable one is reported by whoever needs it. The runtime owns the HTTP client, and closes it after the requests have ended, as for inference.
@@ -327,7 +329,7 @@ Both are fixed lists in `lab/speech.py`. **There is no field for free text or an
 | Speech for `recognition` | The same kind of sentences, spoken by voices of macOS. `scripts/speech_samples.py` creates them in `assets/speech-samples/`, which Git ignores. Without them, the experiment reports `sample_missing` |
 | Silence and faint noise | Computed, with a fixed seed |
 
-The script for the samples needs macOS. On another computer, the files are copied there.
+The script for the samples needs macOS. On another computer, the files are copied there. It refuses a voice that is not installed: `say` silently takes another one instead, and an English voice reading Spanish then looks like a fault of the STT service. This happened during the first try with the real services.
 
 ### Interface
 

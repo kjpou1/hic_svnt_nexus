@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -207,11 +208,7 @@ class InferenceProfile(_ConfigModel):
     def _check_base_url(self) -> Self:
         # Judged by the endpoint alone: provider and adapter are labels, and say
         # nothing about where the service runs.
-        url = self.base_url
-        if url.username is not None or url.password is not None:
-            raise _RuleError("base_url must not contain credentials")
-        if url.query is not None or url.fragment is not None:
-            raise _RuleError("base_url must not contain a query or fragment")
+        url = _check_plain_url(self.base_url)
         if url.scheme == "http":
             host = (url.host or "").strip("[]")
             if self.api_key_env is not None and not is_loopback(host):
@@ -219,6 +216,14 @@ class InferenceProfile(_ConfigModel):
             if not _is_local_form(host):
                 raise _RuleError("base_url must use https unless its host has a local form")
         return self
+
+
+def _check_plain_url(url: HttpUrl) -> HttpUrl:
+    if url.username is not None or url.password is not None:
+        raise _RuleError("base_url must not contain credentials")
+    if url.query is not None or url.fragment is not None:
+        raise _RuleError("base_url must not contain a query or fragment")
+    return url
 
 
 def is_loopback(host: str) -> bool:
@@ -273,6 +278,34 @@ class InferenceConfig(_ConfigModel):
         return self
 
 
+class SpeechToTextConfig(_ConfigModel):
+    """The Whisper service. It decides itself which model it uses."""
+
+    # Must be this computer for now, which is checked on activation.
+    base_url: Annotated[HttpUrl, AfterValidator(_check_plain_url)]
+    # For a whole exchange. Longer waits are refused, not queued.
+    timeout: SpeechTimeout = 10.0
+
+
+class TextToSpeechConfig(_ConfigModel):
+    """The Qwen3-TTS service, and the voice to speak with."""
+
+    base_url: Annotated[HttpUrl, AfterValidator(_check_plain_url)]
+    timeout: SpeechTimeout = 20.0
+    # A recording of the voice, and a text file with its exact words. Read at startup.
+    reference_audio: Path
+    reference_text: Path
+    # The same text then gives the same audio. The service accepts no other numbers.
+    seed: Annotated[int, Field(ge=1, le=1000)] | None = None
+
+
+class VoiceConfig(_ConfigModel):
+    """Speech services; each is used if it is configured."""
+
+    stt: SpeechToTextConfig | None = None
+    tts: TextToSpeechConfig | None = None
+
+
 class JsonlConfig(_ConfigModel):
     """Storage of one record for each request, without text of conversations."""
 
@@ -325,6 +358,7 @@ class Settings(BaseSettings):
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()
+    voice: VoiceConfig = VoiceConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
 
     @model_validator(mode="after")

@@ -49,6 +49,21 @@ enabled = false
 # agent_id = "hic-svnt-nexus"        # as registered in LangSmith
 # environment = "local"
 
+# Speech services on this computer. Each is used if its section is not commented out.
+# Nothing uses them yet but experiments; voice conversation is not implemented.
+# Nexus refuses to start with one of them unless the service and Nexus itself use a
+# loopback address. That does not say who else can reach the service: start it so that
+# it listens on 127.0.0.1 only.
+# [voice.stt]                   # Whisper; it decides itself which model it uses
+# base_url = "http://127.0.0.1:5001"
+# timeout = 10.0                # seconds for a whole request; at most 60
+# [voice.tts]                   # Qwen3-TTS
+# base_url = "http://127.0.0.1:7500"
+# timeout = 20.0
+# reference_audio = "assets/donkey-reference-v5.wav"  # relative to where Nexus is started
+# reference_text = "assets/donkey-reference-v5.txt"   # the exact words of the recording
+# seed = 7                      # 1 to 1000; the same text then always sounds the same
+
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
 # Nexus itself use a loopback address.

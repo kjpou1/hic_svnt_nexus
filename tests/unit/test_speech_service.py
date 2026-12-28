@@ -236,13 +236,19 @@ async def test_steady_answer_ends_at_the_deadline(kind: Kind, clock: Clock) -> N
 
 
 async def test_complete_but_late_answer_is_a_timeout(kind: Kind, clock: Clock) -> None:
-    body = SlowClose(*kind.good)
+    pause = Pause()
+    body = SlowClose(*kind.good, pause)
     service = SpeechHttp(kind, body)
-    async with running(service.adapter.use(), body.closing) as task:
-        # Within the time for cleanup, but after the deadline.
-        clock.advance(LIMIT - 1)
+    async with running(service.adapter.use(), pause.entered) as task:
+        clock.advance(LIMIT - 2)
+        pause.open.set()
+        await body.closing.wait()
+        # Closing takes 3 s: within its own limit, but after the deadline.
+        clock.advance(3)
         await rounds()
-        assert task.done(), "cleanup is limited to 5 s"
+        assert not task.done()
+        body.may_close.set()
+        await rounds()
         error = task.exception()
     assert isinstance(error, SpeechError)
     assert error.code == "timeout"
