@@ -6,11 +6,13 @@ Everything between the client and the scripted service is the application's own 
 import asyncio
 import json
 import logging
+import os
 import socket
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,7 +24,13 @@ from fixtures.tasks import running
 from httpx import AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
-from hic_svnt_nexus.core.config import BackendConfig, DeviceConfig, Settings
+from hic_svnt_nexus.core.config import (
+    BackendConfig,
+    DeviceConfig,
+    JsonlConfig,
+    ObservabilityConfig,
+    Settings,
+)
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ConversationBusyError, ConversationId, Turn
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
@@ -98,6 +106,7 @@ async def running_nexus(
     *,
     send_timeout: float = 30,
     devices: tuple[DeviceConfig, ...] = (),
+    records: Path | None = None,
     **limits: object,
 ) -> AsyncGenerator[Nexus]:
     async with ollama_serving(ollama):
@@ -105,6 +114,9 @@ async def running_nexus(
             backend=BackendConfig(send_timeout=send_timeout),
             devices=devices,
             inference=ollama.settings(**limits),
+            observability=ObservabilityConfig(
+                jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig()
+            ),
         )
         app = create_app(settings)
         async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
@@ -300,3 +312,54 @@ async def test_shutdown_does_not_wait_for_a_client_that_does_not_read() -> None:
     assert nexus.history(conversation) == ()
     assert nexus.open_transports == 0
     connection.close()
+
+
+# Stored records
+
+
+async def test_each_request_is_stored_once(tmp_path: Path) -> None:
+    path = tmp_path / "requests.jsonl"
+    async with running_nexus(OllamaServer("Hello"), records=path) as nexus:
+        conversation = await nexus.create()
+        await nexus.ask(conversation)
+        await nexus.ask(conversation, "What time is it?")
+        nexus.ollama.reason = "length"
+        await nexus.ask(conversation, "cut off")
+        messages = "/api/conversations/private-words/messages"
+        assert (await nexus.client.post(messages, json={"text": "x"})).status_code == 404
+    # Read after the shutdown, which stores what is waiting.
+    text = path.read_text(encoding="utf-8")
+    answer, skill, truncated, refused = [json.loads(line) for line in text.splitlines()]
+    assert (answer["outcome"], answer["model_call"]["model"]) == ("completed", "scripted")
+    assert answer["model_call"]["measured_by_nexus"]["history_turns_sent"] == 0
+    assert skill["measured_by_nexus"]["skill"]["name"] == "datetime"
+    assert (truncated["outcome"], truncated["failure"]) == ("failed", "answer_truncated")
+    assert truncated["model_call"]["measured_by_nexus"]["history_turns_sent"] == 2
+    assert truncated["model_call"]["reported_by_service"]["reason"] == "length"
+    assert (refused["kind"], refused["reason"]) == ("refused_request", "conversation_not_found")
+    assert "unrecognized" not in text
+    for private in ("Hello", "joke", "What time", "cut off", "private-words"):
+        assert private not in text
+
+
+async def test_nexus_works_without_a_usable_disk(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "file"
+    blocked.write_text("")
+    async with running_nexus(OllamaServer("Hello"), records=blocked / "x.jsonl") as nexus:
+        conversation = await nexus.create()
+        for _ in range(3):
+            assert (await nexus.ask(conversation))[-1]["type"] == "run_completed"
+        await nexus.nothing_is_held(conversation)
+    assert caplog.text.count("Storing request records failed: NotADirectoryError") == 1
+    assert "3 request record(s) could not be written" in caplog.text
+
+
+async def test_nothing_is_stored_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    async with running_nexus(OllamaServer("Hello")) as nexus:
+        await nexus.ask(await nexus.create())
+    assert os.listdir() == []

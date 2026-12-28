@@ -11,10 +11,12 @@ from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
+from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter
 from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
@@ -48,15 +50,17 @@ class NexusRuntime:
         self.conversations = InMemoryConversationStore(
             max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
         )
+        skills = [DateTimeSkill(assistant.timezone)]
+        self._record_writer = _create_record_writer(settings, [skill.name for skill in skills])
         self.agent = AgentEngine(
             PhraseRouter(PHRASES),
-            SkillRegistry([DateTimeSkill(assistant.timezone)]),
+            SkillRegistry(skills),
             self.conversations,
             step_timeout=assistant.step_timeout,
             max_text_length=assistant.max_message_length,
             provider=provider,
             generation=_generation_policy(settings.inference),
-            observer=log_record,
+            observer=self._observe,
         )
         self._started_at: datetime | None = None
 
@@ -72,6 +76,8 @@ class NexusRuntime:
         if self._inference_client is not None and self._inference_client.is_closed:
             raise RuntimeError("a runtime with inference cannot be started again")
         self._started_at = datetime.now(UTC)
+        if self._record_writer is not None:
+            self._record_writer.start()
         self._supervisor.start("event-log", self._log_events)
         self.devices.start()
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
@@ -84,10 +90,21 @@ class NexusRuntime:
         try:
             await self._supervisor.stop()
         finally:
-            if self._inference_client is not None:
-                await self._inference_client.aclose()
+            try:
+                if self._inference_client is not None:
+                    await self._inference_client.aclose()
+            finally:
+                if self._record_writer is not None:
+                    await self._record_writer.stop()
         self._started_at = None
         _LOGGER.info("Runtime stopped")
+
+    def _observe(self, record: RequestRecord) -> None:
+        try:
+            if self._record_writer is not None:
+                self._record_writer(record)
+        finally:
+            log_record(record)
 
     async def _log_events(self) -> None:
         with self.events.subscribe() as queue:
@@ -132,6 +149,17 @@ def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> Ol
     except ValueError as err:
         # The adapter's messages are fixed texts.
         raise InferenceActivationError(str(err)) from err
+
+
+def _create_record_writer(settings: Settings, skills: list[str]) -> JsonlWriter | None:
+    config = settings.observability.jsonl
+    if not config.enabled:
+        return None
+    names = set(skills)
+    profile = settings.inference.profiles.get(settings.inference.active_profile or "")
+    if profile is not None:
+        names |= {profile.provider, profile.model or profile.provider}
+    return JsonlWriter(BoundedFile(config.path, config.max_bytes, config.max_files), names)
 
 
 def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:

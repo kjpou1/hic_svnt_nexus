@@ -266,6 +266,22 @@ class InferenceConfig(_ConfigModel):
         return self
 
 
+class JsonlConfig(_ConfigModel):
+    """Storage of one record for each request, without text of conversations."""
+
+    enabled: bool = False
+    path: Path = Path("data/requests.jsonl")
+    # For each file, so all of them take at most max_bytes * max_files.
+    max_bytes: Annotated[int, Field(ge=10_000)] = 5_000_000
+    max_files: Annotated[int, Field(ge=2)] = 4
+
+
+class ObservabilityConfig(_ConfigModel):
+    """Optional destinations for request records; the log is always written."""
+
+    jsonl: JsonlConfig = JsonlConfig()
+
+
 class Settings(BaseSettings):
     """Root configuration."""
 
@@ -283,6 +299,7 @@ class Settings(BaseSettings):
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()
+    observability: ObservabilityConfig = ObservabilityConfig()
 
     @model_validator(mode="after")
     def _check_unique_device_ids(self) -> Self:

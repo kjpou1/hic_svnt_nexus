@@ -482,7 +482,7 @@ The adapter is built in stages. Each one is reviewed before the next begins, and
 | 03.2B.2 | Native streaming adapter and error normalization | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b2) |
 | 03.2B.3 | Admission, timeouts, cancellation and cleanup | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b3) |
 | 03.2B.4 | Live experiments, fixture capture and replay | Accepted 2026-12-27; see its [closure record](#closure-record-for-032b4) |
-| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted; the rest is planned. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
+| 03.2B.5 | Observability and optional LangSmith integration | Checkpoint A, [request records](#66-checkpoint-032b5a--request-records), is accepted. Checkpoint B, [stored records](#67-checkpoint-032b5b--stored-records), is implemented and awaits independent review; LangSmith is planned. Rescheduled on 2026-12-27 to directly after minimal integration (03.4), with unchanged requirements. See the [register of deferred work](../roadmap/deferred-work.md#d1-observability-and-langsmith) |
 
 **Observability has one implementation, in stage 03.2B.5.** Checkpoint 03.2C is merged into it and will not be carried out separately. Its objective and the requirements recorded for it move there unchanged: section 7, and the closure record for 03.2A, where "03.2C" now means 03.2B.5. The stage has two parts:
 
@@ -999,7 +999,7 @@ All these criteria are met. The remaining criteria of section 8 belong to the mi
 
 ## 6.6 Checkpoint 03.2B.5A — Request records
 
-Accepted on 2026-12-28; see its [closure record](#closure-record-for-032b5a). The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records in a file, and LangSmith, are later checkpoints that need their own approval.
+Accepted on 2026-12-28; see its [closure record](#closure-record-for-032b5a). The first part of stage 03.2B.5: one local instrumentation, without a new dependency or an external service. Storing records is [checkpoint B](#67-checkpoint-032b5b--stored-records). LangSmith is a later checkpoint that needs its own approval.
 
 **One record for each request.** `AgentEngine` accepts an optional `observer`, a function that receives a `RunRecord` or a `RefusedRequest` when the request has ended. The types are in `harness/records.py`. The runtime passes `log_record` from `observability/log.py`, which writes the operational log. Run events, the HTTP API, the provider contract and the commit boundary are unchanged.
 
@@ -1052,7 +1052,7 @@ The observer runs in the event loop and must not block. An error that it raises 
 - `cancelled` does not say why: a client that left, a stalled client and a shutdown look the same. The warning about a stalled client does not name the run.
 - A request that FastAPI rejects never reaches the engine and is not recorded, such as one without `text`.
 - Nothing is recorded before the request has ended. If the process dies, its record is lost.
-- The log shows only part of a record. History, offsets and `terminal_event_consumed` have no output until records can be stored.
+- The log shows only part of a record. History, offsets and `terminal_event_consumed` appear only in [stored records](#67-checkpoint-032b5b--stored-records).
 - Usage is unknown for calls that end without a terminal record. The service may still have done work.
 - The admission place and the connection are not measured by themselves. By contract, both are released when the model call ends. Whether Ollama has stopped computing is unknown.
 - None of this establishes the causes of issues #5, #6 and #7.
@@ -1077,6 +1077,69 @@ Closed on 2026-12-28, on Kenneth Pouncey's instruction, after independent review
 | Browser tests, physical devices | Not run for this checkpoint |
 
 The limitations above remain.
+
+## 6.7 Checkpoint 03.2B.5B — Stored records
+
+Implemented on 2026-12-28 and awaiting independent review. It stores the records of section 6.6, whose types are unchanged. There is no new dependency.
+
+```toml
+[observability.jsonl]
+enabled = false                 # the default
+path = "data/requests.jsonl"    # relative to where Nexus is started
+max_bytes = 5000000             # for each file; at least 10000
+max_files = 4                   # including the current one; at least 2
+```
+
+### Form
+
+One JSON object per line, in the order in which requests end. `data/` is ignored by Git. New files can be read by their owner only.
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | 1. It changes when a field changes its meaning or disappears; new fields may be added without that |
+| `kind` | `run` or `refused_request` |
+| `recorded_at` | When the record was handed over, in UTC |
+| `started_at`, or `refused_at` | When the run began, or the request was refused, in UTC |
+| `measured_by_nexus` | For the run and for the model call: what Nexus measured |
+| `model_call.reported_by_service` | What the service claimed; `null` if its last record never arrived |
+| `verified`, `verified_usage`, `unverified_usage` | Only one of the two usages is ever present, so unverified counts cannot be added up by mistake. `verified` applies to `timings` too |
+
+`null` means unknown or not applicable, never zero.
+
+### What cannot enter a record
+
+The types of Python are not enforced when the program runs, so a defective provider could deliver any text as a name or reason. Every value is therefore checked before it is stored:
+
+| Value | Accepted | Otherwise |
+| --- | --- | --- |
+| Outcomes, failures, reasons | The words that the contracts define | `unrecognized` |
+| Provider, model, skill | The names of the active profile and of the registered skills | `unrecognized` |
+| Identifiers of runs and conversations | 32 hexadecimal digits, as Nexus generates them | `unrecognized` |
+| Identifier of the client | Lowercase letters, digits, `-` and `_`, up to 64. It is set by the code of an adapter, never taken from a message | `unrecognized` |
+| Numbers | Finite, not negative, at most 2^53 | `null` |
+
+### Storage
+
+- **Nobody waits for the disk.** Files have no asynchronous interface, so one thread writes. The event loop only builds the line and puts it into a queue of at most 1000. This is the justified use of a thread that `AGENTS.md` asks for.
+- **Why not `RotatingFileHandler`,** as first proposed: it buffers, so a line that failed could still appear later, and Python flushes it at exit, which could wait for a disk that does not answer.
+- **Bounded.** Before a file would exceed `max_bytes`, it is renamed, and the oldest is replaced. At most `max_bytes * max_files` are used. There is no limit by age.
+- **Failures stay here.** Records that cannot be written or do not fit into the queue are lost. The log says so once, when it begins, and how many when it ends. A later record tries again, and creates a missing directory or file.
+- **Damaged lines.** A partly written line is removed. If a crash leaves one, the next record starts on a new line, so only that one is unreadable.
+- **Shutdown** stores what is waiting, for at most 2 s. The thread is a daemon, so it cannot keep Nexus from ending.
+
+### Limitations
+
+- Records are not forced onto the disk. A crash of Nexus loses those in the queue, and a power failure may lose more.
+- A run that ends after storage has stopped is not stored. This can happen to runs that are still being cancelled during a shutdown.
+- Only one process may write to a file. This is not checked.
+- Reducing `max_files` does not delete older files.
+- The conversation's identifier connects its records, so the file shows when and how much somebody used Nexus, although not what was said.
+- The operational log does not have these checks: with a defective provider, it could show a name that the provider invented.
+- Nothing reads the file yet. Comparing and evaluating records is later work.
+
+### Evidence
+
+`test_observability_jsonl.py` covers the form, defective providers through the real engine, rotation, damaged lines, failing and recovering storage, and a disk that does not answer. `test_inference_api.py` covers the running application: one line for each request, an unusable disk, and nothing stored by default. Services are scripted; no model was contacted.
 
 ## 7. Later design constraints — not yet detailed contracts
 
@@ -1140,4 +1203,4 @@ The project owner and principal architect approve each checkpoint; Claude implem
 
 ---
 
-**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. The rest of the stage requires explicit authorization. No live inference by Claude.
+**Current authorization:** the accepted checkpoints 03.1A, 03.1B, 03.1C, 03.2A, 03.4 (with 03.4A) and 03.5, and stages 03.2B.1 to 03.2B.4, including their merge into `main`. Checkpoint A of stage 03.2B.5 is accepted but not merged. Checkpoint B is authorized for implementation and awaits independent review. The rest of the stage requires explicit authorization. No live inference by Claude.

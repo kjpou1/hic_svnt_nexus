@@ -3,7 +3,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from hic_svnt_nexus.core.config import AssistantConfig, ReconnectConfig, Settings, load_settings
+from hic_svnt_nexus.core.config import (
+    AssistantConfig,
+    JsonlConfig,
+    ReconnectConfig,
+    Settings,
+    load_settings,
+)
 
 EXAMPLE = Path(__file__).parents[2] / "config" / "nexus.example.toml"
 DEVICE = {"id": "a", "name": "A", "host": "device-a", "port": 16700}
@@ -82,3 +88,10 @@ def test_backoff_is_bounded() -> None:
     for _ in range(4):
         delays.append(policy.next_delay(delays[-1]))
     assert delays == [1, 2, 4, 5, 5]
+
+
+def test_storage_of_records_is_optional_and_bounded() -> None:
+    assert not Settings().observability.jsonl.enabled
+    for limit in ({"max_bytes": 9_999}, {"max_files": 1}, {"max_files": 0}):
+        with pytest.raises(ValidationError):
+            JsonlConfig.model_validate(limit)

@@ -33,6 +33,14 @@ initial_delay = 1.0             # seconds
 max_delay = 30.0
 multiplier = 2.0
 
+# Optional storage of one record for each request: outcomes, durations and token
+# counts, but no text of conversations. Oldest files are replaced.
+[observability.jsonl]
+enabled = false
+# path = "data/requests.jsonl"  # relative to where Nexus is started; not shared by processes
+# max_bytes = 5000000           # for each file
+# max_files = 4                 # so at most 20 MB in total
+
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
 # Nexus itself use a loopback address.

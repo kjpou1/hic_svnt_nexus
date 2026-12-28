@@ -95,6 +95,7 @@ model = "your-model"    # a name from `ollama list`
 - Text appears muted while it arrives. Only a complete answer becomes part of the conversation.
 - **For now, everything must stay on this computer:** Nexus refuses to start if Ollama is elsewhere, or with `--lan`. It also refuses requests under other host names than local ones.
 - For each answer, the log has the durations and token counts, but no text of the conversation.
+- Nexus can also store one record for each request, without that text. This is off by default; see `[observability.jsonl]` in `config/nexus.example.toml`.
 
 ### Configuration
 
