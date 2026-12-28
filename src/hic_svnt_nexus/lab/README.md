@@ -1,0 +1,127 @@
+# Experiment Lab
+
+A permanent place to try single parts of Nexus, and to see what really happens. It is for engineering and learning. It answers no requests, and works without the inference harness.
+
+| State | What |
+|---|---|
+| **Implemented** (checkpoint 04.1a) | Five experiments with a device, and their script for the terminal |
+| **Specified, not implemented** (04.1b) | The Lab page in the frontend, and its HTTP route |
+| **Planned, not designed in detail** (04.2, 04.3) | Experiments with speech recognition, speech synthesis, speech detection and the voice pipeline |
+| **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); access from other computers, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
+
+The [specification](../../../docs/specifications/experiment-lab.md) is authoritative. This file explains how to use and extend what exists.
+
+## Architecture
+
+```text
+ Browser: Lab page ──> backend/routes/lab.py ──┐      (both planned, 04.1b)
+                                               ├──> lab/device.py ──> DeviceManager.borrow()
+ Terminal: scripts/device_lab.py ──────────────┘    experiments             │
+                                                                            v
+                                                     WyomingSession ──> Donkey
+                                                     (also used by production)
+```
+
+- **One implementation of each experiment.** The script contains no steps of its own, and neither will the route. Both only choose an experiment and pass on its events.
+- **The real device code.** Experiments use the same session, voice requests, playback and recovery that conversations will use, so they test that code and not a copy.
+
+| File | Content |
+|---|---|
+| `device.py` | The experiments, as async generators |
+| `events.py` | What they report |
+
+## Dependency boundaries
+
+- The Lab **never imports `harness/`**.
+- Production code **never imports the Lab**. Only the script does, and later the route.
+- At present the Lab imports nothing from Nexus but the contracts in `devices/base.py`. It knows neither Wyoming nor HTTP.
+
+[`tests/unit/test_boundaries.py`](../../../tests/unit/test_boundaries.py) enforces all three.
+
+## Lifecycle and ownership
+
+The caller borrows the device, passes it to the experiment, and releases it. The experiment does neither.
+
+```python
+with devices.borrow(device_id, MAX_LOAN_SECONDS) as device:
+    async with aclosing(playback(device, seconds=3)) as events:
+        async for event in events:
+            ...
+```
+
+| | Rule |
+|---|---|
+| **Lease** | One at a time. A device that is borrowed or serving a request is refused with `DeviceBusyError`; one that is offline or recovering, with `DeviceUnavailableError`. Nothing waits. Meanwhile, wake words reach only the experiment |
+| **Cancellation** | The task that reads the events owns the experiment. Closing the generator ends it, and nothing continues |
+| **Deadline** | Three minutes for the whole loan. The **session** holds the clock, because an experiment whose reader is slow or gone is suspended and cannot act |
+| **Release** | Synchronous, on every path. If the connection is lost or contradicts the protocol, the loan ends by itself |
+| **Recovery** | Belongs to the session and does not need the experiment. **Released does not mean available:** the device is refused until the connection was renewed and [nothing old can arrive](../../../docs/specifications/milestone-04-voice.md#the-recovery-boundary) |
+| **Forced end of the process** | No cleanup runs. Loans are never stored, so nothing is left in Nexus. A sound may go on playing on the device; the next loan waits for its end |
+
+[Teachable Moment 08](../../../docs/learning/Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md) explains how this design came about. The decisions are in [ADR 0007](../../../docs/adr/0007-lending-devices-to-experiments.md), which follows the streaming pattern of [ADR 0001](../../../docs/adr/0001-http-streaming-for-conversations.md).
+
+## Available experiments
+
+**Stop Nexus first:** a device serves one client at a time. Run from the root of the repository, with the identifier of a device from `config/nexus.toml`:
+
+    uv run python scripts/device_lab.py playback donkey-01 --seconds 3
+
+| Experiment | Objective | Measures | Wake word |
+|---|---|---|---|
+| `connection` | Is the device reachable and responsive? | Time to connect, identify and be ready; slowest of three heartbeats | No |
+| `playback` | Does it process a sound completely? | Time to send; acknowledgement relative to the end; heartbeats of longer sounds | No |
+| `capture` | Does the microphone deliver, and close when told? | Length, largest gap, loudness, peak, pieces after closing | Once |
+| `interruption` | Does the wake word cut a reply and begin a new request? | Whether it was `cut`; time until the new request | Twice |
+| `recovery` | Is the device usable after a connection lost during a sound? | Duration of the boundary, acknowledgements during it, result of the next sound | No |
+
+- Options: `--repeat N` and `--config FILE` for all; `--seconds` (0.2 to 60) and `--sound tone` or `silence` for `playback`.
+- The output is one JSON object per line. The log goes to the standard error stream. To keep a result, redirect the output to a file: the Lab stores nothing.
+- The exit status is 0 only if every repetition passed.
+
+**Results:** `passed`; `failed`, if a check did not pass; or `error` with a code, if the experiment could not be completed. Without `experiment_finished`, the result is unknown.
+
+**Limitations:**
+
+- **Acknowledged is not heard.** The device confirms that it processed the end of the audio. Only a person can say whether a sound was audible.
+- A repeated or stale acknowledgement first looks like an interruption. Experiments therefore wait until the sound would have ended before they report a result.
+- Faults of the device cannot be provoked from here. The simulated device covers them in tests, and the scripts of [EXP-010](../../../docs/learning/experiments/EXP-010-Device-Audio.md) on the real one.
+- One run shows how something behaved once. It is not an evaluation.
+
+## Adding an experiment
+
+First extend the [specification](../../../docs/specifications/experiment-lab.md): objective, steps, measurements, limits and acceptance. An experiment needs a question that it answers.
+
+1. **Write an async generator** in the module of its subject. It gets what it examines from the caller, already claimed. There is deliberately no base class, registry or plugin mechanism.
+2. **Yield only the events of `events.py`.** The helper `_report` adds the start and the single `experiment_finished`, and translates errors to fixed codes.
+3. **Limit every wait.** Clean up in `finally`, and leave no task behind. Do not catch cancellation.
+4. **Use production components.** If an operation is missing, add it to their contract, and not a second implementation here.
+5. **Take times when something happens,** and not when the event is delivered.
+6. **Claim only what was observed.** A check states its observation.
+7. **List it** in `scripts/device_lab.py`, in the route once that exists, and in the table above.
+
+**Tests**, with simulated devices ([`tests/integration/test_device_lab.py`](../../../tests/integration/test_device_lab.py)): it passes; each check can fail; each error has its code; closing it early leaves nothing behind; no content appears in events or logs.
+
+**Reproducible evidence:** record a result that supports a decision as `docs/learning/experiments/EXP-NNN-Title.md`, with the exact commands, the revision, the versions of Nexus and the device, the settings, the unedited output, and the limitations. State what a person observed separately from what was measured.
+
+## Privacy and observability
+
+- **Only measurements leave an experiment:** times, sizes, counts and loudness. Audio of the microphone is measured in memory and discarded. It never appears in events, logs or files, and is not sent to any service.
+- **Separate from production records.** No request was answered, so experiments create no request records and appear neither in Activity nor in LangSmith. The log contains only their start and result.
+- Experiments with speech services are planned. The [privacy gate](../../../docs/specifications/milestone-04-voice.md#privacy) will apply to them without exception.
+
+## Learning objectives
+
+The Lab supports our study of [Agent Harness Engineering](../../../docs/learning/Nexus-Agent-Harness-Engineering-Progress.md):
+
+| Topic | What an experiment shows |
+|---|---|
+| Asynchronous streaming execution | The pattern of an agent's run, without an agent: a generator, one owner, cancellation by closing |
+| Concurrency and isolation | A shared resource is lent for a limited time, and recovered by its owner |
+| Environment and permissions | An experiment gets a few operations, and not the connection |
+| Observability | Observing one part in isolation, with the times of occurrence |
+| Evaluation | The difference between seeing how something behaves once and judging it repeatedly |
+| Voice as a channel | Turn-taking between two state machines becomes visible |
+
+---
+
+Keep this file current: a change that adds or alters an experiment updates it in the same commit, and describes as available only what is implemented.

@@ -379,7 +379,7 @@ Therefore the state is a single place, and any contradiction ends the connection
 
 - A repeated acknowledgement may arrive during the next playback, and looks like `cut`. The real one then arrives while nothing is open, which is a contradiction. So the error affects one playback at most, and cannot move on to later ones.
 - Meanwhile, no other turn can speak too early: a turn needs a new request, and the device sends one only after its playback has ended [source].
-- "Not before" allows a tolerance of 0.5 s. That is an assumption, to be checked in 04.1.
+- "Not before" allows a tolerance of 0.5 s. In [EXP-010](../learning/experiments/EXP-010-Device-Audio.md), no complete sound was acknowledged before its end; the acknowledgements came 0.15 to 0.60 s after it.
 - An acknowledgement ends a turn. It never starts one, never repeats audio and never changes the conversation.
 
 ## 8. Connections and recovery
@@ -409,7 +409,7 @@ A new TCP connection alone is no boundary: audio of the last one may still play,
 
 A device that contradicts the protocol again and again is therefore reconnected repeatedly, with a logged reason, instead of being used with an uncertain state.
 
-**This follows from the source only.** Checkpoint 04.1 tests each step on the device. If it behaves differently, this section is revised and reviewed again before 04.3. With voice disabled, none of this applies.
+**Confirmed on the device** in [EXP-010](../learning/experiments/EXP-010-Device-Audio.md), also after the process was killed, and after a connection was lost while an interrupted sound was discarded. In a controlled test, a wake word during the boundary showed the red error ring and started no request. If the device behaves differently, this section is revised and reviewed again before 04.3. With voice disabled, none of this applies.
 
 **[Issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3) does not block this milestone.** Before `run-satellite`, a wake word starts nothing and shows the error ring [source]. Nexus's delay of up to 30 s between attempts probably explains the gap after a power cycle, but this is unconfirmed. It affects only the time until the connection exists. A smaller `max_delay` in the local configuration shortens it. The issue stays open.
 

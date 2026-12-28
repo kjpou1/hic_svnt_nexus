@@ -1,0 +1,4 @@
+task ends     SIGTERM  ended after 0.2 s, status -15    lifespan finished, task ended: True
+task ends     SIGINT   ended after 0.2 s, status 0      lifespan finished, task ended: True
+task ignores  SIGTERM  ended after 1.2 s, status -15    lifespan finished, task ended: False
+task ignores  SIGINT   still alive after 6 s            lifespan finished, task ended: False

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 
 from wyoming.client import AsyncTcpClient
 from wyoming.event import Event
@@ -19,11 +20,20 @@ class WyomingClient:
     from any task.
     """
 
-    def __init__(self, host: str, port: int, timeout: float) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        timeout: float,
+        observe: Callable[[bool, Event], None] | None = None,
+    ) -> None:
+        """``observe`` is told of each event, and whether it was sent."""
         self._address = f"{host}:{port}"
         self._timeout = timeout
         self._client = AsyncTcpClient(host, port, connect_timeout=timeout)
         self._send_lock = asyncio.Lock()
+        self._observe = observe
+        self._closed = False
 
     async def connect(self) -> None:
         try:
@@ -46,12 +56,19 @@ class WyomingClient:
         if event is None:
             # The library reports end of stream and undecodable headers alike.
             raise DeviceConnectionError("connection closed by device or stream unreadable")
+        if self._observe is not None:
+            self._observe(False, event)
         return event
 
     async def send(self, event: Event) -> None:
         """Send one event; concurrent calls are serialized."""
         try:
             async with asyncio.timeout(self._timeout), self._send_lock:
+                if self._closed:
+                    raise DeviceConnectionError("the connection was closed")
+                if self._observe is not None:
+                    # Before the answer can arrive.
+                    self._observe(True, event)
                 await self._client.write_event(event)
         except TimeoutError as err:
             raise DeviceConnectionError(f"timed out sending {event.type}") from err
@@ -60,6 +77,7 @@ class WyomingClient:
 
     async def close(self) -> None:
         """Close the connection; safe to call in any state."""
+        self._closed = True
         try:
             async with asyncio.timeout(_CLOSE_TIMEOUT):
                 await self._client.disconnect()

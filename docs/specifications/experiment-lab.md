@@ -1,7 +1,7 @@
 # Experiment Lab
 
 **Status:** specification, 2026-12-28, **approved** after independent architectural review of `a42ed2d`, with the clarifications that this version includes. Kenneth decided that the Lab becomes a permanent part of the frontend, beginning with checkpoint 04.1 of [Milestone 04](milestone-04-voice.md).
-**Code baseline:** `c06b9c4`. Statements marked **[code]** were read there. **[measured]** refers to EXP-010, which ran on the physical Donkey on 2026-12-28 and will be recorded with checkpoint 04.1a.
+**Code baseline:** `c06b9c4`. Statements marked **[code]** were read there. **[measured]** refers to EXP-010, which ran on the physical Donkey on 2026-12-28 and is recorded in [its document](../learning/experiments/EXP-010-Device-Audio.md).
 
 ## 1. Goal
 
@@ -163,6 +163,7 @@ The terminal and a running Nexus cannot both reach the Donkey. The script create
 
 - **An interrupted reply is a valid result, and a contradiction is an error.** `cut` means that the open playback was acknowledged early, as after a wake word. An acknowledgement without an open playback, a missing one, or a new request before it contradicts the protocol: the experiment ends with `out_of_step`, and never with `cut` or `played`.
 - Tones are quiet (-30 dBFS). Their loudness still depends on the volume of the device.
+- **A result is only reported after the sound would have ended,** and one more second. Until then, a stale or repeated acknowledgement cannot be told from an interruption.
 - **Acknowledged is not heard.** `played` says that the device processed the end of the audio. Results and checks therefore speak of acknowledgement only. The page asks the person to listen, says that Nexus cannot know, and records no answer.
 - **Not in the Lab:** losing the connection *before* `audio-stop`, and repeated or stale acknowledgements. Provoking them would need switches for faults in production code. The simulated device covers them in automated tests, and the script of EXP-010 on the real one. That script speaks Wyoming directly and on purpose, because it examines the device and not Nexus.
 
@@ -177,7 +178,7 @@ One JSON object per line. Times are seconds since the start, taken when somethin
 | `device_message` | Direction, type of the message, time. Pieces of audio are summed up, not listed |
 | `measurement` | Name, value, unit |
 | `check` | Name, and whether it passed |
-| `experiment_finished` | `passed`, `failed` or `error`, and a fixed code: `no_wake_word`, `timeout`, `connection_lost`, `out_of_step`, `too_many_messages`, `unexpected_request`, `device_stopped` or `internal_error`. Always the last |
+| `experiment_finished` | `passed`, `failed` or `error`, and a fixed code: `no_wake_word`, `timeout`, `connection_lost`, `out_of_step`, `too_many_messages`, `unexpected_request`, `no_audio` (the microphone sent nothing for 1.5 s), `device_stopped` or `internal_error`. Always the last |
 
 A stream without `experiment_finished` has an unknown result, and the page says so.
 
@@ -285,6 +286,7 @@ Applied together with the approval of this document:
 - [ ] `borrowed` is true exactly while a device is borrowed, and both places in the frontend show it.
 - [ ] After a graceful shutdown during an experiment, the log contains "Runtime stopped". If a task ignores cancellation, it contains the error that names it, and not "Runtime stopped".
 - [ ] 403, 404, 409, 415 and 422; a missing or other content type, a foreign `Origin`, and a cross-site request; no audio in any event or log line.
+- [ ] [`lab/README.md`](../../src/hic_svnt_nexus/lab/README.md) explains purpose, boundaries, ownership, use and extension of the Lab. Each later checkpoint updates it, and it calls nothing available that is not implemented.
 - [ ] `lab/` does not import `harness/`, and nothing but the route and scripts imports `lab/`.
 - [ ] Browser tests: start, action, result, stop, unknown result, both themes, narrow layout, keyboard.
 - [ ] The criteria of 04.1 in the Milestone 04 specification stay unchanged.

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from wyoming.audio import AudioChunk
@@ -26,6 +26,15 @@ class SimulatedSatellite:
         self.received: list[Event] = []
         self._server: asyncio.Server | None = None
         self._writers: set[asyncio.StreamWriter] = set()
+        # Playback, as in the firmware: one queue, which outlives connections.
+        self.plays = False
+        self.running = False
+        self.speaking = False
+        self.sounds: list[float] = []
+        self._cut = asyncio.Event()
+        self._wake_after_cut = False
+        self._queue: asyncio.Queue[tuple[str, float]] = asyncio.Queue()
+        self._player: asyncio.Task[None] | None = None
 
     @property
     def open_connections(self) -> int:
@@ -38,6 +47,8 @@ class SimulatedSatellite:
         """Listen on the same port as before, if any."""
         self._server = await asyncio.start_server(self._serve, "127.0.0.1", self.port)
         self.port = self._server.sockets[0].getsockname()[1]
+        if self._player is None:
+            self._player = asyncio.create_task(self._play())
 
     async def stop(self) -> None:
         if self._server:
@@ -46,13 +57,50 @@ class SimulatedSatellite:
         self.drop()
         await eventually(lambda: not self._writers)
 
+    async def close(self) -> None:
+        await self.stop()
+        if self._player:
+            self._player.cancel()
+            await asyncio.gather(self._player, return_exceptions=True)
+
+    async def wake(self) -> None:
+        """Hear the wake word: cut a reply, or begin a request."""
+        if self.speaking:
+            self._wake_after_cut = True
+            self._cut.set()
+        else:
+            await eventually(lambda: self.running)
+            await self.request_pipeline()
+
+    async def _play(self) -> None:
+        while True:
+            kind, seconds = await self._queue.get()
+            if kind == "audio-start":
+                self.speaking = True
+                self.sounds.append(0.0)
+            elif kind == "audio-chunk" and not self._cut.is_set():
+                try:
+                    async with asyncio.timeout(seconds):
+                        await self._cut.wait()
+                except TimeoutError:
+                    self.sounds[-1] += seconds
+            elif kind == "audio-stop":
+                self._cut.clear()
+                with suppress(OSError):  # The connection may be closing.
+                    await self.send(Event("played"))
+                self.speaking = False
+                if self._wake_after_cut and self.running:
+                    await self.request_pipeline()
+                self._wake_after_cut = False
+
     def drop(self) -> None:
         for writer in self._writers:
             writer.close()
 
     async def send(self, event: Event) -> None:
         for writer in tuple(self._writers):
-            await async_write_event(event, writer)
+            if not writer.is_closing():
+                await async_write_event(event, writer)
 
     async def send_raw(self, data: bytes) -> None:
         for writer in tuple(self._writers):
@@ -69,6 +117,7 @@ class SimulatedSatellite:
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self.connections += 1
+        self.running = False
         self._writers.add(writer)
         try:
             while event := await async_read_event(reader):
@@ -77,10 +126,17 @@ class SimulatedSatellite:
                     await async_write_event(satellite_info(), writer)
                 elif event.type == "ping" and self.answer_ping:
                     await async_write_event(Event("pong"), writer)
+                elif event.type == "run-satellite":
+                    self.running = True
+                elif self.plays and event.type.startswith("audio-"):
+                    size = len(event.payload or b"")
+                    seconds = AudioChunk.from_event(event).seconds if size else 0.0
+                    self._queue.put_nowait((event.type, seconds))
         except (OSError, EOFError):
             pass
         finally:
             self._writers.discard(writer)
+            self.running = self.running and bool(self._writers)
             writer.close()
 
 
@@ -107,7 +163,7 @@ async def running_satellite() -> AsyncGenerator[SimulatedSatellite]:
     try:
         yield satellite
     finally:
-        await satellite.stop()
+        await satellite.close()
 
 
 def device_config(port: int, device_id: str = "test", **overrides: Any) -> DeviceConfig:
