@@ -1,0 +1,45 @@
+"""Fixed replies that are spoken in the language of the turn.
+
+The harness names the reason with a code, and its own messages are English.
+"""
+
+from collections.abc import Mapping
+from typing import Literal
+
+from hic_svnt_nexus.harness.events import FailureCode
+
+type FixedReply = FailureCode | Literal["unsupported"]
+
+FIXED_REPLIES: Mapping[str, Mapping[FixedReply, str]] = {
+    "en": {
+        "skill_failed": "Something went wrong while handling your request.",
+        "timeout": "Your request took too long.",
+        "internal_error": "Something went wrong inside Nexus.",
+        "model_busy": "The language model is busy. Try again in a moment.",
+        "model_unavailable": "The language model is not available.",
+        "model_failed": "The language model did not give a usable answer.",
+        "answer_truncated": "The answer became too long and was cut off. Please ask for less.",
+        "unsupported": "Sorry, I can't help with that yet.",
+    },
+    "it": {
+        "skill_failed": "Qualcosa è andato storto con la tua richiesta.",
+        "timeout": "La tua richiesta ha richiesto troppo tempo.",
+        "internal_error": "Qualcosa è andato storto in Nexus.",
+        "model_busy": "Il modello linguistico è occupato. Riprova tra un momento.",
+        "model_unavailable": "Il modello linguistico non è disponibile.",
+        "model_failed": "Il modello linguistico non ha dato una risposta utilizzabile.",
+        "answer_truncated": "La risposta era troppo lunga ed è stata interrotta. Chiedi di meno.",
+        "unsupported": "Mi dispiace, non posso ancora aiutarti con questo.",
+    },
+    "es": {
+        "skill_failed": "Algo salió mal con tu petición.",
+        "timeout": "Tu petición tardó demasiado.",
+        "internal_error": "Algo salió mal en Nexus.",
+        "model_busy": "El modelo de lenguaje está ocupado. Inténtalo de nuevo en un momento.",
+        "model_unavailable": "El modelo de lenguaje no está disponible.",
+        "model_failed": "El modelo de lenguaje no dio una respuesta válida.",
+        "answer_truncated": "La respuesta era demasiado larga y se cortó. Pide algo más breve.",
+        "unsupported": "Lo siento, todavía no puedo ayudarte con eso.",
+    },
+}
+"""Has an entry for every language that can be configured."""

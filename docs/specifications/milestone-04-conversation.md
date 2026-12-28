@@ -1,6 +1,6 @@
 # Checkpoint 04.3: the first conversation
 
-**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented** and tested with a simulated Donkey and simulated services only. The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations. The trial on the real Donkey is next.
+**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented,** and Kenneth has talked with the real Donkey in English. **Step 3 is implemented** and tested with a simulated Donkey and simulated services only; its trial on the real Donkey is next. The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations.
 **Code baseline:** `922b81a`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md). Its sections 4 to 10 are approved and stay authoritative. This document only adds what they leave open, and [section 8](#8-differences-and-decisions) lists every difference.
 
@@ -167,7 +167,7 @@ The run is kept as it is, and is not repeated for this reason.
 
 ### Details of the implementation
 
-- **The beginning of a request, provisional:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. If Whisper is less than 85 % sure of the language, the turn ends quietly, because it invents words for sounds. Neither is accepted yet; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
+- **The beginning of a request:** the firmware sends 800 ms of silence first, and then a sound may follow that is as long as a short question. Speech that ends within the first 1.8 s is therefore kept for 2 s, and used only if no more speech follows. If Whisper is less than 85 % sure of the language, the turn ends quietly, because it invents words for sounds. Kenneth accepted both after trials on the Donkey; see [EXP-012](../learning/experiments/EXP-012-Listening.md#acceptance-of-the-rule).
 - **The outcome `disconnected`** means that the session closed the request. That is a lost connection, or a microphone that went silent.
 - **The main measure ends when the reply is handed to the connection,** directly before `audio-start` is sent. The contract of a voice request does not report the sending itself.
 - **`delivered` is not recorded.** While a reply is sent or awaits its acknowledgement, its playback is `unconfirmed`.
@@ -179,7 +179,7 @@ The run is kept as it is, and is not repeated for this reason.
 ```toml
 [voice]
 enabled = false               # true only after the privacy gate is confirmed
-languages = ["en", "it", "es"]  # until commit 3 only "en"
+languages = ["en", "it", "es"]  # the default
 
 [voice.vad]
 detector = "webrtc"
@@ -279,8 +279,8 @@ One independent review, after commit 4. While working, only affected tests run; 
 - [ ] On the Donkey: the time, the date, a general question and a spoken failure in English, Italian and Spanish. Each answer is in the right language and pronounced as such, as judged by Kenneth.
 - [ ] On the Donkey: consecutive turns in one conversation, English, Italian, Spanish and English again, with the time and with general questions. One follow-up refers to an answer in another language.
 - [ ] Wrongly detected languages are counted and recorded, as other errors of recognition are.
-- [ ] Automated: the same sequence with simulated services. Each request to the model has the instruction for its language only, and TTS gets the right language.
-- [ ] Automated: an Italian phrase that was detected as Spanish is answered in Italian. One o'clock, every day and every month are right in all three languages.
+- [x] Automated: the same sequence with simulated services. Each request to the model has the instruction for its language only, and TTS gets the right language.
+- [x] Automated: an Italian phrase that was detected as Spanish is answered in Italian. One o'clock, every day and every month are right in all three languages.
 - [ ] Automated: without a language, requests to the model and answers in the browser chat are the same as before. `test_boundaries.py` keeps its rules for `harness/`.
 
 **Checkpoint:** the criteria of [04.3](milestone-04-voice.md#checkpoint-043-conversation) apply unchanged, and in addition:

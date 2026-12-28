@@ -35,6 +35,8 @@ class AssistantResponse:
     text: str
     outcome: Outcome
     skill: str | None = None
+    # As reported by the skill. Unknown for a model, which may not do as it was told.
+    language: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

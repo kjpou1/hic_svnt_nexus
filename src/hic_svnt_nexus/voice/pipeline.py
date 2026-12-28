@@ -32,7 +32,14 @@ from hic_svnt_nexus.voice.models import (
     VoiceTurnObserver,
     VoiceTurnRecord,
 )
-from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText, TextToSpeech, collect_speech
+from hic_svnt_nexus.voice.speech import (
+    SpeechError,
+    SpeechToText,
+    TextToSpeech,
+    Transcript,
+    collect_speech,
+)
+from hic_svnt_nexus.voice.texts import FIXED_REPLIES
 from hic_svnt_nexus.voice.vad import DetectorFactory
 
 _LOGGER = logging.getLogger(__name__)
@@ -367,14 +374,14 @@ class VoicePipeline:
                     turn.outcome = "not_understood"
                     return
                 with turn.stage("run"):
-                    result = await self._ask(device, turn, transcript.text)
+                    result = await self._ask(device, turn, transcript)
                     failed = isinstance(result, RunFailed)
-                    text = result.message if failed else result.response.text
+                    text, language = _reply(result, transcript.language)
                     turn.reply_characters = len(text)
                     if len(text) > MAX_SPOKEN_CHARACTERS:
                         raise _TurnFailure("reply_too_long")
                 with turn.stage("tts"):
-                    speech = await collect_speech(self._tts, text, transcript.language)
+                    speech = await collect_speech(self._tts, text, language)
         except TimeoutError as err:
             if limit.expired():
                 raise _TurnFailure("deadline") from err
@@ -389,29 +396,32 @@ class VoicePipeline:
             turn.playback = _PLAYBACK[played]
         turn.outcome = "failure_spoken" if failed else "answered"
 
-    async def _ask(self, device: _Device, turn: _Turn, text: str) -> RunCompleted | RunFailed:
+    async def _ask(
+        self, device: _Device, turn: _Turn, transcript: Transcript
+    ) -> RunCompleted | RunFailed:
         """Run the message in the conversation of the device."""
         idle = time.monotonic() - device.conversation_used
         if device.conversation is None or idle > _CONVERSATION_IDLE_SECONDS:
             device.conversation = self._create_conversation()
         try:
             try:
-                return await self._run(turn, device.conversation, text)
+                return await self._run(turn, device.conversation, transcript)
             except ConversationNotFoundError:
                 # The store has discarded it.
                 device.conversation = self._create_conversation()
-                return await self._run(turn, device.conversation, text)
+                return await self._run(turn, device.conversation, transcript)
         except ConversationBusyError as err:
             raise _TurnFailure("conversation_busy") from err
         finally:
             device.conversation_used = time.monotonic()
 
     async def _run(
-        self, turn: _Turn, conversation: ConversationId, text: str
+        self, turn: _Turn, conversation: ConversationId, transcript: Transcript
     ) -> RunCompleted | RunFailed:
         client = ClientId(turn.request.device_id)
         terminal: RunCompleted | RunFailed | None = None
-        async with self._engine.open_run(RunRequest(conversation, client, text)) as events:
+        request = RunRequest(conversation, client, transcript.text, language=transcript.language)
+        async with self._engine.open_run(request) as events:
             async for event in events:
                 if isinstance(event, RunStarted):
                     turn.run_id = event.run_id
@@ -420,3 +430,14 @@ class VoicePipeline:
         if terminal is None:
             raise RuntimeError("the run ended without a result")
         return terminal
+
+
+def _reply(result: RunCompleted | RunFailed, detected: str) -> tuple[str, str]:
+    """Return what to say, and its language."""
+    if isinstance(result, RunFailed):
+        return FIXED_REPLIES[detected][result.code], detected
+    response = result.response
+    if response.outcome == "unsupported":
+        return FIXED_REPLIES[detected]["unsupported"], detected
+    # A skill answers in the language of the phrase, which may have been detected wrongly.
+    return response.text, response.language or detected

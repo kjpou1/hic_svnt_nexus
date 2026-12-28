@@ -119,7 +119,7 @@ def test_errors_in_the_file_do_not_show_values(tmp_path: Path) -> None:
     "voice",
     [
         {"languages": []},
-        {"languages": ["it"]},  # Until its texts exist.
+        {"languages": ["fr"]},  # There are no texts for it.
         {"vad": {}},
         {"min_language_probability": 1.1},
         {"listening": {"end_silence": 0}},

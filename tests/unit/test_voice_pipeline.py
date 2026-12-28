@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from typing import get_args
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -12,9 +13,11 @@ from fixtures.inference import Pause, ScriptedProvider
 from fixtures.satellite import eventually
 from fixtures.speech_lab import ScriptedSpeech
 
+from hic_svnt_nexus.core.runtime import _VOICE_GENERATION
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import AudioFormat, PlaybackResult, VoiceRequestClosedError
-from hic_svnt_nexus.harness.engine import _FAILURE_MESSAGES, UNSUPPORTED_TEXT, AgentEngine
+from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import (
     InferenceError,
     InferenceFinished,
@@ -30,6 +33,7 @@ from hic_svnt_nexus.skills.registry import SkillRegistry
 from hic_svnt_nexus.voice import pipeline as module
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
+from hic_svnt_nexus.voice.texts import FIXED_REPLIES, FixedReply
 
 SPOKEN = silence(0.8) + speech(1.5) + silence(1)
 
@@ -120,7 +124,7 @@ class Voice:
             self.tts,
             engine,
             self.conversations.create,
-            ["en"],
+            ["en", "it", "es"],
             self._observe,
             min_language_probability=0.85,
         )
@@ -209,7 +213,7 @@ async def test_nothing_said_reaches_no_service() -> None:
     assert voice.stt.recordings == []
 
 
-@pytest.mark.parametrize(("text", "language"), [("", "en"), ("Che ore sono?", "it")])
+@pytest.mark.parametrize(("text", "language"), [("", "en"), ("Quelle heure est-il ?", "fr")])
 async def test_not_understood(text: str, language: str) -> None:
     async with serving(Voice()) as voice:
         voice.stt.understood, voice.stt.language = text, language
@@ -291,11 +295,63 @@ async def test_reply_is_spoken_completely_or_not_at_all(length: int) -> None:
         assert voice.last.failure == "reply_too_long"
 
 
-def test_fixed_replies_fit() -> None:
-    assert all(
-        len(text) <= MAX_SPOKEN_CHARACTERS
-        for text in [*_FAILURE_MESSAGES.values(), UNSUPPORTED_TEXT]
-    )
+def test_fixed_replies_exist_and_fit() -> None:
+    assert set(FIXED_REPLIES) == {"en", "it", "es"}
+    for replies in FIXED_REPLIES.values():
+        assert set(replies) == {*get_args(FailureCode), "unsupported"}
+        assert all(0 < len(text) <= MAX_SPOKEN_CHARACTERS for text in replies.values())
+
+
+# Languages
+
+
+async def test_switching_languages_in_one_conversation() -> None:
+    provider = model("Yes.")
+    async with serving(Voice(provider)) as voice:
+        voice.pipeline._engine._generation = _VOICE_GENERATION
+        turns = [
+            ("en", "What time is it?", "Tell me a story", "It is ", "English"),
+            ("it", "Che ore sono?", "Raccontami una storia", "Sono le ", "Italian"),
+            ("es", "¿Qué hora es?", "Cuéntame una historia", "Son las ", "Spanish"),
+            ("en", "What time is it?", "And then?", "It is ", "English"),
+        ]
+        names = {turn[4] for turn in turns}
+        for language, time_question, question, _, name in turns:
+            voice.stt.language, voice.stt.understood = language, time_question
+            await voice.ask()
+            voice.stt.understood = question
+            await voice.ask()
+            assert [said for _, said in voice.tts.requested[-2:]] == [language] * 2
+            prompt = provider.requests[-1].messages[0].content
+            assert f"Answer in {name}" in prompt
+            assert not any(other in prompt for other in names - {name})
+        history = [message.content for message in provider.requests[-1].messages]
+        assert "Raccontami una storia" in history
+        assert len(provider.requests) == 4  # The time needs no model.
+
+
+async def test_phrase_decides_the_language_of_a_skill() -> None:
+    """Whisper may take a short Italian question for Spanish."""
+    async with serving(Voice()) as voice:
+        voice.stt.understood, voice.stt.language = "Che giorno è oggi?", "es"
+        await voice.ask()
+    [(text, language)] = voice.tts.requested
+    assert text.startswith("Oggi è ")
+    assert language == "it"
+    assert voice.last.language == "es"
+
+
+@pytest.mark.parametrize("language", ["en", "it", "es"])
+async def test_fixed_replies_use_the_language_of_the_turn(language: str) -> None:
+    cases: list[tuple[ScriptedProvider | None, FixedReply]] = [
+        (None, "unsupported"),
+        (ScriptedProvider(InferenceError("busy")), "model_busy"),
+    ]
+    for provider, reply in cases:
+        async with serving(Voice(provider)) as voice:
+            voice.stt.understood, voice.stt.language = "Bla bla", language
+            await voice.ask()
+        assert voice.tts.requested == [(FIXED_REPLIES[language][reply], language)]
 
 
 # Conversations

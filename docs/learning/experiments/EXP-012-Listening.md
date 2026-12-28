@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, 04.3, step 1
-- **Status:** First runs. **The rule for the beginning of a request is provisional;** see [its acceptance](#acceptance-of-the-rule). The baseline of 04.3, with counted requests, is still open
+- **Status:** First runs. **The rule for the beginning of a request was accepted by Kenneth on 2026-12-28;** see [its acceptance](#acceptance-of-the-rule). The baseline of 04.3, with counted requests, is still open
 - **Operator:** Kenneth, from the Lab page. **Analysis:** Claude
 - **Revision:** the code of step 1, before it was committed
 - **Evidence:** [`listening`](EXP-012/listening.jsonl) and [`live-recognition`](EXP-012/live-recognition.jsonl), as saved from the page. They contain no words of the person, only their number
@@ -45,7 +45,7 @@ Five requests of Kenneth on the same day, with the voice pipeline of `5aa73b7`:
 - In turn 3, a sound of 0.78 s was taken for the whole request. It is probably the wake sound of the device or the end of the wake word [assumption]. The firmware's own comments describe that its sound was taken for speech in this way.
 - In the four answered turns, the skill recognized the question, so the transcripts did not begin with the wake word.
 - **First attempt:** speech that ended within the first 1.8 s of the audio was ignored. Of six requests with this rule, five were answered, and pauses no longer ended listening. **The sixth, spoken directly after the wake word, was lost** [Kenneth]. The recordings contained questions of only about 0.7 s [estimate], as long as the sound in turn 3. So the length cannot tell them apart.
-- **Rule now, provisional:** such speech is kept, and listening goes on for up to 2 s after it. If more speech follows, only that is the request. If not, the first speech was the request.
+- **Rule now:** such speech is kept, and listening goes on for up to 2 s after it. If more speech follows, only that is the request. If not, the first speech was the request.
 - **What this costs:** a short question without a pause is answered about 1.2 s later. A pause of more than 2 s after the sound ends listening too early again. After a wake word alone, the sound itself is sent to the speech recognition, which may invent words for it. The last point needs a trial.
 - Kenneth also found that the voice sounds different in each answer; see [EXP-013](EXP-013-Steady-Voice.md).
 
@@ -73,9 +73,11 @@ The server already reported how sure it is of the language, and Nexus ignored it
 | The sound of turn 3 | 0.79 [assumption: matched by its language, "cs"] |
 | Silence, white noise, and a tone (11 samples) | 0.20 to 0.53, **each with an invented text of 10 characters** |
 
-**Rule, provisional:** below 0.85, a request ends quietly, whatever its text says. Nothing depends on particular words. The value is written to the log as `language_probability`. The three cases have to be tried again with it.
+**Rule:** below 0.85, a request ends quietly, whatever its text says. Nothing depends on particular words. The value is written to the log as `language_probability`. The three cases have to be tried again with it.
 
-**Second trial:** Kenneth set the wake sound of the device from "On" to "Automatic", with which the firmware sends silence instead of its sound, and used the rule above. After the wake word alone, the Donkey now stayed quiet [Kenneth]. The log of the speech recognition has four requests from this time, with a confidence of 0.33, 0.47, 0.49 and 0.64. So a sound still reached it, and **the rule for the confidence kept the Donkey quiet.** Whether the wake sound was already "Automatic" for all four was not recorded. Immediate and delayed requests are not confirmed yet.
+**Second trial:** Kenneth set the wake sound of the device from "On" to "Automatic", with which the firmware sends silence instead of its sound, and used the rule above. After the wake word alone, the Donkey now stayed quiet [Kenneth]. The log of the speech recognition has four requests from this time, with a confidence of 0.33, 0.47, 0.49 and 0.64. So a sound still reached it, and **the rule for the confidence kept the Donkey quiet.** Whether the wake sound was already "Automatic" for all four was not recorded.
+
+**Accepted:** Kenneth then confirmed that requests directly after the wake word and after a pause are both answered. All three cases are established, with the wake sound on "Automatic". The number of trials was not recorded, so this is no measured rate. The counted baseline of 04.3 stays open.
 
 The risk is a real request that is ended quietly, for example a very short one or one in a mix of languages.
 

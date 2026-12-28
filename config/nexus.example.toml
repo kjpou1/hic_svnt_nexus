@@ -58,6 +58,7 @@ enabled = false
 # [voice]
 # enabled = false               # true permits that speech of a person reaches the services
 #                               # below. Only after the privacy gate; see the specification
+# languages = ["en", "it", "es"]  # requests in any other language end quietly
 # min_language_probability = 0.85  # 0 to 1. Below it, the Donkey stays quiet, because speech
 #                               # recognition invents words for sounds. Lower it if real
 #                               # requests are ignored; see language_probability in the log

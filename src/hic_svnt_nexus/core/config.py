@@ -338,8 +338,12 @@ class VoiceConfig(_ConfigModel):
 
     # Permits that the microphone's audio reaches the speech services. Nothing else does.
     enabled: bool = False
-    # Italian and Spanish follow with their texts.
-    languages: Annotated[tuple[Literal["en"], ...], Field(min_length=1)] = ("en",)
+    # Requests in any other language end quietly.
+    languages: Annotated[tuple[Literal["en", "it", "es"], ...], Field(min_length=1)] = (
+        "en",
+        "it",
+        "es",
+    )
     # A request ends quietly if speech recognition is less sure of its language, because it
     # invents words for sounds without speech. 0 accepts everything.
     min_language_probability: Annotated[float, Field(ge=0, le=1)] = 0.85
