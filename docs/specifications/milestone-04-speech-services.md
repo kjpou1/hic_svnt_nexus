@@ -384,6 +384,7 @@ Recorded as EXP-011, with a script that uses the adapters, so that it measures w
 | Repetitions | 10 warm ones for each row. The first request after a start of the server is reported **separately** |
 | Reported | Median, slowest, and every single value in the evidence. No percentiles, because ten values do not support them |
 | Order | Rows are interleaved, so that a busy moment does not hit only one |
+| Load | A value counts as measured while Ollama generates only if Ollama did so before, during and after it. Otherwise it is marked as invalid and measured again |
 
 | # | Measured | Conditions |
 |---|---|---|
@@ -438,6 +439,11 @@ The [privacy gate](milestone-04-voice.md#privacy) stays as approved. State on 20
 | Nexus itself | The same search in its log and in `data/` |
 
 It prints which places it searched, and fails if a log is missing, because a search that found no file proves nothing. The logs are found by asking the system where each process writes its output. A case fails if the service did not answer as intended, because it then proves nothing either.
+
+**Incomplete evidence fails too:**
+
+- **Search:** everything that could not be searched is named and fails the check. That includes output that was replaced or shortened, goes to something other than a file, or passes through a buffer. The services therefore need `PYTHONUNBUFFERED=1`.
+- **End of a request:** a case is searched only after the services used no processor time for 3 s, and fails if that does not happen within 60 s. For an abandoned request, they must have worked on it, and must complete another request afterwards. This is observed from outside, and no proof.
 
 **The search can find something:** used against the old Whisper, it found the transcript in the log and the recording in the file that was left behind, and named the requests that caused it. EXP-011 has both outputs.
 

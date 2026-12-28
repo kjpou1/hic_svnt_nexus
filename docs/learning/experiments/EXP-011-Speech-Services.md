@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Checkpoint:** Milestone 04, 04.2b
-- **Status:** **Incomplete.** All experiments passed [from the page](#from-the-page). The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) is done for the corrected versions on disk. **The privacy gate is not confirmed**
+- **Status:** **Incomplete.** All experiments passed [from the page](#from-the-page). The benchmark is ready, and only one trial round was run. Kenneth starts the [full run](#2-running-the-benchmark) by hand. The [check of the servers' traces](#4-traces-of-requests) has only preliminary results, and has to be repeated. **The privacy gate is not confirmed**
 - **Operator and analysis:** Claude, on Kenneth's MacBook. Nobody has judged the voice yet
 - **Evidence:** [`benchmark.py`](EXP-011/benchmark.py), its [trial round](EXP-011/trial.jsonl), the 21 results that Kenneth saved [from the page](EXP-011/page/), and the privacy check with the [corrected](EXP-011/privacy-check-corrected-servers.txt) and the [old](EXP-011/privacy-check-old-servers.txt) servers
 
@@ -20,10 +20,10 @@ Only fixed sentences and synthetic voices were used. No speech of a person was s
 
 ## 2. Running the benchmark
 
-Takes about 11 minutes. Meanwhile, nothing else should use the GPU, above all no experiments of the Lab.
+Takes about 16 minutes, estimated from the trial. Meanwhile, nothing else should use the GPU, above all no experiments of the Lab.
 
 1. `config/nexus.toml` needs `[voice.stt]` and `[voice.tts]`, **with `seed = 7`.** The samples must exist: `uv run python scripts/speech_samples.py`.
-2. **Start both services again directly before,** on `127.0.0.1`. Their first requests are measured separately.
+2. **Start both services again directly before,** on `127.0.0.1`, with `PYTHONUNBUFFERED=1` and their output in files. The benchmark does not need the last two, but the [privacy check](#4-traces-of-requests) does. Their first requests are measured separately.
 3. From the root of the repository:
 
 ```bash
@@ -35,7 +35,11 @@ uv run --frozen python docs/learning/experiments/EXP-011/benchmark.py \
 
 It records the revision of Nexus, the checksums of servers, samples and voice, the models, and every single value. Each round has all rows in a new order, first idle and then while Ollama generates.
 
-**Deviation from the [protocol](../../specifications/milestone-04-speech-services.md#8-benchmarks):** the reply of 1000 characters is measured 3 times and not 10 times, because it takes up to 20 s. Everything else has 10 repetitions.
+Every row has 10 repetitions, as the [protocol](../../specifications/milestone-04-speech-services.md#8-benchmarks) requires, also the reply of 1000 characters.
+
+**What counts as measured under load:** Ollama must generate before the request, during it, and still after it, without a pause of more than 2 s. Otherwise the value is written as `invalid` with its reason, is left out of the summary, and is measured again, at most three times. If Ollama does not generate at all, the benchmark ends, and the summary says `INCOMPLETE`.
+
+**What counts as a delay of the event loop:** also blocking before the first suspension of the work, and directly before its end. The version of the benchmark at `df50820` missed both, so **its values for the event loop, also those of the trial below, are lower limits.**
 
 ### Setup of the trial
 
@@ -67,7 +71,7 @@ Both servers were copies on loopback, started for this, and not those that Kenne
 |---|---|
 | First request after the start | Recognition 1.80 s, synthesis 1.39 s |
 | After an abandoned request | Recognition 0.91 s instead of 0.54 s, synthesis 0.83 s instead of 0.74 s |
-| Longest delay of the event loop | 3 ms during synthesis, 1 ms during recognition and without work. Allowed are 50 ms |
+| Longest delay of the event loop | At least 3 ms during synthesis, and 1 ms during recognition and without work. Allowed are 50 ms. To be measured again |
 | Words | 0 errors for eight of nine recordings, and 2 of 55 words for the long Italian one: "abomesticati" for *addomesticati*, "protevono" for *proteggono* |
 | Language | Right for all nine |
 | **Silence and faint noise** | **"Thank you."** for both, as English |
@@ -100,6 +104,13 @@ Kenneth ran every sample and every sentence once in the Lab, with the services t
 
 `scripts/speech_privacy_check.py` sent a sentence with rare words, defective requests and abandoned ones. After each, it searched the output of both services, new files in the temporary folders, `data/`, and the log of Nexus at `DEBUG`, for the words, the recording, and the reference voice with its text.
 
+**These results come from the first version of the check and are preliminary.** After each request it waited a fixed time, and it only named what it could not search. The present version fails in these cases:
+
+- Something could not be searched: a folder or file that cannot be read, a file above 200 MB, output that was shortened or replaced, output that also goes elsewhere or through a buffer, or an unknown temporary folder.
+- A request may be unfinished: the services must have used no processor time for 3 s. For an abandoned request, they must also have worked on it before, and then complete another request.
+
+**Processor time is evidence from outside and no proof.** The check has to be repeated, best with the services that will be used.
+
 | Request | Corrected servers | Old servers |
 |---|---|---|
 | Successful, both services | No trace | **Transcript in the log, recording in a file** |
@@ -116,11 +127,11 @@ Kenneth ran every sample and every sentence once in the Lab, with the services t
 
 | # | Item | State |
 |---|---|---|
-| 1 | Whisper logs no transcript | Shown for the version on disk. Review and commit are open |
-| 2 | TTS logs no text | Shown from outside for the version on disk. Review and commit are open |
+| 1 | Whisper logs no transcript | Preliminary for the version on disk. Review and commit are open |
+| 2 | TTS logs no text | Preliminary, and only from outside, for the version on disk. Review and commit are open |
 | 3 | Recordings of the past | `/tmp/talkwithme-last.weba` still exists |
 | 4, 5 | Local access only | **Open** for all three services |
-| 6 | A test phrase leaves no trace | Shown for the copies. To be repeated with the services that will be used |
+| 6 | A test phrase leaves no trace | **Open.** Preliminary for the copies. To be repeated with the corrected check and the services that will be used |
 
 **Nothing here opens the gate.** Kenneth confirms each item.
 

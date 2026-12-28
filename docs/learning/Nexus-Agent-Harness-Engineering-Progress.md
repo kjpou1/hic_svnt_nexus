@@ -1,6 +1,6 @@
 # Agent harness engineering — study progress
 
-**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1, device audio and the Lab, was added afterwards to sections 1, 6, 9, 10, 11 and 13. It was **accepted and closed on 2026-12-28**, at `1631f5f`. It raises no maturity: the voice pipeline does not exist yet. Checkpoint 04.2 added speech services to sections 5, 6, 11 and 13: 04.2a was **accepted** at `622b93b`, and 04.2b, the Lab and measurements, **awaits its review.** It raises no maturity either.
+**Living document**, started 2026-12-28. Last checked against the code on 2026-12-28, at `72c00e2`. Checkpoint 04.1, device audio and the Lab, was added afterwards to sections 1, 6, 9, 10, 11 and 13. It was **accepted and closed on 2026-12-28**, at `1631f5f`. It raises no maturity: the voice pipeline does not exist yet. Checkpoint 04.2 added speech services to sections 5, 6, 11 and 13: 04.2a was **accepted** at `622b93b`, and 04.2b, the Lab and measurements, was accepted in principle. **Corrections of its measuring tools await their review.** It raises no maturity either.
 
 It connects what we study with what Nexus really does. It is **not the product roadmap**: priorities are in the [Milestone 03 specification](../specifications/milestone-03-inference.md#5-checkpoint-plan), and postponed work is in the [register](../roadmap/deferred-work.md). If they disagree with this document, they apply.
 

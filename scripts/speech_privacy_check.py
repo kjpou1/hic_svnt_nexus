@@ -5,9 +5,12 @@ It sends synthetic speech and defective requests to the configured services. The
 searches for traces of them in the output of the services, in temporary folders and in
 Nexus. It stops no service and deletes nothing. Only a person can confirm the gate.
 
+Whatever could not be searched, or may still have been running, fails the check.
+
     uv run python scripts/speech_privacy_check.py
 
-The services must write their output to files, and run as the same user. Needs lsof and ps.
+The services must write their output to files, without a buffer (PYTHONUNBUFFERED=1), and
+run as the same user. Nothing else may use them meanwhile. Needs lsof and ps.
 """
 
 import argparse
@@ -16,6 +19,7 @@ import asyncio
 import base64
 import io
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -42,15 +46,28 @@ from hic_svnt_nexus.core.config import (
 )
 from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.inference.client import create_inference_client
-from hic_svnt_nexus.voice.speech import Speech, SpeechToText, TextToSpeech, collect_speech
+from hic_svnt_nexus.voice.speech import (
+    Speech,
+    SpeechError,
+    SpeechToText,
+    TextToSpeech,
+    collect_speech,
+)
 
 PHRASE = "The crimson walrus plays the accordion in Reykjavik"
 # Each alone is a trace, because a transcript may differ in the other words.
 RARE_WORDS = ("walrus", "accordion", "reykjavik")
+# For requests that only show that a service has finished the previous one.
+FOLLOWING = "Good morning, it is a nice day."
 DEFAULT_OLLAMA = "http://127.0.0.1:11434"
 _TRACE_BYTES = 24
 # Larger files are named instead of searched.
 _MAX_FILE_BYTES = 200_000_000
+# In seconds. A service has finished when it used no processor time for so long.
+_QUIET = 3.0
+_LONGEST_WORK = 60.0
+# Every recognition or synthesis needs more, and an idle service needs none.
+_LEAST_WORK = 0.03
 
 
 @dataclass
@@ -69,7 +86,8 @@ class Process:
     started: float
     program: Path | None
     outputs: tuple[Path, ...]
-    temporary: Path
+    temporary: Path | None
+    problems: tuple[str, ...] = ()  # Why its output does not show everything.
 
 
 @dataclass
@@ -116,27 +134,36 @@ class Places:
     def __init__(self, outputs: Iterable[Path], folders: Iterable[Path]) -> None:
         self.outputs = {path: path.stat().st_size for path in outputs}
         self._read = dict(self.outputs)
-        self._searched: set[tuple[Path, int]] = set()
+        self._identities = {path: path.stat().st_ino for path in self.outputs}
         self.folders = sorted({folder.resolve() for folder in folders})
-        self._began = time.time() - 1  # File systems may round.
+        # What could not be searched. Then nothing is proven, also not for later cases.
         self.skipped: set[Path] = set()
+        # Each file with the time of its last change, which a copied file cannot hide.
+        self._known = set(self._files())
 
     def search(self, traces: Traces) -> list[str]:
         """Search what is new since the last call, so that each case answers for itself."""
         findings: list[str] = []
         for path, offset in self._read.items():
-            with path.open("rb") as file:
-                file.seek(offset)
-                content = file.read()
+            try:
+                with path.open("rb") as file:
+                    state = os.fstat(file.fileno())
+                    # Replaced or shortened: what was written meanwhile may be lost.
+                    if state.st_ino != self._identities[path] or state.st_size < offset:
+                        self.skipped.add(path)
+                        continue
+                    file.seek(offset)
+                    content = file.read()
+            except OSError:
+                self.skipped.add(path)
+                continue
             # The last line may be incomplete, and is then searched again.
             self._read[path] = offset + content.rfind(b"\n") + 1
             findings += [f"{name} in {path}" for name in traces.found_in(content)]
-        for path in self._new_files():
+        for path, changed in self._files():
+            if (path, changed) in self._known:
+                continue
             try:
-                version = (path, path.stat().st_mtime_ns)
-                if version in self._searched:
-                    continue
-                self._searched.add(version)
                 if path.stat().st_size > _MAX_FILE_BYTES:
                     self.skipped.add(path)
                     continue
@@ -146,25 +173,28 @@ class Places:
             except OSError:
                 self.skipped.add(path)
                 continue
+            self._known.add((path, changed))
             findings += [f"{name} in {path}" for name in traces.found_in(content)]
         return findings
 
-    def _new_files(self) -> list[Path]:
-        new: list[Path] = []
+    def _files(self) -> list[tuple[Path, int]]:
+        found: list[tuple[Path, int]] = []
         for folder in self.folders:
             for parent, _, names in folder.walk(on_error=self._skip):
                 for name in names:
                     path = parent / name
                     try:
-                        recent = path.is_file() and path.stat().st_mtime >= self._began
+                        if path.is_file() and path.resolve() not in self.outputs:
+                            found.append((path, path.stat().st_ctime_ns))
+                    except FileNotFoundError:
+                        continue
                     except OSError:
                         self.skipped.add(path)
-                        continue
-                    if recent and not path.is_symlink() and path not in self.outputs:
-                        new.append(path)
-        return new
+        return found
 
     def _skip(self, error: OSError) -> None:
+        if isinstance(error, FileNotFoundError):
+            return  # Deleted meanwhile, or never created.
         self.skipped.add(Path(str(error.filename)))
 
 
@@ -194,7 +224,7 @@ def parse_listeners(output: str) -> dict[int, tuple[str, ...]]:
 def examine(pid: int, addresses: tuple[str, ...]) -> Process:
     def files(descriptors: str) -> list[Path]:
         output = run("lsof", "-a", "-p", str(pid), "-d", descriptors, "-Fn")
-        return [Path(line[1:]) for line in output.splitlines() if line.startswith("n/")]
+        return [Path(line[1:]) for line in output.splitlines() if line.startswith("n")]
 
     folder = next(iter(files("cwd")), Path("/"))
     command = run("ps", "-ww", "-p", str(pid), "-o", "command=").strip()
@@ -203,15 +233,75 @@ def examine(pid: int, addresses: tuple[str, ...]) -> Process:
     program = folder / script[1] if script else Path(command.partition(" ")[0])
     started = run("env", "LC_ALL=C", "ps", "-p", str(pid), "-o", "lstart=").strip()
     environment = run("ps", "-Eww", "-p", str(pid), "-o", "command=")
-    temporary = re.search(r"\sTMPDIR=(\S+)", environment)
+    problems = [
+        f"also to {path}, which cannot be searched"
+        for path in files("1,2")
+        if not path.is_file() and path != Path("/dev/null")
+    ]
+    if " -u " not in command and not re.search(r"\sPYTHONUNBUFFERED=\S", environment):
+        problems.append("with a buffer; set PYTHONUNBUFFERED=1")
     return Process(
         pid,
         addresses,
         datetime.strptime(started, "%a %b %d %H:%M:%S %Y").timestamp(),
         program if program.is_file() else None,
         tuple(sorted({path for path in files("1,2") if path.is_file()})),
-        Path(temporary[1]) if temporary else Path("/tmp"),
+        _temporary_folder(environment),
+        tuple(problems),
     )
+
+
+def _temporary_folder(environment: str) -> Path | None:
+    if found := re.search(r"\sTMPDIR=(\S+)", environment):
+        return Path(found[1])
+    # Without any variable, the environment was not shown, and the folder is unknown.
+    return Path("/tmp") if re.search(r"\sPATH=", environment) else None
+
+
+def processor_time(pid: int) -> float | None:
+    """Return the seconds of processor time that a process used, or ``None`` if it ended."""
+    parts = run("ps", "-p", str(pid), "-o", "time=").strip().replace("-", ":").split(":")
+    if parts == [""]:
+        return None
+    seconds = 0.0
+    for part, factor in zip(reversed(parts), (1, 60, 3600, 86400), strict=False):
+        seconds += float(part) * factor
+    return seconds
+
+
+class Work:
+    """Observes from outside whether the services still work on something."""
+
+    def __init__(
+        self,
+        pids: Iterable[int],
+        used: Callable[[int], float | None] = processor_time,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._pids = sorted(pids)
+        self._used, self._clock, self._sleep = used, clock, sleep
+
+    def total(self) -> float | None:
+        """Return the processor time of all services, or ``None`` if one of them ended."""
+        times = [self._used(pid) for pid in self._pids]
+        found = [value for value in times if value is not None]
+        return sum(found) if len(found) == len(times) else None
+
+    async def finished(self) -> str | None:
+        """Wait until the services are quiet. Return why that proves nothing, or ``None``."""
+        began = since = self._clock()
+        before = self.total()
+        while before is not None:
+            await self._sleep(0.25)
+            now, current = self._clock(), self.total()
+            if current != before:
+                before, since = current, now
+            elif now - since >= _QUIET:
+                return None
+            if now - began >= _LONGEST_WORK:
+                return "a service may still be working on it"
+        return "a service ended"
 
 
 def check_service(name: str, url: str, report: Report, needs_output: bool) -> list[Process]:
@@ -232,6 +322,10 @@ def check_service(name: str, url: str, report: Report, needs_output: bool) -> li
         if needs_output:
             where = ", ".join(map(str, process.outputs)) or "not to a file, so nothing is proven"
             report.add(bool(process.outputs), f"{name} writes", where)
+            for problem in process.problems:
+                report.add(False, f"{name} writes", problem)
+            if process.temporary is None or not process.temporary.is_dir():
+                report.add(False, f"{name} has", "an unknown folder for temporary files")
     return processes
 
 
@@ -268,6 +362,7 @@ class Requests:
         tts: TextToSpeech,
         tts_config: TextToSpeechConfig,
         recording: bytes,
+        following: bytes,
     ) -> None:
         assert settings.voice.stt is not None
         self._client = client
@@ -275,6 +370,7 @@ class Requests:
         self._stt_url = f"{str(settings.voice.stt.base_url).rstrip('/')}/v1/audio/transcriptions"
         self._tts_url = f"{str(tts_config.base_url).rstrip('/')}/stream"
         self._recording = recording
+        self._following = following
         self._voice = tts_config.reference_audio.read_bytes()
         self._voice_text = tts_config.reference_text.read_text(encoding="utf-8").strip()
 
@@ -290,6 +386,14 @@ class Requests:
             "synthesis, abandoned before the answer": self._tts_abandoned_early,
             "synthesis, abandoned within the answer": self._tts_abandoned_late,
         }
+
+    async def follow(self) -> None:
+        """Let both services complete another request.
+
+        They work on one at a time, so this fails if an abandoned one still blocks them.
+        """
+        await collect_speech(self._tts, FOLLOWING, "en")
+        await self._stt.transcribe(self._following)
 
     async def _success(self) -> str | None:
         await collect_speech(self._tts, PHRASE, "en")
@@ -307,7 +411,7 @@ class Requests:
         damaged = b"RIFF" + self._recording
         files = {"file": ("speech.wav", damaged, "audio/wav")}
         answer = await self._client.post(self._stt_url, files=files, data={"prompt": PHRASE})
-        return _unless(answer, answer.status_code >= 400)
+        return _unless(answer, answer.status_code in (400, 422, 500))
 
     async def _stt_abandoned(self) -> str | None:
         return await _abandon(self._stt.transcribe(self._recording))
@@ -322,7 +426,7 @@ class Requests:
         answer = await self._client.post(
             self._tts_url, json=self._reply() | {"audio_base64": voice}
         )
-        return _unless(answer, answer.status_code >= 400)
+        return _unless(answer, answer.status_code in (400, 422, 500))
 
     async def _tts_abandoned_early(self) -> str | None:
         return await _abandon(collect_speech(self._tts, PHRASE, "en"))
@@ -354,7 +458,44 @@ async def _abandon(exchange: Awaitable[object]) -> str | None:
     return "the request was completed before it could be abandoned"
 
 
-async def check(settings: Settings, settle: float) -> bool:
+async def conduct(
+    send: Callable[[], Awaitable[str | None]],
+    follow: Callable[[], Awaitable[None]] | None,
+    work: Work,
+) -> str | None:
+    """Send a request and wait for its end. Return why that proves nothing, or ``None``.
+
+    ``follow`` is given for abandoned requests: nobody receives their answer, so only the
+    service itself can show that it got the request and finished it.
+    """
+    before = work.total()
+    try:
+        if problem := await send() or await work.finished():
+            return problem
+        if follow is not None:
+            after = work.total()
+            if before is None or after is None or after - before < _LEAST_WORK:
+                return "no service seems to have worked on it"
+            await follow()
+            return await work.finished()
+    except (SpeechError, httpx.HTTPError) as err:
+        return f"a request failed: {type(err).__name__}"
+    return None
+
+
+def judge(
+    report: Report, case: str, problem: str | None, findings: list[str], skipped: Iterable[Path]
+) -> None:
+    """Report a case. It passes only if it was finished and searched completely."""
+    details = list(findings)
+    if problem:
+        details.append(f"proves nothing: {problem}")
+    if count := len(list(skipped)):
+        details.append(f"proves nothing: {count} places could not be searched")
+    report.add(not details, case, "; ".join(details) or "no trace")
+
+
+async def check(settings: Settings) -> bool:
     report = Report()
     stt_config, tts_config = settings.voice.stt, settings.voice.tts
     if stt_config is None or tts_config is None:
@@ -370,15 +511,18 @@ async def check(settings: Settings, settle: float) -> bool:
     # Everything that Nexus and its libraries could log, at the most detailed level.
     own_log = io.StringIO()
     logging.basicConfig(level=logging.DEBUG, stream=own_log)
-    folders = [Path("/tmp"), Path("data"), *(process.temporary for process in services)]
+    folders = [Path("/tmp"), Path("data")]
+    folders += [process.temporary for process in services if process.temporary]
     outputs = {path for process in services for path in process.outputs}
-    places = Places(outputs, [folder for folder in folders if folder.is_dir()])
+    places = Places(outputs, folders)
+    work = Work(process.pid for process in services)
     async with speech_services(settings) as (stt, tts), create_inference_client() as client:
         assert stt is not None
         assert tts is not None
         client.timeout = httpx.Timeout(60)
         recording = to_recording(await collect_speech(tts, f"{PHRASE}.", "en"))
-        requests = Requests(client, settings, stt, tts, tts_config, recording)
+        following = to_recording(await collect_speech(tts, FOLLOWING, "en"))
+        requests = Requests(client, settings, stt, tts, tts_config, recording, following)
         voice = tts_config.reference_audio.read_bytes()
         text = tts_config.reference_text.read_text(encoding="utf-8")
         traces = Traces(
@@ -398,42 +542,37 @@ async def check(settings: Settings, settle: float) -> bool:
         )
         own_read = 0
         for case, send in requests.cases().items():
-            if problem := await send():
-                report.add(False, case, f"proves nothing: {problem}")
-                continue
-            # An abandoned request may still be computed.
-            await asyncio.sleep(settle)
+            follow = requests.follow if "abandoned" in case else None
+            problem = await conduct(send, follow, work)
             findings = places.search(traces)
             logged = own_log.getvalue()[own_read:].encode()
             own_read += len(own_log.getvalue()[own_read:])
             findings += [f"{name} in Nexus" for name in traces.found_in(logged)]
-            report.add(not findings, case, "; ".join(findings) or "no trace")
+            judge(report, case, problem, findings, places.skipped)
 
     for path, offset in places.outputs.items():
-        grown = path.stat().st_size - offset
+        grown = path.stat().st_size - offset if path.exists() else 0
         report.add(grown > 0, "Searched", f"{grown} new bytes in {path}")
     for folder in places.folders:
         print(f"        Searched: new files in {folder}")
     for path in sorted(places.skipped):
-        print(f"        NOT searched: {path}")
-    print("Not covered: failures inside the models, memory, swap, backups, other computers.")
+        report.add(False, "NOT searched", str(path))
+    print(
+        "Not covered: failures inside the models, memory, swap, backups, other computers, "
+        "and files of the services in other folders."
+    )
     return not report.failed
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Collects evidence for the privacy gate.")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_FILE, metavar="FILE")
-    parser.add_argument(
-        "--settle", type=float, default=4.0, help="seconds to wait before each search"
-    )
     arguments = parser.parse_args()
     try:
-        passed = asyncio.run(
-            check(load_settings(arguments.config, DEFAULT_ENV_FILE), arguments.settle)
-        )
+        passed = asyncio.run(check(load_settings(arguments.config, DEFAULT_ENV_FILE)))
     except (FileNotFoundError, ConfigurationError, VoiceActivationError) as err:
         parser.error(str(err))
-    print("Every check passed." if passed else "At least one check FAILED.")
+    print("Every check passed." if passed else "At least one check FAILED. The gate stays closed.")
     sys.exit(0 if passed else 1)
 
 
