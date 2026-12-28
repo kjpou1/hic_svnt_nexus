@@ -1,0 +1,514 @@
+# Milestone 04: voice conversation with a Donkey
+
+**Status:** revised after independent review, 2026-12-28; **awaits final acceptance.** Kenneth approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. **Nothing here is implemented,** and checkpoint 04.1 must not start before this document is accepted.
+**Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
+
+## 1. Goal
+
+Somebody says the wake word and a request to a physical Donkey. Nexus transcribes it, runs it through the existing harness, and speaks the answer on the same device.
+
+```text
+WyomingSession ──bounded queue──> VoicePipeline, one turn at a time per device
+                                    speech detection > STT > AgentEngine > TTS
+WyomingSession <────playback──────────┘
+```
+
+**Out of scope:** advanced memory, semantic routing, tool calling, cloud fallback, cost projections, optimization for several devices, speaking while the model still writes, follow-up without a wake word, voice in the browser, export of voice records, and firmware changes.
+
+**Milestone 03 is unchanged.** Enhanced context management ([D2](../roadmap/deferred-work.md#d2-advanced-context-management)), evaluation ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)), and its validation record and final handoff stay mandatory. Evidence collected here may support its physical-device check, but does not complete it.
+
+## 2. Evidence
+
+| Mark | Meaning |
+|---|---|
+| **[code]** | Read in the Nexus code at the baseline |
+| **[source]** | Read in the firmware source at `c1e88a44`, whose commit time matches the installed version `2026.12.19.174208`. **Not yet confirmed on the device** |
+| **[measured]** | Measured for this specification on an M2 Max, with synthetic speech and few repetitions. No benchmark. Scripts, method, results and limitations are in [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md) |
+| **[Kenneth]** | Reported by Kenneth |
+
+### Nexus today [code]
+
+- `WyomingSession` connects, reconnects, sends heartbeats, and measures and discards audio. It ends every request after `capture_limit`.
+- It has no public way to send to a device. `played` is only published as a generic control event.
+- Its single reader also receives the answers to heartbeats, so it must never wait for processing.
+- `AgentEngine.open_run()` accepts a request from any client. The consuming task owns the run.
+
+### The device [source]
+
+| Behaviour | Consequence |
+|---|---|
+| A request is `run-pipeline` and then `audio-chunk`s, without an end | Nexus decides when speech has ended |
+| `transcript` closes the microphone and shows "thinking" | It can be sent as soon as speech ends |
+| Listening and thinking each end silently after 30 s | Nexus needs a shorter deadline of its own |
+| `error` with `stt-no-text-recognized` ends quietly; other codes show the error ring | Two ways to end without an answer |
+| `error` is ignored during playback | Every path after `audio-start` must send `audio-stop` |
+| A wake word during playback discards the audio, but **tells Nexus nothing**. Only when `audio-stop` is reached does the device send `played` and a new `run-pipeline` | Send audio at once, not at the speed of playback. This corrects the advice in the [Milestone 01 handoff](../handoffs/milestone01.md#device-behavior) |
+| A wake word while thinking is ignored | A request cannot be interrupted before its reply |
+| `played` carries no identifier, and is also sent when the reply was cut | It cannot be matched by content; see [section 7](#7-playback-and-its-acknowledgement) |
+| Audio that is queued keeps playing after a disconnect | A late `played` may arrive on the next connection |
+| Only `audio-stop` ends the discarding of audio | If the connection is lost during an interrupted reply, **the next reply would be silent**; see [section 8](#8-connections-and-recovery) |
+
+### Services
+
+Both run outside this repository, in `whisper-fastapi` and `tts-serve`.
+
+| Measurement | Result |
+|---|---|
+| Whisper Large-v3-turbo [Kenneth] | 2.127 s for the first request, 0.605 s warm |
+| Qwen3-TTS 1.7B Base 8-bit, batch [Kenneth] | 1.282 s and 1.062 s for 1.520 s of speech; 24 kHz, mono, PCM16 |
+| Whisper given faint noise [measured] | Turbo returned "Thank you." for noise and for silence. Small returned repeated characters for noise |
+
+## 3. Decision: speech synthesis
+
+Measured with the approved reference voice. Medians of three, or of two with Ollama busy.
+
+| Reply | Batch: complete | Stream: first audio | Stream: complete |
+|---|---|---|---|
+| 1.4 s of speech | 1.03 s | 0.41 s | 0.71 s |
+| 4.8 s of speech | 1.99 s | 0.43 s | 1.69 s |
+| 15.4 s of speech | 5.28 s | 0.44 s | 4.76 s |
+| 4.8 s, while Ollama generates | 6.59 s | 0.91 s, then a **gap of 0.59 s** | 5.78 s |
+| A short request after an abandoned long one | **13.64 s** | | 1.04 s |
+
+**Decision: use `/stream`, but collect the whole reply before playing it.** The result is that of batch synthesis, without its main weakness.
+
+| | Batch `/synthesize` | **Stream, collected** | Stream, played at once |
+|---|---|---|---|
+| Wait for a short reply | About 1 s | About 0.7 s | About 0.4 s |
+| Wait for a long reply | Grows with its length | Grows with its length | Constant |
+| Failure of synthesis | Before any sound | Before any sound | Possibly in the middle of a sentence |
+| Gaps when the GPU is busy | No | No | Yes |
+| Interruption by the wake word | At once | At once | Only after generation has ended |
+| Abandoned request | **Blocks the service until it is finished** | Ends within one generation step | Ends within one generation step |
+
+The measured batch speed is good enough for short answers, so immediate playback is not worth its risks now. What decides against `/synthesize` is cancellation: an interrupted or late turn would delay the next one.
+
+- The TTS contract yields pieces of audio, so playing them at once later changes only the pipeline.
+- **Reconsider** when the records show that replies commonly need more than 3 s of synthesis.
+- `/stream` returns 32-bit floats. The standard library converts them to PCM16, in about 4 ms for each second of audio [measured]. No numerical library is needed.
+- The reference text is sent, which selects the same voice cloning mode as `/synthesize`.
+
+## 4. Decision: speech detection
+
+Kenneth's earlier experiment used WebRTC VAD on the physical Donkey: mode 2, 20 ms frames, a start after 3 voiced frames of 5, an end after 800 ms of silence, 300 ms of audio kept from before the start, 5 s to begin and 20 s at most.
+
+Both detectors were compared [measured] with these rules. Silero has 32 ms frames, so its start needed 2 of 3.
+
+- **Without speech:** 24 clips of 6 s. White and pink noise, mains hum, keyboard clicks, simple music and system sounds, each at four levels from -60 to -30 dBFS.
+- **With speech:** 8 sentences in English, Italian and Spanish from the voices of macOS, in 7 conditions, each followed by 6 s without speech.
+
+| | WebRTC mode 2 | WebRTC mode 3 | **Silero, threshold 0.5** |
+|---|---|---|---|
+| False starts, of 24 | 23 | 18 | **4**: system sounds, and loud music |
+| Sentences missed or cut early, of 56 | 0 | 0 | 0 |
+| Never ended, of 56 | **16**: all with keyboard or music | 8: all with keyboard | **0** |
+| Time from the end of speech to the decision | 0.79 to 0.90 s | 0.78 to 1.56 s | 0.85 to 0.90 s |
+| CPU for each second of audio | 0.1 ms | 0.1 ms | 2.9 ms |
+| Size of the wheel | 0.2 MB | 0.2 MB | up to 5.5 MB |
+| Tried on the Donkey | **Yes** | No | **No** |
+
+**Decision, approved provisionally: `pysilero-vad`, pinned to 3.4.1, with a threshold of 0.5, and Kenneth's rules for start, end and limits.** A false start matters more here than in a loopback, because Whisper turns noise into plausible words, which would then be answered. The rules have proved themselves on the device; only the detector changes.
+
+- It has no runtime dependencies, is licensed under MIT, and has wheels for macOS and ARM Linux. A frame takes about 0.1 ms, which may run in the event loop.
+- `voice/vad.py` hides it behind a small protocol, so that `webrtcvad-wheels` stays a possible replacement.
+- **The evidence is synthetic.** There was no real room, distance, television or human voice, and the device's own processing of the microphone was missing. The choice is therefore final only after [04.3](#checkpoint-043-conversation) confirms it on the Donkey.
+- Other people's speech and television are speech. No detector of this kind excludes them.
+
+## 5. Decision: a second AgentEngine
+
+Text and voice need different instructions and limits: a spoken answer is short and has no Markdown. `GenerationPolicy` holds both, and an engine has exactly one.
+
+**Decision: the runtime builds a second `AgentEngine` for voice, from the same parts.**
+
+| Alternative | Why not |
+|---|---|
+| One engine, one policy | Voice would get up to 1024 tokens, several minutes of speech, with Markdown |
+| A policy in each `RunRequest` | Changes the accepted harness contract for the sake of one client. Worth it once several kinds of clients need it |
+| Shortening or cleaning the text afterwards | Speaks something else than the conversation contains |
+
+It duplicates no state, because an engine has none of its own [code]: it holds only what it is given, and the state of a run lives in `open_run`.
+
+| Shared object | What it guarantees for both engines |
+|---|---|
+| `OllamaProvider` | One count of active generations, so `max_concurrent_generations` applies to text and voice together |
+| `InMemoryConversationStore` | One owner for each conversation, and one limit for their number |
+| Router and `SkillRegistry` | The same skills, and the same behaviour without a model |
+| Observer of the runtime | Every run is recorded once, in the same way. `client_id` tells them apart |
+
+**Demonstrated** [measured] with the unmodified classes, the real `OllamaProvider`, a scripted service and a limit of one generation. While the text engine was generating:
+
+1. The voice engine was refused with `model_busy`.
+2. It still answered the time.
+3. A request for the text engine's conversation was refused as busy.
+4. After the text run had ended, the voice engine could generate, and saw the history of that conversation.
+5. The service received each engine's own instructions and token limit.
+6. The single observer received all five records.
+
+Checkpoint 04.3 turns this into a test. The voice policy allows **200 tokens** and asks for one to three spoken sentences without formatting.
+
+## 6. A turn
+
+### Ownership
+
+| What | Owner |
+|---|---|
+| Socket, reader, heartbeat, every message to the device | `WyomingSession` |
+| The current turn of a device, and its conversation | `VoicePipeline`, in one supervised task per device |
+| A run | The task of the turn, which consumes its events |
+| HTTP client for speech services, second engine, pipeline | `NexusRuntime` |
+
+The session and the pipeline meet in one object, the **voice request**. It belongs to one connection and one `run-pipeline`, and offers the audio, and ways to stop listening, play, end quietly, or signal an error. Once the request is superseded or its connection has ended, it is **obsolete**: each of them raises an error and sends nothing. The types are defined in `devices/base.py`, without Wyoming.
+
+### Steps and limits
+
+All are initial policies, not measured optima.
+
+| Step | Limit | Then |
+|---|---|---|
+| Waiting for speech | 5 s | End quietly |
+| Speech | 20 s | Continue with what was recorded |
+| End of speech: send `transcript` with **empty text** | | The microphone closes, and the words are not sent to the device |
+| STT | 10 s; see [admission](#admission-and-time-limits) | Error ring |
+| Run | Those of the harness | Speak the message of `RunFailed`, which is safe to show |
+| Reply | 1000 characters, 60 s of audio; see [checks](#checks-of-synthesized-audio) | Error ring |
+| TTS | 20 s | Error ring |
+| **From the end of speech until `audio-start`** | **25 s**, below the device's 30 s | Error ring. A run that is still active is cancelled |
+| Sending the audio, in pieces of 100 ms | 15 s, and the existing limit for each message | The connection counts as lost |
+| Waiting for `played` | Length of the audio and 5 s | The turn ends as unconfirmed, and the connection is [renewed](#8-connections-and-recovery) |
+
+- The audio queue holds the 20 s of a request and no more. The reader never waits for it: if it is full, the request fails.
+- An empty transcript, or a language that is not configured, ends quietly.
+- A request that never delivers audio, for example because the device is muted, ends as it does today.
+- **The first answer after a pause may miss the deadline,** because Ollama may have to load the model. About 6 s were seen once.
+
+### Conversations
+
+Each device has one conversation, in the shared store. After 5 minutes without a turn, or if the store has discarded it, the next turn starts a new one. That happens only when no earlier turn of the device is still ending. `client_id` is the identifier of the device.
+
+### Cancellation
+
+A turn is cancelled by a new request of the same device, by a lost connection, or when Nexus stops.
+
+| Cancelled during | What happens |
+|---|---|
+| Listening | The audio is dropped |
+| STT | Nexus closes the connection. **Whisper finishes the request anyway,** and serves the next one afterwards |
+| Run | `CancelledError` reaches the engine: the run is recorded as cancelled, and nothing is committed |
+| After the run has completed | The turn stays in the conversation, although it was not spoken |
+| TTS | Closing the response stops generation within one step |
+| Sending audio | `audio-stop` is still sent, if the connection exists |
+| Waiting for `played` | The playback becomes `unconfirmed`; see [section 7](#matching-played) |
+
+**A device never has two turns at work.** The next turn may not use STT, the engine, TTS or the speaker until the task of the previous one has really ended. Cancelling asks a task to end; it does not prove that it did.
+
+| After the cancellation | What happens |
+|---|---|
+| The old task ends within 5 s | The new turn proceeds. Its audio was queued meanwhile, so nothing that was said is lost |
+| It has not ended after 5 s | **Fail closed.** The new request gets the error ring, and its audio is dropped. The device is blocked: every further request gets the error ring at once |
+| It ends later | Its result is discarded, and the device is unblocked. No restart is needed |
+| Nexus stops meanwhile | The task is cancelled again and gets 5 s more. Then it is logged by name, and the HTTP clients are closed, which ends its exchanges |
+
+- **The block is never avoided with a new conversation or a second task.** If the conversation is unexpectedly busy, the turn fails with the error ring.
+- The pipeline keeps the old task, and waits for it while the device is blocked. The task is never forgotten or left to the garbage collector. The beginning and the end of a block are logged.
+- Only the latest request waits. A newer one replaces it, so there is never more than one queue of audio besides the active turn.
+
+**An obsolete turn cannot affect a later one:**
+
+| It might still | Why that has no effect |
+|---|---|
+| Send to the device | Its voice request is obsolete, so sending raises an error |
+| Deliver a transcript, answer or audio | Results exist only in its own task. There is no shared "current" result |
+| Commit to the conversation | It holds the lease, or the commit is refused [code]. No later turn has started, so the order stays correct |
+| Occupy a place in a service | Only the task that took a place returns it, exactly once |
+| End or describe another turn | A turn, its playback and its record are one object, and are never looked up by device |
+
+A cancellation is never swallowed. A failure inside a turn ends that turn only, and not the device's connection or other devices. When Nexus stops, all turns end before the HTTP clients are closed and before the last records are written.
+
+## 7. Playback and its acknowledgement
+
+### Four different facts
+
+| Fact | Known when | What it does **not** say |
+|---|---|---|
+| **Completed** by the harness | `RunCompleted` | That anything was spoken |
+| **Delivered** | All audio and `audio-stop` were written to the connection | That the device received it |
+| **Acknowledged** by the device | A matching `played` arrived | That it was played to the end: a cut reply is acknowledged too |
+| **Audible** | **Never.** Only a person can confirm it | |
+
+No log line, record or page may present one as another. A run stays `completed` if its delivery fails. The conversation then holds an answer that nobody heard; this is accepted, because the completion boundary of the harness must not depend on a speaker.
+
+### Matching `played`
+
+`played` has no identifier. A list of expected acknowledgements would not be safe: after a single missing, repeated or stale one, **every later one would be matched wrongly.** A wrong match would not only spoil a record. It would end a turn while the device still speaks, and leave the real acknowledgement for the next turn.
+
+Therefore the state is a single place, and any contradiction ends the connection.
+
+1. **At most one playback is open on a connection,** from its `audio-start` until its acknowledgement. Nothing is counted or listed, so the state cannot grow.
+2. A new connection begins without old acknowledgements; [section 8](#8-connections-and-recovery) ensures it.
+3. Within a connection, the device acknowledges each `audio-stop` once, and before it sends a new request [source].
+
+| Event | Meaning |
+|---|---|
+| `played` after `audio-stop`, not before the length of the audio has passed | `played`. The turn ends |
+| `played` after `audio-stop`, but earlier | `cut`: by a wake word, a button or "stop". The turn ends. A new request may follow |
+| `played` while nothing is open, or before `audio-stop` was sent | **Contradiction:** repeated or stale |
+| A new request while a playback is open | **Contradiction:** its acknowledgement is missing |
+| No `played` within the length of the audio and 5 s | **Contradiction:** missing |
+
+**After a contradiction, the session cannot know which playback an acknowledgement belongs to.** The open playback becomes `unconfirmed`, the turn ends, a request that has just arrived is not started, and the connection is renewed as described in section 8.
+
+- A repeated acknowledgement may arrive during the next playback, and looks like `cut`. The real one then arrives while nothing is open, which is a contradiction. So the error affects one playback at most, and cannot move on to later ones.
+- Meanwhile, no other turn can speak too early: a turn needs a new request, and the device sends one only after its playback has ended [source].
+- "Not before" allows a tolerance of 0.5 s. That is an assumption, to be checked in 04.1.
+- An acknowledgement ends a turn. It never starts one, never repeats audio and never changes the conversation.
+
+## 8. Connections and recovery
+
+1. One connection for each device, owned by its session. No other component gets the client or reconnects.
+2. Everything a turn sends goes through its voice request, and so only to the connection on which it began. **A reply is never sent on a later connection,** and never repeated.
+3. A lost connection cancels the turn first. The session then reconnects as today, with the same delays. The conversation is kept.
+4. A crash of the pipeline does not end the connection. The supervisor restarts it, and requests meanwhile get the error ring.
+5. Unreachable speech services do not prevent the start of Nexus, and are not probed. The turn that needs them fails.
+
+### The recovery boundary
+
+A new TCP connection alone is no boundary: audio of the last one may still play, and be acknowledged on the new one. The device may also still discard audio. The session therefore creates a boundary **before `run-satellite`, while the device cannot start a request:**
+
+1. Connect and identify the device, as today.
+2. Send one `audio-stop`. The device's queue is ordered, so it is processed after everything that is left from before. It also ends the discarding of audio.
+3. Wait for `played`, and then until none has arrived for 1 s. An older acknowledgement comes directly before the one for this `audio-stop`, so all of them fall into this time. They are dropped.
+4. Send `run-satellite`. From here on, nothing old can arrive.
+
+| | |
+|---|---|
+| Needed | After every contradiction, after a connection that ended with an open playback, and on the first connection after Nexus has started, when nothing is known |
+| Skipped | If the last connection ended without an open playback |
+| Takes | About 1 s, or until old audio has ended |
+| Limit | 65 s: the longest reply and 5 s. Without any `played` until then, the device is reported in the state `error`, and the session tries again with the usual delays |
+| Meanwhile | The device shows its error ring for a wake word. Nexus shows why it is not ready |
+
+A device that contradicts the protocol again and again is therefore reconnected repeatedly, with a logged reason, instead of being used with an uncertain state.
+
+**This follows from the source only.** Checkpoint 04.1 tests each step on the device. If it behaves differently, this section is revised and reviewed again before 04.3. With voice disabled, none of this applies.
+
+**[Issue #3](https://github.com/kjpou1/hic_svnt_nexus/issues/3) does not block this milestone.** Before `run-satellite`, a wake word starts nothing and shows the error ring [source]. Nexus's delay of up to 30 s between attempts probably explains the gap after a power cycle, but this is unconfirmed. It affects only the time until the connection exists. A smaller `max_delay` in the local configuration shortens it. The issue stays open.
+
+## 9. Speech services
+
+### Contracts
+
+Defined in `voice/`, implemented in `inference/stt/` and `inference/tts/`. Both report failures as `busy`, `timeout`, `unavailable`, `invalid_response` or `service_error`, without text from the service.
+
+| | STT | TTS |
+|---|---|---|
+| Request | WAV, 16 kHz, mono, PCM16 | Text and language |
+| Result | Text and detected language | Format, and pieces of PCM16 |
+| Endpoint | `POST /v1/audio/transcriptions` | `POST /stream` |
+| Initial model | Whisper Large-v3-turbo | Qwen3-TTS 1.7B Base 8-bit |
+
+- Both use a client like that of inference: a separate connection for each exchange, no proxies from the environment, no redirects.
+- A transcript is JSON of at most 64 KiB, with a text and a language. Anything else is `invalid_response`.
+- The language found by STT is passed to TTS. Configured at first: English, Italian and Spanish. Time and date phrases still exist in English only, so in other languages the model answers.
+
+### Admission and time limits
+
+Both servers compute one request at a time, and let others wait without telling them [source of the servers].
+
+| | Rule |
+|---|---|
+| Places | **One for STT and one for TTS,** in the adapter, and so shared by all devices |
+| If it is taken | **Refused at once** with `busy`, which leads to the error ring. Nothing is queued in Nexus, as for [inference](milestone-03-inference.md). A queue would use up the deadline unnoticed |
+| Released | When Nexus has closed the exchange, whatever its result. Cleanup has 5 s of its own |
+| Time limit | 10 s for STT and 20 s for TTS, for the whole exchange from admission to the last byte, but never beyond the deadline of the turn. Connecting may take 5 s of it |
+| Repetition | None |
+
+One Donkey never competes with itself, because its turns do not overlap. A second one may be refused; a queue is reconsidered when there is one.
+
+**What a place does not say:**
+
+- **`timeout` means that Nexus stopped waiting,** not that the service stopped, failed or was idle.
+- After a cancelled or late request, Whisper still computes it to the end. Nexus's place is free, but the next request waits inside the server, and that time counts towards its limit. TTS ends within one generation step.
+- Such requests cannot pile up quickly. The device ignores the wake word while it thinks, so each needs a new connection, a lost one, or the end of the device's 30 s.
+- **Other programs are invisible.** While Language Study Hub or a script uses a service, a request of Nexus waits or ends in `timeout`. Nexus cannot tell this from a slow service, and does not claim to.
+- The places do not cover the GPU, which Ollama uses too. Synthesis then takes about three times as long.
+
+### Checks of synthesized audio
+
+The reply is collected and checked completely before `audio-start`. If any check fails, nothing of it is played.
+
+| Check | Rule | Otherwise |
+|---|---|---|
+| Response | Status 200, no content encoding, and headers that name `pcm_f32le`, 24000 Hz and one channel | `invalid_response`; for other statuses `unavailable` or `service_error` |
+| Framing | Pieces may end anywhere, also within a sample: up to 3 bytes are kept for the next piece. At the end, none may be left | `invalid_response` |
+| Size | At most 60 s, which is 5,760,000 bytes. Checked for each piece before it is kept | `invalid_response`, and the exchange is closed |
+| Values | Every sample is finite. Finite values outside -1 to 1 are limited to that range | A single NaN or infinity: `invalid_response` |
+| Content | At least 0.1 s, and not only zeros | `invalid_response` |
+| End | HTTP reports a regular end of the body, within the time limit | `invalid_response`, or `timeout` |
+
+**A regular end does not prove a complete reply.** Raw PCM has neither a length nor a mark for its end.
+
+- If the server fails in the middle, it cuts the connection. HTTPX reports that as an error [measured], and nothing is played.
+- If the response ends regularly but too early, it looks like a success [measured]. The model may also stop before the end of the text, or leave out words. **Nexus cannot detect either.**
+- As a hint only, the record marks a reply as `suspiciously_short` if it has more than 40 characters for each second. In the measurements there were 18 to 22. Such a reply is still played.
+- Proof would need a change of the server, such as a number of samples after the last piece. That is out of scope.
+
+### Configuration
+
+`[voice]` is off by default, and then nothing changes. It holds the limits of section 6, the languages, and `[voice.stt]` and `[voice.tts]` with their addresses and time limits. As for inference, activation requires loopback addresses for both services. Voice works without inference; Nexus then answers only what a skill recognizes.
+
+**The reference voice stays outside Git,** as Kenneth decided. `/assets/` is ignored; the logos of the frontend are elsewhere and not affected. Each worktree and each installation needs its own copy:
+
+| File | Content | SHA-256, first 16 digits |
+|---|---|---|
+| `assets/donkey-reference-v5.wav` | 14.06 s, 48 kHz, stereo, PCM16, 2.7 MB | `a6cf29ab0df14f8b` |
+| `assets/donkey-reference-v5.txt` | The exact words of the recording, in UTF-8 | `5976d45d33634aa4` |
+
+`shasum -a 256 assets/*` shows whether a copy is the one that was measured. The settings are planned for 04.2 as follows. **Do not add them to `config/nexus.toml` before that:** unknown settings prevent the start.
+
+```toml
+[voice.tts]
+base_url = "http://127.0.0.1:7500"
+reference_audio = "assets/donkey-reference-v5.wav"  # relative to where Nexus is started
+reference_text = "assets/donkey-reference-v5.txt"
+```
+
+Both files are read once, when Nexus starts. If voice is enabled and one is missing or unreadable, Nexus refuses to start with a message that names the setting.
+
+### Privacy
+
+- Nexus writes no audio, transcript or spoken text to a file, log or record. Bodies of failed responses are neither logged nor passed on.
+- Audio crosses the local network between the Donkey and Nexus unencrypted and without authentication, as it does today.
+
+**Privacy gate. No real household speech may reach a speech service before Kenneth has confirmed every item.** Until then, only synthetic speech is used. Checkpoint 04.1 is not affected: its audio stays in Nexus's memory. The result is recorded with 04.2.
+
+| # | Prerequisite | How it is confirmed | On 2026-12-28 |
+|---|---|---|---|
+| 1 | **Whisper logs no transcript and keeps no recording** | Review of its repository, and a restart from the reviewed version | Corrected, uncommitted, not reviewed. The server that runs is the old one |
+| 2 | **TTS logs and returns no text when it fails** | The same | Corrected with tests, uncommitted, not reviewed. The server that runs is the old one |
+| 3 | **Recordings of the past are removed** | `/tmp/talkwithme-last.weba` does not exist, also not after a request | It exists |
+| 4 | **STT and TTS can be reached from this computer only** | Started with `--host 127.0.0.1` and `QWEN3TTS_MLX_HOST=127.0.0.1`; checked with `lsof`, and from another computer | Both listen on all interfaces |
+| 5 | **The same for Ollama,** which receives the transcripts | As above | It listens on all interfaces |
+| 6 | **A test phrase leaves no trace** | A synthetic sentence passes through both services, once with success and once with a failure. Then the logs and temporary folders are searched for it | Partly done; see [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md) |
+
+- **Intended exposure:** loopback for Nexus and all three services. Nexus requires loopback *addresses*, which says nothing about who else can reach a service. This is why items 4 and 5 are checked by hand.
+- Language Study Hub calls the TTS server from the browser, also from another origin. If it needs access from the network, that is an exception which Kenneth decides and records.
+- **Retention:** while Whisper works on a request, its audio is in a temporary file. The server deletes it afterwards, but a crash may leave it behind.
+- A remaining path in the TTS server: errors outside synthesis are still logged by Uvicorn with their message. They concern the reference voice rather than the text, as far as the code shows. A rejected request (422) returns its input to the caller, but does not log it.
+- The gate applies again after either server is changed or started differently.
+
+## 10. Observability
+
+One new kind of record, `voice_turn`, for each request of a device. It names its run by `run_id` and repeats nothing from it.
+
+| Field | Content |
+|---|---|
+| Outcome | `answered`, `failure_spoken`, `no_speech`, `not_understood`, `failed`, `blocked`, `superseded`, `disconnected` or `stopped` |
+| Failure | The stage and its fixed code |
+| Stages | Offset and duration of listening, STT, run, TTS and sending |
+| Audio | Seconds of recorded speech and of the reply, and why listening ended |
+| Playback | `none`, `delivered`, `played`, `cut` or `unconfirmed`, and whether the reply was `suspiciously_short` |
+| **Main measure** | From the end of speech to `audio-start`. The end is when the last voiced frame arrived, so the 800 ms of waiting are included |
+
+- The type belongs to `voice/`; the harness and its records do not change.
+- `to_json` checks the record like the others. It goes to the log and to the local file.
+- **It must not reach the LangSmith exporter,** which treats every record that is not a refusal as a run [code]. [ADR 0006](../adr/0006-optional-export-to-langsmith.md) covers request records only. Runs from voice are still exported if that is enabled, with the identifier of the device as `client_id`.
+- The Activity reader counts unknown kinds as damaged [code], so it learns the new kind in the same checkpoint.
+
+## 11. Checkpoints
+
+Each needs its own authorization, review and acceptance. Automated tests use simulated devices and services. Physical checks are recorded separately.
+
+### Checkpoint 04.1: device audio
+
+Voice requests, bounded queue, playback, acknowledgements and recovery. No speech services, and no new dependency.
+
+- [ ] On the Donkey, a wake word is answered with a test sound, through a diagnostic script.
+- [ ] A wake word during a long sound cuts it and starts a new request. The time of each message is recorded.
+- [ ] An empty `transcript` closes the microphone.
+- [ ] Connection lost during playback, and during an interrupted reply; and Nexus restarted during playback. Each step of the [recovery boundary](#the-recovery-boundary) is confirmed, also with a wake word during it, and the next sound is audible.
+- [ ] Heartbeats continue while 60 s of audio are sent.
+- [ ] Automated: every row of the table in section 7, among them a stale acknowledgement from the last connection, and one repeated during the next playback; no error reaches a second playback; the state stays a single place.
+- [ ] Automated: full queue; an obsolete request sends nothing; `audio-stop` after every `audio-start`.
+- [ ] With voice disabled, the device behaves as before.
+
+### Checkpoint 04.2: speech services
+
+Contracts, both adapters, configuration, activation rules, and a diagnostic script that prints a transcript and writes a reply on request.
+
+- [ ] Automated: every row of the tables in section 9: admission, time limits, and the checks of audio, with samples split across pieces, leftover bytes, NaN and infinity, too much, empty and silent audio, and a cut connection.
+- [ ] Automated: unreachable services, malformed transcripts, cancellation, and no text in errors or logs.
+- [ ] The script works with both real services and the approved voice.
+- [ ] **The [privacy gate](#privacy) is passed** before real speech reaches a service, and its results are recorded.
+
+### Checkpoint 04.3: conversation
+
+Speech detection, pipeline, second engine, deadlines and cancellation. Adds `pysilero-vad`.
+
+- [ ] On the Donkey: the time without a model; a general question; a follow-up that needs the previous turn; one request in each configured language.
+- [ ] Silence, and noise in the room, end quietly. **Speech detection is confirmed or reconsidered** with at least 20 spoken requests and 10 activations without speech.
+- [ ] Interrupting a reply starts a new turn.
+- [ ] Each stopped service leads to the specified ending, and Nexus stays connected.
+- [ ] The browser chat works during a voice turn.
+- [ ] Automated: every row of the tables in section 6, among them a task that ignores its cancellation: the device is blocked, no conversation is created, and it recovers when the task ends.
+- [ ] Automated: the shared limits of section 5.
+
+### Checkpoint 04.4: records and closure
+
+- [ ] Each stage and the main measure are visible in the log, the file and the Activity page.
+- [ ] A search of the files and logs after a live session finds no transcript, reply or audio.
+- [ ] LangSmith receives no voice record.
+- [ ] Validation record, handoff, and the study progress document are updated.
+- [ ] The standard and browser tests pass.
+
+**No target for the total waiting time is set.** From the parts measured, a short reply by a skill could start about 2.5 s after the end of speech, and one by the model a few seconds later. 04.4 replaces this estimate with measurements.
+
+## 12. Components
+
+| Component | Change |
+|---|---|
+| `devices/base.py`, `devices/manager.py`, `devices/wyoming/` | Voice requests, playback, acknowledgements, recovery |
+| `voice/` | Pipeline, speech detection, conversion of audio, contracts, record |
+| `inference/stt/`, `inference/tts/` | Adapters |
+| `core/config.py`, `core/runtime.py` | Settings, activation, ownership |
+| `observability/`, Activity API and page | The new record |
+| `tests/fixtures/`, `scripts/` | Simulated playback and services, diagnostic scripts |
+| **`harness/`** | **None.** `tests/unit/test_boundaries.py` keeps its rules, and `voice/` may import the harness, never the reverse |
+
+Once this document is accepted, the decisions of sections 3, 5 and 7 are recorded in an ADR.
+
+## 13. Known limitations
+
+- One request at a time for each service. A second Donkey is refused, and other programs may cause a `timeout`.
+- A complete reply cannot be told from one that ended regularly but too early.
+- After a connection was lost during a reply, the device may be unavailable for up to 65 s.
+- While Ollama generates for somebody else, synthesis takes about three times as long, and a turn may miss its deadline.
+- An answer that was completed but not heard stays in the conversation.
+- The microphone is closed until the reply plays, so a request cannot be corrected or stopped meanwhile.
+- Accuracy of recognition at a distance has not been measured.
+
+## 14. Learning
+
+The [study progress document](../learning/Nexus-Agent-Harness-Engineering-Progress.md) changes when a checkpoint is accepted, by its own rules. Candidates for Teachable Moments:
+
+1. **Turn-taking is a protocol between two state machines.** The device's silence about an interruption decides how audio must be sent (04.1).
+2. **Input has to be checked before inference.** A model turns noise into a confident sentence (04.3).
+3. **More overlap can mean less speed.** One GPU serves the model and the voice (04.3).
+4. **Completed, delivered, acknowledged and heard are four facts** (04.4).
+
+No chapter or lesson about voice is known in the book or the course.
+
+## Independent review
+
+Kenneth passed on the result on 2026-12-28. Architecture, technologies, learning objectives and the four checkpoints were approved. No redesign was requested.
+
+| Finding | Resolved in |
+|---|---|
+| P2: ambiguous acknowledgements, their bounds and a recovery boundary | Sections [7](#matching-played) and [8](#the-recovery-boundary): a single place instead of a list, and a boundary before `run-satellite` |
+| P2: a stuck turn must not be bypassed | [Section 6](#cancellation): the device is blocked until the old task has ended |
+| P2: admission to the speech services | [Section 9](#admission-and-time-limits): one place each, refusal, and what a timeout does not say |
+| P3: completion of the audio stream | [Section 9](#checks-of-synthesized-audio) |
+| P3: privacy as a prerequisite | [Section 9](#privacy): a gate with six items |
+
+Also decided by Kenneth on that day: `pysilero-vad` provisionally, `/stream` with bounded buffering, the second engine, the reference voice outside Git, and corrections of both speech servers in their own repositories.
+
+**Requested now:** final acceptance of this document.

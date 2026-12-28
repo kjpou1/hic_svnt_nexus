@@ -1,0 +1,114 @@
+EXP-009: scripts of the first exploration, on 2026-12-28, as they were run.
+Only the home folder was replaced by ~. They depend on local paths and are kept as a record, not to be run.
+
+===== bench.py =====
+"""Synthetic speech only: TTS /stream -> 16 kHz WAV -> STT. Prints timings and texts."""
+import array, base64, io, json, time, wave, threading
+import httpx, warnings
+warnings.simplefilter("ignore")
+import audioop
+REF = "~/Public/projects/python/ai/tts-serve/tools/local-tests/test-personas/marzia/"
+ref = base64.b64encode(open(REF + "ref.wav", "rb").read()).decode()
+c = httpx.Client(timeout=120, trust_env=False)
+def tts(text, interval=0.32, lang="en"):
+    t = time.monotonic(); first = None; buf = b""; gaps=[]; last=None
+    with c.stream("POST", "http://127.0.0.1:7911/stream", json=dict(text=text, audio_base64=ref, language=lang, seed=7, streaming_interval=interval)) as r:
+        r.raise_for_status(); 
+        for b in r.iter_raw():
+            now=time.monotonic()
+            if first is None: first = now - t
+            else: gaps.append(now-last)
+            last=now; buf += b
+    total = time.monotonic() - t
+    t2=time.monotonic(); f = array.array("f", buf); pcm = array.array("h", [max(-32768, min(32767, int(x * 32767))) for x in f]).tobytes(); conv=time.monotonic()-t2
+    print(f"TTS i={interval} chars={len(text)} first={first:.2f}s total={total:.2f}s audio={len(f)/24000:.2f}s rtf={total/(len(f)/24000):.2f} maxgap={max(gaps or [0]):.2f} convert={conv*1000:.0f}ms")
+    return pcm
+def wav16(pcm, rate=24000):
+    if rate != 16000: pcm, _ = audioop.ratecv(pcm, 2, 1, rate, 16000, None)
+    b = io.BytesIO(); w = wave.open(b, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(pcm); w.close(); return b.getvalue()
+def stt(name, port, data, lang=None):
+    t = time.monotonic(); r = c.post(f"http://127.0.0.1:{port}/v1/audio/transcriptions", files={"file": ("a.wav", data, "audio/wav")}, data={"language": lang} if lang else {})
+    j = r.json(); print(f"  STT {name:5} lang={lang} {time.monotonic()-t:.2f}s {r.status_code} -> {j.get('text')!r} det={j.get('language')} p={j.get('language_probability')}")
+def both(data, lang=None):
+    for n, p in (("small", 5911), ("turbo", 5912)): stt(n, p, data, lang)
+q = tts("What time is it?"); both(wav16(q)); both(wav16(q)); both(wav16(q), "en")
+for i in (0.32, 1.0, 2.0): a = tts("The Moon orbits the Earth about every twenty seven days, and it always shows us nearly the same side.", i)
+both(wav16(a))
+import random; random.seed(1)
+print("silence"); both(wav16(bytes(32000*3), 16000))
+print("quiet noise"); both(wav16(array.array("h", [random.randint(-60, 60) for _ in range(48000)]).tobytes(), 16000))
+print("while Ollama generates")
+def llm():
+    t=time.monotonic(); first=None; n=0
+    with c.stream("POST","http://127.0.0.1:11434/api/chat",json=dict(model="qwen3.5:9b",think=False,stream=True,options=dict(num_ctx=4096,num_predict=300),messages=[dict(role="user",content="Tell a long story about a donkey.")])) as r:
+        for line in r.iter_lines():
+            d=json.loads(line)
+            if first is None: first=time.monotonic()-t
+            if d.get("done"): print(f"  LLM first={first:.2f}s total={time.monotonic()-t:.2f}s tok/s={d['eval_count']/(d['eval_duration']/1e9):.0f}")
+llm(); th=threading.Thread(target=llm); th.start(); time.sleep(1.2)
+tts("The Moon orbits the Earth about every twenty seven days, and it always shows us nearly the same side."); both(wav16(q)); th.join()
+
+===== batch.py =====
+import base64, json, time, wave, io, statistics as st, sys, threading, httpx
+A="~/Public/projects/python/lobotomy/hic_svnt_nexus-voice-integration/assets/donkey-reference-v5"
+ref=base64.b64encode(open(A+".wav","rb").read()).decode(); txt=open(A+".txt").read().strip()
+c=httpx.Client(timeout=180,trust_env=False); U="http://127.0.0.1:7500"
+T={"short":"It is fourteen thirty two.","medium":"The Moon orbits the Earth about every twenty seven days, and it always shows us nearly the same side.",
+"long":"Donkeys are social animals that form strong bonds with one another. They were first domesticated in Africa about six thousand years ago. Today they still carry loads, guard sheep and keep people company. They are often called stubborn, but that is mostly caution. A donkey stops to think before it does something that might be dangerous."}
+def batch(t):
+    b=time.monotonic(); r=c.post(U+"/synthesize",json=dict(text=t,audio_base64=ref,reference_text=txt,language="en",seed=7)); r.raise_for_status(); d=time.monotonic()-b
+    w=wave.open(io.BytesIO(base64.b64decode(r.json()["audio_base64"]))); return d,d,w.getnframes()/w.getframerate(),0
+def stream(t,iv=0.5,icl=True):
+    b=time.monotonic(); f=None; n=0; under=0
+    with c.stream("POST",U+"/stream",json=dict(text=t,audio_base64=ref,language="en",seed=7,streaming_interval=iv)|({"reference_text":txt} if icl else {})) as r:
+        r.raise_for_status()
+        for x in r.iter_raw():
+            now=time.monotonic()-b
+            if f is None: f=now
+            under=max(under,(now-f)-n/96000); n+=len(x)
+    return f,time.monotonic()-b,n/96000,max(0,under)
+def show(l,fs,k=3):
+    r=[fs() for _ in range(k)]; print(f"{l:34} first={st.median(x[0] for x in r):.2f} total={st.median(x[1] for x in r):.2f} (max {max(x[1] for x in r):.2f}) audio={st.median(x[2] for x in r):.1f} underrun={max(x[3] for x in r):.2f}",flush=True)
+batch("Warm up.")
+for n,t in T.items():
+    show(n+" batch",lambda:batch(t)); show(n+" stream icl",lambda:stream(t)); show(n+" stream x-vector",lambda:stream(t,icl=False))
+print("with a concurrent Ollama generation")
+stop=False
+def llm():
+    while not stop: c.post("http://127.0.0.1:11434/api/chat",json=dict(model="qwen3.5:9b",think=False,stream=False,options=dict(num_ctx=4096,num_predict=200),messages=[dict(role="user",content="Tell a long story.")]))
+th=threading.Thread(target=llm); th.start(); time.sleep(8)
+show("medium batch",lambda:batch(T["medium"]),2); show("medium stream icl",lambda:stream(T["medium"]),2)
+stop=True; th.join()
+print("abandoned long request, then short batch:")
+for path,body in (("/synthesize",{"reference_text":txt}),("/stream",{"reference_text":txt,"streaming_interval":0.5})):
+    try: httpx.post(U+path,json=dict(text=T["long"]*2,audio_base64=ref,language="en",seed=7)|body,timeout=1.5,trust_env=False) if path=="/synthesize" else None
+    except httpx.TimeoutException: pass
+    if path=="/stream":
+        with c.stream("POST",U+path,json=dict(text=T["long"]*2,audio_base64=ref,language="en",seed=7)|body) as r: next(r.iter_raw())
+    print(f"  after {path}: {batch(T['short'])[0]:.2f}s",flush=True)
+
+===== stt_launch.py =====
+import logging, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, "~/Public/projects/python/Languages/whisper-fastapi")
+import mlx_whisper_fastapi as m, uvicorn
+real = m.shutil.copyfile
+m.shutil.copyfile = lambda s, d, **k: d if str(d) == "/tmp/talkwithme-last.weba" else real(s, d, **k)
+uvicorn.run(m.create_app(sys.argv[2]), host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")
+
+===== loguru_check.py =====
+# Does the server's logging style reveal request text? Same calls as in server_qwen3TTS_mlx.py.
+import io
+from loguru import logger
+import sys
+def inner(text): raise ValueError("engine failed")
+def leaky(text): raise ValueError(f"cannot tokenize {text!r}")
+for name, f in (("plain error", inner), ("error quoting input", leaky)):
+    text = "SECRET-SPOKEN-TEXT"
+    for style in ("error exc_info", "exception"):
+        try: f(text)
+        except Exception as exc:
+            buf = io.StringIO(); logger.remove(); logger.add(buf)   # loguru defaults, as on stderr
+            if style == "exception": logger.exception("Error closing MLX streaming generator")
+            else: logger.error("Synthesis failed: {}", exc, exc_info=True)
+            out = buf.getvalue(); print(f"{name:20} logger.{style:15} reveals text: {'SECRET' in out}  traceback: {'Traceback' in out}")

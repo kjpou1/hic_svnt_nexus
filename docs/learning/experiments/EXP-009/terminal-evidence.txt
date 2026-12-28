@@ -1,0 +1,115 @@
+EXP-009: output of the three scripts, 2026-12-28
+
+===== speech_detection.py =====
+SHA-256 of the sentences, first 16 digits. Another macOS may speak differently.
+  1 21233652bcb08f1a Daniel: What time is it?
+  2 4d3a8795c61b3be4 Daniel: Tell me something interesting about donkeys and why people call them stubborn.
+  3 e6516f6bda2937a9 Samantha: What day is it today?
+  4 f8658dff3a8c6a9d Samantha: Could you explain how the tides work?
+  5 360ac403e99d6fb6 Alice: Che ore sono?
+  6 f3b9c0f7063cc58c Alice: Raccontami qualcosa di interessante sulla luna.
+  7 001d24c2267f3170 Mónica: ¿Qué hora es?
+  8 8a13f085499e0f9d Mónica: Cuéntame algo interesante sobre los burros.
+
+Without speech: false starts of 24 clips
+  WebRTC mode 1  24   all but 
+  WebRTC mode 2  23   all but hum -60
+  WebRTC mode 3  18   all but white -40, pink -60, hum -60, hum -50, music -60, system sounds -60
+  Silero 0.3      4   music -30, system sounds -50, system sounds -40, system sounds -30
+  Silero 0.5      4   music -30, system sounds -50, system sounds -40, system sounds -30
+  Silero 0.7      1   system sounds -40
+
+With speech, then 6 s without: 8 sentences for each condition
+  'late' is the median time from the end of speech to the decision
+  WebRTC mode 1
+    clean                  missed=0 cut early=0 never ended=0 late=943 ms
+    quiet voice            missed=0 cut early=0 never ended=0 late=920 ms
+    pink, 15 dB below      missed=0 cut early=0 never ended=0 late=900 ms
+    pink, 5 dB below       missed=0 cut early=0 never ended=0 late=870 ms
+    hum, 5 dB below        missed=0 cut early=0 never ended=0 late=900 ms
+    keyboard, 5 dB below   missed=0 cut early=0 never ended=8 late=-
+    music, 10 dB below     missed=0 cut early=0 never ended=8 late=-
+  WebRTC mode 2
+    clean                  missed=0 cut early=0 never ended=0 late=900 ms
+    quiet voice            missed=0 cut early=0 never ended=0 late=859 ms
+    pink, 15 dB below      missed=0 cut early=0 never ended=0 late=860 ms
+    pink, 5 dB below       missed=0 cut early=0 never ended=0 late=790 ms
+    hum, 5 dB below        missed=0 cut early=0 never ended=0 late=849 ms
+    keyboard, 5 dB below   missed=0 cut early=0 never ended=8 late=-
+    music, 10 dB below     missed=0 cut early=0 never ended=8 late=-
+  WebRTC mode 3
+    clean                  missed=0 cut early=0 never ended=0 late=882 ms
+    quiet voice            missed=0 cut early=0 never ended=0 late=777 ms
+    pink, 15 dB below      missed=0 cut early=0 never ended=0 late=840 ms
+    pink, 5 dB below       missed=0 cut early=0 never ended=0 late=790 ms
+    hum, 5 dB below        missed=0 cut early=0 never ended=0 late=830 ms
+    keyboard, 5 dB below   missed=0 cut early=0 never ended=8 late=-
+    music, 10 dB below     missed=0 cut early=0 never ended=0 late=1559 ms
+  Silero 0.3
+    clean                  missed=0 cut early=0 never ended=0 late=878 ms
+    quiet voice            missed=0 cut early=0 never ended=0 late=904 ms
+    pink, 15 dB below      missed=0 cut early=0 never ended=0 late=904 ms
+    pink, 5 dB below       missed=0 cut early=0 never ended=0 late=951 ms
+    hum, 5 dB below        missed=0 cut early=0 never ended=0 late=904 ms
+    keyboard, 5 dB below   missed=0 cut early=0 never ended=0 late=915 ms
+    music, 10 dB below     missed=0 cut early=0 never ended=0 late=1001 ms
+  Silero 0.5
+    clean                  missed=0 cut early=0 never ended=0 late=851 ms
+    quiet voice            missed=0 cut early=0 never ended=0 late=872 ms
+    pink, 15 dB below      missed=0 cut early=0 never ended=0 late=877 ms
+    pink, 5 dB below       missed=0 cut early=0 never ended=0 late=904 ms
+    hum, 5 dB below        missed=0 cut early=0 never ended=0 late=887 ms
+    keyboard, 5 dB below   missed=0 cut early=0 never ended=0 late=872 ms
+    music, 10 dB below     missed=0 cut early=0 never ended=0 late=882 ms
+  Silero 0.7
+    clean                  missed=0 cut early=0 never ended=0 late=851 ms
+    quiet voice            missed=0 cut early=0 never ended=0 late=872 ms
+    pink, 15 dB below      missed=0 cut early=0 never ended=0 late=872 ms
+    pink, 5 dB below       missed=0 cut early=0 never ended=0 late=872 ms
+    hum, 5 dB below        missed=0 cut early=0 never ended=0 late=856 ms
+    keyboard, 5 dB below   missed=0 cut early=0 never ended=0 late=852 ms
+    music, 10 dB below     missed=0 cut early=0 never ended=0 late=866 ms
+
+CPU time
+  WebRTC mode 1     2 us for a frame,    6 us at most, 0.10 ms for a second of audio
+  WebRTC mode 2     2 us for a frame,    3 us at most, 0.10 ms for a second of audio
+  WebRTC mode 3     2 us for a frame,    3 us at most, 0.10 ms for a second of audio
+  Silero 0.3       92 us for a frame,  162 us at most, 2.94 ms for a second of audio
+  Silero 0.5       91 us for a frame,  132 us at most, 2.90 ms for a second of audio
+  Silero 0.7       91 us for a frame,  175 us at most, 2.89 ms for a second of audio
+
+===== speech_services.py, seconds =====
+Whisper without speech
+  3 s of silence       ' Thank you.', language en, probability 0.36
+  3 s of faint noise   ' Thank you.', language en, probability 0.28
+Synthesis in seconds, medians of 3
+  short batch      first= 1.03 complete= 1.03 slowest= 1.63 audio=  1.4 gap=0.00
+  short stream     first= 0.41 complete= 0.71 slowest= 0.77 audio=  1.4 gap=0.00
+  medium batch     first= 1.99 complete= 1.99 slowest= 2.01 audio=  4.8 gap=0.00
+  medium stream    first= 0.43 complete= 1.69 slowest= 1.69 audio=  4.8 gap=0.00
+  long batch       first= 5.28 complete= 5.28 slowest= 6.21 audio= 15.4 gap=0.00
+  long stream      first= 0.44 complete= 4.76 slowest= 4.81 audio= 15.4 gap=0.00
+A short batch request after an abandoned long request
+  after batch      13.64
+  after stream      1.04
+While Ollama generates, medians of 2
+  medium batch     first= 6.59 complete= 6.59 slowest= 7.05 audio=  4.8 gap=0.00
+  medium stream    first= 0.91 complete= 5.78 slowest= 5.94 audio=  4.8 gap=0.59
+
+===== shared_engines.py =====
+Two engines, one provider with one place. The text engine is generating:
+  1. voice asks the model:             model_busy
+  2. voice asks for the time:          run_completed
+  3. voice uses its conversation:      refused as busy
+     the text engine ends:             run_completed
+  4. voice asks again, same conversation: run_completed
+  5. sent: 'You are Nexus, a personal assistant', 1024 tokens, 2 messages
+  5. sent: 'Speak briefly', 200 tokens, 4 messages
+  6. recorded: voice, failed
+  6. recorded: voice, completed
+  6. recorded: voice, conversation_busy
+  6. recorded: http, completed
+  6. recorded: voice, completed
+A response in chunks that ends too early, as HTTPX sees it:
+  connection cut  RemoteProtocolError
+  regular end     success, 4 bytes
