@@ -27,6 +27,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
 | [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
 | [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; streaming audio to the Donkey is a high-priority follow-up of checkpoint 04.3 |
+| [D13. Settings page](#d13-settings-page) | Approved in principle; its first step comes before the rest of checkpoint 04.3 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -54,7 +55,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 | Requirement | Source |
 | --- | --- |
-| Authentication, `Host` checks and resource protection | Specification, [section 6](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); [Milestone 02 security concerns](../specifications/milestone-02-agent-harness.md#security-concerns) |
+| Authentication, `Host` checks and resource protection. [D13](#d13-settings-page) has a limited exception for local voice and speech settings | Specification, [section 6](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); [Milestone 02 security concerns](../specifications/milestone-02-agent-harness.md#security-concerns) |
 | Explicit cancellation of a run, before remote access | [Milestone 02 handoff](../handoffs/milestone02.md) |
 | Authorized access to the Experiment Lab from workstations, with a permission of its own. Mandatory before the Lab is used on a deployed Raspberry Pi | [Experiment Lab](../specifications/experiment-lab.md#remote-access-from-workstations) |
 | Usage of failed invocations, before paid providers | [ADR 0004](../adr/0004-inference-provider-contract.md) |
@@ -251,6 +252,15 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Dependencies:** checkpoint 04.3 with its records. The contract of `TextToSpeech` yields pieces already, so streaming to the Donkey changes the pipeline and the playback of a device, and not the adapter.
 - **Reconsider:** when 04.3 is accepted, beginning with streaming to the Donkey; sooner if the records show that replies commonly need more than 3 s of synthesis.
 - **Related:** [Milestone 04, section 3](../specifications/milestone-04-voice.md#3-decision-speech-synthesis); [EXP-011](../learning/experiments/EXP-011-Speech-Services.md#3-results).
+
+## D13. Settings page
+
+- **Reference:** the [proposal](../specifications/settings-page.md), requested by Kenneth on 2026-12-28.
+- **Capability:** the configuration in groups, with saved and running values; saving to the active file; and an explicit reload of the settings for speech detection and endpointing, without a restart.
+- **Decided:** `nexus.toml` stays the only persistent source, and the existing models validate it. Keys are never shown or entered.
+- **Approved in principle** by Kenneth on 2026-12-28. Independent review is pending.
+- **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
+- **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
 
 ## Follow-up investigations
 

@@ -1,0 +1,229 @@
+# Settings: page, saving and reload
+
+**Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below; independent review is pending. **Nothing is implemented,** and it does not delay the three languages of checkpoint 04.3.
+**Changed from the second version:** a change is activated only by an explicit action, and no longer automatically. *Save* and *Reload* are separate.
+**Builds on:** the [direction of Milestone 03](milestone-03-inference.md#frontend-settings-and-persistence-direction), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) and [D4](../roadmap/deferred-work.md#d4-provider-discovery-and-settings).
+
+## 1. Goal
+
+A permanent page to inspect, edit, save and reload the configuration, for administration and for experiments. **First use:** change a value of speech detection or endpointing, press *Save and Reload*, and run the next experiment, without a restart.
+
+- **The active `nexus.toml` is the only persistent source,** also if it was named with `--config`. No database, no second file with overrides, no copying or downloading.
+- **The existing Pydantic models are the only rules and defaults.** The page has none of its own.
+- The existing precedence stays: arguments, `NEXUS_*` variables, `.env`, file.
+
+**Not included:** automatic activation, a file watcher, entering keys, uploading voices, adding or removing devices and profiles, a list of available models, and restarting Nexus from the page.
+
+## 2. States
+
+| State | Meaning | Kept in |
+|---|---|---|
+| **Draft** | Edited on the page, not saved | The browser page only |
+| **Saved** | In the file | `nexus.toml` |
+| **Active** | Used by the running Nexus | The runtime |
+
+**An override can stand between saved and active.** If a variable determines a value, neither saving nor reloading changes it. So active is compared with what the file gives *together with* `.env`, the variables, `--port` and `--lan`. Otherwise, the page would demand a reload forever. An overridden field names its source and cannot be edited.
+
+States are compared **by value and not by file**, so a changed comment demands nothing.
+
+| Shown | When |
+|---|---|
+| **Unsaved changes** | Draft differs from saved |
+| **Reload available**, with the settings | A setting that can be reloaded differs |
+| **Restart required**, with the settings | Another setting differs |
+| **The file is invalid**, with the reason | Nexus keeps the active configuration |
+| Nothing | All are equal |
+
+## 3. Actions
+
+| Action | Effect | Available |
+|---|---|---|
+| **Save** | Validates and writes. Activates nothing | With a draft |
+| **Save and Reload** | The same, then *Reload* | With a draft that changes a setting that can be reloaded |
+| **Reload** | Activates what is saved | If such a setting differs, whoever changed the file |
+| **Discard** | Forgets the draft. Does not undo a save | With a draft |
+
+**A reload activates every reloadable setting that differs, or none.** Settings that need a restart stay as they are and stay listed. The answer names both.
+
+### Changes by an editor
+
+While the page is visible, it asks for the state every two seconds. The backend then looks at the file. **There is no background task and no watcher:** if nobody looks, nothing needs to be noticed. *Reload* is offered directly, without another *Save*. A draft is kept, and the new saved value is shown beside it.
+
+## 4. What can be reloaded
+
+Determined from the code, and not assumed:
+
+| Boundary | Settings | Finding | First version |
+|---|---|---|---|
+| **Next voice turn** | `voice.languages`, `min_language_probability`, `listening.*`, `vad.webrtc.mode` | Plain values of `VoicePipeline`. Each turn gets a new detector anyway | **Reload** |
+| **Next run of the harness** | `inference.system_prompt`, `max_output_tokens`, `max_history_characters`; `assistant.step_timeout`, `max_message_length`, `timezone` | `AgentEngine` has no state of its own, so another one could serve the next run while old runs end with theirs | Restart; the easiest extension |
+| **Replacing an adapter** | `voice.stt.*`, `voice.tts.*`, the active profile | **The adapter itself counts its running requests.** A new one beside a busy one would admit a second request and so bypass admission. It would have to wait until the old one is idle and refuse others meanwhile | Restart |
+| **Reconnecting a device** | `devices[].*` | A session keeps its settings for life and owns the only connection. The old one must have ended completely before the new one begins. Adding or removing a device also concerns the registry and the voice workers | Restart |
+| **Restart** | `backend.*`, `app_name`, `voice.enabled`, whether `vad`, `stt` and `tts` exist, `inference.enabled`, `observability.*`, `assistant.max_conversations`, `max_turns` | They decide what is created at the start: the server and its `Host` check, the pipeline, the HTTP client, the writers, and the store that holds the conversations | Restart |
+
+So **six settings** can be reloaded at first: languages, confidence, end silence, both lead-in times and the detector's mode. None owns a connection, a task or a file, and none decides where data is sent. They are one fixed list in the code. A test demands that every setting has a boundary, so a new one cannot be forgotten.
+
+**`voice.enabled = false` in the file does not stop voice until the restart.** Because this concerns privacy, the page never shows the saved value alone. It says "Voice is still active. Restart Nexus to turn it off", at the top and until that has happened. Every other setting that needs a restart shows its active value beside the saved one.
+
+## 5. Mechanism
+
+**One immutable snapshot, and no framework.**
+
+1. `VoiceTuning` is a frozen value with the six settings, the detector factory and a **revision**: 1 at the start, one more after each reload.
+2. `NexusRuntime` holds the current one. A reload replaces it with one assignment on the event loop.
+3. **A turn takes the snapshot once, at its beginning.** Today, the pipeline reads the limits when listening begins and the confidence after recognition, so replacing single values would mix old and new ones within a turn. An experiment of the Lab takes the snapshot when it is requested.
+4. Old snapshots disappear when the last turn that uses them ends. Nothing is interrupted, counted or closed.
+
+**Steps of a reload,** one at a time, under the same lock as saving:
+
+1. Read the file, and refuse with 409 if it is not the version that the page showed.
+2. `load_settings`, then the activation rules, in a thread.
+3. Create the new detector and try it.
+4. Replace the snapshot.
+
+A problem in 1 to 3 leaves the active configuration untouched.
+
+**Active settings are therefore** those of the start, with the six current values. `NexusRuntime.settings` itself stays unchanged, so everything else keeps what it was built with.
+
+### Who is responsible
+
+| Part | Responsible for |
+|---|---|
+| **Application runtime** (`core/`) | Reading, precedence, validation, activation, the current snapshot, and who owns which resource |
+| **Voice pipeline** | Taking one snapshot for each turn |
+| **Harness** | **Nothing about configuration.** It is given immutable values when an engine is created and keeps them for each run. It does not know files, revisions or reloads, and does not change here |
+| **Backend** | Access, and translating between HTTP and the runtime |
+| **Page** | The draft |
+
+## 6. Saving
+
+1. Under the lock, read the file and compare its SHA-256 with the one that the page showed. If it differs: 409, and nothing is written.
+2. Change only the affected values. **Comments, order and other settings stay.**
+3. Write to a temporary file in the same folder, with the permissions of the original, and `fsync`.
+4. Validate that file as the next start would: `load_settings`, then the activation rules, such as loopback addresses and readable voice files. **A file with which Nexus would not start is never saved.** These rules must be callable without creating a runtime; today, the one for inference is reached only through its constructor.
+5. Compare the original once more, keep it as `nexus.toml.bak`, which Git has to ignore, and replace it with `os.replace`. A symbolic link is resolved first.
+
+**What remains:** an editor can write in the instant between comparing and replacing, or later overwrite the file with an old version that it still has open. Files offer no protection from that. The backup and the display of the saved values limit the damage.
+
+**Saved and activated are reported separately:**
+
+| Case | `saved` | `activated` | The page says |
+|---|---|---|---|
+| Validation fails | no | no | Which setting and why. The draft stays |
+| *Save* | yes | no | Reload available, or restart required |
+| *Save and Reload* | yes | yes | Applies from the next turn, with the revision |
+| *Save and Reload*, but activation fails | **yes** | **no** | Saved, but not active. The previous configuration runs on, and why |
+
+**Writing TOML needed a new dependency,** because the standard library only reads it.
+
+| Alternative | Judgement |
+|---|---|
+| **`tomlkit`** | **Chosen.** Keeps comments and order. Pure Python, no dependencies |
+| `tomli-w` | Would delete all comments |
+| Replacing text ourselves | A parser of our own, for a file that must not be damaged |
+
+## 7. Groups and first editable settings
+
+| Group | Sections | First version |
+|---|---|---|
+| General | `app_name`, `assistant` | Read |
+| Devices | `devices` | Read |
+| **Voice** | `voice.enabled` (read), languages, confidence, `listening`, `vad` | **Edit, and reload** |
+| **Speech Services** | `voice.stt`, `voice.tts`: timeouts, loopback addresses, seed, reference voice | **Edit, then restart** |
+| Inference | `inference` | Read |
+| Observability | `observability` | Read |
+| Advanced | `backend` | Read |
+
+- **`voice.enabled` is not editable.** It belongs to the [privacy gate](milestone-04-voice.md#privacy), and stays a deliberate change of the file.
+- **A reference voice is chosen as a pair, by name:** each `name.wav` in `assets/` with a `name.txt` beside it. The browser neither gets nor sends a path, the recording or its words. A voice elsewhere is shown as "custom".
+- Read-only groups become editable group by group, each with its own decision about protection.
+
+## 8. API
+
+| Route | |
+|---|---|
+| `GET /api/settings` | The hash of the file, the active revision, the state, and for each setting: group, saved, active, default, limits, boundary, source of an override, editable |
+| `GET /api/settings/voices` | Names of the reference voices |
+| `PATCH /api/settings` | `{"file": "<hash>", "changes": {"voice.listening.end_silence": 0.7}, "reload": false}`. `null` removes a setting, so that the default applies |
+| `POST /api/settings/reload` | `{"file": "<hash>"}` |
+
+- Limits and defaults come from the models. The page has only labels and explanations.
+- 409: the file has changed. 422: setting and reason for each problem. 403: see section 9.
+- Only editable settings are accepted. Everything else is refused, and not ignored.
+- An invalid file does not break the page. It shows the active values and the message of `load_settings`, and allows no saving until the file is corrected.
+
+## 9. Protection and records
+
+| Risk | Rule |
+|---|---|
+| Another computer | `require_this_computer` for all routes, like the Lab, also with `--lan` |
+| Another website in the browser | The checks of `Origin`, `Sec-Fetch-Site` and `application/json` that the Lab has |
+| Keys | Never returned, accepted or logged. Only "available" or "missing". `api_key_env` is not shown, because a key may have been entered there by mistake |
+| Voice | Neither recording, words nor paths are returned |
+| Rejected values and unknown names | Never repeated in an answer or the log |
+| Writing elsewhere | The only target is the file with which Nexus was started, and its backup. No path comes from the browser |
+| Sending data elsewhere | No address outside loopback can be saved |
+
+**Other programs and users of this computer are not kept out.** The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) demands authentication before settings can be controlled by a browser, and [decision 1](#12-decisions) is a limited exception to that.
+
+**Recorded in the log:** each save and reload with its result, the short hash of the file, the revision, and the names of the changed settings. Old and new values only for the six of section 4, which are numbers and language codes. **Each `voice_turn` and each Lab experiment that uses the settings names its revision,** also in a saved result. A revision number begins again at 1 with each start, so the saved result of the Lab also contains the six values, and the log has them at the start and at each reload.
+
+## 10. Settings, Lab and Activity
+
+| Page | Purpose | Connection |
+|---|---|---|
+| **Settings** | Configure | Links to the Lab after a reload |
+| **Lab** | Evaluate one capability | Uses the active snapshot. Shows its values and revision with `listening` and `live-recognition`, and a hint if a reload is available |
+| **Activity** | Observe | Shows the revision of each voice turn, once its list exists (04.3, commit 4) |
+
+The Lab does not get settings of its own. Otherwise, a value could be proven there that Nexus does not use.
+
+The page is `#settings` in the navigation, with modules in `frontend/js/settings/` and the existing styles. Groups are sections of one page. States are distinguished by text, and not only by colour. Leaving with a draft asks first.
+
+## 11. Order and acceptance
+
+| Step | Contains | Needs |
+|---|---|---|
+| **S1** | The snapshot, `GET`, `reload`, and the page with all groups, states and the *Reload* button. Editing happens in an editor. **Live experiments are possible** | Nothing new |
+| **S2** | Draft, *Save*, *Save and Reload*, *Discard* | `tomlkit`, accepted |
+| **S3**, not designed | More editable groups, more boundaries, choosing a model (D4) | |
+
+**S1:**
+
+- [ ] Automated: each of the six settings applies from the next turn. A turn that is listening during a reload keeps all its old values until its end, the confidence included.
+- [ ] Automated: two devices, one in a turn during the reload, use their own snapshot each. No connection, conversation or running request is affected.
+- [ ] Automated: a changed file is shown and **not** activated until *Reload*.
+- [ ] Automated: an invalid value, invalid TOML, a missing file and a detector that cannot be created leave the active configuration and revision as they are.
+- [ ] Automated: while `voice.enabled` is false in the file and voice still runs, the page says that voice is active.
+- [ ] Automated: a file with changes of both kinds activates the six and lists the others.
+- [ ] Automated: values from the file, a variable, `.env` and an option have the right source, and an override never demands a reload.
+- [ ] Automated: every setting belongs to exactly one group and one boundary.
+- [ ] Automated: keys in the environment, `.env`, the file and `api_key_env`, and the words and paths of the voice, appear in no answer, page or log.
+- [ ] Automated: other computers, foreign origins and other content types are refused.
+- [ ] On the Donkey: Kenneth changes the end silence in an editor, presses *Reload*, and the next `listening` experiment and voice turn use it and name the new revision.
+
+**S2:**
+
+- [ ] Automated: a saved change keeps every comment and every other line of the example configuration.
+- [ ] Automated: an old hash, an invalid value, a broken rule between two settings, a missing voice file and a setting that is not editable change nothing in the file.
+- [ ] Automated: an error at each step of saving leaves the old or the new file, and never a part of one.
+- [ ] Automated: *Save* activates nothing. *Save and Reload* with a failing activation reports saved and not activated.
+- [ ] Automated: a draft survives a change of the file by an editor, and *Discard* shows the saved values.
+- [ ] On the Donkey: Kenneth does the same with *Save and Reload* only, and changes the voice with a restart.
+
+ADR 0003 says that settings are fixed at startup. S1 needs an addition for the snapshot.
+
+**What this teaches:** authority and precedence (sections 1 and 2), snapshot isolation and consistency of concurrent executions (5), ownership of resources during a change (4), atomic persistence (6), and failure and traceability (6 and 9). A Teachable Moment follows once S1 is measured on the Donkey, and not before.
+
+## 12. Decisions
+
+Made by Kenneth on 2026-12-28:
+
+| # | Decision |
+|---|---|
+| 1 | **Access from this computer only, without a login, is accepted during initial development.** It is an explicit, limited exception to the requirement of authentication, for the editable settings of section 7. It reuses the protections of the Lab. Remote administration stays unauthorized |
+| 2 | Voice and Speech Services are editable first. The other groups may start read-only |
+| 3 | S1, the minimal page with an explicit *Reload*, comes before the remaining tuning and diagnostics of voice. It does not delay the three languages, which are implemented |
+| 4 | `tomlkit` is accepted, for S2. Nothing uses it yet |
+| 5 | Results of the Lab and the records of voice turns name the active revision, so that an experiment can be repeated with known settings |
+| 6 | Reload begins with the six settings of section 4, without a general framework |
