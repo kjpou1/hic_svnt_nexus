@@ -68,10 +68,10 @@ def test_speech_adapters_know_neither_devices_nor_the_harness() -> None:
         assert all(module.startswith(allowed) for module in nexus_modules(path)), path
 
 
-def test_only_the_runtime_knows_the_speech_adapters() -> None:
+def test_only_the_activation_knows_the_speech_adapters() -> None:
     adapters = ("hic_svnt_nexus.inference.stt.", "hic_svnt_nexus.inference.tts.")
     for file in PACKAGE.rglob("*.py"):
-        if file != PACKAGE / "core/runtime.py":
+        if file != PACKAGE / "core/speech.py":
             assert not any(m.startswith(adapters) for m in imported_modules(file)), f"{file}"
 
 
@@ -80,12 +80,17 @@ def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)
 
 
-def test_lab_uses_the_devices_and_nothing_depends_on_it() -> None:
+def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
     for file in PACKAGE.rglob("*.py"):
         modules = imported_modules(file)
         if file.is_relative_to(PACKAGE / "lab"):
             nexus = {module for module in modules if module.startswith("hic_svnt_nexus.")}
-            allowed = ("hic_svnt_nexus.lab.", "hic_svnt_nexus.devices.base")
+            allowed = (
+                "hic_svnt_nexus.lab.",
+                "hic_svnt_nexus.devices.base",
+                "hic_svnt_nexus.voice.speech",
+                "hic_svnt_nexus.core.audio",
+            )
             assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"
         elif file != PACKAGE / "backend/routes/lab.py":
             assert not any(m.startswith("hic_svnt_nexus.lab") for m in modules), f"{file}"

@@ -1,10 +1,11 @@
 """What an experiment reports. All times are in seconds since its start."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from hic_svnt_nexus.devices.base import LoanEnd
+from hic_svnt_nexus.voice.speech import SpeechErrorCode
 
 type Action = Literal["say_wake_word", "listen"]
 
@@ -12,14 +13,17 @@ type Outcome = Literal["passed", "failed", "error"]
 """``failed`` is a result: a check did not pass. After an ``error``, there is none."""
 
 type ErrorCode = (
-    LoanEnd | Literal["no_wake_word", "no_audio", "unexpected_request", "internal_error"]
+    LoanEnd
+    | SpeechErrorCode
+    | Literal["no_wake_word", "no_audio", "unexpected_request", "sample_missing", "internal_error"]
 )
 
 
 @dataclass(frozen=True, slots=True)
 class ExperimentStarted:
     experiment: str
-    device_id: str
+    # None if the experiment needs no device.
+    device_id: str | None
     device_version: str | None
     nexus_version: str
     settings: Mapping[str, object]
@@ -49,6 +53,17 @@ class MessageSeen:
 
 
 @dataclass(frozen=True, slots=True)
+class TranscriptSeen:
+    """What a service understood of a fixed sample, whose words are no secret."""
+
+    text: str = field(repr=False)
+    # The words that were spoken, or None if there were none.
+    expected: str | None = field(repr=False)
+    language: str
+    type: Literal["transcript"] = "transcript"
+
+
+@dataclass(frozen=True, slots=True)
 class Measurement:
     name: str
     value: float
@@ -74,5 +89,5 @@ class ExperimentFinished:
     type: Literal["experiment_finished"] = "experiment_finished"
 
 
-type StepEvent = ActionNeeded | MessageSeen | Measurement | Check
+type StepEvent = ActionNeeded | MessageSeen | TranscriptSeen | Measurement | Check
 type ExperimentEvent = ExperimentStarted | StepEvent | ExperimentFinished

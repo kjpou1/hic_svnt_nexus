@@ -53,9 +53,16 @@ export async function* sendMessage(conversationId, text, signal) {
   yield* readJsonLines(response.body);
 }
 
-/** Run an experiment of the Lab and yield its events. Aborting ends it. */
+/** What experiments with speech services offer, and whether each service is configured. */
+export const getSpeechExperiments = () => getJson("/api/lab/speech");
+
+/**
+ * Run an experiment of the Lab and yield its events. Aborting ends it. Without a device,
+ * it is one with a speech service.
+ */
 export async function* runExperiment(deviceId, experiment, settings, signal) {
-  const response = await request(`/api/lab/devices/${encodeURIComponent(deviceId)}/${experiment}`, {
+  const subject = deviceId === null ? "speech" : `devices/${encodeURIComponent(deviceId)}`;
+  const response = await request(`/api/lab/${subject}/${experiment}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),

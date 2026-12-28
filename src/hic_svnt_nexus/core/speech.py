@@ -1,0 +1,92 @@
+"""Activation of the configured speech services, for the runtime and for scripts."""
+
+from pathlib import Path
+
+import httpx
+
+from hic_svnt_nexus.core.config import Settings, TextToSpeechConfig, is_loopback
+from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
+from hic_svnt_nexus.inference.tts.qwen import (
+    MAX_REFERENCE_AUDIO_BYTES,
+    MAX_REFERENCE_TEXT_CHARACTERS,
+    QwenSynthesizer,
+    ReferenceVoice,
+)
+from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
+
+
+class VoiceActivationError(RuntimeError):
+    """A speech service is configured but cannot be used."""
+
+
+def create_speech_services(
+    client: httpx.AsyncClient, settings: Settings, voice: ReferenceVoice | None
+) -> tuple[SpeechToText | None, TextToSpeech | None]:
+    """Create the adapters of the configured services. ``voice`` is from ``check_voice``."""
+    stt, tts = settings.voice.stt, settings.voice.tts
+    recognizer: SpeechToText | None = None
+    synthesizer: TextToSpeech | None = None
+    try:
+        if stt is not None:
+            recognizer = WhisperTranscriber(client, str(stt.base_url), stt.timeout)
+        if tts is not None and voice is not None:
+            synthesizer = QwenSynthesizer(client, str(tts.base_url), tts.timeout, voice, tts.seed)
+    except ValueError as err:
+        # The adapters' messages are fixed texts.
+        raise VoiceActivationError(str(err)) from err
+    return recognizer, synthesizer
+
+
+def check_voice(settings: Settings) -> ReferenceVoice | None:
+    """Check that the configured speech services may be used, without contacting them.
+
+    Returns the voice if there is synthesis. As for inference, everything stays on this
+    computer for now. That says nothing about who else can reach the services.
+    """
+    services = {"voice.stt": settings.voice.stt, "voice.tts": settings.voice.tts}
+    for name, service in services.items():
+        if service is None:
+            continue
+        if not is_loopback(service.base_url.host or ""):
+            raise VoiceActivationError(
+                "for now, speech is limited to services on this computer; "
+                f"{name}.base_url needs a loopback host"
+            )
+        if not is_loopback(settings.backend.host):
+            raise VoiceActivationError(
+                "for now, speech is refused while Nexus is reachable from the network; "
+                f"listen on loopback, without --lan, or remove [{name}]"
+            )
+    return None if settings.voice.tts is None else _read_voice(settings.voice.tts)
+
+
+def _read_voice(config: TextToSpeechConfig) -> ReferenceVoice:
+    audio = _read_file(config.reference_audio, MAX_REFERENCE_AUDIO_BYTES, "reference_audio")
+    # A character has at most four bytes.
+    text = _read_file(config.reference_text, 4 * MAX_REFERENCE_TEXT_CHARACTERS, "reference_text")
+    problem = "voice.tts.reference_text must be UTF-8 text"
+    try:
+        return ReferenceVoice(audio, text.decode("utf-8").strip())
+    except UnicodeDecodeError:
+        pass  # Raised below, without the original error, which holds the text.
+    except ValueError as err:
+        # A fixed text that names the setting.
+        problem = f"voice.tts.{err}"
+    raise VoiceActivationError(problem)
+
+
+def _read_file(path: Path, max_bytes: int, setting: str) -> bytes:
+    """Read ``path``, but not more than one byte over the limit, whatever it is."""
+    try:
+        if not path.is_file():  # A pipe could block the start forever.
+            raise FileNotFoundError
+        with path.open("rb") as file:
+            content = file.read(max_bytes + 1)
+    except OSError as err:
+        # Neither the path nor the original message, which has it.
+        reason = type(err).__name__
+    else:
+        if len(content) <= max_bytes:
+            return content
+        reason = f"more than {max_bytes} bytes"
+    raise VoiceActivationError(f"voice.tts.{setting} cannot be used: {reason}")

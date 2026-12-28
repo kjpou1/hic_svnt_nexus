@@ -6,12 +6,17 @@ const OUTCOMES = ["passed", "failed", "error"];
 
 // What the page relies on. Other event types are kept for the saved result.
 const VALID = {
-  experiment_started: (event) => isText(event.experiment) && isText(event.device_id),
+  experiment_started: (event) =>
+    isText(event.experiment) && (event.device_id === null || isText(event.device_id)),
   action_needed: (event) => isText(event.action) && isNumber(event.offset_seconds),
   device_message: (event) =>
     ["sent", "received"].includes(event.direction) &&
     isText(event.message) &&
     [event.offset_seconds, event.count, event.audio_bytes].every(isNumber),
+  transcript: (event) =>
+    typeof event.text === "string" &&
+    (event.expected === null || isText(event.expected)) &&
+    isText(event.language),
   measurement: (event) => isText(event.name) && isNumber(event.value),
   check: (event) => isText(event.name) && typeof event.passed === "boolean",
   experiment_finished: (event) =>
@@ -20,8 +25,9 @@ const VALID = {
 
 /**
  * Yield the events of one experiment up to `experiment_finished`, or throw at the first
- * that is malformed, out of place or belongs to another experiment. A stream that just
- * ends has no result, which the caller has to notice.
+ * that is malformed, out of place or belongs to another experiment. `deviceId` is `null`
+ * for one without a device. A stream that just ends has no result, which the caller has
+ * to notice.
  */
 export async function* validated(events, experiment, deviceId) {
   let first = true;

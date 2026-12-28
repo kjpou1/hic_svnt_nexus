@@ -1,15 +1,16 @@
-import { ApiError, runExperiment } from "../shared/api.js";
+import { ApiError, getSpeechExperiments, runExperiment } from "../shared/api.js";
 import { describe, setStatus, setText } from "../shared/dom.js";
 import { stateOf } from "../overview/devices.js";
 import { validated } from "./events.js";
 import {
-  BUSY,
-  ERRORS,
   EXPERIMENTS,
+  GROUPS,
   MESSAGES,
-  REFUSALS,
+  NOT_HERE,
   checkLabel,
   describeAction,
+  describeError,
+  describeRefusal,
   measurementEntry,
 } from "./experiments.js";
 
@@ -28,6 +29,9 @@ const STILL_AUDIBLE =
   "Audio that the device had already received may go on playing. The device is available again after it has recovered.";
 const AFTER_STOP =
   "Stop ends the experiment, but audio that was already delivered may go on until the device has recovered.";
+// Neither service can be told to stop at once.
+const STILL_COMPUTING =
+  "The service may finish its computation anyway, and the next request then has to wait for it.";
 const DIRECTIONS = { sent: "Nexus → device", received: "Device → Nexus" };
 
 const element = (id) => document.getElementById(id);
@@ -42,19 +46,29 @@ const availability = element("lab-availability");
 const status = element("lab-status");
 const action = element("lab-action");
 const seconds = element("lab-seconds");
+const speechOptions = element("lab-speech-options");
+const speechChoice = element("lab-choice");
 
-/** The last run of each experiment with each device, until the page is reloaded. */
+/** The last run of each experiment with each device or choice, until the page is reloaded. */
 const runs = new Map();
 let running = null;
 /** As last reported by the backend; `null` while that is unknown. */
 let devices = null;
 /** Whether that report is older than the end of the last run. */
 let outdated = false;
+/** What the backend offers for speech; `null` while unknown, or the error of asking. */
+let speech = null;
+let asking = false;
+/** The last choice for each experiment with speech. */
+const speechChoices = {};
 
 const chosen = () => form.elements.experiment.value;
-const keyOf = (deviceId, experiment) => `${deviceId} ${experiment}`;
-const chosenKey = () => keyOf(deviceChoice.value, chosen());
+const isSpeech = () => Boolean(EXPERIMENTS[chosen()].speech);
 const chosenDevice = () => devices?.find(({ id }) => id === deviceChoice.value);
+/** The device, or the sample or sentence, with which an experiment is run. */
+const chosenSubject = () => (isSpeech() ? speechChoice.value : deviceChoice.value);
+const keyOf = (subject, experiment) => `${subject} ${experiment}`;
+const chosenKey = () => keyOf(chosenSubject(), chosen());
 
 // Devices
 
@@ -71,10 +85,57 @@ export function showLabDevices(current) {
       renderRun();
     }
   }
-  renderDevice();
+  // It can change only when Nexus is started again, so it is asked for after an outage.
+  if (!devices) speech = null;
+  else if (!speech) loadSpeech();
+  renderAvailability();
+}
+
+async function loadSpeech() {
+  if (asking) return;
+  asking = true;
+  try {
+    speech = await getSpeechExperiments();
+  } catch (error) {
+    // A refusal is an answer. Anything else is tried again with the next poll.
+    speech = error instanceof ApiError ? error : null;
+  } finally {
+    asking = false;
+  }
+  renderSpeechChoices();
+  renderAvailability();
+}
+
+const offered = () => (speech instanceof ApiError ? null : speech?.[chosen()]);
+
+function renderSpeechChoices() {
+  if (!isSpeech()) return;
+  const names = Object.keys(offered()?.choices ?? {});
+  speechChoice.replaceChildren(...names.map((name) => new Option(name.replace("-", ", "), name)));
+  const previous = speechChoices[chosen()];
+  if (names.includes(previous)) speechChoice.value = previous;
+  renderSpokenText();
+  renderRun();
+}
+
+function renderSpokenText() {
+  const text = offered()?.choices[speechChoice.value];
+  setText(element("lab-spoken"), text === null ? "Without words." : (text ?? ""));
+}
+
+function whySpeechIsUnavailable() {
+  const { service } = EXPERIMENTS[chosen()];
+  if (running) return `Stop ends the experiment. ${STILL_COMPUTING}`;
+  if (!devices || !speech) return "Whether the service is configured is not known yet.";
+  if (speech instanceof ApiError) return speech.status === 403 ? NOT_HERE : speech.message;
+  if (!offered()?.configured) {
+    return `Nexus has no service for ${service}. Add it to config/nexus.toml, as the example there shows, and start Nexus again.`;
+  }
+  return "";
 }
 
 function whyUnavailable() {
+  if (isSpeech()) return whySpeechIsUnavailable();
   if (!devices) return "Whether a device can be used is unknown while the backend is unavailable.";
   const device = chosenDevice();
   if (!device) return "No devices configured.";
@@ -89,7 +150,7 @@ function whyUnavailable() {
   return "";
 }
 
-function renderDevice() {
+function renderAvailability() {
   const device = chosenDevice();
   if (device) setStatus(deviceState, ...stateOf(device));
   else setStatus(deviceState, "Unknown", "pending");
@@ -97,13 +158,15 @@ function renderDevice() {
   setText(availability, reason);
   startButton.disabled = Boolean(running || reason);
   stopButton.disabled = !running;
-  for (const control of [choices, options, deviceChoice]) control.disabled = Boolean(running);
+  for (const control of [choices, options, speechOptions, deviceChoice]) {
+    control.disabled = Boolean(running);
+  }
 }
 
 // The chosen experiment and its last run
 
 function renderExperiment() {
-  const { label, question, expected } = EXPERIMENTS[chosen()];
+  const { label, question, expected, settingLabel } = EXPERIMENTS[chosen()];
   setText(element("lab-title"), label);
   setText(element("lab-question"), question);
   element("lab-expected").replaceChildren(
@@ -114,6 +177,11 @@ function renderExperiment() {
     }),
   );
   options.hidden = chosen() !== "playback";
+  speechOptions.hidden = !isSpeech();
+  element("lab-device-choice").hidden = isSpeech();
+  if (isSpeech()) setText(element("lab-choice-label"), settingLabel);
+  renderSpeechChoices();
+  renderAvailability();
   renderRun();
 }
 
@@ -125,6 +193,7 @@ function renderRun() {
   if (!run) return;
   setStatus(status, ...STATUS[run.status]);
   setText(element("lab-explanation"), run.explanation);
+  renderTranscript(run.events.find(({ type }) => type === "transcript"));
   renderChecks(run.events.filter(({ type }) => type === "check"));
   renderMeasurements(run.events.filter(({ type }) => type === "measurement"));
   renderTimeline(run);
@@ -144,6 +213,18 @@ function currentAction(run) {
 
 const isRequest = ({ type }) => type === "action_needed";
 const actionsIn = (events) => events.filter(isRequest).length;
+
+function renderTranscript(transcript) {
+  const list = element("lab-transcript");
+  list.replaceChildren();
+  list.hidden = !transcript;
+  if (!transcript) return;
+  describe(list, [
+    ["Spoken", transcript.expected ?? "Nothing"],
+    ["Understood", transcript.text || "Nothing"],
+    ["Language", transcript.language],
+  ]);
+}
 
 function renderChecks(checks) {
   element("lab-checks").replaceChildren(
@@ -218,10 +299,10 @@ function conclude(run, outcome, explanation) {
 
 function concludeWithout(run, signal, error) {
   if (signal.aborted) {
-    conclude(run, "stopped", `You ended the experiment, so it has no result. ${STILL_AUDIBLE}`);
+    const remains = run.deviceId === null ? STILL_COMPUTING : STILL_AUDIBLE;
+    conclude(run, "stopped", `You ended the experiment, so it has no result. ${remains}`);
   } else if (error instanceof ApiError) {
-    const known = error.message === "device_busy" ? BUSY : REFUSALS[error.status];
-    conclude(run, "refused", known ?? error.message);
+    conclude(run, "refused", describeRefusal(error));
   } else {
     if (error) console.error("The experiment has no result:", error);
     const began = run.events.length > 0;
@@ -236,27 +317,32 @@ const update = (run) => {
   if (run === runs.get(chosenKey())) renderRun();
 };
 
-async function start() {
-  const device = chosenDevice();
-  if (startButton.disabled || !device || !form.reportValidity()) return;
+function chosenSettings() {
   const experiment = chosen();
-  const settings =
-    experiment === "playback"
-      ? { seconds: seconds.valueAsNumber, sound: form.elements.sound.value }
-      : {};
+  if (isSpeech()) return { [EXPERIMENTS[experiment].setting]: speechChoice.value };
+  if (experiment !== "playback") return {};
+  return { seconds: seconds.valueAsNumber, sound: form.elements.sound.value };
+}
+
+async function start() {
+  if (startButton.disabled || !chosenSubject() || !form.reportValidity()) return;
+  const experiment = chosen();
+  const subject = chosenSubject();
+  const deviceId = isSpeech() ? null : subject;
+  const settings = chosenSettings();
   const controller = new AbortController();
   const { signal } = controller;
-  const run = { experiment, deviceId: device.id, events: [], status: "running", explanation: "", controller };
-  runs.set(keyOf(device.id, experiment), run);
+  const run = { experiment, subject, deviceId, events: [], status: "running", explanation: "", controller };
+  runs.set(keyOf(subject, experiment), run);
   setRunning(run);
   try {
-    const stream = runExperiment(device.id, experiment, settings, signal);
-    for await (const event of validated(stream, experiment, device.id)) {
+    const stream = runExperiment(deviceId, experiment, settings, signal);
+    for await (const event of validated(stream, experiment, deviceId)) {
       run.events.push(event);
       if (event.type === "experiment_finished") {
         const { outcome, error } = event;
         const failed = outcome === "failed" ? "At least one check did not pass." : "";
-        conclude(run, outcome, error ? (ERRORS[error] ?? error) : failed);
+        conclude(run, outcome, error ? describeError(experiment, error) : failed);
       }
       update(run);
     }
@@ -270,12 +356,14 @@ async function start() {
 }
 
 function setRunning(run) {
+  const ended = running;
   running = run;
   element("lab-running").hidden = !run;
   // A disabled button loses the keyboard focus, so it is moved to what matters next.
   const focused = document.activeElement;
-  if (!run) outdated = true;
-  renderDevice();
+  // An experiment with speech has not touched any device.
+  if (!run) outdated = ended.deviceId !== null;
+  renderAvailability();
   renderRun();
   if (run && focused === startButton) stopButton.focus();
   if (!run && focused === stopButton) status.focus();
@@ -288,12 +376,13 @@ function save() {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob(lines, { type: "application/x-ndjson" }));
   const time = String(run.events[0].started_at).slice(0, 19).replaceAll(":", "-");
-  link.download = `${run.experiment}-${run.deviceId}-${time}.jsonl`;
+  link.download = `${run.experiment}-${run.subject}-${time}.jsonl`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-for (const [name, { label, wakeWords }] of Object.entries(EXPERIMENTS)) {
+function experimentChoice(name) {
+  const { label, wakeWords } = EXPERIMENTS[name];
   const row = document.createElement("label");
   const input = document.createElement("input");
   input.type = "radio";
@@ -306,12 +395,28 @@ for (const [name, { label, wakeWords }] of Object.entries(EXPERIMENTS)) {
     note.textContent = wakeWords;
     row.append(note);
   }
-  choices.append(row);
+  return row;
+}
+
+for (const [title, names] of GROUPS) {
+  const group = document.createElement("div");
+  const heading = document.createElement("h2");
+  heading.id = `lab-group-${title.toLowerCase()}`;
+  heading.textContent = title;
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-labelledby", heading.id);
+  group.append(heading, ...names.map(experimentChoice));
+  choices.append(group);
 }
 
 choices.addEventListener("change", renderExperiment);
 deviceChoice.addEventListener("change", () => {
-  renderDevice();
+  renderAvailability();
+  renderRun();
+});
+speechChoice.addEventListener("change", () => {
+  speechChoices[chosen()] = speechChoice.value;
+  renderSpokenText();
   renderRun();
 });
 form.addEventListener("submit", (event) => {
@@ -321,4 +426,3 @@ form.addEventListener("submit", (event) => {
 stopButton.addEventListener("click", () => running?.controller.abort());
 element("lab-save").addEventListener("click", save);
 renderExperiment();
-renderDevice();

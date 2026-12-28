@@ -221,7 +221,7 @@
       <section id="view-lab" class="console" aria-labelledby="lab-heading" hidden>
         <header class="console-header">
           <h1 id="lab-heading">Lab</h1>
-          <div class="lab-device">
+          <div id="lab-device-choice" class="lab-device">
             <div class="choice">
               <label for="lab-device">Device</label>
               <select id="lab-device"></select>
@@ -229,7 +229,7 @@
             <span id="lab-device-state" class="status" data-tone="pending">Unknown</span>
           </div>
         </header>
-        <p class="note">Try one part of Nexus at a time. Meanwhile, the device belongs to the experiment, and wake words reach nothing else.</p>
+        <p class="note">Try one part of Nexus at a time. An experiment with a device borrows it, and wake words then reach nothing else. One with a speech service needs no device.</p>
 
         <form id="lab-form" class="lab">
           <fieldset id="lab-experiments" class="panel lab-choices">
@@ -249,7 +249,15 @@
                 <label><input type="radio" name="sound" value="silence"> Silence</label>
                 <label>Seconds <input id="lab-seconds" type="number" min="0.2" max="60" step="0.1" value="3" required></label>
               </fieldset>
-              <h3>What to expect from the device</h3>
+              <fieldset id="lab-speech-options" class="lab-options" hidden>
+                <legend class="visually-hidden">Settings</legend>
+                <div class="choice">
+                  <label id="lab-choice-label" for="lab-choice"></label>
+                  <select id="lab-choice"></select>
+                </div>
+                <p id="lab-spoken" class="note"></p>
+              </fieldset>
+              <h3>What to expect</h3>
               <ul id="lab-expected" class="lab-expected"></ul>
               <p id="lab-availability" class="note" role="status"></p>
             </section>
@@ -263,6 +271,7 @@
                 <button id="lab-save" type="button" class="quiet-button" disabled>Save result</button>
               </div>
               <p id="lab-explanation" role="status"></p>
+              <dl id="lab-transcript" class="facts" aria-label="Transcript"></dl>
               <ul id="lab-checks" class="lab-checks" aria-label="Checks"></ul>
               <dl id="lab-measurements" class="facts" aria-label="Measurements"></dl>
               <p id="lab-heard" class="note">Nexus cannot know whether a sound was heard. “Acknowledged” only means that the device processed the end of the audio.</p>

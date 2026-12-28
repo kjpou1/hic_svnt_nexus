@@ -1,5 +1,6 @@
 """The Lab page: a real backend with a simulated device, and distorted streams."""
 
+import asyncio
 import json
 import re
 from collections.abc import AsyncGenerator, Callable
@@ -10,8 +11,10 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from conftest import FRONTEND
+from fixtures.inference import Pause
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
 from fixtures.server import serving
+from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
 from playwright.async_api import Browser, BrowserContext, Locator, Page, Route, expect
 
@@ -20,10 +23,11 @@ from hic_svnt_nexus.core.config import BackendConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import DeviceStatus
 from hic_svnt_nexus.lab import device as lab
+from hic_svnt_nexus.voice.speech import SpeechErrorCode
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-RUNS = re.compile(r".*/api/lab/.*")
+RUNS = re.compile(r".*/api/lab/(devices/.*|speech/.+)")
 STARTED: dict[str, Any] = {
     "type": "experiment_started",
     "experiment": "connection",
@@ -45,6 +49,7 @@ class LabPage:
     context: BrowserContext
     runtime: NexusRuntime
     satellite: SimulatedSatellite
+    speech: ScriptedSpeech
 
     @property
     def status(self) -> DeviceStatus:
@@ -103,13 +108,15 @@ async def view(browser: Browser, monkeypatch: pytest.MonkeyPatch) -> AsyncGenera
                 devices=(device_config(satellite.port),),
             )
         )
+        speech = ScriptedSpeech()
+        app.state.runtime.speech_to_text = app.state.runtime.text_to_speech = speech
         async with serving(app) as url:
             context = await browser.new_context(viewport={"width": 1280, "height": 900})
             page = await context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             await page.goto(f"{url}/#lab")
-            yield LabPage(page, context, app.state.runtime, satellite)
+            yield LabPage(page, context, app.state.runtime, satellite, speech)
             await context.close()
             assert not errors
 
@@ -359,3 +366,103 @@ async def test_narrow_layout_in_both_themes(view: LabPage, theme: str) -> None:
     assert await view.page.evaluate(colors("#lab-title")) != await view.page.evaluate(
         "getComputedStyle(document.querySelector('#lab-run')).backgroundColor"
     )
+
+
+# Speech services
+
+
+async def test_recognition_shows_what_was_spoken_and_understood(view: LabPage) -> None:
+    await view.choose("Recognition")
+    # No device is involved, so none can be chosen.
+    await expect(view.page.locator("#lab-device")).to_be_hidden()
+    await view.page.get_by_label("Sample").select_option("silence")
+    await expect(view.page.locator("#lab-spoken")).to_have_text("Without words.")
+    view.speech.understood = "<b>Thank you.</b>"
+    await view.start.click()
+    await expect(view.result).to_have_text("Passed")
+    transcript = view.page.locator("#lab-transcript")
+    await expect(transcript).to_contain_text("SpokenNothing")
+    await expect(transcript).to_contain_text("Understood<b>Thank you.</b>")
+    await expect(view.page.locator("#lab-measurements")).to_contain_text("Length of the audio3 s")
+    await expect(view.page.locator("#lab-timeline")).to_be_hidden()
+    await expect(view.page.locator("#lab-heard")).to_be_hidden()
+    assert not view.status.borrowed
+
+
+async def test_synthesis_sends_the_chosen_sentence(view: LabPage) -> None:
+    await view.choose("Synthesis")
+    await view.page.get_by_label("Sentence").select_option("it-short")
+    await expect(view.page.locator("#lab-spoken")).to_have_text("Che tempo fa oggi in montagna?")
+    await view.start.click()
+    await expect(view.result).to_have_text("Passed")
+    assert view.speech.requested == [("Che tempo fa oggi in montagna?", "it")]
+    await expect(view.page.locator("#lab-measurements")).to_contain_text("First audio after")
+    # Each sentence has its own result, and the choice is kept for the experiment.
+    await view.page.get_by_label("Sentence").select_option("en-short")
+    await expect(view.page.locator("#lab-run")).to_be_hidden()
+    await view.page.get_by_label("Sentence").select_option("it-short")
+    await view.choose("Connection")
+    await expect(view.page.locator("#lab-device")).to_be_visible()
+    await view.choose("Synthesis")
+    await expect(view.page.get_by_label("Sentence")).to_have_value("it-short")
+    await expect(view.result).to_have_text("Passed")
+
+
+async def test_missing_samples_are_explained(view: LabPage) -> None:
+    await view.run("Recognition")
+    await expect(view.result).to_have_text("Not completed")
+    await expect(view.page.locator("#lab-explanation")).to_contain_text("speech_samples.py")
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [("busy", "already using"), ("timeout", "did not finish"), ("unavailable", "Is it running?")],
+)
+async def test_errors_of_a_service_are_explained(
+    view: LabPage, code: SpeechErrorCode, text: str
+) -> None:
+    view.speech.error = code
+    await view.run("Synthesis")
+    await expect(view.result).to_have_text("Not completed")
+    await expect(view.page.locator("#lab-explanation")).to_contain_text(text)
+    # The device was not involved, and is not checked again.
+    await view.choose("Connection")
+    await expect(view.start).to_be_enabled()
+
+
+async def test_stop_ends_the_exchange_with_a_service(view: LabPage) -> None:
+    view.speech.pause = Pause()
+    await view.run("Synthesis")
+    await asyncio.wait_for(view.speech.pause.entered.wait(), 5)
+    await expect(view.page.locator("#lab-availability")).to_contain_text("may finish")
+    await view.stop.click()
+    await expect(view.result).to_have_text("Stopped")
+    await expect(view.page.locator("#lab-explanation")).to_contain_text("next request")
+    await eventually(lambda: view.speech.active == 0)
+
+
+async def test_service_that_is_not_configured_cannot_be_started(view: LabPage) -> None:
+    view.runtime.speech_to_text = None
+    await view.page.reload()
+    await view.choose("Recognition")
+    hint = view.page.locator("#lab-availability")
+    await expect(hint).to_contain_text("no service for speech recognition")
+    await expect(view.start).to_be_disabled()
+    # Each service is independent of the other.
+    await view.choose("Synthesis")
+    await expect(view.start).to_be_enabled()
+
+
+async def test_speech_needs_no_device(view: LabPage) -> None:
+    with view.runtime.devices.borrow("test", 10):
+        await view.run("Synthesis")
+        await expect(view.result).to_have_text("Passed")
+
+
+async def test_speech_in_a_narrow_layout(view: LabPage) -> None:
+    await view.page.set_viewport_size({"width": 375, "height": 700})
+    await view.choose("Synthesis")
+    await view.page.get_by_label("Sentence").select_option("en-maximum")
+    await view.start.click()
+    await expect(view.result).to_have_text("Passed")
+    assert await view.page.evaluate("document.documentElement.scrollWidth <= innerWidth")

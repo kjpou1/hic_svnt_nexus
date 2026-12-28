@@ -1,6 +1,6 @@
 # Checkpoint 04.2: speech service integration
 
-**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a is implemented.** Its independent review found the architecture sound and asked for two corrections about privacy, which are included and await the follow-up review: the [logs of the HTTP libraries](#logs-of-the-http-libraries), and complete tests for cancellation. 04.2b begins only after 04.2a is accepted.
+**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a was accepted** after its independent review at `622b93b`. **04.2b is implemented and awaits its independent review.** The privacy gate stays closed.
 **Code baseline:** `1631f5f`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md), whose [section 9](milestone-04-voice.md#9-speech-services) is approved and stays authoritative. This document makes it precise. Where it differs, [section 11](#11-differences-and-decisions) says so.
 
@@ -159,7 +159,8 @@ Files are read only up to one byte more than their limit, so a wrong path cannot
  lab/speech.py ──> voice/speech.py <── inference/stt/whisper.py ──┐
  (04.3: voice/pipeline.py)    ^                                   ├──> inference/exchange.py, client.py
                               └─────── inference/tts/qwen.py  ────┘
- core/runtime.py creates the adapters and hands them out as contracts
+ core/speech.py checks the configuration and creates the adapters, as contracts, for
+ core/runtime.py and for the scripts
 ```
 
 | Module | May import from Nexus |
@@ -345,7 +346,7 @@ Both are fixed lists in `lab/speech.py`. **There is no field for free text or an
 | | Source |
 |---|---|
 | Sentences for `synthesis` | English, Italian and Spanish; short, medium and long as in EXP-009; one of 1000 characters |
-| Speech for `recognition` | The same kind of sentences, spoken by voices of macOS. `scripts/speech_samples.py` creates them in `assets/speech-samples/`, which Git ignores. Without them, the experiment reports `sample_missing` |
+| Speech for `recognition` | The same kind of sentences, spoken by voices of macOS. **Without numbers:** a service may write them as digits, which would count as errors although nothing was misunderstood. `scripts/speech_samples.py` creates them in `assets/speech-samples/`, which Git ignores. Without them, the experiment reports `sample_missing` |
 | Silence and faint noise | Computed, with a fixed seed |
 
 The script for the samples needs macOS. On another computer, the files are copied there. It refuses a voice that is not installed: `say` silently takes another one instead, and an English voice reading Spanish then looks like a fault of the STT service. This happened during the first try with the real services.
@@ -360,13 +361,15 @@ The script for the samples needs macOS. On another computer, the files are copie
 | 409 | `service_not_configured` |
 | 403, 404, 413, 415, 422 | As for a device |
 
+`GET /api/lab/speech` returns, for each experiment, whether its service is `configured`, and its `choices`: each name with the text that is spoken, or `null` for a sample without words. **Added during the implementation:** the page has to know this before it can explain a missing service, and the texts stay in one place. It has the same access rules, and contacts no service.
+
 | Change of the events | |
 |---|---|
 | `experiment_started` | `device_id` may be `null` |
 | `transcript` | New: `text`, `expected`, `language`. Used by `recognition` only |
 | `experiment_finished` | The codes of `SpeechErrorCode`, and `sample_missing` |
 
-The helper that adds the beginning and the end moves from `lab/device.py` to a module of its own, so that both subjects share it. The page groups the experiments under *Device* and *Speech*, and explains that a service is not configured instead of offering *Start*.
+The helper that adds the beginning and the end moves from `lab/device.py` to a module of its own, `lab/report.py`, so that both subjects share it. The page groups the experiments under *Device* and *Speech*, and explains that a service is not configured instead of offering *Start*.
 
 **In the terminal,** `scripts/speech_lab.py recognition en-short --repeat 10` works also while Nexus runs. It has adapters of its own then, so it **does not share the place** with Nexus and may wait in the server. `synthesis … --output FILE` writes a WAV file, which is the way to hear and judge the voice in 04.2. It never overwrites a file.
 
@@ -434,7 +437,9 @@ The [privacy gate](milestone-04-voice.md#privacy) stays as approved. State on 20
 | **Recordings are not kept** | After each case, and after the time a request takes to end in the server, no new file with the recording exists in the temporary folders |
 | Nexus itself | The same search in its log and in `data/` |
 
-It prints which places it searched, and fails if a log is missing, because a search that found no file proves nothing.
+It prints which places it searched, and fails if a log is missing, because a search that found no file proves nothing. The logs are found by asking the system where each process writes its output. A case fails if the service did not answer as intended, because it then proves nothing either.
+
+**The search can find something:** used against the old Whisper, it found the transcript in the log and the recording in the file that was left behind, and named the requests that caused it. EXP-011 has both outputs.
 
 **What it cannot show:**
 

@@ -14,7 +14,8 @@ from hic_svnt_nexus.core.config import (
     ConfigurationError,
     load_settings,
 )
-from hic_svnt_nexus.core.runtime import InferenceActivationError, VoiceActivationError
+from hic_svnt_nexus.core.runtime import InferenceActivationError
+from hic_svnt_nexus.core.speech import VoiceActivationError
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -18,7 +18,8 @@ from hic_svnt_nexus.core.config import (
     VoiceConfig,
     load_settings,
 )
-from hic_svnt_nexus.core.runtime import NexusRuntime, VoiceActivationError
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer
 

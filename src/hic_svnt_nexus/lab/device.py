@@ -7,13 +7,10 @@ measured and discarded.
 
 import array
 import asyncio
-import logging
 import math
 import time
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import aclosing
-from datetime import UTC, datetime
-from importlib.metadata import version
 from itertools import pairwise
 from typing import Literal
 
@@ -34,15 +31,11 @@ from hic_svnt_nexus.lab.events import (
     Check,
     ErrorCode,
     ExperimentEvent,
-    ExperimentFinished,
-    ExperimentStarted,
     Measurement,
     MessageSeen,
-    Outcome,
     StepEvent,
 )
-
-_LOGGER = logging.getLogger(__name__)
+from hic_svnt_nexus.lab.report import ExperimentError, dbfs, measured, report
 
 type Sound = Literal["tone", "silence"]
 
@@ -67,14 +60,6 @@ _NEXT_REQUEST_TIMEOUT = 5.0
 _CONFIRMATION_SECONDS = 1.0
 # Audio that was already on its way when the microphone was closed.
 _IN_FLIGHT_SECONDS = 0.5
-
-
-class _ExperimentError(Exception):
-    """The experiment cannot continue."""
-
-    def __init__(self, code: ErrorCode) -> None:
-        super().__init__(code)
-        self.code: ErrorCode = code
 
 
 class _Steps:
@@ -115,7 +100,7 @@ class _Steps:
             async with asyncio.timeout(limit):
                 return await self.device.next_request()
         except TimeoutError as err:
-            raise _ExperimentError(error) from err
+            raise ExperimentError(error) from err
 
     async def confirm_acknowledgement(self, seconds: float) -> None:
         """Wait until a sound of ``seconds`` would have ended, and a little longer.
@@ -168,66 +153,57 @@ def recovery(device: BorrowedDevice) -> AsyncGenerator[ExperimentEvent]:
     return _report("recovery", steps, {}, _recovery(steps))
 
 
-async def _report(
+def _report(
     name: str,
     steps: _Steps,
     settings: Mapping[str, object],
     events: AsyncGenerator[StepEvent],
 ) -> AsyncGenerator[ExperimentEvent]:
-    """Add the beginning and the end to the events of an experiment."""
-    device_id = steps.device.device_id
-    _LOGGER.info("Experiment %s with %s started", name, device_id)
-    outcome: Outcome | Literal["cancelled"] = "cancelled"
-    error: ErrorCode | None = None
+    return report(
+        name,
+        settings,
+        _until_the_loan_ends(steps, events),
+        began=steps.began,
+        device_id=steps.device.device_id,
+        device_version=steps.device.software_version,
+    )
+
+
+async def _until_the_loan_ends(
+    steps: _Steps, events: AsyncGenerator[StepEvent]
+) -> AsyncGenerator[StepEvent]:
+    """Add the remaining messages, and translate the ways to lose the device."""
+    failure: Exception | None = None
     try:
-        yield ExperimentStarted(
-            name,
-            device_id,
-            steps.device.software_version,
-            version("hic-svnt-nexus"),
-            settings,
-            datetime.now(UTC).isoformat(),
-        )
-        passed = True
-        try:
-            async with aclosing(events):
-                async for event in events:
-                    if isinstance(event, Check):
-                        passed = passed and event.passed
-                    yield event
-            steps.check_loan()
-        except LoanEndedError as err:
-            error = err.reason
-        except _ExperimentError as err:
-            error = err.code
-        except DeviceBusyError:
-            error = "unexpected_request"
-        except VoiceRequestClosedError:
-            # Either with the loan, or by another request.
-            error = steps.device.ended or "unexpected_request"
-        except Exception:
-            _LOGGER.exception("Experiment %s has a defect", name)
-            error = "internal_error"
-        for message in steps.seen():
-            yield message
-        outcome = "error" if error else "passed" if passed else "failed"
-        yield ExperimentFinished(outcome, error, steps.offset)
-    finally:
-        await events.aclose()
-        result = f"{outcome} ({error})" if error else outcome
-        _LOGGER.info("Experiment %s with %s: %s", name, device_id, result)
+        async with aclosing(events):
+            async for event in events:
+                yield event
+        steps.check_loan()
+    except LoanEndedError as err:
+        failure = ExperimentError(err.reason)
+    except DeviceBusyError:
+        failure = ExperimentError("unexpected_request")
+    except VoiceRequestClosedError:
+        # Either with the loan, or by another request.
+        failure = ExperimentError(steps.device.ended or "unexpected_request")
+    except Exception as err:  # noqa: BLE001 -- raised again after the messages
+        failure = err
+    for message in steps.seen():
+        yield message
+    if failure is not None:
+        raise failure
 
 
 async def _connection(steps: _Steps) -> AsyncGenerator[StepEvent]:
     await steps.device.ready()
-    yield _measured("ready_after", time.monotonic() - steps.began)
+    yield measured("ready_after", time.monotonic() - steps.began)
     for message in steps.seen():
         yield message
     asked, answered = steps.last("describe"), steps.last("info")
     if asked and answered:
         # Includes closing the connection that this one replaces.
-        yield _measured("connected_after", asked.at - steps.began)
-        yield _measured("identified_after", answered.at - asked.at)
+        yield measured("connected_after", asked.at - steps.began)
+        yield measured("identified_after", answered.at - asked.at)
     trips: list[float] = []
     while len(trips) < _HEARTBEATS:
         await asyncio.sleep(0.05)
@@ -235,7 +211,7 @@ async def _connection(steps: _Steps) -> AsyncGenerator[StepEvent]:
         for message in steps.seen():
             yield message
         trips = _round_trips(steps.log)
-    yield _measured("slowest_heartbeat", max(trips))
+    yield measured("slowest_heartbeat", max(trips))
     yield Check("heartbeats_answered", True, f"{len(trips)}")
 
 
@@ -250,7 +226,7 @@ async def _playback(steps: _Steps, seconds: float, sound: Sound) -> AsyncGenerat
     for event in _describe_playback(steps, seconds, result, PlaybackResult.PLAYED):
         yield event
     if trips := _round_trips(steps.log):
-        yield _measured("slowest_heartbeat", max(trips))
+        yield measured("slowest_heartbeat", max(trips))
 
 
 async def _capture(steps: _Steps) -> AsyncGenerator[StepEvent]:
@@ -264,7 +240,7 @@ async def _capture(steps: _Steps) -> AsyncGenerator[StepEvent]:
                 async with asyncio.timeout(_AUDIO_TIMEOUT):
                     meter.add(await anext(pieces))
             except TimeoutError as err:
-                raise _ExperimentError("no_audio") from err
+                raise ExperimentError("no_audio") from err
     await request.stop_listening()
     await asyncio.sleep(2 * _IN_FLIGHT_SECONDS)
     for message in steps.seen():
@@ -272,16 +248,16 @@ async def _capture(steps: _Steps) -> AsyncGenerator[StepEvent]:
     await request.end_quietly()
 
     yield Measurement("sample_rate", SPEECH_FORMAT.rate, "Hz")
-    yield _measured("captured", meter.seconds)
+    yield measured("captured", meter.seconds)
     yield Measurement("loudness", meter.loudness, "dBFS")
     yield Measurement("peak", meter.peak_level, "dBFS")
     # The empty transcript separates the audio before it from the audio after it.
     closed = next(i for i, message in enumerate(steps.log) if message.type == "transcript")
-    yield _measured("largest_arrival_gap", _largest_arrival_gap(steps.log[:closed]))
+    yield measured("largest_arrival_gap", _largest_arrival_gap(steps.log[:closed]))
     late = [message for message in steps.log[closed:] if message.type == "audio-chunk"]
     delay = late[-1].until - steps.log[closed].at if late else 0.0
     yield Measurement("pieces_after_closing", sum(message.count for message in late), "")
-    yield _measured("last_piece_after_closing", delay)
+    yield measured("last_piece_after_closing", delay)
     yield Check("microphone_closed", delay <= _IN_FLIGHT_SECONDS, f"{delay:.3f} s")
 
 
@@ -300,7 +276,7 @@ async def _interruption(steps: _Steps) -> AsyncGenerator[StepEvent]:
             yield message
         cut, asked = steps.last("played"), steps.last("run-pipeline")
         if cut and asked:
-            yield _measured("new_request_after_acknowledgement", asked.at - cut.at)
+            yield measured("new_request_after_acknowledgement", asked.at - cut.at)
         yield Check("new_request", True, "received")
     await steps.confirm_acknowledgement(_INTERRUPTION_SECONDS)
     for event in _describe_playback(steps, _INTERRUPTION_SECONDS, result, PlaybackResult.CUT):
@@ -329,7 +305,7 @@ async def _recovery(steps: _Steps) -> AsyncGenerator[StepEvent]:
     stop = next((m for m in boundary if m.sent and m.type == "audio-stop"), None)
     allowed = next((m for m in boundary if m.sent and m.type == "run-satellite"), None)
     if stop and allowed:
-        yield _measured("boundary", allowed.at - stop.at)
+        yield measured("boundary", allowed.at - stop.at)
     earlier = sum(m.type == "played" for m in boundary)
     yield Measurement("acknowledgements_during_boundary", earlier, "")
 
@@ -350,10 +326,10 @@ def _describe_playback(
     start, stop = steps.last("audio-start"), steps.last("audio-stop")
     played = steps.last("played")
     if start and stop:
-        events.append(_measured("sent_within", stop.at - start.at))
+        events.append(measured("sent_within", stop.at - start.at))
         if played and played.at > start.at:
             late = played.at - start.at - seconds
-            events.append(_measured("acknowledged_after_end", late))
+            events.append(measured("acknowledged_after_end", late))
     events.append(Check(f"acknowledged_as_{expected}", result is expected, result))
     return events
 
@@ -380,10 +356,6 @@ def _largest_arrival_gap(log: Sequence[DeviceMessage]) -> float:
     audio = [message for message in log if message.type == "audio-chunk"]
     between = [later.at - earlier.until for earlier, later in pairwise(audio)]
     return max([*between, *(message.largest_gap for message in audio)], default=0.0)
-
-
-def _measured(name: str, seconds: float) -> Measurement:
-    return Measurement(name, round(seconds, 3), "s")
 
 
 def _sound(seconds: float, sound: Sound) -> bytes:
@@ -422,12 +394,8 @@ class _Meter:
 
     @property
     def loudness(self) -> float:
-        return _dbfs(math.sqrt(self._energy / self._samples) if self._samples else 0)
+        return dbfs(math.sqrt(self._energy / self._samples) if self._samples else 0)
 
     @property
     def peak_level(self) -> float:
-        return _dbfs(self._peak)
-
-
-def _dbfs(level: float) -> float:
-    return round(20 * math.log10(max(level, 1) / 32768), 1)
+        return dbfs(self._peak)

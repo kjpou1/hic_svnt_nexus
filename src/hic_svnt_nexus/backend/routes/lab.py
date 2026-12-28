@@ -1,14 +1,14 @@
 """Experiments of the Lab, streamed as newline-delimited JSON.
 
-The route decides who may run one, claims the device and passes on the events. The steps
-are those of ``lab/``.
+The routes decide who may run one, claim the device or find the service, and pass on the
+events. The steps are those of ``lab/``.
 """
 
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import asdict
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,6 +23,7 @@ from hic_svnt_nexus.devices.base import (
     DeviceUnavailableError,
 )
 from hic_svnt_nexus.lab import device as lab
+from hic_svnt_nexus.lab import speech
 from hic_svnt_nexus.lab.events import ExperimentEvent
 
 _NDJSON = "application/x-ndjson"
@@ -69,14 +70,20 @@ class _PlaybackSettings(_NoSettings):
     sound: lab.Sound = "tone"
 
 
-async def read_experiment(experiment: str, request: Request) -> Experiment:
-    """Check the content type and the settings, before any device is involved.
+class _RecognitionSettings(_NoSettings):
+    sample: speech.Sample
+
+
+class _SynthesisSettings(_NoSettings):
+    sentence: speech.Sentence
+
+
+async def _read_settings[S: BaseModel](request: Request, model: type[S]) -> S:
+    """Check the content type and the settings.
 
     The type is checked here and not left to FastAPI: a website may send some others
     without asking for permission.
     """
-    if experiment != "playback" and experiment not in _EXPERIMENTS:
-        raise HTTPException(404, f"unknown experiment: {experiment}")
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type != "application/json":
         raise HTTPException(415, "The settings must be sent as application/json")
@@ -86,12 +93,19 @@ async def read_experiment(experiment: str, request: Request) -> Experiment:
         if len(body) > _MAX_SETTINGS_BYTES:
             raise HTTPException(413, "The settings are too long")
     try:
-        if experiment == "playback":
-            settings = _PlaybackSettings.model_validate_json(bytes(body))
-            return lambda device: lab.playback(device, settings.seconds, settings.sound)
-        _NoSettings.model_validate_json(bytes(body))
+        return model.model_validate_json(bytes(body))
     except ValidationError as err:
         raise RequestValidationError(err.errors(include_url=False, include_input=False)) from err
+
+
+async def read_experiment(experiment: str, request: Request) -> Experiment:
+    """Check the request before any device is involved."""
+    if experiment == "playback":
+        settings = await _read_settings(request, _PlaybackSettings)
+        return lambda device: lab.playback(device, settings.seconds, settings.sound)
+    if experiment not in _EXPERIMENTS:
+        raise HTTPException(404, f"unknown experiment: {experiment}")
+    await _read_settings(request, _NoSettings)
     return _EXPERIMENTS[experiment]
 
 
@@ -146,6 +160,91 @@ async def run_experiment(
     Closing the request ends it, and so does not reading the response. The session of
     the device then recovers it on its own.
     """
+    return _stream(events, runtime)
+
+
+async def open_speech_experiment(
+    experiment: str, request: Request, runtime: RuntimeDependency
+) -> AsyncGenerator[AsyncGenerator[ExperimentEvent]]:
+    """Find the service, and close the experiment however the response ends.
+
+    Nothing is claimed here. The first step takes the place of the service, so ``busy``
+    is a result of the experiment and no refusal of the request.
+    """
+    events: AsyncGenerator[ExperimentEvent] | None = None
+    if experiment == "recognition":
+        sample = (await _read_settings(request, _RecognitionSettings)).sample
+        if runtime.speech_to_text is not None:
+            events = speech.recognition(runtime.speech_to_text, sample)
+    elif experiment == "synthesis":
+        sentence = (await _read_settings(request, _SynthesisSettings)).sentence
+        if runtime.text_to_speech is not None:
+            events = speech.synthesis(runtime.text_to_speech, sentence)
+    else:
+        raise HTTPException(404, f"unknown experiment: {experiment}")
+    if events is None:
+        raise HTTPException(409, "service_not_configured")
+    async with aclosing(events):
+        yield events
+
+
+@router.get("/speech")
+async def describe_speech_experiments(runtime: RuntimeDependency) -> dict[str, dict[str, Any]]:
+    """What can be chosen, and whether the service of each experiment is configured.
+
+    That says nothing about whether the service is running, which is not checked here.
+    The texts are those that will be spoken, or ``null`` for a sample without words.
+    """
+    return {
+        "recognition": {
+            "configured": runtime.speech_to_text is not None,
+            "choices": speech.SAMPLES,
+        },
+        "synthesis": {
+            "configured": runtime.text_to_speech is not None,
+            "choices": speech.SENTENCES,
+        },
+    }
+
+
+@router.post(
+    "/speech/{experiment}",
+    response_class=StreamingResponse,
+    responses={
+        200: {"description": "Events, one JSON object per line", "content": {_NDJSON: {}}},
+        403: {"description": "Not requested from this computer, or by another website"},
+        404: {"description": "Unknown experiment"},
+        409: {"description": "`service_not_configured`"},
+        413: {"description": "The settings are too long"},
+        415: {"description": "The content type is not `application/json`"},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "description": "`sample` for `recognition`, or `sentence` for `synthesis`",
+            "content": {
+                "application/json": {
+                    "schema": {"type": "object"},
+                    "example": {"sample": "en-short"},
+                }
+            },
+        }
+    },
+)
+async def run_speech_experiment(
+    events: Annotated[AsyncGenerator[ExperimentEvent], Depends(open_speech_experiment)],
+    runtime: RuntimeDependency,
+) -> StreamingResponse:
+    """Run an experiment with a speech service and stream its events.
+
+    Closing the request ends it. The service itself may go on computing.
+    """
+    return _stream(events, runtime)
+
+
+def _stream(
+    events: AsyncGenerator[ExperimentEvent], runtime: RuntimeDependency
+) -> StreamingResponse:
     return LimitedStreamingResponse(
         _encode(events),
         send_timeout=runtime.settings.backend.send_timeout,
