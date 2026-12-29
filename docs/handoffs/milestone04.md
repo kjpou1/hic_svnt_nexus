@@ -2,7 +2,15 @@
 
 Written 2026-12-29 for whoever continues, person or coding agent. Read `AGENTS.md` first, then the [architecture](../architecture.md). Nothing here needs the conversation in which it was written.
 
-**State:** the functionality is complete and accepted. The final review, the final test run and the merge are [still pending](#7-repository-and-validation-baseline). **Milestone 03 stays open,** and the next milestone is not decided.
+| | State on 2026-12-29 |
+|---|---|
+| **Functionality** | Complete, and accepted by Kenneth with its limitations |
+| **Evidence from the Donkey** | What exists is accepted as the baseline; the rest is deferred |
+| **Closure** | **Not closed.** The final review, the final tests and the merge are [pending](#7-repository-and-validation-baseline) |
+| **Milestone 03** | Stays open |
+| **Next milestone** | Not decided |
+
+A new session begins with [section 8](#8-starting-a-new-session).
 
 ## 1. Outcome
 
@@ -13,12 +21,19 @@ Somebody says "Hey Jarvis" and a request to the physical Donkey, and hears the a
 | Device audio, playback, recovery and the Experiment Lab (04.1) | [Milestone 04](../specifications/milestone-04-voice.md), [Lab](../specifications/experiment-lab.md) |
 | Whisper and Qwen3-TTS behind contracts (04.2) | [Speech services](../specifications/milestone-04-speech-services.md) |
 | Conversation, three languages, reasons and failure tone (04.3) | [Conversation](../specifications/milestone-04-conversation.md) |
+| Live trace, stored voice turns and their view in Activity | [Diagnostics](../specifications/voice-diagnostics.md) |
 | Settings page with saving and reload | [Settings](../specifications/settings-page.md) |
 | Decisions of voice integration | [ADR 0009](../adr/0009-voice-integration.md) |
 
-**Evidence on the real Donkey** is [EXP-014](../learning/experiments/EXP-014-Household-Languages.md): 20 requests, 15 with confirmed playback, 5 refused. The reply was ready after a median of 2.1 s with a skill and 3.0 s with the model. *Confirmed playback* does not say that the answer was right: one of the 15 was in the wrong language.
+### Evidence that is accepted
 
-**The remaining physical session is deferred** by Kenneth to the next development phase, as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). It is no condition for closing. Until then, these were **not shown on the real device in a conversation:** interrupting an answer, stopped services, killing Nexus during an answer, ten wake words without a request at the limit of 0.60, a follow-up across languages, and a search for spoken words outside the diagnostic store. Simulations cover most of them.
+**On the real Donkey:** [EXP-014](../learning/experiments/EXP-014-Household-Languages.md): 20 requests, 15 with confirmed playback, 5 refused. The reply was ready after a median of 2.1 s with a skill and 3.0 s with the model. *Confirmed playback* does not say that the answer was right: one of the 15 was in the wrong language.
+
+### What was not shown
+
+**The remaining physical session of nine steps is deferred** by Kenneth to the next development phase, as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). It is no condition for closing. Until then, these were **not shown on the real device in a conversation:** interrupting an answer, stopped services, killing Nexus during an answer, ten wake words without a request at the limit of 0.60, a follow-up across languages, and a search for spoken words outside the diagnostic store. Simulations cover most of them. **None of these counts as passed.**
+
+**Accepted limitations** are under *Unresolved* in [section 4](#4-engineering-findings).
 
 ## 2. Architecture
 
@@ -54,7 +69,7 @@ Everything runs on one Mac, and all services listen on this computer only.
 
 | Service | Address | Start |
 |---|---|---|
-| Ollama, with the model of the active profile | `localhost:11434` | The Ollama app |
+| Ollama, with the model of the active profile | `localhost:11434` | `open -a Ollama` |
 | Whisper large-v3-turbo (MLX) | `127.0.0.1:5001` | [Commands](../specifications/milestone-04-validation.md#stopping-and-starting-the-speech-services) |
 | Qwen3-TTS (MLX) | `127.0.0.1:7500` | The same place |
 | Nexus | <http://127.0.0.1:8000> | Below |
@@ -72,10 +87,14 @@ Without the export to LangSmith, leave that extra out in both lines.
 |---|---|
 | `config/nexus.toml` | Begin with `config/nexus.example.toml`: the device, `[inference]`, and `[voice]` with `vad`, `stt` and `tts` |
 | `.env` | Keys only, such as the one for LangSmith |
-| `assets/` | The reference voice and its text; [checksums](../specifications/milestone-04-voice.md#configuration) |
+| `assets/` | The reference voice and its exact words; see below |
 | `.venv`, `data/` | Created locally |
 
-**Local values that differ from the defaults,** on Kenneth's computer on 2026-12-29: voice on, `min_language_probability` 0.60 instead of 0.85, request records and LangSmith on. **Persistent diagnostics are on too,** so what is said near the Donkey is stored as text for about 24 hours.
+**The accepted voice** is `assets/donkey-reference-steady-1.wav` with its `.txt`, and seed 7 ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)). Their SHA-256 begin with `586e4e3d88763b05` and `59230b299e5c6ba9`. The example configuration still names the older `donkey-reference-v5`, whose voice changes from answer to answer.
+
+**Defaults of the repository:** voice, inference, request records, LangSmith and persistent diagnostics are all off.
+
+**Local values of this household,** on Kenneth's computer on 2026-12-29: voice on, `min_language_probability` 0.60 instead of 0.85, request records and LangSmith on. **Persistent diagnostics are on too,** so what is said near the Donkey is stored as text for about 24 hours.
 
 **The Donkey:**
 
@@ -115,15 +134,22 @@ The [register](../roadmap/deferred-work.md) is the authority. **None of this blo
 | Streaming speech, faster replies, endpointing | [D12](../roadmap/deferred-work.md#d12-faster-voice-replies) |
 | Second speech detector | [D10](../roadmap/deferred-work.md#d10-second-speech-detector-and-comparison) |
 | Competition for the model and the GPU | [D15](../roadmap/deferred-work.md#d15-shared-access-to-the-model) |
-| Voice turns in the standard records | [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) |
+| Voice turns in the standard records, and turns that Nexus did not survive | [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) |
 | Conversations for further channels | [D14](../roadmap/deferred-work.md#d14-conversations-for-further-channels) |
 | Services on another computer | [D8](../roadmap/deferred-work.md#d8-inference-beyond-this-computer), required before the Raspberry Pi |
 
 ## 6. Agent harness engineering
 
-The [study record](../learning/agent-harness-engineering.md) is our living document: each concept with its chapter or lesson, our code, and what to study next. It is an initial version, to be expanded for Milestones 01 to 04 after the merge.
+The [study record](../learning/agent-harness-engineering.md) is our living document. It is an initial version, to be expanded for Milestones 01 to 04 after the merge.
+
+- **Two sources:** the course *Agent Harness Engineering* and the book *Claude Code From Source*. They give ideas and are no specification; no code is copied. See the [references](../references.md).
+- **How we study:** read the chapter or lesson, compare it with our code, note whether we followed, adapted or departed, and decide in a specification or ADR. Only what was read is called read.
+- **Built so far:** streaming execution, a router with exact phrases, a skill contract with one skill, a neutral model contract with one adapter, isolated runs, simple selection of history, and request records.
+- **The largest gap: there is no general tool loop.** The model cannot choose an action, see its result and go on.
 
 **Still mandatory for Milestone 03:** the basic part of [context management (D2)](../roadmap/deferred-work.md#d2-advanced-context-management), a small [evaluation (D3)](../roadmap/deferred-work.md#d3-evaluation-harness), checks with physical devices, the validation record and the final handoff. See its [acceptance criteria](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria).
+
+**To investigate:**
 
 | Topic | Today |
 |---|---|
@@ -133,7 +159,7 @@ The [study record](../learning/agent-harness-engineering.md) is our living docum
 | [Routing and decisions](../learning/agent-harness-engineering.md#3-intent-routing) | Exact phrases, otherwise the model |
 | [Memory and retrieval](../learning/agent-harness-engineering.md#8-persistent-memory) | Not started. Conversations end with the process |
 
-The order, and the next milestone, are Kenneth's decision and **not made yet.**
+**Direction set by Kenneth:** the next phase moves towards useful capabilities of the assistant and the harness, and does not expand voice. The order and the next milestone are **not decided.**
 
 ## 7. Repository and validation baseline
 
@@ -142,7 +168,7 @@ The order, and the next milestone, are Kenneth's decision and **not made yet.**
 | Repository | `kjpou1/hic_svnt_nexus`, private |
 | Branch | `feature/voice-integration`, in its own worktree `hic_svnt_nexus-voice-integration` |
 | Last change of the application | `666fff0`. Later commits change documentation only; this handoff is one of them |
-| `main` | `5cccc2b`, the commit from which the branch started, so the merge has no conflicts |
+| `main` | `5cccc2b`, the commit from which the branch started, so the merge has no conflicts as long as `main` stays there |
 
 ### Reviews
 
@@ -176,3 +202,39 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 4. A pull request to `main`. **Kenneth accepts the milestone and authorizes the merge.**
 
 **A small correction is open:** comments in `config/nexus.example.toml` and `core/config.py` say that the Donkey stays quiet, where it now plays the tone.
+
+### After the merge
+
+This handoff describes the branch **before** the merge. Afterwards, and only with what was really observed:
+
+1. In section 7, replace branch and commits with the merge commit on `main`, and the pending rows of reviews and tests with their results.
+2. Change *Closure* at the top to closed, with the date of Kenneth's acceptance. Do the same in the [closure assessment](../specifications/milestone-04-validation.md) and in the [specification](../specifications/milestone-04-voice.md).
+3. **Leave sections 1 and D18 as they are:** a merge does not show anything on the Donkey.
+4. Ask Kenneth before the branch or its worktree is removed. The worktree holds the only used copies of `config/nexus.toml`, `assets/`, `.env` and `data/`, which are not in Git. Copy what is needed first.
+5. Start new work from `main` in a branch of its own, after `uv sync` with the extras of section 3.
+
+## 8. Starting a new session
+
+**Read first, in this order:**
+
+1. `AGENTS.md`: rules for the work.
+2. This handoff.
+3. [Architecture](../architecture.md), then the [execution flow](../learning/nexus-execution-flow.md) as needed.
+4. [Study record](../learning/agent-harness-engineering.md): concepts, gaps and what to read next.
+5. [Deferred work](../roadmap/deferred-work.md), especially D2, D3 and D18.
+6. [Milestone 03](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria): what is still required.
+
+**Agreed ways of working:**
+
+- While working, run the affected tests only. The full standard run with Chromium and WebKit comes once before a push of code, and Firefox before a merge to `main`. Kenneth starts long benchmarks.
+- Commit and push only when Kenneth asks for it.
+- Nobody opens stored voice turns with their words unless Kenneth asks for it.
+
+**First, if it is still open:** finish the closure in [section 7](#until-the-merge).
+
+**Recommended start of the next design discussion,** as a proposal: context management together with a small evaluation.
+
+- Both are mandatory for Milestone 03, and memory and a tool loop build on them.
+- Facts were already lost in a long conversation. An evaluation of a few such conversations would show whether a change helps.
+- **Questions to begin with:** those in [D2](../roadmap/deferred-work.md#d2-advanced-context-management). Which facts must survive, how is the size of a prompt measured without counting tokens, and what does the person learn when something is left out?
+- **To read before:** what the study record names for [context management](../learning/agent-harness-engineering.md#7-context-management) and [evaluation](../learning/agent-harness-engineering.md#11-evaluation).
