@@ -67,7 +67,9 @@ function setChoices(select, options) {
 }
 
 setChoices(choices.outcome, [
-  ["answered", "Answered"],
+  ["played", "Answered, playback confirmed"],
+  ["cut", "Answered, but interrupted"],
+  ["unconfirmed", "Answered, playback not confirmed"],
   ["unanswered", "Not answered"],
   ...Object.entries(OUTCOMES)
     .filter(([outcome]) => outcome !== "answered")
@@ -106,7 +108,12 @@ function renderConfigurations(configurations) {
       const cells = [
         configurationName(summary),
         differing.map((name) => `${nameOf(name)}: ${valueOf(summary.values[name])}`).join("; "),
-        `${summary.answered} of ${summary.turns}`,
+        summary.turns,
+        summary.generated,
+        summary.synthesized,
+        `${summary.playback_confirmed} of ${summary.turns}`,
+        summary.playback_cut,
+        summary.playback_unconfirmed,
         Object.entries(summary.reasons)
           .map(([reason, count]) => `${count} × ${reasonOf(reason)}`)
           .join("; ") || "—",
@@ -267,6 +274,9 @@ let questions = 0;
 let timer;
 /** What the list was made of. */
 let known = null;
+/** When the first turn in it expires. Nothing else changes then, because files are deleted
+ * by the hour. The clock is the one of Nexus: this page works only on the same computer. */
+let expiresAt = Infinity;
 
 async function refresh() {
   clearTimeout(timer);
@@ -280,12 +290,19 @@ async function refresh() {
     const status = await getDiagnostics();
     if (current !== questions) return;
     renderNotice(status);
-    // A period that ends now moves on by itself, but only new turns matter.
-    const wanted = JSON.stringify([status.changes, status.enabled, status.oldest]);
-    if (known !== wanted) {
+    const wanted = JSON.stringify([
+      status.changes,
+      status.enabled,
+      status.oldest,
+      status.retention_hours,
+      // Turns leave a period that ends now. To the minute is enough for that.
+      Number(period.value) ? Math.floor(Date.now() / 60_000) : null,
+    ]);
+    if (known !== wanted || Date.now() >= expiresAt) {
       const found = await getStoredTurns(filters());
       if (current !== questions) return;
       render(found, status);
+      expiresAt = found.expires_at ? Date.parse(found.expires_at) : Infinity;
       known = wanted;
     }
     showProblem("");

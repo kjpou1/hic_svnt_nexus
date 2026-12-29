@@ -25,6 +25,13 @@ export const OUTCOMES = {
   stopped: ["Nexus stopped", "pending"],
 };
 
+/** Answered turns, by what the device said. Only the first is known to have worked. */
+const ANSWERS = {
+  played: ["Answered", "good"],
+  cut: ["Answer interrupted", "pending"],
+  unconfirmed: ["Answer not confirmed", "bad"],
+};
+
 export const STAGES = {
   listening: "Listening",
   stt: "Whisper",
@@ -54,6 +61,7 @@ const REASONS = {
   nexus_stopped: "Nexus was stopped",
   earlier_turn_unfinished: "an earlier turn had not ended",
   not_acknowledged: "the device did not confirm that it played the answer",
+  playback_cut: "somebody interrupted the answer",
   internal_error: "an error inside Nexus; see its log",
   skill_failed: "the skill failed",
   model_busy: "the model was busy",
@@ -157,7 +165,8 @@ function createStage(label, outcome, seconds, lines) {
 /** A closed or open element with one line about the turn. The caller adds what is inside. */
 export function createTurn({ record, stage, decided }, open) {
   const [label, tone] = decided
-    ? (OUTCOMES[record.outcome] ?? [record.outcome, "pending"])
+    ? ((record.outcome === "answered" && ANSWERS[record.playback]) ||
+      (OUTCOMES[record.outcome] ?? [record.outcome, "pending"]))
     : [stage ? `Now: ${STAGES[stage]}` : "Waiting", "pending"];
   const root = document.createElement("details");
   root.dataset.turn = record.turn_id;

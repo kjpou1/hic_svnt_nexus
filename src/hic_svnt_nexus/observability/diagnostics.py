@@ -312,8 +312,9 @@ class DiagnosticStore:
         """List stored turns, without what was said. Raises ``DiagnosticsError``."""
 
         def work() -> TurnList:
-            oldest = self._now() - self._policy.retention
-            return search(self._files.read(max(oldest, wanted.since or oldest)), wanted, oldest)
+            now, retention = self._now(), self._policy.retention
+            since = max(now - retention, wanted.since or now - retention)
+            return search(self._files.read(since), wanted, now, retention)
 
         return await self._read(work)
 

@@ -194,7 +194,7 @@ All with the access rules of the settings: this computer, this page, not cached.
 
 | | |
 |---|---|
-| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `outcome=unanswered` selects everything but `answered` |
+| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `expires_at` says when the first of them must disappear. `outcome` also takes `unanswered` for everything but `answered`, and `played`, `cut` or `unconfirmed` for the playback of an answer |
 | `GET /api/voice/turns/{turn_id}` | One turn with its texts and the device events around it |
 | `GET /api/voice/diagnostics` | State, use, losses |
 | `POST /api/voice/diagnostics/clear` | Deletes the history |
@@ -210,13 +210,14 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 | **List** | Time, device, outcome, and the stage and reason if there was no answer. The latest 200 that match, latest first |
 | **Filters** | Time, device, outcome, reason, configuration, alone and combined |
 | **One turn** | What Whisper understood; the text for the harness; skill or model; the text for TTS; each stage with its time and outcome; the values of its configuration; what the device did, from 5 s before to 5 s after |
-| **Comparing configurations** | How many turns were answered, why the others were not, and the median time until the answer; with the values that differ |
+| **Comparing configurations** | How many turns had an answer generated, and synthesized; how many playbacks were confirmed, interrupted or not confirmed; why the others were not confirmed; and the median time until the answer was ready. With the values that differ |
 
 - **Configurations are compared by their values, and not by the revision,** because revisions begin again at 1 with each start. The same values in two revisions count together. The model, the voice and the time limits belong to them, because they matter too.
 - **The comparison ignores the filter for outcomes.** Otherwise, it would compare successes with successes. It proves little with a few turns, and nothing about the cause: people say different things.
+- **Only a playback that the device confirmed counts as a success.** The outcome `answered` means that an answer was sent completely, and says nothing about its playback, so the page never shows it alone. An interrupted answer is neither a success nor a failure. A spoken message about a failed run is no answer, even if its playback was confirmed. And no confirmation says that anybody heard it, or that the answer was right.
 - ***Not reached* is not *failed*,** and is shown differently.
 - **The list has nothing that was said.** That is loaded when a turn is opened, and forgotten when it is closed, or when the page is left or hidden.
-- The page asks for the state every 5 s, and reads the list again only if it may have changed.
+- The page asks for the state every 5 s, and reads the list again only if it may have changed: after a new turn, a deletion or a change of the retention, and when the first turn in it expires. So an expired turn disappears within about 5 s, also if it is open and its file still exists.
 
 **Left for step D:** `voice_turn` in the standard records, so that a list without text works without diagnostics, and "never finished" for a turn that Nexus did not survive. Neither is needed to explain a failure while diagnostics are on.
 
@@ -265,15 +266,21 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 - [x] Automated: configurations are compared by value across starts of Nexus.
 - [x] Automated: the list has no text, and other computers and websites get neither the list nor a turn (`test_voice_trace_api.py`).
 - [x] Automated: the page finds, opens and compares turns, tells `not reached` from `failed`, and forgets what was said (`test_voice_history.py`, Chromium only).
-- [ ] Independent source-code review.
+- [x] Automated: an open turn disappears when it expires or when the retention is shortened, although nothing new was stored and no file was deleted (`test_voice_history.py`).
+- [x] Automated: the comparison tells generated, synthesized, confirmed, interrupted and unconfirmed answers apart.
+- [x] Independent source-code review of `c51fa56..ab4c383`; see [below](#findings-of-the-review). Its corrections are not reviewed yet.
 - [ ] On the Donkey: ten requests without an open page, among them a wake word alone, an interruption and a stopped Whisper. Hours later, and after a restart of Nexus, Activity explains each of them.
 
 ### Findings of the review
+
+The first two are from the review of B, the others from that of C.
 
 | Finding (P2) | Correction | Test |
 |---|---|---|
 | A failure to delete expired files was suppressed if no record arrived, so Settings looked healthy | The store reports it, apart from problems with storing, in Settings, Activity and the log. One file that cannot be deleted no longer keeps the others | `test_expiry_that_fails_while_idle_is_reported` |
 | A record went to the file of the hour in which it was written, so a slow disk extended its retention | The time of recording decides. What has expired while waiting is not written | `test_waiting_for_the_disk_does_not_extend_the_retention` |
+| An expired transcript stayed on an open page until a new turn arrived or a file was deleted | The list says when its first turn expires, and the page reads it again then, and after a change of the retention | `test_an_open_turn_disappears_when_it_expires`, `…_when_the_retention_is_shortened` |
+| The comparison counted every `answered` turn as a success, also without a confirmed playback | It counts each step separately, and only confirmed playback is a success. Lists and filters tell them apart too | `test_only_confirmed_playback_counts_as_success`, `test_an_unconfirmed_answer_is_not_a_success` |
 
 ## 12. What this teaches
 

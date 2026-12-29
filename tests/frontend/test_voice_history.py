@@ -1,8 +1,8 @@
 """Stored voice turns on the activity page, with a real backend, store and files."""
 
 from collections.abc import AsyncGenerator, Iterable
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -129,7 +129,7 @@ async def test_failed_turns_are_found_and_not_reached_is_not_failed(view: Histor
     await turn.locator("summary").click()
     await expect(turn.locator('[data-outcome="failed"]')).to_have_count(1)
     await expect(turn.locator('[data-outcome="not reached"]')).to_have_count(3)
-    await view.page.locator("#history-outcome").select_option("answered")
+    await view.page.locator("#history-outcome").select_option("played")
     await expect(view.page.locator("#history-hint")).to_contain_text("No stored turn matches")
 
 
@@ -175,12 +175,74 @@ async def test_configurations_are_compared(view: HistoryPage) -> None:
     fast, slow = (view.page.locator("#history-configurations tr").nth(n) for n in (0, 1))
     await expect(fast).to_contain_text("Revision 2")
     await expect(fast.locator("td").nth(1)).to_have_text("End of request after: 0.4")
-    await expect(fast).to_contain_text("1 of 2")
+    await expect(fast.locator("td").nth(5)).to_have_text("1 of 2")
     await expect(fast).to_contain_text("1 × unsure of the language")
-    await expect(slow).to_contain_text("2 of 2")
+    await expect(slow.locator("td").nth(5)).to_have_text("2 of 2")
     await expect(slow).to_contain_text("2.50 s")
     await view.page.locator("#history-configuration").select_option(index=2)
     await expect(view.turns).to_have_count(2)
+
+
+async def test_an_unconfirmed_answer_is_not_a_success(view: HistoryPage) -> None:
+    view.runtime.diagnostics.configure(ON)
+    unconfirmed: dict[str, Any] = {
+        "playback": "unconfirmed",
+        "failed_stage": "playback",
+        "failure": "not_acknowledged",
+    }
+    await view.add(
+        record(1, settings=SLOW),
+        record(2, settings=FAST, settings_revision=4, playback="cut"),
+        record(3, settings=FAST, settings_revision=4, **unconfirmed),
+    )
+    await view.refresh()
+    await expect(view.turns.locator(".status")).to_have_text(
+        ["Answer not confirmed", "Answer interrupted", "Answered"]
+    )
+    await view.page.get_by_text("Compare configurations").click()
+    cells = view.page.locator("#history-configurations tr").first.locator("td")
+    for column, text in enumerate(("2", "2", "2", "0 of 2", "1", "1"), start=2):
+        await expect(cells.nth(column)).to_have_text(text)
+    await expect(cells.nth(8)).to_contain_text("1 × somebody interrupted the answer")
+    await view.page.locator("#history-outcome").select_option("unconfirmed")
+    await expect(view.turns).to_have_count(1)
+    await expect(view.turns.first).to_have_attribute("data-turn", "3" * 32)
+
+
+async def test_an_open_turn_disappears_when_it_expires(view: HistoryPage) -> None:
+    """Without a new turn, and although its file stays until its hour is over."""
+    store = view.runtime.diagnostics
+    store.configure(replace(ON, retention=timedelta(seconds=8)))
+    await view.add(record(1))
+    before = store.status()
+    await view.refresh()
+    await view.turns.first.locator("summary").click()
+    await expect(view.turns.first).to_contain_text(WORDS)
+    await expect(view.turns).to_have_count(0, timeout=20_000)
+    assert WORDS not in await view.page.content()
+    after = store.status()
+    assert (after.changes, after.oldest) == (before.changes, before.oldest)
+
+
+async def test_an_open_turn_disappears_when_the_retention_is_shortened(
+    view: HistoryPage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = view.runtime.diagnostics
+    hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(store, "_now", lambda: hour + timedelta(minutes=20))
+    store.configure(ON)
+    await view.add(record(1))
+    monkeypatch.setattr(store, "_now", lambda: hour + timedelta(minutes=90))
+    await view.refresh()
+    await view.turns.first.locator("summary").click()
+    await expect(view.turns.first).to_contain_text(WORDS)
+    before = store.status()
+    store.configure(replace(ON, retention=timedelta(hours=1)))
+    await expect(view.turns).to_have_count(0, timeout=8000)
+    assert WORDS not in await view.page.content()
+    after = store.status()
+    # The file is still there, so only the retention tells the page.
+    assert (after.changes, after.oldest) == (before.changes, before.oldest)
 
 
 async def test_words_do_not_outlive_the_view_or_the_history(view: HistoryPage) -> None:

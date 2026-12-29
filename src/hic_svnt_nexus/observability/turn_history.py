@@ -12,11 +12,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from statistics import median
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import TypeAdapter
 
-from hic_svnt_nexus.voice.models import VoiceTurnRecord
+from hic_svnt_nexus.voice.models import Playback, VoiceTurnRecord
 
 SCHEMA_VERSION = 1
 MAX_LISTED = 200
@@ -25,6 +25,8 @@ MAX_EVENTS = 100
 EVENT_MARGIN = timedelta(seconds=5)
 UNANSWERED = "unanswered"
 """Selects every outcome except ``answered``."""
+PLAYBACK_CUT = "playback_cut"
+"""The reason if somebody interrupted an answer, which is no failure of a turn."""
 
 _RECORD = TypeAdapter(VoiceTurnRecord)
 
@@ -36,6 +38,7 @@ class TurnFilter:
     device: str | None = None
     since: datetime | None = None
     until: datetime | None = None
+    # Also ``unanswered``; or ``played``, ``cut`` or ``unconfirmed`` for answered turns.
     outcome: str | None = None
     reason: str | None = None
     configuration: str | None = None
@@ -68,9 +71,16 @@ class ConfigurationSummary:
     revisions: tuple[int, ...]
     first: datetime
     turns: int
-    answered: int
-    # Why the others were not answered, most frequent first.
+    # How far they came. A reply that only says that the run failed counts nowhere here.
+    generated: int
+    synthesized: int
+    # What the device said about the answers that it was sent. Only the first is a success.
+    playback_confirmed: int
+    playback_cut: int
+    playback_unconfirmed: int
+    # Why playback of an answer was not confirmed for the others, most frequent first.
     reasons: Mapping[str, int]
+    # Until the answer was ready, whatever became of its playback.
     median_response_seconds: float | None
 
 
@@ -85,6 +95,8 @@ class TurnList:
     configurations: tuple[ConfigurationSummary, ...]
     # Damaged, or written by another version.
     skipped_lines: int
+    # When the first of the turns that were considered must not be shown any more.
+    expires_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +117,8 @@ class _Group:
         self.values = turn.values
         self.first = turn.record.started_at
         self.revisions: set[int] = set()
-        self.turns = self.answered = 0
+        self.turns = self.generated = self.synthesized = 0
+        self.playback: Counter[str] = Counter()
         self.reasons: Counter[str] = Counter()
         self.responses: list[float] = []
 
@@ -114,12 +127,19 @@ class _Group:
         if record.settings_revision is not None:
             self.revisions.add(record.settings_revision)
         self.turns += 1
-        if record.outcome == "answered":
-            self.answered += 1
+        completed = {stage.name for stage in record.stages if stage.outcome == "completed"}
+        # The stage of a failed run is not completed, although its failure may be spoken.
+        generated = "run" in completed
+        synthesized = generated and "tts" in completed
+        self.generated += generated
+        self.synthesized += synthesized
+        if synthesized:
+            self.playback[record.playback] += 1
             if record.response_seconds is not None:
                 self.responses.append(record.response_seconds)
-        else:
-            self.reasons[record.failure or record.outcome] += 1
+        if not synthesized or record.playback != "played":
+            cut = synthesized and record.playback == "cut"
+            self.reasons[record.failure or (PLAYBACK_CUT if cut else record.outcome)] += 1
 
     def summarize(self, configuration: str) -> ConfigurationSummary:
         return ConfigurationSummary(
@@ -128,14 +148,22 @@ class _Group:
             tuple(sorted(self.revisions)),
             self.first,
             self.turns,
-            self.answered,
+            self.generated,
+            self.synthesized,
+            self.playback["played"],
+            self.playback["cut"],
+            self.playback["unconfirmed"],
             dict(self.reasons.most_common()),
             median(self.responses) if self.responses else None,
         )
 
 
-def search(lines: Iterable[bytes], wanted: TurnFilter, oldest: datetime) -> TurnList:
-    """List the turns that match. What was recorded before ``oldest`` is ignored."""
+def search(
+    lines: Iterable[bytes], wanted: TurnFilter, now: datetime, retention: timedelta
+) -> TurnList:
+    """List the turns that match. What was recorded longer ago than ``retention`` is ignored."""
+    oldest = now - retention
+    earliest: datetime | None = None
     latest: list[tuple[datetime, int, ListedTurn]] = []
     matching = skipped = 0
     devices: set[str] = set()
@@ -144,12 +172,14 @@ def search(lines: Iterable[bytes], wanted: TurnFilter, oldest: datetime) -> Turn
     for number, line in enumerate(lines):
         try:
             stored = _parse(line, "turn", oldest)
-            turn = _read_turn(stored) if stored else None
+            if stored is None:
+                continue
+            turn = _read_turn(stored)
+            at = datetime.fromisoformat(stored["recorded_at"])
         except (ValueError, TypeError, KeyError):
             skipped += 1
             continue
-        if turn is None:
-            continue
+        earliest = at if earliest is None else min(earliest, at)
         record = turn.record
         devices.add(record.device_id)
         if record.failure:
@@ -183,6 +213,7 @@ def search(lines: Iterable[bytes], wanted: TurnFilter, oldest: datetime) -> Turn
         tuple(sorted(reasons)),
         tuple(sorted(summaries, key=lambda summary: summary.first, reverse=True)),
         skipped,
+        None if earliest is None else earliest + retention,
     )
 
 
@@ -222,6 +253,8 @@ def find_events(
 def _has_outcome(record: VoiceTurnRecord, outcome: str | None) -> bool:
     if outcome == UNANSWERED:
         return record.outcome != "answered"
+    if outcome in get_args(Playback):
+        return record.outcome == "answered" and record.playback == outcome
     return outcome in (None, record.outcome)
 
 

@@ -55,7 +55,12 @@ async def list_turns(
     since: Annotated[AwareDatetime | None, Query(alias="from")] = None,
     until: Annotated[AwareDatetime | None, Query(alias="to")] = None,
     outcome: Annotated[
-        str | None, Query(max_length=64, description="An outcome, or 'unanswered'")
+        str | None,
+        Query(
+            max_length=64,
+            description="An outcome, or 'unanswered'; or 'played', 'cut' or 'unconfirmed' "
+            "for the playback of an answer",
+        ),
     ] = None,
     reason: Choice = None,
     configuration: Choice = None,

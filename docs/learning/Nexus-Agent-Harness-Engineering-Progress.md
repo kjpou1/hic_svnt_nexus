@@ -135,7 +135,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Study:** [Teachable Moment 07](Nexus-Teachable-Moment-07-Observability.md); [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [ADR 0008](../adr/0008-local-diagnostic-content.md).
 - **Evidence:** `test_observability_*.py`, `test_activity*.py`, live use, two independent static reviews, and the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5d).
 - **Beside the records:** the Lab shows the messages of one device with the times at which they occurred. It answers no request, so it creates no record and does not appear in Activity.
-- **Remaining:** history, trends and costs are deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). For voice, trials on the Donkey, an independent review of the history, and `voice_turn` in the standard records.
+- **Remaining:** history, trends and costs are deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). For voice, trials on the Donkey, a review of the last corrections of the history, and `voice_turn` in the standard records.
 - **Learned with voice diagnostics,** from the design and its tests, and not yet from a real failure:
   - **Deleting is harder than storing.** What waits in a queue, and a turn that is still running, would bring deleted text back. A number for each period of collection solves both.
   - **A retention is only as exact as the unit that is deleted.** Files for each hour make "24 hours" mean 24 to 25.

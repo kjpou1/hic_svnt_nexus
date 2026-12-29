@@ -434,7 +434,8 @@ async def test_filters_alone_and_combined(tmp_path: Path) -> None:
         diagnostics.add(turn_id="1" * 32)
         diagnostics.clock.pass_hours(2)
         good: dict[str, Any] = {"outcome": "answered", "failure": None, "failed_stage": None}
-        diagnostics.add(turn_id="2" * 32, response_seconds=2.0, **good)
+        good["stages"] = (StageRecord("run", 1, 0.1), StageRecord("tts", 1.1, 0.2))
+        diagnostics.add(turn_id="2" * 32, response_seconds=2.0, playback="played", **good)
         diagnostics.add(turn_id="3" * 32, device_id="other", settings={"end_silence": 0.5})
         diagnostics.add(turn_id="4" * 32, outcome="failed", failure="timeout", settings=None)
 
@@ -461,7 +462,8 @@ async def test_filters_alone_and_combined(tmp_path: Path) -> None:
         by_value = {s.values["end_silence"]: s for s in everything.configurations}
         assert set(by_value) == {0.8, 0.5}
         same = by_value[0.8]
-        assert (same.turns, same.answered, same.median_response_seconds) == (2, 1, 2.0)
+        assert (same.turns, same.playback_confirmed) == (2, 1)
+        assert same.median_response_seconds == 2.0
         assert (dict(same.reasons), same.revisions) == ({"language_uncertain": 1}, (3,))
         assert await found(configuration=same.configuration) == "12"
 
@@ -478,6 +480,64 @@ async def test_configurations_are_compared_by_value_across_starts(tmp_path: Path
         await diagnostics.store.stop()
     found = {s.values["end_silence"]: (s.turns, s.revisions) for s in result.configurations}
     assert found == {0.8: (2, (1, 2)), 0.5: (1, (1,))}
+
+
+async def test_only_confirmed_playback_counts_as_success(tmp_path: Path) -> None:
+    run, tts = StageRecord("run", 1, 0.1), StageRecord("tts", 1.1, 0.2)
+    failed_run = replace(run, outcome="failed")
+    no_failure: dict[str, Any] = {"failure": None, "failed_stage": None}
+    answered: dict[str, Any] = {"outcome": "answered", "stages": (run, tts)} | no_failure
+    turns: list[dict[str, Any]] = [
+        answered | {"playback": "played", "response_seconds": 1.0},
+        answered | {"playback": "cut", "response_seconds": 2.0},
+        answered
+        | {"playback": "unconfirmed", "failure": "not_acknowledged", "response_seconds": 3.0},
+        # The connection was lost during playback.
+        answered | {"outcome": "disconnected", "playback": "unconfirmed", "failure": "closed"},
+        # Generated, but never synthesized.
+        {
+            "outcome": "failed",
+            "failure": "timeout",
+            "stages": (run, replace(tts, outcome="failed")),
+        },
+        # The device confirmed that it played a message about a failure, which is no answer.
+        {
+            "outcome": "failure_spoken",
+            "failure": "model_busy",
+            "playback": "played",
+            "stages": (failed_run, tts),
+            "response_seconds": 9.0,
+        },
+    ]
+    async with running(tmp_path) as diagnostics:
+        for number, turn in enumerate(turns):
+            diagnostics.add(turn_id=str(number) * 32, **turn)
+        everything = await diagnostics.store.search(TurnFilter())
+        [summary] = everything.configurations
+        assert (summary.turns, summary.generated, summary.synthesized) == (6, 5, 4)
+        assert summary.playback_confirmed == 1
+        assert (summary.playback_cut, summary.playback_unconfirmed) == (1, 2)
+        assert summary.reasons == dict.fromkeys(
+            ("playback_cut", "not_acknowledged", "closed", "timeout", "model_busy"), 1
+        )
+        assert summary.median_response_seconds == 2.0
+        for outcome, expected in {"played": "0", "cut": "1", "unconfirmed": "2"}.items():
+            found = await diagnostics.store.search(TurnFilter(outcome=outcome))
+            assert [turn.record.turn_id[0] for turn in found.turns] == [expected]
+
+
+async def test_a_list_says_when_its_first_turn_expires(tmp_path: Path) -> None:
+    async with running(tmp_path) as diagnostics:
+        assert (await diagnostics.store.search(TurnFilter())).expires_at is None
+        diagnostics.add()
+        diagnostics.clock.pass_hours(1)
+        diagnostics.add()
+        # Also if the filters hide it, because it is part of the comparison.
+        found = await diagnostics.store.search(TurnFilter(outcome="answered"))
+        assert (found.matching, found.expires_at) == (0, START + timedelta(hours=24))
+        diagnostics.store.configure(replace(ON, retention=timedelta(hours=2)))
+        found = await diagnostics.store.search(TurnFilter())
+        assert found.expires_at == START + timedelta(hours=2)
 
 
 async def test_one_turn_with_its_events(tmp_path: Path) -> None:

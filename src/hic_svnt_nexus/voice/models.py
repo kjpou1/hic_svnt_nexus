@@ -20,6 +20,7 @@ StageOutcome = Literal[
 ]
 
 TurnOutcome = Literal[
+    # An answer was sent completely. Only ``playback`` says whether it was played.
     "answered",
     # The reply said that the run has failed.
     "failure_spoken",
