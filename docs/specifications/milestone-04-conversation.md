@@ -261,7 +261,7 @@ Approved by Kenneth on 2026-12-28, before the rest of this section, to make tria
 
 - **It cannot slow down a turn.** A turn leaves its texts in memory and never waits. Everything else is described only when the page asks.
 - `voice/trace.py` holds it. `GET /api/voice/trace`, `POST /api/voice/trace/start` and `/stop`.
-- **Every turn that was not answered has a stage and a reason,** also without a trace: `no_speech_detected`, `no_words`, `language_uncertain`, `language_not_configured`, `newer_request`, `request_closed`, `nexus_stopped`, `earlier_turn_unfinished`, `not_acknowledged`, or the code of the failure. The log shows it as `reason`.
+- **Every turn that was not answered has a stage and a reason,** also without a trace: `no_speech_detected`, `no_words`, `language_uncertain`, `language_not_configured`, `newer_request`, `request_closed`, `nexus_stopped`, `earlier_turn_unfinished`, `not_acknowledged`, `unsupported`, or the code of the failure. The log shows it as `reason`.
 - The device event history is shown below the trace for now. If a wake word is missing there, the request did not reach Nexus.
 
 **Beside it:** [Persistent Voice Diagnostics](voice-diagnostics.md), off by default, so that a failure can also be explained hours later. They change the order of the remaining steps in [section 9](#9-order-and-acceptance).

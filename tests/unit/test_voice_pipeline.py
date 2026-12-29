@@ -302,6 +302,24 @@ async def test_failure_of_the_run_is_spoken() -> None:
     assert (voice.last.outcome, voice.last.failure) == ("failure_spoken", "model_unavailable")
 
 
+@pytest.mark.parametrize("result", PlaybackResult)
+async def test_unsupported_request_is_no_answer_however_it_was_played(
+    result: PlaybackResult,
+) -> None:
+    async with serving(Voice()) as voice:
+        voice.stt.understood = "Tell me a story"
+        request = Request()
+        request.result = result
+        voice.pipeline.accept(request)
+        await eventually(lambda: len(voice.records) == 1)
+    assert request.sent == ["listening ended", "reply"]
+    assert voice.tts.requested == [(FIXED_REPLIES["en"]["unsupported"], "en")]
+    record = voice.last
+    assert (record.outcome, record.playback) == ("failure_spoken", result.value)
+    assert (record.failed_stage, record.failure) == ("run", "unsupported")
+    assert [stage.outcome for stage in record.stages if stage.name == "run"] == ["rejected"]
+
+
 async def test_failing_services_and_detector() -> None:
     async with serving(Voice()) as voice:
         voice.stt.error = "unavailable"
@@ -781,6 +799,24 @@ async def test_stop_ends_a_reply_and_accepts_no_more() -> None:
         await asyncio.sleep(0.02)
         assert late.sent == []
         assert len(voice.records) == 1
+
+
+async def test_stop_records_the_active_and_the_waiting_turn() -> None:
+    async with serving(Voice()) as voice:
+        voice.stt.pause = pause = Pause()
+        active, waiting = Request(), Request()
+        voice.pipeline.accept(active)
+        await asyncio.wait_for(pause.entered.wait(), 3)
+        voice.pipeline.accept(waiting)
+        waiting_id = voice.device.waiting._id if voice.device.waiting else None
+        assert await voice.pipeline.stop()
+        assert await voice.pipeline.stop()  # Records nothing twice.
+        assert [record.outcome for record in voice.records] == ["stopped", "stopped"]
+        assert {record.failure for record in voice.records} == {"nexus_stopped"}
+        [never_began] = [record for record in voice.records if not record.stages]
+        assert (never_began.turn_id, never_began.failed_stage) == (waiting_id, None)
+        assert active.sent == ["listening ended"]
+        assert waiting.sent == []  # Neither a refusal nor a tone.
 
 
 async def test_stop_names_a_turn_that_does_not_end(

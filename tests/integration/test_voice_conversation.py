@@ -262,6 +262,34 @@ async def test_what_is_said_reaches_neither_request_records_nor_langsmith(
         assert turn.record.turn_id not in requests + sent
 
 
+async def test_unsupported_request_is_no_success_in_the_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Without inference, the Donkey says that it cannot help. That is no answer."""
+    caplog.set_level(logging.INFO)
+    monkeypatch.chdir(tmp_path)
+    async with home(monkeypatch) as nexus:
+        diagnostics = nexus.runtime.diagnostics
+        diagnostics.configure(DiagnosticsPolicy(enabled=True))
+        for turn, text in enumerate(("Tell me a story", "What time is it?"), 1):
+            await nexus.say(text)
+            await eventually(lambda turn=turn: caplog.text.count("Voice turn on test") == turn)
+        listed = await diagnostics.search(TurnFilter())
+        played = await diagnostics.search(TurnFilter(outcome="played"))
+        unanswered = await diagnostics.search(TurnFilter(outcome="unanswered"))
+    assert len(nexus.satellite.sounds) == 2
+    assert nexus.speech.requested[0] == ("Sorry, I can't help with that yet.", "en")
+    assert [turn.record.playback for turn in listed.turns] == ["played", "played"]
+    [summary] = listed.configurations
+    assert summary.turns == 2
+    assert (summary.generated, summary.synthesized, summary.playback_confirmed) == (1, 1, 1)
+    assert summary.reasons == {"unsupported": 1}
+    assert [turn.record.skill for turn in played.turns] == ["datetime"]
+    assert [turn.record.failure for turn in unanswered.turns] == ["unsupported"]
+
+
 async def test_disabled_voice_has_no_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     async with home(monkeypatch, enabled=False) as nexus:
         assert nexus.runtime._voice is None

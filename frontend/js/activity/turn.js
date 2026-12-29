@@ -6,7 +6,7 @@ import { clockTime, duration, percent, shortId } from "./format.js";
 
 export const OUTCOMES = {
   answered: ["Answered", "good"],
-  failure_spoken: ["Failed, and said so", "bad"],
+  failure_spoken: ["No answer, and said so", "bad"],
   no_speech: ["No speech", "pending"],
   not_understood: ["Not accepted", "pending"],
   failed: ["Failed", "bad"],
@@ -54,6 +54,7 @@ const REASONS = {
   not_acknowledged: "the device did not confirm that it played the answer",
   playback_cut: "somebody interrupted the answer",
   internal_error: "an error inside Nexus; see its log",
+  unsupported: "no skill matched, and no model is configured",
   skill_failed: "the skill failed",
   model_busy: "the model was busy",
   model_unavailable: "the model cannot be reached",

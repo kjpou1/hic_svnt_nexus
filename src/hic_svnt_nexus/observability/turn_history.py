@@ -73,7 +73,7 @@ class ConfigurationSummary:
     revisions: tuple[int, ...]
     first: datetime
     turns: int
-    # How far they came. A reply that only says that the run failed counts nowhere here.
+    # How far they came. A reply that only says that there is no answer counts nowhere here.
     generated: int
     synthesized: int
     # What the device said about the answers that it was sent. Only the first is a success.
@@ -130,7 +130,7 @@ class _Group:
             self.revisions.add(record.settings_revision)
         self.turns += 1
         completed = {stage.name for stage in record.stages if stage.outcome == "completed"}
-        # The stage of a failed run is not completed, although its failure may be spoken.
+        # The stage of a run without an answer is not completed, although that may be spoken.
         generated = "run" in completed
         synthesized = generated and "tts" in completed
         self.generated += generated

@@ -14,7 +14,8 @@ StageName = Literal["listening", "stt", "run", "tts", "playback", "tone"]
 StageOutcome = Literal[
     "completed",
     "failed",
-    # It worked, but its result was not accepted, such as an uncertain transcript.
+    # It worked, but its result was not accepted, such as an uncertain transcript, or it
+    # was no answer, because the request is unsupported.
     "rejected",
     # By a newer request, a lost connection or the end of Nexus.
     "interrupted",
@@ -23,7 +24,7 @@ StageOutcome = Literal[
 TurnOutcome = Literal[
     # An answer was sent completely. Only ``playback`` says whether it was played.
     "answered",
-    # The reply said that the run has failed.
+    # The reply only said that the run has failed, or that nothing can answer the request.
     "failure_spoken",
     "no_speech",
     # No words, a language that is not configured, or probably no speech at all.

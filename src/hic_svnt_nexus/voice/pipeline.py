@@ -310,10 +310,17 @@ class VoicePipeline:
         device.arrived.set()
 
     def _close(self, device: _Device) -> None:
-        """Refuse everything from now on, beginning with the request that waits."""
+        """Refuse everything from now on, beginning with the request that waits.
+
+        While Nexus stops, that one is only recorded: its device gets no sign.
+        """
         device.accepting = False
         waiting, device.waiting = device.waiting, None
-        if waiting is not None and not self._stopping:
+        if waiting is None:
+            return
+        if self._stopping:
+            self._report(waiting, "stopped")
+        else:
             self._refuse(device, waiting)
 
     def _refuse(self, device: _Device, turn: _Turn) -> None:
@@ -501,14 +508,14 @@ class VoicePipeline:
                     _check_transcript(turn, transcript, tuning)
                 with turn.stage("run"):
                     result = await self._ask(device, turn, transcript)
-                    failed = isinstance(result, RunFailed)
+                    no_answer = _why_no_answer(result)
                     text, language = _reply(result, transcript.language)
                     turn.reply_characters, turn.reply_language = len(text), language
                     turn.note("reply", text)
                     if len(text) > MAX_SPOKEN_CHARACTERS:
                         raise _TurnFailure("reply_too_long")
-                if failed:
-                    turn.mark("failed")
+                if no_answer is not None:
+                    turn.mark("failed" if isinstance(result, RunFailed) else "rejected")
                 with turn.stage("tts"):
                     speech = await collect_speech(self._tts, text, language)
         except TimeoutError as err:
@@ -517,8 +524,8 @@ class VoicePipeline:
             raise
         turn.reply_seconds = len(speech.pcm) / speech.audio_format.bytes_per_second
         turn.response_seconds = time.monotonic() - heard.last_speech_at
-        if failed:
-            turn.failure, turn.failed_stage = result.code, "run"
+        if no_answer is not None:
+            turn.failure, turn.failed_stage = no_answer, "run"
         with turn.stage("playback"):
             turn.playback = "unconfirmed"  # Until something else is known.
             played = await request.play(speech.pcm, speech.audio_format)
@@ -526,7 +533,7 @@ class VoicePipeline:
         turn.mark(_PLAYBACK_STAGE[played])
         if played is PlaybackResult.UNCONFIRMED and turn.failure is None:
             turn.failure, turn.failed_stage = "not_acknowledged", "playback"
-        turn.outcome = "failure_spoken" if failed else "answered"
+        turn.outcome = "answered" if no_answer is None else "failure_spoken"
 
     async def _ask(
         self, device: _Device, turn: _Turn, transcript: Transcript
@@ -584,6 +591,13 @@ def _check_transcript(turn: _Turn, transcript: Transcript, tuning: VoiceTuning) 
         raise _NothingToAnswer("language_uncertain", "not_understood", audible=audible)
     if not known:
         raise _NothingToAnswer("language_not_configured", "not_understood", audible=True)
+
+
+def _why_no_answer(result: RunCompleted | RunFailed) -> str | None:
+    """Return the reason if the reply only says that there is no answer."""
+    if isinstance(result, RunFailed):
+        return result.code
+    return "unsupported" if result.response.outcome == "unsupported" else None
 
 
 def _reply(result: RunCompleted | RunFailed, detected: str) -> tuple[str, str]:

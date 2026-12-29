@@ -214,7 +214,7 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 
 - **Configurations are compared by their values, and not by the revision,** because revisions begin again at 1 with each start. The same values in two revisions count together. The model, the voice and the time limits belong to them, because they matter too.
 - **The comparison ignores the filter for outcomes.** Otherwise, it would compare successes with successes. It proves little with a few turns, and nothing about the cause: people say different things.
-- **Only a playback that the device confirmed counts as a success.** The outcome `answered` means that an answer was sent completely, and says nothing about its playback, so the page never shows it alone. An interrupted answer is neither a success nor a failure. A spoken message about a failed run is no answer, even if its playback was confirmed. And no confirmation says that anybody heard it, or that the answer was right.
+- **Only a playback that the device confirmed counts as a success.** The outcome `answered` means that an answer was sent completely, and says nothing about its playback, so the page never shows it alone. An interrupted answer is neither a success nor a failure. A spoken message about a failed run, or that Nexus cannot help with a request, is no answer, even if its playback was confirmed. And no confirmation says that anybody heard it, or that the answer was right.
 - ***Not reached* is not *failed*,** and is shown differently.
 - **The list has nothing that was said.** That is loaded when a turn is opened, and forgotten when it is closed, or when the page is left or hidden.
 - The page asks for the state every 5 s, and reads the list again only if it may have changed: after a new turn, a deletion or a change of the retention, and when the first turn in it expires. So an expired turn disappears within about 5 s, also if it is open and its file still exists.
@@ -298,7 +298,7 @@ Added at Kenneth's request, for analysis in other programs. Buttons copy to the 
 
 ### Findings of the review
 
-The first two are from the review of B, the others from that of C.
+The first two are from the review of B, the next two from that of C, and the last two from the review of the milestone at `9378893`.
 
 | Finding (P2) | Correction | Test |
 |---|---|---|
@@ -306,6 +306,8 @@ The first two are from the review of B, the others from that of C.
 | A record went to the file of the hour in which it was written, so a slow disk extended its retention | The time of recording decides. What has expired while waiting is not written | `test_waiting_for_the_disk_does_not_extend_the_retention` |
 | An expired transcript stayed on an open page until a new turn arrived or a file was deleted | The list says when its first turn expires, and the page reads it again then, and after a change of the retention | `test_an_open_turn_disappears_when_it_expires`, `…_when_the_retention_is_shortened` |
 | The comparison counted every `answered` turn as a success, also without a confirmed playback | It counts each step separately, and only confirmed playback is a success. Lists and filters tell them apart too | `test_only_confirmed_playback_counts_as_success`, `test_an_unconfirmed_answer_is_not_a_success` |
+| An unsupported request, when no model is configured, counted as an answer that was generated, synthesized and played | Its outcome is `failure_spoken` with the reason `unsupported`, and its harness stage is `rejected`. What the Donkey says, and the harness, did not change. Turns stored before keep their old outcome until they expire | `test_unsupported_request_is_no_answer_however_it_was_played`, `test_unsupported_request_is_no_success_in_the_comparison` |
+| A turn that waited for its predecessor when Nexus stopped left no record | It is recorded as `stopped`. The device gets no sign, as before | `test_stop_records_the_active_and_the_waiting_turn` |
 
 ## 12. What this teaches
 
