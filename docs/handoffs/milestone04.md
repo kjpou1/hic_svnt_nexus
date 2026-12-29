@@ -191,13 +191,22 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 | Last complete standard run, 2026-12-28, before Settings was reviewed | 1951 passed |
 | Chromium and WebKit at the same time | 266 passed |
 | Since then | Affected tests only, all passed. The last ones, for `666fff0`: 105 standard and 51 browser tests |
-| **Complete browser run on `a5c360a`, 468 tests in Chromium, Firefox and WebKit** | **Still running when this was written, with 4 failures so far:** Firefox, sorting and copying stored voice turns in `test_voice_history.py`. The cause is being established |
+| **Complete browser run on `a5c360a`, 468 tests in Chromium, Firefox and WebKit** | **Finished: 461 passed, 7 failed.** All 156 passed in Chromium. The failures are 4 in Firefox and 3 in WebKit; see below |
 | **Final standard run, Ruff, format and Pyright** | **Pending** |
+
+**The 7 failures are faults of the tests, not of the application.** All are in `test_voice_history.py`, about sorting and copying stored voice turns, which had only run in Chromium before.
+
+| Failures | Cause | Checked outside the tests, with the real script and stylesheet |
+|---|---|---|
+| 6: three tests, in Firefox and WebKit | They grant clipboard permissions by names that only Chromium knows, and stop there. **What they test was therefore not tested in these browsers** | The copy button reports success in both |
+| 1: a refused copy, in Firefox | The test sets the focus from a script after a click. Firefox then does not count it as focus by keyboard, so the tooltip stays hidden | The tooltip appears with Tab and with the mouse in all three |
+
+The corrections of these tests are **open.**
 
 ### Until the merge
 
 1. Independent review of the two pending ranges, and corrections if needed.
-2. The result of the browser run. A correction of the code needs its affected tests again.
+2. Correct the four tests, and run them again in the three browsers. A correction of the application needs its affected tests again.
 3. The final standard run: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`; also `uv run --group browser pyright -p tests/frontend`.
 4. A pull request to `main`. **Kenneth accepts the milestone and authorizes the merge.**
 

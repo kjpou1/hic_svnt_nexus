@@ -37,7 +37,7 @@
 There seem to be tests for all of them, judged by their names; each criterion is still to be matched with its test. They are ticked after the complete run, not before. Open until then:
 
 - **The complete suite** has not run since the diagnostics were added; only affected tests did.
-- **WebKit and Firefox:** the pages for voice were tested in Chromium only.
+- **WebKit and Firefox:** the pages for voice passed there on 2026-12-29, except for four tests about sorting and copying stored turns, whose corrections are open.
 
 ## 4. Blocking or later
 
@@ -48,7 +48,7 @@ There seem to be tests for all of them, judged by their names; each criterion is
 | B1 | ~~A short session with the Donkey for the open rows of section 2~~ | **Deferred by Kenneth** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). They are mostly criteria about safety, privacy and recovery |
 | B2 | ~~A decision about `min_language_probability`~~ | **Decided:** 0.60 locally, the default stays 0.85 |
 | B3 | Independent review of `5a52511..9d02a2a` (04.3, steps 1 to 3) and `ab4c383..666fff0`. ~~Acceptance of 04.2b and the settings page~~: given | Required by the specifications. **Corrected on 2026-12-29:** an earlier version named `82a1748..HEAD`, which left out the first range and the corrections in `82a1748` itself. See the [handoff](../handoffs/milestone04.md#reviews) |
-| B4 | The complete test run in three browsers | Required before a merge to `main` |
+| B4 | The complete test run in three browsers. **The browser part ran on 2026-12-29: 461 passed, 7 failed** because of faults in four tests, which are open; see the [handoff](../handoffs/milestone04.md#tests). The standard part is missing | Required before a merge to `main` |
 | B5 | Documents: [section 7](#7-documents) | Required by 04.4 |
 
 **Known behavior that D18 has to judge.** If only the lead-in was heard and Whisper reports a language that is not configured, the Donkey plays the tone. That is as [specified](milestone-04-conversation.md#the-failure-tone), but it contradicts "a wake word without a request ends quietly". Turn 6 of EXP-014 was such a case: with the limit of 0.60, the wake word alone led to a tone. With 0.85, it would have ended quietly. If the session shows that it matters, a correction needs Kenneth's decision.
