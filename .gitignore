@@ -230,4 +230,7 @@ __marimo__/
 /config/.nexus-*.tmp
 
 # Reference voice for speech synthesis; see docs/specifications/milestone-04-voice.md
-/assets/
+# All voices stay local, except the one that the repository provides.
+/assets/*
+!/assets/en-donkey.wav
+!/assets/en-donkey.txt

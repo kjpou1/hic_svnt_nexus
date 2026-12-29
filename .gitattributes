@@ -1,2 +1,5 @@
 # Bytes received from real services: never convert their line endings.
 tests/fixtures/captures/** -text
+# The words belong to the recording, byte for byte.
+assets/en-donkey.txt -text
+assets/en-donkey.wav binary

@@ -84,8 +84,8 @@ enabled = false
 # [voice.tts]                   # Qwen3-TTS
 # base_url = "http://127.0.0.1:7500"
 # timeout = 20.0
-# reference_audio = "assets/donkey-reference-steady-1.wav"  # relative to where Nexus is started
-# reference_text = "assets/donkey-reference-steady-1.txt"   # the exact words of the recording
+# reference_audio = "assets/en-donkey.wav"  # relative to where Nexus is started
+# reference_text = "assets/en-donkey.txt"   # the exact words of the recording
 # seed = 7                      # 1 to 1000; the same text then always sounds the same
 
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.

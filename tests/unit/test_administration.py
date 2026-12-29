@@ -355,7 +355,7 @@ async def test_the_example_keeps_its_comments(files: Files) -> None:
     text = EXAMPLE.read_text()
     start, end = text.index("# [voice]"), text.index("\n\n", text.index("# seed = 7"))
     voice = "\n".join(line.removeprefix("# ") for line in text[start:end].splitlines())
-    voice = voice.replace("assets/donkey-reference-steady-1", "assets/one")
+    voice = voice.replace("assets/en-donkey", "assets/one")
     text = text[:start] + voice + text[end:]
     files.config.write_text(text)
     administration = files.start()

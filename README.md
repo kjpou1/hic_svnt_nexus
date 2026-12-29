@@ -103,7 +103,18 @@ model = "your-model"    # a name from `ollama list`
 
 ### Speech services
 
-Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English, Italian or Spanish. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This works with a real Donkey; recognition still refuses some real requests, see the [known limitations](docs/specifications/milestone-04-voice.md#13-known-limitations). As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
+Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English, Italian or Spanish. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This works with a real Donkey; recognition still refuses some real requests, see the [known limitations](docs/specifications/milestone-04-voice.md#13-known-limitations). As for inference, Nexus then refuses to start with `--lan`.
+
+**The repository provides one voice,** the English `assets/en-donkey`, and the example configuration uses it. It also speaks Italian and Spanish. It is synthetic, but derived from a film character, so it is for private use and not covered by the license of this project. **You have to create all other voices yourself.** A voice is a WAV file of at least 2 s and a text file with its exact words, named by `reference_audio` and `reference_text`. For now, one voice speaks all languages; a voice for each language is [planned](docs/specifications/milestone-05-multilingual-conversation.md).
+
+**The tool that generates voices works only on a Mac,** because it uses the speech synthesis of macOS:
+
+```bash
+uv run python scripts/macos_voice_reference.py list --language it --check   # which voices are really there
+uv run python scripts/macos_voice_reference.py generate Alice               # into assets/voice-references/
+```
+
+On other systems, create the two files in another way, such as a recording of your own, or copy them from a Mac. Use only voices that you may use, and keep them out of Git, which ignores everything else in `/assets/`.
 
 ### Configuration
 
