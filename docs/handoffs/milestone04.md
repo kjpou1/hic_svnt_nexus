@@ -90,7 +90,7 @@ Without the export to LangSmith, leave that extra out in both lines.
 | `assets/` | The reference voice and its exact words; see below |
 | `.venv`, `data/` | Created locally |
 
-**The accepted voice** is `assets/donkey-reference-steady-1.wav` with its `.txt`, and seed 7 ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)). Their SHA-256 begin with `586e4e3d88763b05` and `59230b299e5c6ba9`. The example configuration still names the older `donkey-reference-v5`, whose voice changes from answer to answer.
+**The accepted voice** is `assets/donkey-reference-steady-1.wav` with its `.txt`, and seed 7 ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)). Their SHA-256 begin with `586e4e3d88763b05` and `59230b299e5c6ba9`. The older `donkey-reference-v5` changes its voice from answer to answer.
 
 **Defaults of the repository:** voice, inference, request records, LangSmith and persistent diagnostics are all off.
 
@@ -167,7 +167,7 @@ The [study record](../learning/agent-harness-engineering.md) is our living docum
 |---|---|
 | Repository | `kjpou1/hic_svnt_nexus`, private |
 | Branch | `feature/voice-integration`, in its own worktree `hic_svnt_nexus-voice-integration` |
-| Last change of the application | `666fff0`. Later commits change documentation only; this handoff is one of them |
+| Last change of the application | `666fff0`. Since then only comments, tests and the example configuration, in `cde5234`, and documentation |
 | `main` | `5cccc2b`, the commit from which the branch started, so the merge has no conflicts as long as `main` stays there |
 
 ### Reviews
@@ -182,7 +182,7 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 | **04.3, steps 1 to 3: `5a52511..9d02a2a`** | **Pending.** The design was reviewed, but no review of this code is recorded: listening, the voice pipeline and the languages |
 | Settings, `9d02a2a..dc97f8f` | Reviewed at `dc97f8f`; the correction is in the next row. Accepted on 2026-12-29 |
 | Trace, tone and diagnostics, `dc97f8f..ab4c383` | Reviewed in two parts; the corrections of the second are in the next row |
-| **`ab4c383..666fff0`** | **Pending.** Corrections of the last review, copying and sorting of turns, language probabilities, the renamed engine |
+| **`ab4c383..cde5234`** | **Pending.** Corrections of the last review, copying and sorting of turns, language probabilities, the renamed engine, the corrected browser tests |
 
 ### Tests
 
@@ -191,26 +191,22 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 | Last complete standard run, 2026-12-28, before Settings was reviewed | 1951 passed |
 | Chromium and WebKit at the same time | 266 passed |
 | Since then | Affected tests only, all passed. The last ones, for `666fff0`: 105 standard and 51 browser tests |
-| **Complete browser run on `a5c360a`, 468 tests in Chromium, Firefox and WebKit** | **Finished: 461 passed, 7 failed.** All 156 passed in Chromium. The failures are 4 in Firefox and 3 in WebKit; see below |
+| **Complete browser run on `a5c360a`, 468 tests in Chromium, Firefox and WebKit** | **Finished: 461 passed, 7 failed.** All 156 passed in Chromium. The failures, 4 in Firefox and 3 in WebKit, are corrected; see below |
 | **Final standard run, Ruff, format and Pyright** | **Pending** |
 
-**The 7 failures are faults of the tests, not of the application.** All are in `test_voice_history.py`, about sorting and copying stored voice turns, which had only run in Chromium before.
+**The 7 failures were faults of four tests, and are corrected in `cde5234`.** All were in `test_voice_history.py`, about sorting and copying stored voice turns, which had only run in Chromium before. Afterwards, **these four tests passed in all three browsers,** 12 of 12. The complete run was not repeated, because nothing else changed for the browser.
 
-| Failures | Cause | Checked outside the tests, with the real script and stylesheet |
+| Failures | Cause | Correction |
 |---|---|---|
-| 6: three tests, in Firefox and WebKit | They grant clipboard permissions by names that only Chromium knows, and stop there. **What they test was therefore not tested in these browsers** | The copy button reports success in both |
-| 1: a refused copy, in Firefox | The test sets the focus from a script after a click. Firefox then does not count it as focus by keyboard, so the tooltip stays hidden | The tooltip appears with Tab and with the mouse in all three |
-
-The corrections of these tests are **open.**
+| 6: three tests, in Firefox and WebKit | They granted clipboard permissions by names that only Chromium knows | A simulated clipboard. The real one was tried separately: the copy button reported success in Firefox and WebKit |
+| 1: a refused copy, in Firefox | Focus set by a script after a click does not count as focus by keyboard there, so the tooltip stayed hidden | The test presses a key first |
 
 ### Until the merge
 
 1. Independent review of the two pending ranges, and corrections if needed.
-2. Correct the four tests, and run them again in the three browsers. A correction of the application needs its affected tests again.
+2. ~~The browser run and its corrections.~~ Done. A correction of the application needs its affected tests again.
 3. The final standard run: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`; also `uv run --group browser pyright -p tests/frontend`.
 4. A pull request to `main`. **Kenneth accepts the milestone and authorizes the merge.**
-
-**A small correction is open:** comments in `config/nexus.example.toml` and `core/config.py` say that the Donkey stays quiet, where it now plays the tone.
 
 ### After the merge
 
