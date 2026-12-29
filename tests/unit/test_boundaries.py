@@ -131,6 +131,31 @@ def test_what_was_said_reaches_two_places_only() -> None:
         assert found == users, module
 
 
+def test_pipelines_leave_all_answering_to_the_harness() -> None:
+    """So a skill or a model exists once, whatever channel a request came from."""
+    forbidden = (
+        "hic_svnt_nexus.skills",
+        "hic_svnt_nexus.inference.llm",
+        "hic_svnt_nexus.harness.router",
+        "hic_svnt_nexus.harness.skill",
+        "hic_svnt_nexus.harness.inference",
+        "hic_svnt_nexus.harness.generation",
+    )
+    for path in ("backend", "devices", "voice"):
+        modules = nexus_modules(path)
+        assert not any(module.startswith(forbidden) for module in modules), path
+
+
+def test_only_the_runtime_provides_engines() -> None:
+    users = {
+        str(file.relative_to(PACKAGE))
+        for file in PACKAGE.rglob("*.py")
+        if "hic_svnt_nexus.harness.engine" in imported_modules(file)
+    }
+    # The pipeline is given its engine, and needs only the type.
+    assert users == {"core/runtime.py", "voice/pipeline.py"}
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)

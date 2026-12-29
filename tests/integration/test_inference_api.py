@@ -71,7 +71,7 @@ class Nexus:
     def record_runs(self) -> list[RequestRecord]:
         """Collect records from now on, instead of logging them."""
         records: list[RequestRecord] = []
-        self.runtime.agent._observer = records.append
+        self.runtime.text_engine._observer = records.append
         return records
 
     @property

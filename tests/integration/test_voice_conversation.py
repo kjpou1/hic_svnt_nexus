@@ -83,7 +83,7 @@ async def home(
         )
         runtime = NexusRuntime(settings)
         if provider is not None:
-            engines = [runtime.agent] + ([runtime._voice._engine] if runtime._voice else [])
+            engines = [runtime.text_engine] + ([runtime._voice._engine] if runtime._voice else [])
             for engine in engines:
                 engine._provider = provider
         await runtime.start()
@@ -295,7 +295,7 @@ async def test_both_engines_share_everything_but_their_policy(
     async with home(monkeypatch, provider) as nexus:
         runtime = nexus.runtime
         assert runtime._voice is not None
-        text, voice = runtime.agent, runtime._voice._engine
+        text, voice = runtime.text_engine, runtime._voice._engine
         for shared in ("_router", "_skills", "_conversations", "_provider"):
             assert getattr(text, shared) is getattr(voice, shared)
         await nexus.say("Tell me a story")
@@ -322,7 +322,7 @@ async def test_browser_chat_works_during_a_voice_turn(monkeypatch: pytest.Monkey
         await asyncio.wait_for(nexus.speech.pause.entered.wait(), 3)
         conversation = nexus.runtime.conversations.create()
         request = RunRequest(conversation, ClientId("browser"), "What time is it?")
-        async with nexus.runtime.agent.open_run(request) as events:
+        async with nexus.runtime.text_engine.open_run(request) as events:
             [*_, last] = [event async for event in events]
         assert isinstance(last, RunCompleted) and not isinstance(last, RunFailed)
         nexus.speech.pause.open.set()

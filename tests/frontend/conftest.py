@@ -151,7 +151,7 @@ class Backend:
     def use_model(self, *script: InferenceEvent | InferenceError | Pause) -> ScriptedProvider:
         """Answer unmatched messages with ``script``, as if by a model."""
         provider = ScriptedProvider(InferenceStarted("local", "scripted"), *script)
-        self.runtime.agent = AgentEngine(
+        self.runtime.text_engine = AgentEngine(
             FirstWordRouter(), self._skills, self.runtime.conversations, provider=provider
         )
         return provider
@@ -225,7 +225,7 @@ async def backend() -> AsyncGenerator[Backend]:
                 slow,
             ]
         )
-        runtime.agent = AgentEngine(
+        runtime.text_engine = AgentEngine(
             FirstWordRouter(),
             skills,
             runtime.conversations,

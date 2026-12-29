@@ -71,7 +71,7 @@ class GatedSkill:
 
 def use_gated_skill(runtime: NexusRuntime) -> GatedSkill:
     skill = GatedSkill()
-    runtime.agent = AgentEngine(skill, SkillRegistry([skill]), runtime.conversations)
+    runtime.text_engine = AgentEngine(skill, SkillRegistry([skill]), runtime.conversations)
     return skill
 
 

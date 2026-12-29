@@ -115,7 +115,7 @@ class NexusRuntime:
             provider=provider,
             observer=self._observe,
         )
-        self.agent = create_engine(generation=_generation_policy(settings.inference))
+        self.text_engine = create_engine(generation=_generation_policy(settings.inference))
         self.device_history = DeviceHistory(device.id for device in settings.devices)
         # Off until somebody starts it.
         self.voice_trace = VoiceTrace()

@@ -44,7 +44,7 @@ async def open_run(
     """Own the conversation from before the response starts until it has ended."""
     request = RunRequest(ConversationId(conversation_id), _CLIENT, message.text)
     try:
-        async with runtime.agent.open_run(request) as events:
+        async with runtime.text_engine.open_run(request) as events:
             yield events
     except ConversationNotFoundError as err:
         raise HTTPException(404, str(err)) from err

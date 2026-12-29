@@ -480,7 +480,7 @@ async def test_script_and_route_yield_the_same_events(
 async def test_experiments_are_no_requests() -> None:
     async with running_nexus() as nexus:
         records: list[object] = []
-        nexus.runtime.agent._observer = records.append
+        nexus.runtime.text_engine._observer = records.append
         events_of(await nexus.client.post(PLAYBACK, json=SHORT))
         assert records == []
 
