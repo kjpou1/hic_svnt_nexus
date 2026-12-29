@@ -1,5 +1,6 @@
 import { ApiError, getSpeechExperiments, runExperiment } from "../shared/api.js";
 import { describe, setStatus, setText } from "../shared/dom.js";
+import { describeProbabilities } from "../shared/languages.js";
 import { stateOf } from "../overview/devices.js";
 import { validated } from "./events.js";
 import {
@@ -233,6 +234,7 @@ function renderTranscript(transcript) {
     ["Spoken", transcript.expected ?? (transcript.live ? "Not known to Nexus" : "Nothing")],
     ["Understood", transcript.text || "Nothing"],
     ["Language", transcript.language],
+    ...describeProbabilities(transcript.language_probabilities),
   ]);
 }
 
@@ -382,8 +384,10 @@ function setRunning(run) {
 /** What a person said is replaced by the number of its words. */
 function storable(event) {
   if (event.type !== "transcript" || !event.live) return event;
-  const { type, language, live } = event;
-  return { type, language, live, words: event.text.split(/\s+/).filter(Boolean).length };
+  // Named one by one, so that nothing else can be saved by accident.
+  const { type, language, live, language_probability, language_probabilities } = event;
+  const words = event.text.split(/\s+/).filter(Boolean).length;
+  return { type, language, live, language_probability, language_probabilities, words };
 }
 
 function save() {

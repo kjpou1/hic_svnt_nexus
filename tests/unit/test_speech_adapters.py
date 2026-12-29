@@ -63,8 +63,6 @@ async def test_recording_is_sent_as_wav() -> None:
 
 
 async def test_transcript() -> None:
-    data = answer(text=f"  {TRANSCRIPT}\n", language="it", all_language_probs=[["it", 0.9]])
-    assert await transcribe(data) == Transcript(TRANSCRIPT, "it")
     for probability in (0.5, 1, None):
         data = answer(text=TRANSCRIPT, language="it", language_probability=probability)
         assert await transcribe(data) == Transcript(TRANSCRIPT, "it", probability)
@@ -72,6 +70,53 @@ async def test_transcript() -> None:
     assert await transcribe(*(data[i : i + 1] for i in range(len(data)))) == Transcript(
         TRANSCRIPT, "it"
     )
+
+
+async def test_language_probabilities() -> None:
+    data = answer(all_language_probs=[["it", 0.9], ["en", 0.1], ["haw", 0]])
+    transcript = await transcribe(data)
+    assert transcript.language_probabilities == {"it": 0.9, "en": 0.1, "haw": 0}
+
+
+@pytest.mark.parametrize("pairs", [None, []])
+async def test_services_may_give_no_language_probabilities(
+    pairs: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    for data in (answer(), answer(all_language_probs=pairs)):
+        assert (await transcribe(data)).language_probabilities is None
+    assert "unusable" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "pairs",
+    [
+        "s3cret",
+        {"en": 0.9},
+        ["en", 0.9],
+        [["en"]],
+        [["en", 0.9, 1]],
+        [["s3cret", 0.9]],
+        [[1, 0.9]],
+        [["en", "0.9"]],
+        [["en", True]],
+        [["en", None]],
+        [["en", 1.1]],
+        [["en", -0.1]],
+        [["en", 0.4], ["en", 0.5]],
+        [["en", 0.9], ["it", 0.9]],
+        [[f"{a}{b}", 0.0] for a in "abcdefgh" for b in "abcdefghijklmnopqrstuvwxyz"],
+    ],
+    ids=range(15),
+)
+async def test_unusable_language_probabilities_do_not_cost_the_transcript(
+    pairs: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    data = answer(text=TRANSCRIPT, language_probability=0.9, all_language_probs=pairs)
+    transcript = await transcribe(data)
+    assert (transcript.text, transcript.language_probability) == (TRANSCRIPT, 0.9)
+    assert transcript.language_probabilities is None
+    assert "unusable" in caplog.text
+    assert "s3cret" not in caplog.text
 
 
 async def test_nothing_understood_is_a_result() -> None:

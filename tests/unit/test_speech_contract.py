@@ -77,6 +77,32 @@ def test_invalid_transcripts(text: str, language: str) -> None:
     assert SECRET not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "probabilities", [{}, {"EN": 0.5}, {"en": 1.5}, {"en": float("nan")}, {"en": 0.8, "it": 0.8}]
+)
+def test_invalid_language_probabilities(probabilities: dict[str, float]) -> None:
+    with pytest.raises(ValueError):
+        Transcript("words", "en", None, probabilities)
+
+
+def test_summary_of_languages() -> None:
+    assert Transcript("words", "en", 0.9).summarize_languages({"en"}) is None
+    probabilities = {
+        "nl": 0.01,
+        "en": 0.4,
+        "de": 0.3,
+        "fr": 0.15,
+        "pt": 0.1,
+        "la": 0.02,
+        "it": 0.01,
+    }
+    summary = Transcript("words", "en", 0.4, probabilities).summarize_languages({"it", "en", "es"})
+    assert summary is not None
+    assert list(summary.top) == ["en", "de", "fr", "pt", "la"]
+    # Also those that are improbable, or that the service does not know.
+    assert summary.configured == {"en": 0.4, "es": None, "it": 0.01}
+
+
 @pytest.mark.parametrize("size", [2, 960_000])
 def test_valid_recordings(size: int) -> None:
     check_recording(bytes(size))

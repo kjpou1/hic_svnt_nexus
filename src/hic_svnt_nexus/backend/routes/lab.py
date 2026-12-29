@@ -165,7 +165,7 @@ async def open_speech_experiment(
     if experiment == "recognition":
         sample = (await read_json_body(request, _RecognitionSettings)).sample
         if runtime.speech_to_text is not None:
-            events = speech.recognition(runtime.speech_to_text, sample)
+            events = speech.recognition(runtime.speech_to_text, sample, runtime.tuning.languages)
     elif experiment == "synthesis":
         sentence = (await read_json_body(request, _SynthesisSettings)).sentence
         if runtime.text_to_speech is not None:

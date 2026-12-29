@@ -334,16 +334,20 @@ async def test_live_transcript_is_shown_but_not_saved(view: LabPage, tmp_path: P
     await expect(view.start).to_be_enabled()
     began = STARTED | {"experiment": "live-recognition"}
     said = {"type": "transcript", "text": "secret words", "expected": None, "language": "en"}
-    await view.answer(began, said | {"live": True}, FINISHED)
+    probabilities = {"top": {"en": 0.61, "nl": 0.0002}, "configured": {"en": 0.61, "it": None}}
+    known = {"live": True, "language_probability": 0.61, "language_probabilities": probabilities}
+    await view.answer(began, said | known | {"words_of_a_person": "secret"}, FINISHED)
     await view.start.click()
     await expect(view.result).to_have_text("Passed")
     await expect(view.page.locator("#lab-transcript")).to_contain_text("secret words")
     await expect(view.page.locator("#lab-transcript")).to_contain_text("Not known to Nexus")
+    await expect(view.page.locator("#lab-transcript")).to_contain_text("English 61%, Dutch < 0.1%")
+    await expect(view.page.locator("#lab-transcript")).to_contain_text("Italian not reported")
     async with view.page.expect_download() as download:
         await view.page.get_by_role("button", name="Save result").click()
     await (await download.value).save_as(tmp_path / "result")
     lines = (tmp_path / "result").read_text().splitlines()
-    saved = {"type": "transcript", "language": "en", "live": True, "words": 2}
+    saved = {"type": "transcript", "language": "en", "words": 2} | known
     assert [json.loads(line) for line in lines] == [began, saved, FINISHED]
 
 

@@ -1,17 +1,8 @@
 // One voice turn, as the live trace and the history show it. Nothing is kept here.
 
 import { describe, setStatus } from "../shared/dom.js";
+import { describeProbabilities, languageName } from "../shared/languages.js";
 import { clockTime, duration, percent, shortId } from "./format.js";
-
-const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language" });
-
-function languageName(code) {
-  try {
-    return LANGUAGES.of(code);
-  } catch {
-    return code; // Whatever the service has sent.
-  }
-}
 
 export const OUTCOMES = {
   answered: ["Answered", "good"],
@@ -138,12 +129,15 @@ function describeStage(name, { record, texts }) {
     ];
   }
   if (name === "stt") {
-    if (texts.transcript === undefined) return [];
+    const probabilities = describeProbabilities(record.language_probabilities).map(
+      ([label, text]) => `${label}: ${text}`,
+    );
+    if (texts.transcript === undefined) return probabilities;
     const sure =
       record.language_probability === null
         ? "confidence not reported"
         : `${percent(record.language_probability)} sure, ${percent(record.min_language_probability)} needed`;
-    return [`Understood: ${quoted(texts.transcript)}`, `${languageName(texts.detected_language)}, ${sure}`];
+    return [`Understood: ${quoted(texts.transcript)}`, `${languageName(texts.detected_language)}, ${sure}`, ...probabilities];
   }
   if (name === "run") {
     const route = record.skill

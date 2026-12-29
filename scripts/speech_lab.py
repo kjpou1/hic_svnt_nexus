@@ -100,7 +100,10 @@ def main() -> None:
             if arguments.experiment == "recognition":
                 if stt is None:
                     parser.error("[voice.stt] is not configured")
-                return await run(lambda: lab.recognition(stt, arguments.choice), arguments.repeat)
+                languages = settings.voice.languages
+                return await run(
+                    lambda: lab.recognition(stt, arguments.choice, languages), arguments.repeat
+                )
             if tts is None:
                 parser.error("[voice.tts] is not configured")
             return await run(lambda: lab.synthesis(tts, arguments.choice, keep), arguments.repeat)

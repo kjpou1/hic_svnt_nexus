@@ -10,7 +10,7 @@ import re
 import time
 import unicodedata
 import wave
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import aclosing
 from pathlib import Path
 from typing import Literal
@@ -117,10 +117,18 @@ def language_of(name: Sentence | Sample) -> str:
     return name.split("-", maxsplit=1)[0]
 
 
-def recognition(stt: SpeechToText, sample: Sample) -> AsyncGenerator[ExperimentEvent]:
-    """Transcribe a sample, and compare the result with what was spoken."""
+def recognition(
+    stt: SpeechToText, sample: Sample, languages: Iterable[str] = ()
+) -> AsyncGenerator[ExperimentEvent]:
+    """Transcribe a sample, and compare the result with what was spoken.
+
+    ``languages`` are the configured ones, whose probabilities are always reported.
+    """
     return report(
-        "recognition", {"sample": sample}, _recognition(stt, sample), began=time.monotonic()
+        "recognition",
+        {"sample": sample},
+        _recognition(stt, sample, languages),
+        began=time.monotonic(),
     )
 
 
@@ -136,7 +144,9 @@ def synthesis(
     )
 
 
-async def _recognition(stt: SpeechToText, sample: Sample) -> AsyncGenerator[StepEvent]:
+async def _recognition(
+    stt: SpeechToText, sample: Sample, languages: Iterable[str]
+) -> AsyncGenerator[StepEvent]:
     pcm = read_sample(sample)
     yield measured("audio", len(pcm) / SPEECH_FORMAT.bytes_per_second)
     began = time.monotonic()
@@ -146,7 +156,13 @@ async def _recognition(stt: SpeechToText, sample: Sample) -> AsyncGenerator[Step
         raise ExperimentError(err.code) from err
     yield measured("completed_after", time.monotonic() - began)
     expected = SAMPLES[sample]
-    yield TranscriptSeen(transcript.text, expected, transcript.language)
+    yield TranscriptSeen(
+        transcript.text,
+        expected,
+        transcript.language,
+        language_probability=transcript.language_probability,
+        language_probabilities=transcript.summarize_languages(languages),
+    )
     if expected is None:
         return  # Whatever was understood is a finding, and not a failure.
     yield Measurement("words", len(_words(expected)), "")

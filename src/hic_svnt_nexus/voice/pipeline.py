@@ -42,6 +42,7 @@ from hic_svnt_nexus.voice.models import (
     VoiceTurnRecord,
 )
 from hic_svnt_nexus.voice.speech import (
+    LanguageProbabilities,
     SpeechError,
     SpeechToText,
     TextToSpeech,
@@ -127,6 +128,7 @@ class _Turn:
         self.tuning: VoiceTuning | None = None
         self.language: str | None = None
         self.language_probability: float | None = None
+        self.language_probabilities: LanguageProbabilities | None = None
         self.heard: Heard | None = None
         self.reply_seconds: float | None = None
         self.reply_characters: int | None = None
@@ -216,6 +218,7 @@ class _Turn:
             settings=self.tuning.values if self.tuning else None,
             language=self.language,
             language_probability=self.language_probability,
+            language_probabilities=self.language_probabilities,
             min_language_probability=(
                 self.tuning.min_language_probability if self.tuning else None
             ),
@@ -571,6 +574,7 @@ def _check_transcript(turn: _Turn, transcript: Transcript, tuning: VoiceTuning) 
     known = transcript.language in tuning.languages
     turn.language = transcript.language if known else "other"
     turn.language_probability = probability = transcript.language_probability
+    turn.language_probabilities = transcript.summarize_languages(tuning.languages)
     if not transcript.text:
         raise _NothingToAnswer("no_words", "not_understood", audible=False)
     # Whisper invents words for sounds without speech, but unsure of their language. The

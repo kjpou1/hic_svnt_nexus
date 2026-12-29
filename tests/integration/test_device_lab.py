@@ -563,6 +563,7 @@ async def test_live_recognition_sends_only_speech(caplog: pytest.LogCaptureFixtu
     caplog.set_level(logging.DEBUG)
     stt = ScriptedSpeech()
     stt.understood = "secret words"
+    stt.language_probabilities = {"en": 0.6, "nl": 0.3}
     async with running_satellite() as satellite:
         satellite.plays = True
         events = await conduct(satellite, recognizing(stt), Speaker(satellite))
@@ -570,6 +571,8 @@ async def test_live_recognition_sends_only_speech(caplog: pytest.LogCaptureFixtu
         assert b"\x01\x10" * 6400 in recording
         [transcript] = [event for event in events if isinstance(event, TranscriptSeen)]
         assert (transcript.text, transcript.live) == ("secret words", True)
+        assert transcript.language_probabilities is not None
+        assert transcript.language_probabilities.top == {"en": 0.6, "nl": 0.3}
         assert "secret" not in repr(events) + caplog.text
 
         # Whisper would invent a sentence, so it is not asked.

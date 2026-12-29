@@ -31,6 +31,7 @@ from hic_svnt_nexus.observability.diagnostics import (
 from hic_svnt_nexus.observability.turn_history import MAX_LISTED, TurnFilter
 from hic_svnt_nexus.voice.content import TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
+from hic_svnt_nexus.voice.speech import LanguageProbabilities
 
 WORDS = "synthetic secret words"
 START = datetime(2026, 12, 28, 7, 30, tzinfo=UTC)
@@ -557,6 +558,23 @@ async def test_one_turn_with_its_events(tmp_path: Path) -> None:
         await diagnostics.store.clear()
         assert await diagnostics.store.find(RECORD.turn_id) is None
         assert (await diagnostics.store.search(TurnFilter())).turns == ()
+
+
+async def test_language_probabilities_are_stored(tmp_path: Path) -> None:
+    probabilities = LanguageProbabilities({"nl": 0.5, "en": 0.4}, {"en": 0.4, "it": None})
+    async with running(tmp_path) as diagnostics:
+        diagnostics.add(turn_id="1" * 32)
+        diagnostics.add(language_probabilities=probabilities)
+        found = await diagnostics.store.find(RECORD.turn_id)
+        assert found is not None
+        assert found.turn.record.language_probabilities == probabilities
+        # Older records do not have the field at all.
+        await diagnostics.store.settle()
+        [file] = diagnostics.folder.iterdir()
+        file.write_text(file.read_text().replace('"language_probabilities": null, ', ""))
+        older = await diagnostics.store.find("1" * 32)
+        assert older is not None
+        assert older.turn.record.language_probabilities is None
 
 
 async def test_expired_turns_are_not_shown_although_their_file_remains(tmp_path: Path) -> None:

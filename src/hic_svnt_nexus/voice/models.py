@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Literal
 
 from hic_svnt_nexus.voice.endpointing import EndReason
+from hic_svnt_nexus.voice.speech import LanguageProbabilities
 
 # The last one is the sound for a failure, instead of a reply.
 StageName = Literal["listening", "stt", "run", "tts", "playback", "tone"]
@@ -71,6 +72,8 @@ class VoiceTurnRecord:
     # A configured one, or "other".
     language: str | None = None
     language_probability: float | None = None
+    # For comparing rules later. No rule uses it, and the log does not show it.
+    language_probabilities: LanguageProbabilities | None = None
     # What was needed to be accepted.
     min_language_probability: float | None = None
     # What answered, or was asked. None of both if nothing could.

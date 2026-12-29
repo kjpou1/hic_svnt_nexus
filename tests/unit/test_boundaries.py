@@ -92,7 +92,11 @@ def test_listening_knows_neither_detectors_nor_devices() -> None:
 
 
 def test_pipeline_knows_contracts_and_no_adapters() -> None:
-    assert nexus_modules("voice/models.py") == {"hic_svnt_nexus.voice.endpointing"}
+    # The latter only for probabilities of languages, which are codes and numbers.
+    assert nexus_modules("voice/models.py") == {
+        "hic_svnt_nexus.voice.endpointing",
+        "hic_svnt_nexus.voice.speech",
+    }
     allowed = (
         "hic_svnt_nexus.voice.",
         "hic_svnt_nexus.harness.",

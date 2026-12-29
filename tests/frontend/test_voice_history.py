@@ -25,6 +25,7 @@ from hic_svnt_nexus.observability import diagnostics as module
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
 from hic_svnt_nexus.voice.content import TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
+from hic_svnt_nexus.voice.speech import LanguageProbabilities
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -329,11 +330,21 @@ async def test_one_turn_is_copied_as_text_json_and_csv(view: HistoryPage) -> Non
     stages = (StageRecord("run", 1, 0.1), StageRecord("tts", 1.1, 0.25, "failed"))
     failure: dict[str, Any] = {"failed_stage": "tts", "failure": "timeout", "stages": stages}
     texts: tuple[TextName, ...] = ("transcript", "detected_language", "submitted", "reply")
+    failure["language_probabilities"] = LanguageProbabilities(
+        {"nl": 0.561, "en": 0.4, "de": 0.0004}, {"en": 0.4, "it": None}
+    )
+    failure["stages"] = (StageRecord("stt", 0.5, 0.5), *stages)
     turn = record(1, settings=SLOW, wake_word='=1+"a",b', **({"outcome": "failed"} | failure))
     await view.add(turn, texts=texts)
     await view.refresh()
     await view.turns.first.locator("summary").click()
     await expect(view.turns.first).to_contain_text("Text and JSON contain what was said")
+    languages = (
+        "Most probable: Dutch 56.1%, English 40%, German < 0.1%",
+        "Configured: English 40%, Italian not reported",
+    )
+    for line in languages:
+        await expect(view.turns.first).to_contain_text(line)
 
     text = await copied(view, "Copy as text, with what was said", "Copied as text")
     for part in (
@@ -346,6 +357,7 @@ async def test_one_turn_is_copied_as_text_json_and_csv(view: HistoryPage) -> Non
         "Device sent “played”",
         "End of request after: 0.8",
         "speech seconds: 1.6",
+        *languages,
     ):
         assert part in text
 
@@ -363,6 +375,11 @@ async def test_one_turn_is_copied_as_text_json_and_csv(view: HistoryPage) -> Non
     assert (row["tts_stage_outcome"], row["tts_stage_seconds"]) == ("failed", "0.25")
     assert (row["playback_stage_outcome"], row["playback_stage_seconds"]) == ("not_reached", "")
     assert (row["setting_end_silence"], row["setting_languages"]) == ("0.8", "en")
+    assert "[object" not in text + table
+    assert (row["top_language_1"], row["top_language_1_probability"]) == ("nl", "0.561")
+    assert (row["top_language_4"], row["top_language_4_probability"]) == ("", "")
+    assert row["configured_language_en_probability"] == "0.4"
+    assert row["configured_language_it_probability"] == ""
     # Quoted, and no formula for a spreadsheet.
     assert row["wake_word"] == '\'=1+"a",b'
     # The feedback is brief.

@@ -255,6 +255,29 @@ async def test_invented_words_are_not_answered(probability: float, answered: boo
     assert len(provider.requests) == answered
 
 
+async def test_language_probabilities_are_recorded_and_decide_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Also of a rejected turn, which needs the evidence most."""
+    async with serving(Voice()) as voice:
+        voice.stt.language_probabilities = {"nl": 0.5, "en": 0.45, "it": 0.05}
+        for probability, outcome in (
+            (0.84, "not_understood"),
+            (0.85, "answered"),
+            (None, "answered"),
+        ):
+            voice.stt.language_probability = probability
+            await voice.ask()
+            found = voice.last.language_probabilities
+            assert voice.last.outcome == outcome
+            assert found is not None
+            assert found.top == {"nl": 0.5, "en": 0.45, "it": 0.05}
+            assert found.configured == {"en": 0.45, "es": None, "it": 0.05}
+        voice.stt.language_probabilities = None
+        await voice.ask()
+        assert (voice.last.outcome, voice.last.language_probabilities) == ("answered", None)
+
+
 async def test_uncertain_language_is_audible_if_speech_went_on() -> None:
     """After the lead-in, it was hardly the wake sound, so somebody waits for an answer."""
     async with serving(Voice()) as voice:

@@ -14,7 +14,7 @@ const offset = (seconds) => `${seconds < 0 ? "-" : "+"}${Math.abs(seconds).toFix
 const readable = (name) => name.replaceAll("_", " ");
 /** What is one value, and so fits a column or a line. */
 const measurements = (record) =>
-  Object.entries(record).filter(([name]) => !["stages", "settings", "type"].includes(name));
+  Object.entries(record).filter(([name]) => !["stages", "settings", "language_probabilities", "type"].includes(name));
 
 /** The complete turn as plain text, WITH what was said. */
 export function turnAsText({ turn, events }) {
@@ -74,10 +74,27 @@ export const turnsAsJsonLines = (turns) =>
 
 // CSV for tables, never with what was said: a record of a turn has no such text.
 
+const TOP_LANGUAGES = 5;
+
+function flattenLanguages(probabilities) {
+  const top = Object.entries(probabilities?.top ?? {});
+  return [
+    ...Array.from({ length: TOP_LANGUAGES }, (_, i) => [
+      [`top_language_${i + 1}`, top[i]?.[0]],
+      [`top_language_${i + 1}_probability`, top[i]?.[1]],
+    ]).flat(),
+    ...Object.entries(probabilities?.configured ?? {}).map(([code, value]) => [
+      `configured_language_${code}_probability`,
+      value,
+    ]),
+  ];
+}
+
 function flatten({ record, configuration, values }) {
   const stages = new Map(record.stages.map((stage) => [stage.name, stage]));
   return Object.fromEntries([
     ...measurements(record),
+    ...flattenLanguages(record.language_probabilities),
     ...Object.keys(STAGES).flatMap((name) => {
       const stage = stages.get(name);
       return [

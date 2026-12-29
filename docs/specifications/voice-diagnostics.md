@@ -219,6 +219,15 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 - **The list has nothing that was said.** That is loaded when a turn is opened, and forgotten when it is closed, or when the page is left or hidden.
 - The page asks for the state every 5 s, and reads the list again only if it may have changed: after a new turn, a deletion or a change of the retention, and when the first turn in it expires. So an expired turn disappears within about 5 s, also if it is open and its file still exists.
 
+### Probabilities of languages
+
+Added at Kenneth's request, to collect evidence before the rule for accepting a transcript is changed. **No rule uses them.** Whisper gives a probability for each of about 100 languages (`all_language_probs`).
+
+- **Kept are the five most probable languages and all configured ones,** also in the Live Voice Trace, in each copy and in recognition results of the Lab. `not reported` means that the service did not name a configured language.
+- **They are checked:** at most 200 pairs, each with a code of two or three letters and a number from 0 to 1, no code twice, and a sum of 1 at most (with 1 % for rounding). Invalid ones are ignored with a warning in the log, which shows no value. The transcript stays, because they only explain it.
+- **A service may give none.** Then nothing is shown, and the columns for the most probable languages are empty. Turns that were stored before have none either.
+- They are in the record of the turn and not among its texts, because codes and numbers cannot hold words. The log does not show them. Step D has to decide whether the standard records get them.
+
 ### Copying turns
 
 Added at Kenneth's request, for analysis in other programs. Buttons copy to the clipboard; there is no file, no destination and nothing automatic.

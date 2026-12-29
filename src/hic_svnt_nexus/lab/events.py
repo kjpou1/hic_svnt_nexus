@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from hic_svnt_nexus.devices.base import LoanEnd
-from hic_svnt_nexus.voice.speech import SpeechErrorCode
+from hic_svnt_nexus.voice.speech import LanguageProbabilities, SpeechErrorCode
 
 type Action = Literal["say_wake_word", "listen"]
 
@@ -65,6 +65,9 @@ class TranscriptSeen:
     expected: str | None = field(repr=False)
     language: str
     live: bool = False
+    # How sure the service was; ``None`` if it does not say.
+    language_probability: float | None = None
+    language_probabilities: LanguageProbabilities | None = None
     type: Literal["transcript"] = "transcript"
 
 

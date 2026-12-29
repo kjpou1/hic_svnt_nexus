@@ -176,7 +176,7 @@ def live_recognition(
     The caller has to make sure that speech of a person may be sent to the service.
     """
     steps = _Steps(device)
-    events = _live_recognition(steps, _create_detector(tuning), tuning.limits, stt)
+    events = _live_recognition(steps, _create_detector(tuning), tuning, stt)
     return _report("live-recognition", steps, tuning.describe(), events)
 
 
@@ -307,12 +307,12 @@ async def _listening(
 
 
 async def _live_recognition(
-    steps: _Steps, detector: VoiceActivityDetector, limits: ListeningLimits, stt: SpeechToText
+    steps: _Steps, detector: VoiceActivityDetector, tuning: VoiceTuning, stt: SpeechToText
 ) -> AsyncGenerator[StepEvent]:
     await steps.device.ready()
     yield steps.action("say_wake_word")
     request = await steps.next_request(_PERSON_TIMEOUT, "no_wake_word")
-    heard, decided_after = await _hear(request, detector, limits)
+    heard, decided_after = await _hear(request, detector, tuning.limits)
     if heard.reason == "no_speech":
         # As in a conversation: the service would invent some words.
         await request.end_quietly()
@@ -330,7 +330,14 @@ async def _live_recognition(
     for event in _describe_listening(steps, heard, decided_after):
         yield event
     yield measured("completed_after", elapsed)
-    yield TranscriptSeen(transcript.text, None, transcript.language, live=True)
+    yield TranscriptSeen(
+        transcript.text,
+        None,
+        transcript.language,
+        True,
+        transcript.language_probability,
+        transcript.summarize_languages(tuning.languages),
+    )
 
 
 async def _hear(

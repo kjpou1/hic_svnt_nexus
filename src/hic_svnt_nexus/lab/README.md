@@ -104,7 +104,7 @@ Needs a speech detector: `uv sync --extra vad-webrtc`, together with all other e
     detector = "webrtc"
 
 - **`listening`** sends nothing to a service. It shows that somebody speaks, and not what is said. To find out whether a request begins with the wake word, compare the wake word alone with a request after a pause.
-- **`live-recognition`** sends what a person says to the STT service. Nexus refuses it with `voice_not_enabled` unless `voice.enabled` is true, **which may be set only after the privacy gate was confirmed.** The transcript is shown on the open page only. *Save result* replaces it by the number of its words, and the script does not offer the experiment, because its output is easily written to a file.
+- **`live-recognition`** sends what a person says to the STT service. Nexus refuses it with `voice_not_enabled` unless `voice.enabled` is true, **which may be set only after the privacy gate was confirmed.** The transcript is shown on the open page only. *Save result* replaces it by the number of its words, keeps the language and the probabilities of languages, and the script does not offer the experiment, because its output is easily written to a file.
 
 ### Speech services
 
@@ -144,7 +144,7 @@ Then use *Recognition* and *Synthesis* on the page, or the script, **which works
 | `recovery` | Is the device usable after a connection lost during a sound? | Duration of the boundary, acknowledgements during it, result of the next sound | No |
 | `listening` | Does Nexus notice when speech begins and ends? | Audio older than the request; begin, end and length of the speech in the audio; time until the end was decided; share taken for speech; why listening ended | Once |
 | `live-recognition` | What does the STT service understand of a person? | The same, and the transcript, its language and time | Once |
-| `recognition` | What does the STT service understand, and how fast? | Time, length of the recording, word errors; the transcript beside what was spoken; the detected language as a check | No device |
+| `recognition` | What does the STT service understand, and how fast? | Time, length of the recording, word errors; the transcript beside what was spoken; the detected language as a check; the five most probable languages and all configured ones, if the service gives probabilities | No device |
 | `synthesis` | Does the TTS service produce a valid reply, and how fast? | Time to the first audio and to the end, length, characters for each second of computing, peak | No device |
 
 **Results:** `passed`; `failed`, if a check did not pass; or `error` with a code, if the experiment could not be completed. Without `experiment_finished`, the result is unknown.

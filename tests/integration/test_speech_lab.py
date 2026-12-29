@@ -7,7 +7,7 @@ import logging
 import socket
 import sys
 import wave
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from typing import Any, get_args
@@ -42,6 +42,7 @@ from hic_svnt_nexus.lab.events import (
 from hic_svnt_nexus.lab.report import ExperimentError
 from hic_svnt_nexus.voice.speech import (
     MAX_REPLY_CHARACTERS,
+    LanguageProbabilities,
     Speech,
     SpeechErrorCode,
     check_reply,
@@ -156,6 +157,19 @@ async def test_recognition_compares_with_what_was_spoken() -> None:
     values = measured(events)
     assert (values["audio"], values["words"], values["word_errors"]) == (1.5, 6, 1)
     assert 0 <= values["completed_after"] < 1
+
+
+async def test_recognition_reports_how_probable_languages_are() -> None:
+    write_sample("it-short")
+    service = ScriptedSpeech()
+    service.language, service.language_probability = "it", 0.7
+    service.language_probabilities = {"it": 0.7, "es": 0.2}
+    events = await collect(lab.recognition(service, "it-short", ("en", "it")))
+    [seen] = [event for event in events if isinstance(event, TranscriptSeen)]
+    assert seen.language_probability == 0.7
+    assert seen.language_probabilities == LanguageProbabilities(
+        {"it": 0.7, "es": 0.2}, {"en": None, "it": 0.7}
+    )
 
 
 async def test_recognition_fails_with_the_wrong_language() -> None:
@@ -378,8 +392,10 @@ async def test_browser_that_stops_reading_does_not_keep_the_service_busy(
 ) -> None:
     """Results are reported only after the exchange, so the place is free meanwhile."""
 
-    async def flooded(stt: Any, sample: lab.Sample) -> AsyncGenerator[ExperimentEvent]:
-        async with aclosing(recognition(stt, sample)) as events:
+    async def flooded(
+        stt: Any, sample: lab.Sample, languages: Iterable[str]
+    ) -> AsyncGenerator[ExperimentEvent]:
+        async with aclosing(recognition(stt, sample, languages)) as events:
             async for event in events:
                 yield event
                 if isinstance(event, TranscriptSeen):

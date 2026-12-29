@@ -2,6 +2,15 @@ const isObject = (value) => typeof value === "object" && value !== null;
 const isText = (value) => typeof value === "string" && value !== "";
 const isNumber = Number.isFinite;
 
+const isOptional = (value) => value === null || isNumber(value);
+/** Services may give none. */
+const isDistribution = (value) =>
+  value === null ||
+  (isObject(value) &&
+    [value.top, value.configured].every(
+      (part) => isObject(part) && Object.values(part).every(isOptional),
+    ));
+
 const OUTCOMES = ["passed", "failed", "error"];
 
 // What the page relies on. Other event types are kept for the saved result.
@@ -16,7 +25,8 @@ const VALID = {
   transcript: (event) =>
     typeof event.text === "string" &&
     (event.expected === null || isText(event.expected)) &&
-    isText(event.language),
+    isText(event.language) &&
+    isDistribution(event.language_probabilities ?? null),
   measurement: (event) => isText(event.name) && isNumber(event.value),
   check: (event) => isText(event.name) && typeof event.passed === "boolean",
   experiment_finished: (event) =>

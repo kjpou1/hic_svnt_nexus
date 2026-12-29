@@ -20,6 +20,7 @@ class ScriptedSpeech:
         self.understood = "nothing"
         self.language = "en"
         self.language_probability: float | None = None
+        self.language_probabilities: dict[str, float] | None = None
         self.pieces = [TONE, TONE]
         self.error: SpeechErrorCode | None = None
         self.pause: Pause | None = None
@@ -41,7 +42,12 @@ class ScriptedSpeech:
             await self._work()
         finally:
             self.active -= 1
-        return Transcript(self.understood, self.language, self.language_probability)
+        return Transcript(
+            self.understood,
+            self.language,
+            self.language_probability,
+            self.language_probabilities,
+        )
 
     @property
     def audio_format(self) -> AudioFormat:

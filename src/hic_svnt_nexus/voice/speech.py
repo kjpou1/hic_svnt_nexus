@@ -1,7 +1,7 @@
 """Contracts for speech recognition and synthesis, independent of services."""
 
 import re
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, get_args
@@ -14,6 +14,11 @@ MAX_RECORDING_SECONDS = 30.0
 MAX_REPLY_CHARACTERS = 1000
 MAX_TRANSCRIPT_CHARACTERS = 4000
 MIN_REPLY_SECONDS = 0.1
+# Whisper knows about 100.
+MAX_LANGUAGES = 200
+TOP_LANGUAGES = 5
+# For rounding, because the probabilities of all languages together are 1.
+_MAX_SUM = 1.01
 
 _MAX_RECORDING_BYTES = int(MAX_RECORDING_SECONDS * SPEECH_FORMAT.bytes_per_second)
 _LANGUAGE = re.compile(r"[a-z]{2,3}")
@@ -36,6 +41,16 @@ class SpeechError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class LanguageProbabilities:
+    """The part of a distribution that is worth keeping. Evidence only: it decides nothing."""
+
+    # The most probable ones of all languages, highest first.
+    top: Mapping[str, float]
+    # Each configured one, by its code. ``None`` if the service did not name it.
+    configured: Mapping[str, float | None]
+
+
+@dataclass(frozen=True, slots=True)
 class Transcript:
     """What a service understood. ``ValueError`` if it breaks the rules for one."""
 
@@ -46,8 +61,12 @@ class Transcript:
     # How sure the service is of the language, from 0 to 1. ``None`` if it does not say.
     # Low values mean that there was probably no speech, whatever the text says.
     language_probability: float | None = None
+    # The same for all languages that the service has considered, or ``None``.
+    language_probabilities: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
+        if self.language_probabilities is not None:
+            check_language_probabilities(self.language_probabilities)
         if self.language_probability is not None and not 0 <= self.language_probability <= 1:
             raise ValueError("a probability is a number from 0 to 1")
         if len(self.text) > MAX_TRANSCRIPT_CHARACTERS:
@@ -55,6 +74,16 @@ class Transcript:
         if _SURROGATES.search(self.text):
             raise ValueError("the transcript is not valid text")
         _check_language(self.language)
+
+    def summarize_languages(self, configured: Iterable[str]) -> LanguageProbabilities | None:
+        """Return the most probable and the ``configured`` languages, if there are any."""
+        known = self.language_probabilities
+        if known is None:
+            return None
+        ranked = sorted(known.items(), key=lambda item: (-item[1], item[0]))
+        return LanguageProbabilities(
+            dict(ranked[:TOP_LANGUAGES]), {code: known.get(code) for code in sorted(configured)}
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +162,18 @@ def check_reply(text: str, language: str) -> None:
     if _SURROGATES.search(text):
         raise ValueError("a reply must be valid text")
     _check_language(language)
+
+
+def check_language_probabilities(probabilities: Mapping[str, float]) -> None:
+    """Raise ``ValueError``, without any value, unless this can be a distribution."""
+    if not 0 < len(probabilities) <= MAX_LANGUAGES:
+        raise ValueError(f"a distribution has 1 to {MAX_LANGUAGES} languages")
+    for language, probability in probabilities.items():
+        _check_language(language)
+        if not 0 <= probability <= 1:  # Also refuses NaN.
+            raise ValueError("a probability is a number from 0 to 1")
+    if sum(probabilities.values()) > _MAX_SUM:
+        raise ValueError("the probabilities of all languages together are 1 at most")
 
 
 def _check_language(language: str) -> None:
