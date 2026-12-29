@@ -638,7 +638,7 @@ This concerns the detectors only. Nexus on the Raspberry Pi with Whisper, TTS an
 | `tests/fixtures/` | Simulated playback and services |
 | **`harness/`** | **None.** `tests/unit/test_boundaries.py` keeps its rules, and `voice/` may import the harness, never the reverse |
 
-Once this document is accepted, the decisions of sections 3, 4, 5 and 7 are recorded in an ADR.
+The decisions of sections 3, 4, 5 and 7, and those that followed, are recorded in [ADR 0009](../adr/0009-voice-integration.md).
 
 ## 13. Known limitations
 

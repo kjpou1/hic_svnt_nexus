@@ -143,7 +143,7 @@ The first request after a start may be slow or fail with the tone, because the m
 | [Execution flow](../learning/nexus-execution-flow.md) and [architecture](../architecture.md) | **Accepted by Kenneth on 2026-12-29** |
 | [EXP-014](../learning/experiments/EXP-014-Household-Languages.md) | **Complete,** with the confirmed speakers |
 | [From experiments to engineering decisions](../learning/milestone-04-engineering-findings.md) | Written: seven findings with evidence, decision, code, validation and limits |
-| ADR about speech synthesis, speech detection, the second engine and playback | **Missing.** The [specification](milestone-04-voice.md#12-components) promises it |
+| [ADR 0009](../adr/0009-voice-integration.md), voice integration | Written, awaits its review |
 | README | Corrected |
 | Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone; an older reference voice) and the same comment in `core/config.py`, status lines of the specifications, and the diagram in the diagnostics specification that shows standard records as built | Open |
 | [Study record](../learning/agent-harness-engineering.md) of agent harness engineering, which replaces the study progress document | Initial version written; expanded after the merge |

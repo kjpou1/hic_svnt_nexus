@@ -1,6 +1,6 @@
 # Architecture
 
-How a request travels through Nexus, and which part owns what. It describes what is built; proposals are marked as such. Details are in the [specifications](specifications/) and [decision records](adr/). For a walkthrough of the source code, step by step, see [Nexus execution flow](learning/nexus-execution-flow.md).
+How a request travels through Nexus, and which part owns what. It describes what is built; proposals are marked as such. Details are in the [specifications](specifications/) and [decision records](adr/). For a walkthrough of the source code, step by step, see [Nexus execution flow](learning/nexus-execution-flow.md). Why voice was integrated this way is in [ADR 0009](adr/0009-voice-integration.md).
 
 ## Two pipelines, one harness
 
