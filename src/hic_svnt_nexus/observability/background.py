@@ -21,7 +21,8 @@ class BackgroundWriter[T]:
     must not keep Nexus from ending. Items that do not fit into the queue, or cannot be
     written, are lost, counted and mentioned in the log, by ``subject`` and never by
     content. If ``write`` returns ``False``, it wrote nothing, which proves neither that the
-    storage works nor that it fails. ``idle`` is called in the thread if nothing has arrived for a while.
+    storage works nor that it fails. ``idle`` is called in the thread if nothing has arrived for a while,
+    and should handle its own failures; others are only logged.
     """
 
     def __init__(
@@ -147,8 +148,12 @@ class BackgroundWriter[T]:
                 item = items.get(timeout=self._idle_seconds)
             except queue.Empty:
                 if self._idle is not None:
-                    with contextlib.suppress(Exception):  # Tried again before the next item.
+                    try:
                         self._idle()
+                    except Exception as error:  # noqa: BLE001 -- the thread must survive
+                        _LOGGER.error(
+                            "Maintaining %s failed: %s", self._subject, describe_error(error)
+                        )
                 continue
             if item is None:
                 break

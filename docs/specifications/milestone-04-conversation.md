@@ -309,7 +309,7 @@ Not included, as decided: a new routing framework, and another complete benchmar
 | **2** | Pipeline, second engine, shutdown, `voice_turn` in the log. English only, `harness/` unchanged | **"What time is it?"**, once the gate is confirmed |
 | **3** | [The language of a turn](#the-language-of-a-turn): the four fields, phrases and texts in Italian and Spanish | The three languages, and switching between them |
 | **4a** | Reasons and stage outcomes, failure tone, Live Voice Trace, device event history | Real conversations, explained by the trace |
-| **4b** | `speaking`, record in the file, *Voice turns* in Activity | The remaining physical criteria |
+| **4b** | *Voice turns* in Activity, from the [persistent diagnostics](voice-diagnostics.md#8-activity) (done); `speaking`, record in the file | The remaining physical criteria |
 
 One independent review, after commit 4b. While working, only affected tests run; the full suite runs once before each push.
 

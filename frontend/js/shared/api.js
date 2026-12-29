@@ -21,8 +21,8 @@ async function request(path, options) {
   return response;
 }
 
-async function getJson(path, signals = []) {
-  const signal = AbortSignal.any([...signals, AbortSignal.timeout(TIMEOUT_MS)]);
+async function getJson(path, signals = [], timeout = TIMEOUT_MS) {
+  const signal = AbortSignal.any([...signals, AbortSignal.timeout(timeout)]);
   const response = await request(path, { signal });
   return response.json();
 }
@@ -42,6 +42,14 @@ export const getVoiceTrace = () => getJson("/api/voice/trace");
 
 /** Whether voice turns are stored on the disk, and how much there is. */
 export const getDiagnostics = () => getJson("/api/voice/diagnostics");
+
+/** Stored voice turns without what was said; `filters` are the parameters of the API. */
+export const getStoredTurns = (filters) =>
+  // Nexus may have to read all of them from a slow disk.
+  getJson(`/api/voice/turns?${new URLSearchParams(filters)}`, [], TIMEOUT_MS * 3);
+
+/** One stored turn. It holds what was said, so do not keep it. */
+export const getStoredTurn = (id) => getJson(`/api/voice/turns/${id}`, [], TIMEOUT_MS * 3);
 
 export async function clearDiagnostics() {
   // Nexus waits for its disk for up to 10 s.

@@ -18,6 +18,7 @@
     <script type="module" src="js/chat/chat.js"></script>
     <script type="module" src="js/activity/activity.js"></script>
     <script type="module" src="js/activity/voice.js"></script>
+    <script type="module" src="js/activity/history.js"></script>
     <script type="module" src="js/lab/lab.js"></script>
     <script type="module" src="js/settings/settings.js"></script>
   </head>
@@ -142,13 +143,65 @@
           </div>
           <p class="note">Shows each voice turn, with what was said and answered. It is kept in memory only, for the latest 20 turns and 30 minutes at most. Stopping deletes it.</p>
           <p id="voice-problem" class="error" role="alert" hidden></p>
-          <p id="voice-stored" class="notice waiting" role="status" hidden><span></span> <a href="#settings">Settings</a></p>
           <p id="voice-hint" role="status"></p>
-          <div id="voice-turns"></div>
+          <div id="voice-turns" class="voice-turns"></div>
           <details id="voice-events-section">
             <summary>Device events</summary>
             <ul id="voice-events" tabindex="0" aria-label="Device events"></ul>
           </details>
+        </section>
+
+        <section id="voice-history" class="panel voice-trace" aria-labelledby="history-heading">
+          <div class="voice-heading">
+            <h2 id="history-heading">Voice turns</h2>
+            <p id="history-count" class="note" role="status"></p>
+          </div>
+          <p id="voice-stored" class="notice waiting" role="status" hidden><span></span> <a href="#settings">Settings</a></p>
+          <p id="history-problem" class="error" role="alert" hidden></p>
+          <div id="history-filters" class="voice-filters" hidden>
+            <div class="choice">
+              <label for="history-period">Time</label>
+              <select id="history-period" aria-label="Time of voice turns">
+                <option value="">All stored</option>
+                <option value="1">Last hour</option>
+                <option value="6">Last 6 hours</option>
+                <option value="24">Last 24 hours</option>
+                <option value="custom">From … to …</option>
+              </select>
+            </div>
+            <div id="history-custom" class="choice" hidden>
+              <input id="history-from" type="datetime-local" aria-label="From">
+              <input id="history-to" type="datetime-local" aria-label="To">
+            </div>
+            <div class="choice">
+              <label for="history-device">Device</label>
+              <select id="history-device" aria-label="Device of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-outcome">Outcome</label>
+              <select id="history-outcome" aria-label="Outcome of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-reason">Reason</label>
+              <select id="history-reason" aria-label="Reason of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-configuration">Configuration</label>
+              <select id="history-configuration" aria-label="Configuration of voice turns"></select>
+            </div>
+          </div>
+          <details id="history-compare" class="voice-compare" hidden>
+            <summary>Compare configurations</summary>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Configurations">
+              <table>
+                <thead><tr><th scope="col">Configuration</th><th scope="col">What differs</th><th scope="col">Answered</th><th scope="col">Why others were not</th><th scope="col">Median until the answer</th></tr></thead>
+                <tbody id="history-configurations"></tbody>
+              </table>
+            </div>
+            <p class="note">Turns of the chosen time and device, whatever their outcome. A few turns prove little.</p>
+          </details>
+          <p id="history-hint"></p>
+          <div id="history-turns" class="voice-turns"></div>
         </section>
 
         <div id="activity-state" class="console-state" role="status">

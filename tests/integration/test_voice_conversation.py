@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from fixtures.detector import LoudnessDetector
 from fixtures.inference import Pause, ScriptedProvider
+from fixtures.langsmith_server import KEY, langsmith_serving
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
 from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
@@ -22,6 +23,7 @@ from hic_svnt_nexus.core import runtime as module
 from hic_svnt_nexus.core import speech as speech_module
 from hic_svnt_nexus.core.config import (
     JsonlConfig,
+    LangSmithConfig,
     ObservabilityConfig,
     Settings,
     VoiceConfig,
@@ -32,6 +34,7 @@ from hic_svnt_nexus.harness.context import ClientId, RunRequest
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceStarted, TextDelta
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
+from hic_svnt_nexus.observability.turn_history import TurnFilter
 
 
 class Home:
@@ -193,6 +196,70 @@ async def test_morning_failure_can_be_explained_in_the_evening(
     assert answered["turn"]["run_id"] in stored  # The two can be joined.
     for words in ("heure", "What day", answered["texts"]["reply"]):
         assert words not in stored + caplog.text
+
+
+async def test_what_is_said_reaches_neither_request_records_nor_langsmith(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The whole way of the data, with every destination on and the real LangSmith SDK."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    observability = ObservabilityConfig(
+        jsonl=JsonlConfig(enabled=True), langsmith=LangSmithConfig(enabled=True)
+    )
+    provider = ScriptedProvider(
+        InferenceStarted("test", "model"),
+        TextDelta("Walnut reply marker."),
+        InferenceFinished("stop"),
+    )
+    said = {
+        "answered by a model": "Tell me the zebra question marker",
+        "answered by a skill": "What day is it?",
+        "rejected": "Bonjour giraffe marker",
+        "failed in synthesis": "Tell me the penguin question marker",
+    }
+    broken = ScriptedSpeech()
+    broken.error = "unavailable"
+    with langsmith_serving(monkeypatch) as service:
+        async with home(monkeypatch, provider, observability=observability) as nexus:
+            diagnostics = nexus.runtime.diagnostics
+            diagnostics.configure(DiagnosticsPolicy(enabled=True))
+            nexus.runtime.voice_trace.start()
+            for number, (case, text) in enumerate(said.items(), 1):
+                nexus.speech.language = "fr" if case == "rejected" else "en"
+                if case == "failed in synthesis":
+                    assert nexus.runtime._voice is not None
+                    nexus.runtime._voice._tts = broken
+                await nexus.say(text)
+                await eventually(
+                    lambda number=number: caplog.text.count("Voice turn on test:") == number
+                )
+            listed = await diagnostics.search(TurnFilter())
+            details = [await diagnostics.find(turn.record.turn_id) for turn in listed.turns]
+        requests, bodies = _text(Path("data/requests.jsonl")), service.bodies
+        sent = b"".join(bodies).decode() + "".join(map(str, service.headers)) + repr(service.runs)
+
+    # The store has everything, so there was something that could have leaked.
+    texts = [detail.turn.texts for detail in reversed(details) if detail]
+    assert [text["transcript"] for text in texts] == list(said.values())
+    assert texts[0]["reply"] == "Walnut reply marker."
+    assert listed.turns[0].record.failed_stage == "tts"
+    # And both destinations got every request that reached the harness.
+    runs = [turn.record.run_id for turn in listed.turns if turn.record.run_id]
+    assert len(runs) == 3
+    assert len(service.named("request")) == 3
+    for run_id in runs:
+        assert run_id in requests
+        assert run_id in sent.replace("-", "")
+
+    private = {word for text in texts for name, word in text.items() if name != "detected_language"}
+    private |= {"zebra", "giraffe", "penguin", "Walnut"}
+    for destination in (requests, sent, caplog.text, repr(listed)):
+        for words in private:
+            assert words not in destination
+    for turn in listed.turns:
+        # Not even which voice turns there were.
+        assert turn.record.turn_id not in requests + sent
 
 
 async def test_disabled_voice_has_no_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:

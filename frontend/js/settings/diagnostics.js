@@ -27,7 +27,7 @@ let busy = false;
 /** Counts actions, so that an older answer cannot replace a newer one. */
 let actions = 0;
 
-function render({ enabled, used_bytes: used, max_bytes: max, oldest, lost, problem }) {
+function render({ enabled, used_bytes: used, max_bytes: max, oldest, lost, problem, deletion_problem: undeleted }) {
   if (enabled && !problem) setStatus(status, "Storing what is said", "good");
   else if (enabled) setStatus(status, "On, but not storing", "bad");
   else setStatus(status, "Off", "pending");
@@ -35,6 +35,8 @@ function render({ enabled, used_bytes: used, max_bytes: max, oldest, lost, probl
   if (oldest) parts.push(`since ${new Date(oldest).toLocaleString()}`);
   if (lost) parts.push(`${lost} ${lost === 1 ? "record" : "records"} lost since Nexus was started`);
   if (problem) parts.push(`problem: ${problem}`);
+  if (undeleted) parts.push(`problem: turns that should be gone could not be deleted: ${undeleted}`);
+  usage.className = problem || undeleted ? "error" : "";
   setText(usage, parts.join(" · "));
   button.disabled = busy;
 }

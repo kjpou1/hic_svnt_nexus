@@ -10,6 +10,7 @@ import stat
 import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from hic_svnt_nexus.observability.diagnostics import (
     DiagnosticStore,
     HourlyFiles,
 )
+from hic_svnt_nexus.observability.turn_history import MAX_LISTED, TurnFilter
 from hic_svnt_nexus.voice.content import TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
 
@@ -71,11 +73,11 @@ class Diagnostics:
             policy, {"start_id": "s1"}, folder=folder, now=self.clock, **options
         )
 
-    def add(self, text: str = WORDS) -> None:
+    def add(self, text: str = WORDS, **changes: Any) -> None:
         turn = self.store.begin(unused)
         if turn is not None:
             turn.note("transcript", text)
-            turn.finish(RECORD)
+            turn.finish(replace(RECORD, **({"started_at": self.clock.now} | changes)))
 
     @property
     def lines(self) -> list[dict[str, Any]]:
@@ -313,10 +315,10 @@ async def test_clear_works_while_off_and_reports_failures(
             with pytest.raises(DiagnosticsError, match=r"Permission denied\)$") as caught:
                 await diagnostics.store.clear()
         assert str(diagnostics.folder) not in str(caught.value)
-        assert diagnostics.store.status().problem
+        assert diagnostics.store.status().deletion_problem
         await diagnostics.store.clear()
         assert list(diagnostics.folder.iterdir()) == []
-        assert diagnostics.store.status().problem is None
+        assert diagnostics.store.status().deletion_problem is None
 
 
 async def test_clear_that_takes_too_long_still_happens(
@@ -377,8 +379,171 @@ async def test_stuck_disk_delays_nobody_and_memory_is_bounded(
     assert WORDS not in caplog.text
 
 
+async def test_expiry_that_fails_while_idle_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with running(tmp_path, check_seconds=0.02) as diagnostics:
+        diagnostics.add()
+        await diagnostics.store.settle()
+
+        def fail(*_: object, **__: object) -> None:
+            raise PermissionError(13, "Permission denied", str(tmp_path))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", fail)
+            diagnostics.clock.pass_hours(26)
+            # Without any record, and also while collection is off.
+            await eventually(lambda: diagnostics.store.status().deletion_problem)
+            diagnostics.store.configure(OFF)
+            await diagnostics.store.settle()
+            status = diagnostics.store.status()
+            assert status.deletion_problem == "PermissionError (Permission denied)"
+            assert status.problem is None  # Storing itself is not affected.
+            # What should be gone is not shown either.
+            assert (await diagnostics.store.search(TurnFilter())).matching == 0
+        await eventually(lambda: diagnostics.store.status().deletion_problem is None)
+        assert list(diagnostics.folder.iterdir()) == []
+    assert caplog.text.count("Deleting voice diagnostics failed") == 1
+    assert str(tmp_path) not in caplog.text
+
+
+async def test_waiting_for_the_disk_does_not_extend_the_retention(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disk = SlowDisk(monkeypatch)
+    async with running(tmp_path) as diagnostics:
+        await eventually(disk.entered.is_set)
+        diagnostics.add("early words")
+        diagnostics.clock.pass_hours(5)
+        diagnostics.add("later words")
+        diagnostics.clock.pass_hours(20)  # 25 h after the first, 20 h after the second.
+        disk.released.set()
+        await diagnostics.store.settle()
+        assert "early words" not in diagnostics.content
+        assert "later words" in diagnostics.content
+        # In the hour in which it was recorded, and not in the one in which it was written.
+        assert [file.name for file in diagnostics.folder.iterdir()] == ["2026-12-28T12.jsonl"]
+        assert diagnostics.store.status().lost == 0
+
+
+# Reading
+
+
+async def test_filters_alone_and_combined(tmp_path: Path) -> None:
+    async with running(tmp_path) as diagnostics:
+        diagnostics.add(turn_id="1" * 32)
+        diagnostics.clock.pass_hours(2)
+        good: dict[str, Any] = {"outcome": "answered", "failure": None, "failed_stage": None}
+        diagnostics.add(turn_id="2" * 32, response_seconds=2.0, **good)
+        diagnostics.add(turn_id="3" * 32, device_id="other", settings={"end_silence": 0.5})
+        diagnostics.add(turn_id="4" * 32, outcome="failed", failure="timeout", settings=None)
+
+        async def found(**wanted: Any) -> str:
+            result = await diagnostics.store.search(TurnFilter(**wanted))
+            assert result.matching == len(result.turns)
+            return "".join(sorted(turn.record.turn_id[0] for turn in result.turns))
+
+        assert await found() == "1234"
+        assert await found(device="other") == "3"
+        assert await found(outcome="answered") == "2"
+        assert await found(outcome="unanswered") == "134"
+        assert await found(outcome="failed") == "4"
+        assert await found(reason="language_uncertain") == "13"
+        assert await found(reason="language_uncertain", device="donkey") == "1"
+        assert await found(since=START + timedelta(hours=1)) == "234"
+        assert await found(until=START + timedelta(hours=1)) == "1"
+        everything = await diagnostics.store.search(TurnFilter(outcome="answered"))
+        assert everything.devices == ("donkey", "other")
+        assert everything.reasons == ("language_uncertain", "timeout")
+        assert WORDS not in repr(everything)
+
+        # Not narrowed by the outcome, or a comparison would show successes only.
+        by_value = {s.values["end_silence"]: s for s in everything.configurations}
+        assert set(by_value) == {0.8, 0.5}
+        same = by_value[0.8]
+        assert (same.turns, same.answered, same.median_response_seconds) == (2, 1, 2.0)
+        assert (dict(same.reasons), same.revisions) == ({"language_uncertain": 1}, (3,))
+        assert await found(configuration=same.configuration) == "12"
+
+
+async def test_configurations_are_compared_by_value_across_starts(tmp_path: Path) -> None:
+    """Revision 1 of two starts may differ, and two revisions may be the same."""
+    folder = tmp_path / "x"
+    for start, revision, silence in (("a", 1, 0.8), ("b", 1, 0.5), ("b", 2, 0.8)):
+        diagnostics = Diagnostics(folder, ON)
+        diagnostics.store._context["start_id"] = start
+        diagnostics.store.start()
+        diagnostics.add(settings_revision=revision, settings={"end_silence": silence})
+        result = await diagnostics.store.search(TurnFilter())
+        await diagnostics.store.stop()
+    found = {s.values["end_silence"]: (s.turns, s.revisions) for s in result.configurations}
+    assert found == {0.8: (2, (1, 2)), 0.5: (1, (1,))}
+
+
+async def test_one_turn_with_its_events(tmp_path: Path) -> None:
+    async with running(tmp_path) as diagnostics:
+        diagnostics.store.add_event(DeviceControlEvent("donkey", "too-early"))
+        diagnostics.clock.now += timedelta(seconds=20)
+        diagnostics.store.add_event(DeviceControlEvent("donkey", "played"))
+        diagnostics.store.add_event(DeviceControlEvent("other", "played"))
+        diagnostics.add()
+        found = await diagnostics.store.find(RECORD.turn_id)
+        assert found is not None
+        assert found.turn.record.stages == RECORD.stages
+        assert (found.turn.texts, found.turn.start_id) == ({"transcript": WORDS}, "s1")
+        assert [event.details for event in found.events] == [{"type": "played"}]
+        assert WORDS not in repr(found)
+        assert await diagnostics.store.find("f" * 32) is None
+        await diagnostics.store.clear()
+        assert await diagnostics.store.find(RECORD.turn_id) is None
+        assert (await diagnostics.store.search(TurnFilter())).turns == ()
+
+
+async def test_expired_turns_are_not_shown_although_their_file_remains(tmp_path: Path) -> None:
+    async with running(tmp_path) as diagnostics:
+        diagnostics.add()
+        await diagnostics.store.settle()
+        diagnostics.clock.now = START + timedelta(hours=24, minutes=1)
+        assert WORDS in diagnostics.content
+        assert (await diagnostics.store.search(TurnFilter())).matching == 0
+        assert await diagnostics.store.find(RECORD.turn_id) is None
+
+
+async def test_reading_is_limited_and_survives_damage(tmp_path: Path) -> None:
+    async with running(tmp_path) as diagnostics:
+        diagnostics.add(turn_id="0" * 32)
+        await diagnostics.store.settle()
+        [file] = diagnostics.folder.iterdir()
+        [line] = [text for text in file.read_text().splitlines() if '"turn"' in text]
+        numbered = (line.replace("0" * 32, f"{n:032x}") for n in range(1, MAX_LISTED + 50))
+        damage = [line[:80], "[]", "null", "\x00", line.replace("2.0", "NaN"), '{"kind": 1}']
+        file.write_text("\n".join([*damage, line, *numbered]) + "\n")
+        result = await diagnostics.store.search(TurnFilter())
+        assert (len(result.turns), result.matching) == (MAX_LISTED, MAX_LISTED + 50)
+        assert result.skipped_lines == len(damage)
+        assert result.turns[0].record.turn_id == f"{MAX_LISTED + 49:032x}"
+
+
+async def test_questions_to_a_stuck_disk_leave_room_for_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "_READ_TIMEOUT", 0.05)
+    disk = SlowDisk(monkeypatch)
+    async with running(tmp_path) as diagnostics:
+        await eventually(disk.entered.is_set)
+        for _ in range(module._MAX_READS):
+            with pytest.raises(DiagnosticsError, match="does not answer"):
+                await diagnostics.store.search(TurnFilter())
+        with pytest.raises(DiagnosticsError, match="busy"):
+            await diagnostics.store.search(TurnFilter())
+        disk.released.set()
+        await diagnostics.store.settle()
+        monkeypatch.setattr(module, "_READ_TIMEOUT", 5)
+        assert (await diagnostics.store.search(TurnFilter())).matching == 0
+
+
 def test_nothing_shows_text_by_accident() -> None:
-    write = module._Write(0, lambda: WORDS.encode())
+    write = module._Write(0, START, lambda: WORDS.encode())
     assert WORDS not in repr(write)
     with pytest.raises(TypeError) as caught:
         module._encode_value(Path(WORDS))

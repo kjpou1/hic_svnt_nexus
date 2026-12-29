@@ -1,6 +1,6 @@
 # ADR 0008: local storage of what was said, for diagnosis
 
-Status: approved in principle by Kenneth Pouncey, 2026-12-28, with ten clarifications that are included here. Storage, settings and clearing are implemented; final acceptance follows an independent source-code review. The design is [Persistent Voice Diagnostics](../specifications/voice-diagnostics.md). In the discussion, this was called ADR 0007, a number that was already in use.
+Status: approved in principle by Kenneth Pouncey, 2026-12-28, with ten clarifications that are included here. It is implemented. An independent source-code review found storage, settings and clearing sound and two defects, which are corrected; the history in Activity is not reviewed yet. The design is [Persistent Voice Diagnostics](../specifications/voice-diagnostics.md). In the discussion, this was called ADR 0007, a number that was already in use.
 
 ## Context
 

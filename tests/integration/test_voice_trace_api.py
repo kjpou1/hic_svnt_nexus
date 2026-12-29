@@ -1,4 +1,6 @@
-"""The live voice trace and device events over HTTP: access, and what an answer says."""
+"""The live trace, stored turns and device events over HTTP: access, and what answers say."""
+
+from datetime import UTC, datetime, timedelta
 
 from fixtures.satellite import device_config
 from httpx import ASGITransport, AsyncClient
@@ -9,10 +11,13 @@ from hic_svnt_nexus.core.events import DeviceControlEvent
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
 from hic_svnt_nexus.voice.content import TurnProgress
+from hic_svnt_nexus.voice.models import VoiceTurnRecord
 
 URL = "/api/voice/trace"
 EVENTS = "/api/devices/test/events"
 DIAGNOSTICS = "/api/voice/diagnostics"
+TURNS = "/api/voice/turns"
+WORDS = "s3cret w0rds"
 
 
 def client(
@@ -63,6 +68,8 @@ async def test_only_this_computer_and_this_page() -> None:
             assert (await session.post(f"{URL}/start")).status_code == 403
             assert (await session.get(EVENTS)).status_code == 403
             assert (await session.get(DIAGNOSTICS)).status_code == 403
+            assert (await session.get(TURNS)).status_code == 403
+            assert (await session.get(f"{TURNS}/{'a' * 32}")).status_code == 403
             assert (await session.post(f"{DIAGNOSTICS}/clear")).status_code == 403
     session, _ = client(settings)
     async with session:
@@ -108,4 +115,36 @@ async def test_diagnostics_state_and_clearing() -> None:
         assert (await session.get(DIAGNOSTICS)).json()["used_bytes"] > 0
         cleared = (await session.post(f"{DIAGNOSTICS}/clear")).json()
         assert (cleared["enabled"], cleared["used_bytes"]) == (True, 0)
+        await runtime.diagnostics.stop()
+
+
+async def test_stored_turns_are_for_this_page_only_and_the_list_has_no_text() -> None:
+    session, runtime = client(Settings())
+    turn_id = "a" * 32
+    async with session:
+        # Without a thread, nothing can be read, and an empty list would be wrong.
+        assert (await session.get(TURNS)).status_code == 503
+        runtime.diagnostics.configure(DiagnosticsPolicy(enabled=True))
+        runtime.diagnostics.start()
+        stored = runtime.diagnostics.begin(unused)
+        assert stored is not None
+        stored.note("transcript", WORDS)
+        stored.finish(
+            VoiceTurnRecord(turn_id, "test", datetime.now(UTC), 1.0, "failed", failure="timeout")
+        )
+        listed = await session.get(TURNS, params={"outcome": "unanswered", "reason": "timeout"})
+        assert listed.headers["cache-control"] == "no-store"
+        assert listed.json()["matching"] == 1
+        assert WORDS not in listed.text
+        shown = await session.get(f"{TURNS}/{turn_id}")
+        assert shown.headers["cache-control"] == "no-store"
+        assert shown.json()["turn"]["texts"] == {"transcript": WORDS}
+        later = {"from": (datetime.now(UTC) + timedelta(hours=1)).isoformat()}
+        assert (await session.get(TURNS, params=later)).json()["matching"] == 0
+        assert (await session.get(TURNS, params={"from": "yesterday"})).status_code == 422
+        assert (await session.get(f"{TURNS}/{'b' * 32}")).status_code == 404
+        assert (await session.get(f"{TURNS}/..%2Fnexus")).status_code in (404, 422)
+        foreign = {"Origin": "http://evil.example"}
+        for url in (TURNS, f"{TURNS}/{turn_id}"):
+            assert (await session.get(url, headers=foreign)).status_code == 403
         await runtime.diagnostics.stop()

@@ -1,4 +1,4 @@
-/* The live voice trace on the activity page. */
+/* The live voice trace and the stored voice turns on the activity page. */
 
 .voice-trace {
   flex: none;
@@ -28,20 +28,20 @@
   cursor: pointer;
 }
 
-#voice-turns {
+.voice-turns {
   margin-top: 0.5rem;
 }
 
-#voice-turns details {
+.voice-turns details {
   border-top: 1px solid var(--border);
   font-size: 0.9rem;
 }
 
-#voice-turns summary {
+.voice-turns summary {
   padding: 0.5rem 0;
 }
 
-#voice-turns summary > * {
+.voice-turns summary > * {
   margin-right: 0.875rem;
 }
 
@@ -124,6 +124,54 @@
   padding: 0;
   overflow-y: auto;
   list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Up to 200 turns, and the requests are below. */
+#history-turns {
+  max-height: 40rem;
+  overflow-y: auto;
+}
+
+.voice-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}
+
+.voice-filters[hidden],
+.voice-filters [hidden] {
+  display: none;
+}
+
+.voice-filters select,
+.voice-filters input {
+  max-width: 16rem;
+}
+
+.voice-compare {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
+.voice-compare th,
+.voice-compare td {
+  padding: 0.35rem 1rem 0.35rem 0;
+  text-align: start;
+  vertical-align: top;
+}
+
+.voice-compare td {
+  border-top: 1px solid var(--border);
+}
+
+.voice-moments {
+  margin: 0.25rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
 

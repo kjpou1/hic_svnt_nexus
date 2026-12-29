@@ -1,0 +1,326 @@
+// Stored voice turns. The list has nothing that was said. That is loaded only for a turn
+// that somebody opens, and forgotten when it is closed or the page is left or hidden.
+
+import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
+import { describe, setText } from "../shared/dom.js";
+import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
+import { OUTCOMES, createStages, createTurn, describeEvent, describeReason } from "./turn.js";
+
+const INTERVAL_MS = 5000;
+
+const element = (id) => document.getElementById(id);
+const view = element("view-activity");
+const notice = element("voice-stored");
+const problem = element("history-problem");
+const list = element("history-turns");
+const compare = element("history-compare");
+const period = element("history-period");
+const from = element("history-from");
+const to = element("history-to");
+const choices = Object.fromEntries(
+  ["device", "outcome", "reason", "configuration"].map((name) => [name, element(`history-${name}`)]),
+);
+
+const NAMES = {
+  end_silence: "End of request after",
+  lead_in: "Wake sound ends before",
+  lead_in_pause: "Pause after the wake sound",
+  min_language_probability: "Language confidence",
+  languages: "Languages",
+  webrtc_mode: "Speech detector mode",
+  detector: "Speech detector",
+  stt_timeout: "Recognition: time limit",
+  tts_timeout: "Synthesis: time limit",
+  tts_seed: "Seed",
+  reference_voice: "Voice",
+  model: "Model",
+  version: "Version of Nexus",
+};
+
+const nameOf = (setting) => NAMES[setting] ?? setting.replaceAll("_", " ");
+const valueOf = (value) => (Array.isArray(value) ? value.join(", ") : String(value ?? "—"));
+/** The reason alone, without the values of one turn. */
+const reasonOf = (reason) =>
+  reason === "language_uncertain"
+    ? "unsure of the language"
+    : reason in OUTCOMES
+      ? OUTCOMES[reason][0].toLowerCase()
+      : describeReason({ failure: reason });
+/** Revisions begin again with each start of Nexus, so the time is needed too. */
+const configurationName = ({ revisions, first }) =>
+  `Revision ${revisions.join(", ")}, first used ${shortDateTime(first)}`;
+
+// Filters
+
+function setChoices(select, options) {
+  const chosen = select.value;
+  // What was chosen stays, even if nothing has it any more. Otherwise the list would change
+  // its meaning by itself.
+  if (chosen && !options.some(([value]) => value === chosen)) {
+    options.push([chosen, select.selectedOptions[0].textContent]);
+  }
+  const wanted = JSON.stringify(options);
+  if (select.dataset.options === wanted) return;
+  select.dataset.options = wanted;
+  select.replaceChildren(new Option("All", ""), ...options.map(([value, text]) => new Option(text, value)));
+  select.value = chosen;
+}
+
+setChoices(choices.outcome, [
+  ["answered", "Answered"],
+  ["unanswered", "Not answered"],
+  ...Object.entries(OUTCOMES)
+    .filter(([outcome]) => outcome !== "answered")
+    .map(([outcome, [label]]) => [outcome, `– ${label}`]),
+]);
+
+function filters() {
+  const wanted = {};
+  for (const [name, select] of Object.entries(choices)) if (select.value) wanted[name] = select.value;
+  if (period.value === "custom") {
+    if (from.value) wanted.from = new Date(from.value).toISOString();
+    if (to.value) wanted.to = new Date(to.value).toISOString();
+  } else if (period.value) {
+    wanted.from = new Date(Date.now() - Number(period.value) * 3600_000).toISOString();
+  }
+  return wanted;
+}
+
+const isFiltered = () => Boolean(period.value || Object.values(choices).some(({ value }) => value));
+
+// Configurations
+
+function renderConfigurations(configurations) {
+  setChoices(
+    choices.configuration,
+    configurations.map((summary) => [summary.configuration, configurationName(summary)]),
+  );
+  compare.hidden = configurations.length < 2;
+  const settings = [...new Set(configurations.flatMap(({ values }) => Object.keys(values)))];
+  const differing = settings.filter(
+    (name) => new Set(configurations.map(({ values }) => JSON.stringify(values[name]))).size > 1,
+  );
+  element("history-configurations").replaceChildren(
+    ...configurations.map((summary) => {
+      const row = document.createElement("tr");
+      const cells = [
+        configurationName(summary),
+        differing.map((name) => `${nameOf(name)}: ${valueOf(summary.values[name])}`).join("; "),
+        `${summary.answered} of ${summary.turns}`,
+        Object.entries(summary.reasons)
+          .map(([reason, count]) => `${count} × ${reasonOf(reason)}`)
+          .join("; ") || "—",
+        duration(summary.median_response_seconds),
+      ];
+      for (const text of cells) row.insertCell().textContent = text;
+      return row;
+    }),
+  );
+}
+
+// Turns. A stored one never changes, so its element can stay.
+
+const shown = new Map();
+/** Identifiers only, so that the same turns are open when somebody comes back. */
+const opened = new Set();
+
+function createDetail({ turn, events }) {
+  const [stages, facts] = createStages({ ...turn, running: false, stage: null });
+  const values = document.createElement("dl");
+  values.className = "voice-facts";
+  describe(values, [
+    ...Object.entries(turn.values).map(([name, value]) => [nameOf(name), valueOf(value)]),
+    ["Start of Nexus", shortId(turn.start_id)],
+  ]);
+  const moments = document.createElement("ul");
+  moments.className = "voice-moments";
+  moments.setAttribute("aria-label", "What the device did");
+  moments.append(
+    ...events.map((event) => {
+      const item = document.createElement("li");
+      item.textContent = `${clockTime(event.at)} · ${describeEvent(event)}`;
+      return item;
+    }),
+  );
+  const parts = [stages, facts, values, moments];
+  if (turn.shortened.length) {
+    const cut = document.createElement("p");
+    cut.textContent = `Cut because of its length: ${turn.shortened.join(", ")}`;
+    parts.splice(1, 0, cut);
+  }
+  return parts;
+}
+
+function forgetDetail(root) {
+  root.replaceChildren(root.firstChild);
+}
+
+async function loadDetail(root) {
+  const id = root.dataset.turn;
+  forgetDetail(root);
+  const waiting = document.createElement("p");
+  waiting.textContent = "Loading…";
+  root.append(waiting);
+  let parts;
+  try {
+    parts = createDetail(await getStoredTurn(id));
+  } catch (error) {
+    waiting.className = "error";
+    waiting.textContent = error instanceof ApiError ? error.message : "Nexus does not answer.";
+    parts = [waiting];
+  }
+  // Unless it was closed, loaded again or forgotten meanwhile.
+  if (root.open && waiting.isConnected && isShown()) root.replaceChildren(root.firstChild, ...parts);
+}
+
+function createItem({ record }) {
+  const root = createTurn({ record, stage: null, decided: true }, false);
+  root.addEventListener("toggle", () => {
+    if (root.open) {
+      opened.add(record.turn_id);
+      loadDetail(root);
+    } else {
+      // Not if it was only removed from the page.
+      if (root.isConnected) opened.delete(record.turn_id);
+      forgetDetail(root);
+    }
+  });
+  return root;
+}
+
+function renderTurns(turns) {
+  const ids = new Set(turns.map(({ record }) => record.turn_id));
+  for (const [id, root] of shown) {
+    if (ids.has(id)) continue;
+    forgetDetail(root);
+    shown.delete(id);
+  }
+  const roots = turns.map((turn) => {
+    const id = turn.record.turn_id;
+    if (!shown.has(id)) {
+      const root = createItem(turn);
+      shown.set(id, root);
+      root.open = opened.has(id);
+    }
+    return shown.get(id);
+  });
+  if (roots.length === list.children.length && roots.every((root, i) => root === list.children[i])) return;
+  const focused = document.activeElement?.closest?.("#history-turns [data-turn]")?.dataset.turn;
+  list.replaceChildren(...roots);
+  if (focused) shown.get(focused)?.firstChild.focus({ preventScroll: true });
+}
+
+/** Forget everything that was said, and the list. */
+function clear() {
+  for (const root of shown.values()) forgetDetail(root);
+  shown.clear();
+  list.replaceChildren();
+}
+
+function render({ turns, matching, devices, reasons, configurations, skipped_lines: skipped }, status) {
+  setChoices(choices.device, devices.map((name) => [name, name]));
+  setChoices(choices.reason, reasons.map((reason) => [reason, reasonOf(reason)]));
+  renderConfigurations(configurations);
+  renderTurns(turns);
+  element("history-filters").hidden = !devices.length && !isFiltered();
+  const parts = [plural(matching, "turn")];
+  if (matching > turns.length) parts.push(`the latest ${turns.length} are shown`);
+  if (skipped) parts.push(`${plural(skipped, "unreadable line")} skipped`);
+  setText(element("history-count"), devices.length || skipped ? parts.join(" · ") : "");
+  setText(
+    element("history-hint"),
+    matching
+      ? ""
+      : devices.length || isFiltered()
+        ? "No stored turn matches these filters."
+        : status.enabled
+          ? "Nothing is stored yet. Each voice turn appears here when it has ended."
+          : "Nothing is stored. To find out later why a request got no answer, turn on Voice Diagnostics in Settings.",
+  );
+}
+
+/** Always visible while something is stored, and if something could not be deleted. */
+function renderNotice({ enabled, retention_hours: hours, problem: reason, deletion_problem: undeleted }) {
+  const parts = [];
+  if (enabled && reason) parts.push(`Voice diagnostics are on, but nothing is stored: ${reason}.`);
+  else if (enabled) {
+    parts.push(
+      `Voice diagnostics are on: what is said and answered is stored on this computer for ${hours} hours.`,
+    );
+  }
+  if (undeleted) parts.push(`Stored turns that should be gone could not be deleted: ${undeleted}.`);
+  setText(notice.querySelector("span"), parts.join(" "));
+  notice.classList.toggle("waiting", !reason && !undeleted);
+  notice.hidden = !parts.length;
+}
+
+function showProblem(text) {
+  setText(problem, text);
+  problem.hidden = !text;
+}
+
+// Asking the backend. The state is cheap; the list is read only if it may have changed.
+
+const isShown = () => !view.hidden && !document.hidden;
+/** Counts questions, so that an older answer cannot replace a newer one. */
+let questions = 0;
+let timer;
+/** What the list was made of. */
+let known = null;
+
+async function refresh() {
+  clearTimeout(timer);
+  const current = (questions += 1);
+  if (!isShown()) {
+    known = null;
+    clear();
+    return;
+  }
+  try {
+    const status = await getDiagnostics();
+    if (current !== questions) return;
+    renderNotice(status);
+    // A period that ends now moves on by itself, but only new turns matter.
+    const wanted = JSON.stringify([status.changes, status.enabled, status.oldest]);
+    if (known !== wanted) {
+      const found = await getStoredTurns(filters());
+      if (current !== questions) return;
+      render(found, status);
+      known = wanted;
+    }
+    showProblem("");
+  } catch (error) {
+    if (current !== questions) return;
+    known = null;
+    clear();
+    notice.hidden = true;
+    setText(element("history-count"), "");
+    setText(element("history-hint"), "");
+    showProblem(
+      !(error instanceof ApiError)
+        ? "Nexus does not answer. Trying again every few seconds."
+        : error.status === 403
+          ? "Stored turns are available only on the computer that runs Nexus."
+          : error.message,
+    );
+  }
+  timer = setTimeout(refresh, INTERVAL_MS);
+}
+
+function reload() {
+  known = null;
+  refresh();
+}
+
+for (const control of [period, from, to, ...Object.values(choices)]) {
+  control.addEventListener("change", () => {
+    element("history-custom").hidden = period.value !== "custom";
+    reload();
+  });
+}
+element("activity-refresh").addEventListener("click", reload);
+addEventListener("hashchange", refresh);
+document.addEventListener("visibilitychange", refresh);
+// Otherwise, the browser may keep the page as it was, to show it again.
+addEventListener("pagehide", clear);
+refresh();

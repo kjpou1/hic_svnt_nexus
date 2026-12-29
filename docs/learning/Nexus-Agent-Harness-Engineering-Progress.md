@@ -36,7 +36,7 @@ It connects what we study with what Nexus really does. It is **not the product r
 | 7 | [Context management](#7-context-management) | Experimental, basic | Rest of 03.3, after voice |
 | 8 | [Persistent memory](#8-persistent-memory) | **Pending** | Not scheduled |
 | 9 | [Environment, permissions and sandbox](#9-environment-permissions-and-sandbox) | **Pending**, except local-only access | Before tools with side effects |
-| 10 | [Observability](#10-observability) | Validated for requests. For voice: live trace and persistent diagnostics implemented, not yet tried on the Donkey | History and filters in Activity, [step C](../specifications/voice-diagnostics.md#10-steps) |
+| 10 | [Observability](#10-observability) | Validated for requests. For voice: live trace, persistent diagnostics and their history in Activity implemented, not yet tried on the Donkey | Trials on the Donkey, then [step D](../specifications/voice-diagnostics.md#10-steps) |
 | 11 | [Evaluation](#11-evaluation) | **Pending**; only experiments and one benchmark | 03.6, after voice |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not scheduled |
 | 13 | [Voice as a channel](#13-voice-as-a-channel) | **Next**; device link validated, pipeline pending | Review of 04.2b, then the pipeline (04.3) |
@@ -135,10 +135,12 @@ It connects what we study with what Nexus really does. It is **not the product r
 - **Study:** [Teachable Moment 07](Nexus-Teachable-Moment-07-Observability.md); [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [ADR 0008](../adr/0008-local-diagnostic-content.md).
 - **Evidence:** `test_observability_*.py`, `test_activity*.py`, live use, two independent static reviews, and the [closure record](../specifications/milestone-03-inference.md#closure-record-for-032b5d).
 - **Beside the records:** the Lab shows the messages of one device with the times at which they occurred. It answers no request, so it creates no record and does not appear in Activity.
-- **Remaining:** history, trends and costs are deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). For voice, the list with its filters, trials on the Donkey and an independent review of the diagnostics.
+- **Remaining:** history, trends and costs are deferred in [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs). For voice, trials on the Donkey, an independent review of the history, and `voice_turn` in the standard records.
 - **Learned with voice diagnostics,** from the design and its tests, and not yet from a real failure:
   - **Deleting is harder than storing.** What waits in a queue, and a turn that is still running, would bring deleted text back. A number for each period of collection solves both.
   - **A retention is only as exact as the unit that is deleted.** Files for each hour make "24 hours" mean 24 to 25.
+  - **The time of an event is not the time of its storage.** The review found that a slow disk would have extended the retention.
+  - **A task in the background fails silently unless somebody asks it.** The review found this too: expiry could fail while Settings looked healthy.
   - **A deletion ends at the border of the program.** Backups keep what Nexus has deleted.
   - **A revision that restarts at 1 proves nothing later.** The values have to be stored with it.
 

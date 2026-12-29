@@ -1,6 +1,6 @@
 # Persistent Voice Diagnostics
 
-**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A and B** (storage, settings, clearing). **Not implemented: step C,** the list and filters in Activity, so until then the history can only be read as files. Not yet tried on the Donkey, and not yet reviewed independently.
+**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A, B** (storage, settings, clearing) **and C** (the history in Activity). An independent source-based review of A and B on 2026-12-28 found the architecture sound and two defects, which are [corrected](#findings-of-the-review). Step C is not reviewed yet, and nothing was tried on the Donkey.
 **Purpose:** an engineering tool that somebody turns on deliberately, to investigate failures afterwards while Nexus is developed. It is no part of normal operation.
 **Belongs to:** checkpoint [04.3](milestone-04-conversation.md). The decision to store what was said is [ADR 0008](../adr/0008-local-diagnostic-content.md).
 
@@ -67,7 +67,7 @@ One JSON object for each line, with `schema_version` and a time. Three kinds:
 
 - **Not reached is not failed.** Each turn lists all stages. One that never began is `not_reached`, and one that began has its outcome.
 - **A revision alone proves little in the evening.** It counts from 1 after each start, so "revision 3" of the morning may be another one than that of the evening. Each turn therefore has the six voice values that it used, taken from its own snapshot. What applies until a restart is stored with the identifier of the start: version, detector, time limits, seed, and the names of the voice and the model.
-- **A turn that Nexus did not survive** has no `turn` line. The wake word is there as an event, and the next `nexus` line shows the restart, so that Activity can say "never finished" (step C).
+- **A turn that Nexus did not survive** has no `turn` line. The wake word is there as an event, and the next `nexus` line shows the restart, so the files explain it. **Activity does not say "never finished" yet**.
 - **Never stored:** audio, the recording and the words of the reference voice, keys, the system prompt, the history of the conversation. The text for the harness is the transcript and nothing else.
 
 ## 5. Storage
@@ -89,7 +89,7 @@ data/voice-diagnostics/2026-12-28T07.jsonl      hours in UTC
 
 | Rule | |
 |---|---|
-| **Expiry** | A file is deleted when its hour ended more than the retention ago. What is older than the retention is not to be shown (step C), and is gone from the disk at most one hour and one check later. See [below](#what-24-hours-means) |
+| **Expiry** | A file is deleted when its hour ended more than the retention ago. What is older than the retention is never shown, and is gone from the disk at most one hour and one check later. See [below](#what-24-hours-means) |
 | **Size** | If a new line would exceed the limit, the oldest files go first. If only the current one is left, it is replaced too |
 | **When** | At the start, before each write and every 10 minutes, **also while collection is off** |
 | **Access** | Directory `0700`, files `0600`. The path is fixed, so that no setting can write elsewhere. `data/` is ignored by Git |
@@ -108,7 +108,8 @@ A turn takes 2 to 3 KB [estimate], so 10 MiB hold about 4,000 turns. Within 24 h
 
 - **Up to 10 minutes are added** if no turn happens meanwhile, because the check runs that often.
 - **While Nexus is off, nothing is deleted.** The next start does it first.
-- **More if the disk fails.** Settings then names the problem.
+- **More if the disk fails.** Settings and Activity then name the problem, also if no turn happens and while collection is off. Deleting is tried again at the next check. What should be gone is not shown meanwhile.
+- **Waiting for the disk adds nothing.** A record goes to the file of the hour in which it was *recorded*, however late it is written. If it has expired by then, it is not written at all.
 
 One file for each minute would be more exact, but 1,440 files a day are not worth that.
 
@@ -169,7 +170,7 @@ A new part *Voice Diagnostics* on the Settings page, with the same draft, *Save*
 |---|---|
 | The three settings | Editable |
 | Used, and since when | "1.2 MiB of 10.0 MiB used · since …", with the hour in which the oldest file begins |
-| State | "Storing what is said", "Off", or "On, but not storing" with the reason; records lost |
+| State | "Storing what is said", "Off", or "On, but not storing" with the reason; records lost; whether something that should be gone could not be deleted |
 | ***Clear history*** | Asks first. No setting, so it needs no save, and works while collection is off |
 
 **Activity shows it too:** while collection is on, a notice says that what is said is stored, for how long, or why it is not, whether or not a trace is running.
@@ -189,26 +190,35 @@ A new part *Voice Diagnostics* on the Settings page, with the same draft, *Save*
 
 ## 7. API
 
-All with the access rules of the settings: this computer, this page, not cached. **The first two belong to step C and do not exist yet.**
+All with the access rules of the settings: this computer, this page, not cached.
 
 | | |
 |---|---|
-| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=` | The latest 200 matching turns, **without text**, how many match, and whether everything was read |
+| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `outcome=unanswered` selects everything but `answered` |
 | `GET /api/voice/turns/{turn_id}` | One turn with its texts and the device events around it |
 | `GET /api/voice/diagnostics` | State, use, losses |
 | `POST /api/voice/diagnostics/clear` | Deletes the history |
 
-Reading happens in a thread, one at a time, as Activity does today.
+Reading happens in the one thread that also writes and deletes, so nothing that was cleared can be found afterwards. At most four questions wait at a time, which leaves the queue to the records. An answer that takes longer than 10 s is given up. While a large history is read, records wait in the queue; how long that takes on a Raspberry Pi was not measured.
 
 ## 8. Activity
 
-**Step C, not implemented,** except for the notice of section 6.
+**The list *Voice turns*** is below the Live Voice Trace and independent of it.
 
-- **A list *Voice turns*,** the current ones first, with filters for device, period, outcome and reason. It works without a trace and without requests.
-- **Each turn has its stages** in the view that exists for the trace. With diagnostics, the texts are there; without, it says why they are missing: not collected, expired or cleared.
-- **The list needs no text, so it also works with standard records only.** They get the planned `voice_turn` for this. If a turn is in both, `turn_id` joins them and it is listed once.
-- The page forgets texts as it does for the trace. They are loaded only for the turn that is open.
-- The trace stays as it is, for watching a turn while it happens.
+| | |
+|---|---|
+| **List** | Time, device, outcome, and the stage and reason if there was no answer. The latest 200 that match, latest first |
+| **Filters** | Time, device, outcome, reason, configuration, alone and combined |
+| **One turn** | What Whisper understood; the text for the harness; skill or model; the text for TTS; each stage with its time and outcome; the values of its configuration; what the device did, from 5 s before to 5 s after |
+| **Comparing configurations** | How many turns were answered, why the others were not, and the median time until the answer; with the values that differ |
+
+- **Configurations are compared by their values, and not by the revision,** because revisions begin again at 1 with each start. The same values in two revisions count together. The model, the voice and the time limits belong to them, because they matter too.
+- **The comparison ignores the filter for outcomes.** Otherwise, it would compare successes with successes. It proves little with a few turns, and nothing about the cause: people say different things.
+- ***Not reached* is not *failed*,** and is shown differently.
+- **The list has nothing that was said.** That is loaded when a turn is opened, and forgotten when it is closed, or when the page is left or hidden.
+- The page asks for the state every 5 s, and reads the list again only if it may have changed.
+
+**Left for step D:** `voice_turn` in the standard records, so that a list without text works without diagnostics, and "never finished" for a turn that Nexus did not survive. Neither is needed to explain a failure while diagnostics are on.
 
 ## 9. Trade-offs
 
@@ -227,9 +237,9 @@ Reading happens in a thread, one at a time, as Activity does today.
 | | Contains | Then |
 |---|---|---|
 | **A** | Done: reasons, tone, Live Voice Trace, device events | Trials on the Donkey |
-| **B** | Done, before its review: store, settings, clearing | Kenneth turns it on. From here on, nothing is lost, even without a list |
-| **C** | List and filters in Activity, `voice_turn` in the standard records | The question of section 1, on the Donkey |
-| **D** | `speaking` in the Lab, remaining criteria of 04.3 | Review |
+| **B** | Done and reviewed: store, settings, clearing | Kenneth turns it on. From here on, nothing is lost, even without a list |
+| **C** | Done, before its review: list, filters, one turn and comparison in Activity | The question of section 1, on the Donkey |
+| **D** | `voice_turn` in the standard records, "never finished", `speaking` in the Lab, remaining criteria of 04.3 | Review |
 
 **B before C,** because what was not stored cannot be shown later.
 
@@ -242,17 +252,28 @@ Reading happens in a thread, one at a time, as Activity does today.
 - [x] Automated: a disk that fails or never answers, and a full queue, make nobody wait, and each loss is counted. This is measured at the store. A sink that raises errors does not disturb a turn (`test_voice_pipeline.py`).
 - [x] Automated: expiry with a simulated clock, also without new turns and while collection is off. The limit of size is never exceeded.
 - [x] Automated: turning off or clearing stores nothing of a running turn and of waiting records, also while the disk is busy. *Clear* leaves no file, and names a failure.
-- [x] Automated: synthetic sentences are found in the store, and in neither the log nor the request records (`test_voice_conversation.py`), nor in the errors and `repr` of the store. For LangSmith, this follows from the import rules, and from getting the same lines as the request records; there is no test of its own.
+- [x] Automated: synthetic sentences are found in the store, and in neither the log nor the request records (`test_voice_conversation.py`), nor in the errors and `repr` of the store. **LangSmith:** one test sends four turns through the whole runtime with the real SDK and a simulated service, answered by a model, by a skill, rejected and failed. Everything that was said is in the store, every run arrives at both destinations, and no transcript or reply is in the request records, the log or anything that was sent.
 - [x] Automated: import rules of section 3 (`test_boundaries.py`).
 - [x] Automated: another computer and another website do not get the state and cannot clear (`test_voice_trace_api.py`).
 - [x] Automated: turning it on, seeing it in Settings and Activity, clearing and turning it off in a browser (`test_settings.py`, Chromium only).
-- [ ] Independent source-code review.
+- [x] Independent source-code review of `dc97f8f..c51fa56`, without running the tests; see [below](#findings-of-the-review).
 - [ ] Kenneth: exclude the folder from backups, turn it on, and find a real turn of the Donkey in the file.
 
 **C:**
 
-- [ ] Automated: each filter, alone and combined; a turn in both stores is listed once; `not_reached` and `failed` look different.
+- [x] Automated: each filter, alone and combined; damaged lines, limits, and questions to a disk that does not answer (`test_voice_diagnostics.py`).
+- [x] Automated: configurations are compared by value across starts of Nexus.
+- [x] Automated: the list has no text, and other computers and websites get neither the list nor a turn (`test_voice_trace_api.py`).
+- [x] Automated: the page finds, opens and compares turns, tells `not reached` from `failed`, and forgets what was said (`test_voice_history.py`, Chromium only).
+- [ ] Independent source-code review.
 - [ ] On the Donkey: ten requests without an open page, among them a wake word alone, an interruption and a stopped Whisper. Hours later, and after a restart of Nexus, Activity explains each of them.
+
+### Findings of the review
+
+| Finding (P2) | Correction | Test |
+|---|---|---|
+| A failure to delete expired files was suppressed if no record arrived, so Settings looked healthy | The store reports it, apart from problems with storing, in Settings, Activity and the log. One file that cannot be deleted no longer keeps the others | `test_expiry_that_fails_while_idle_is_reported` |
+| A record went to the file of the hour in which it was written, so a slow disk extended its retention | The time of recording decides. What has expired while waiting is not written | `test_waiting_for_the_disk_does_not_extend_the_retention` |
 
 ## 12. What this teaches
 

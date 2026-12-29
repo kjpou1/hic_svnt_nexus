@@ -10,8 +10,9 @@ Files are used by one thread only. What it waits for never concerns a voice turn
 import asyncio
 import contextlib
 import json
+import logging
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,16 +21,30 @@ from typing import Any, get_args
 from hic_svnt_nexus.core.events import DeviceEvent
 from hic_svnt_nexus.observability.background import BackgroundWriter, describe_error
 from hic_svnt_nexus.observability.jsonl import append_line
+from hic_svnt_nexus.observability.turn_history import (
+    EVENT_MARGIN,
+    SCHEMA_VERSION,
+    TurnDetail,
+    TurnFilter,
+    TurnList,
+    find_events,
+    find_turn,
+    search,
+)
 from hic_svnt_nexus.voice.content import MAX_TEXT_CHARACTERS, TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageName, VoiceTurnRecord
 
+_LOGGER = logging.getLogger(__name__)
+
 # Fixed, so that no setting can write elsewhere. Relative to where Nexus is started.
 FOLDER = Path("data/voice-diagnostics")
-SCHEMA_VERSION = 1
 MAX_RECORD_BYTES = 64 * 1024
 MAX_WAITING = 100
 CHECK_SECONDS = 600.0
 _CLEAR_TIMEOUT = 10.0
+_READ_TIMEOUT = 10.0
+# Each takes a place in the queue that a record could need.
+_MAX_READS = 4
 _SETTLE_TIMEOUT = 2.0
 # For a record that is too large with the complete ones.
 _SHORT_TEXT_CHARACTERS = 1000
@@ -39,7 +54,7 @@ _NAME_FORMAT = "%Y-%m-%dT%H.jsonl"
 
 
 class DiagnosticsError(Exception):
-    """The history could not be cleared. The message is safe to show."""
+    """The history could not be read or cleared. The message is safe to show."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +76,12 @@ class DiagnosticsStatus:
     oldest: datetime | None
     # Since Nexus was started, not counting what was withdrawn on purpose.
     lost: int
+    # Why nothing is stored, although it should be.
     problem: str | None
+    # Why something is still there that should have been deleted.
+    deletion_problem: str | None
+    # Grows whenever the list of turns may have changed.
+    changes: int
 
 
 class HourlyFiles:
@@ -73,19 +93,20 @@ class HourlyFiles:
     def __init__(self, folder: Path) -> None:
         self._folder = folder
 
-    def append(self, line: bytes, now: datetime, max_bytes: int) -> None:
-        """Write ``line``, after deleting the oldest files if there is no room."""
+    def append(self, line: bytes, at: datetime, max_bytes: int) -> None:
+        """Write ``line`` to the file of the hour ``at``, which decides when it expires.
+
+        The oldest files are deleted first if there is no room.
+        """
         # One more byte for ending an incomplete line.
         self.shrink(max_bytes - len(line) - 1)
         self._folder.parent.mkdir(parents=True, exist_ok=True)
         self._folder.mkdir(mode=0o700, exist_ok=True)
-        append_line(self._folder / now.strftime(_NAME_FORMAT), line)
+        append_line(self._folder / at.strftime(_NAME_FORMAT), line)
 
     def expire(self, before: datetime) -> None:
-        """Delete files whose whole hour lies ``before``."""
-        for file in self._list():
-            if _hour_of(file) + _HOUR <= before:
-                file.unlink(missing_ok=True)
+        """Delete files whose whole hour lies ``before``. See ``_delete`` about failures."""
+        _delete(file for file in self._list() if _hour_of(file) + _HOUR <= before)
 
     def shrink(self, max_bytes: int) -> None:
         """Delete the oldest files until the others take ``max_bytes`` at most."""
@@ -98,16 +119,17 @@ class HourlyFiles:
             total -= size
 
     def clear(self) -> None:
-        """Delete all files, also if one of them fails; then raise its ``OSError``."""
-        failure: OSError | None = None
-        for file in self._list():
-            try:
-                file.unlink(missing_ok=True)
-            except OSError as error:
-                failure = error
-        # The folder stays, because it may carry its exclusion from backups.
-        if failure is not None:
-            raise failure
+        """Delete all files. The folder stays, because it may be excluded from backups."""
+        _delete(self._list())
+
+    def read(self, since: datetime, until: datetime | None = None) -> Generator[bytes]:
+        """Yield the lines of all hours that touch this time, latest hour first."""
+        for file in reversed(self._list()):
+            hour = _hour_of(file)
+            if hour + _HOUR <= since or (until is not None and hour > until):
+                continue
+            with file.open("rb") as lines:
+                yield from lines
 
     def usage(self) -> tuple[int, datetime | None]:
         files = self._list()
@@ -121,6 +143,18 @@ class HourlyFiles:
             return []
 
 
+def _delete(files: Iterable[Path]) -> None:
+    """Delete ``files``, also if one of them fails; then raise its ``OSError``."""
+    failure: OSError | None = None
+    for file in files:
+        try:
+            file.unlink(missing_ok=True)
+        except OSError as error:
+            failure = error
+    if failure is not None:
+        raise failure
+
+
 def _hour_of(file: Path) -> datetime:
     return datetime.strptime(file.name, _NAME_FORMAT).replace(tzinfo=UTC)
 
@@ -129,7 +163,10 @@ def _hour_of(file: Path) -> datetime:
 class _Write:
     # Written only if this is still the current one.
     epoch: int
+    # When it was recorded, however long it waits for the disk.
+    at: datetime
     describe: Callable[[], bytes] = field(repr=False)
+    is_turn: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,7 +221,9 @@ class DiagnosticStore:
         self._running = False
         # Written by the thread, and replaced as a whole.
         self._usage: tuple[int, datetime | None] = (0, None)
-        self._trouble: str | None = None
+        self._deletion_problem: str | None = None
+        self._changes = 0
+        self._reads = 0
         self._writer = BackgroundWriter[_Write | _Command](
             self._handle,
             "voice diagnostics",
@@ -261,8 +300,59 @@ class DiagnosticStore:
             used,
             oldest,
             self._writer.lost,
-            (self._writer.problem if policy.enabled else None) or self._trouble,
+            self._writer.problem if policy.enabled else None,
+            self._deletion_problem,
+            self._changes,
         )
+
+    # Reading. In the same thread, so that it never meets a file that is being deleted, and
+    # nothing that was cleared can be found afterwards.
+
+    async def search(self, wanted: TurnFilter) -> TurnList:
+        """List stored turns, without what was said. Raises ``DiagnosticsError``."""
+
+        def work() -> TurnList:
+            oldest = self._now() - self._policy.retention
+            return search(self._files.read(max(oldest, wanted.since or oldest)), wanted, oldest)
+
+        return await self._read(work)
+
+    async def find(self, turn_id: str) -> TurnDetail | None:
+        """Return one turn with what was said. Raises ``DiagnosticsError``."""
+
+        def work() -> TurnDetail | None:
+            oldest = self._now() - self._policy.retention
+            turn = find_turn(self._files.read(oldest), turn_id, oldest)
+            if turn is None:
+                return None
+            record = turn.record
+            since = max(oldest, record.started_at - EVENT_MARGIN)
+            until = record.started_at + timedelta(seconds=record.seconds) + EVENT_MARGIN
+            lines = self._files.read(since, until)
+            return TurnDetail(turn, find_events(lines, record.device_id, since, until))
+
+        return await self._read(work)
+
+    async def _read[T](self, work: Callable[[], T]) -> T:
+        if self._reads >= _MAX_READS:
+            raise DiagnosticsError("the disk is still busy with earlier questions")
+        found: list[T] = []
+
+        def run() -> None:
+            found.append(work())
+
+        self._reads += 1
+        try:
+            async with asyncio.timeout(_READ_TIMEOUT):
+                reason = await self._command(run, self._end_read)
+        except TimeoutError as err:
+            raise DiagnosticsError("the disk does not answer") from err
+        if reason is not None:
+            raise DiagnosticsError(reason)
+        return found[0]
+
+    def _end_read(self) -> None:
+        self._reads -= 1
 
     # Collecting
 
@@ -277,7 +367,7 @@ class DiagnosticStore:
             return line
 
         at = self._now()
-        self._add(epoch, describe)
+        self._add(epoch, at, describe, is_turn=True)
 
     def add_event(self, event: DeviceEvent) -> None:
         at = self._now()
@@ -287,26 +377,34 @@ class DiagnosticStore:
             device = {"device_id": details.pop("device_id"), "type": type(event).__name__}
             return self._encode("device_event", at, device | {"details": details})
 
-        self._add(self._epoch, describe)
+        self._add(self._epoch, at, describe)
 
     def _note_nexus(self, what: str) -> None:
         at, lost = self._now(), self._writer.lost
-        self._add(self._epoch, lambda: self._encode("nexus", at, {"event": what, "lost": lost}))
+        self._add(self._epoch, at, lambda: self._encode("nexus", at, {"event": what, "lost": lost}))
 
-    def _add(self, epoch: int, describe: Callable[[], bytes]) -> None:
+    def _add(
+        self, epoch: int, at: datetime, describe: Callable[[], bytes], *, is_turn: bool = False
+    ) -> None:
         if self._running and self._policy.enabled and epoch == self._epoch:
-            self._writer.put(_Write(epoch, describe))
+            self._writer.put(_Write(epoch, at, describe, is_turn))
 
     def _end_epoch(self) -> None:
         self._epoch += 1
         self._writer.withdraw(lambda item: isinstance(item, _Write))
 
-    async def _command(self, run: Callable[[], None]) -> str | None:
-        """Let the thread ``run`` something after all that waits; return why it failed."""
+    async def _command(
+        self, run: Callable[[], None], ended: Callable[[], None] = lambda: None
+    ) -> str | None:
+        """Let the thread ``run`` something after all that waits; return why it failed.
+
+        ``ended`` is called in the event loop when it is over, also if nobody waits then.
+        """
         loop = asyncio.get_running_loop()
         result: asyncio.Future[str | None] = loop.create_future()
 
         def finish(reason: str | None) -> None:
+            ended()
             if not result.done():
                 result.set_result(reason)
 
@@ -315,6 +413,7 @@ class DiagnosticStore:
                 loop.call_soon_threadsafe(finish, reason)
 
         if not self._writer.try_put(_Command(run, done)):
+            ended()
             raise DiagnosticsError("the storage of voice diagnostics is not running or is stuck")
         return await result
 
@@ -328,7 +427,6 @@ class DiagnosticStore:
                 item.run()
             except Exception as error:  # noqa: BLE001 -- told to whoever asked for it
                 reason = describe_error(error)
-            self._trouble = reason
             item.done(reason)
             return False
         if item.epoch != self._epoch:
@@ -336,28 +434,49 @@ class DiagnosticStore:
         line = item.describe()
         if len(line) > MAX_RECORD_BYTES:
             raise ValueError("the record is too large")
-        self._delete_expired()
-        # Again, because the disk may have taken long.
-        if item.epoch != self._epoch:
+        self._maintain()
+        # Again, because the disk may have taken long. If the record has expired while it
+        # waited, it was promised to be gone by now.
+        if item.epoch != self._epoch or item.at < self._now() - self._policy.retention:
             return False
-        self._files.append(line, self._now(), self._policy.max_bytes)
+        self._files.append(line, item.at, self._policy.max_bytes)
         self._usage = self._files.usage()
-        self._trouble = None
+        if item.is_turn:
+            self._changes += 1
         return True
 
     def _maintain(self) -> None:
-        self._delete_expired()
-        self._files.shrink(self._policy.max_bytes)
-        self._usage = self._files.usage()
-
-    def _delete_expired(self) -> None:
-        self._files.expire(self._now() - self._policy.retention)
+        """Delete what must go. A failure is reported, and tried again next time."""
+        before = self._usage[1]
+        try:
+            self._files.expire(self._now() - self._policy.retention)
+            self._files.shrink(self._policy.max_bytes)
+            self._usage = self._files.usage()
+        except Exception as error:  # noqa: BLE001 -- shown in Settings and Activity
+            self._report_deletion(describe_error(error))
+        else:
+            self._report_deletion(None)
+        if self._usage[1] != before:
+            self._changes += 1
 
     def _clear(self) -> None:
+        self._changes += 1
         try:
             self._files.clear()
+        except OSError as error:
+            self._report_deletion(describe_error(error))
+            raise
+        else:
+            self._report_deletion(None)
         finally:
             self._usage = self._files.usage()
+
+    def _report_deletion(self, problem: str | None) -> None:
+        if problem is not None and self._deletion_problem is None:
+            _LOGGER.error("Deleting voice diagnostics failed: %s", problem)
+        elif problem is None and self._deletion_problem is not None:
+            _LOGGER.warning("Deleting voice diagnostics works again")
+        self._deletion_problem = problem
 
     # The form of a line
 

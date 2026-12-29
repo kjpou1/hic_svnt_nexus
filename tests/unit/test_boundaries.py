@@ -113,6 +113,10 @@ def test_what_was_said_reaches_two_places_only() -> None:
         content: {"voice/pipeline.py", "voice/trace.py", "observability/diagnostics.py"},
         trace: {"core/runtime.py"},
         diagnostics: {"core/runtime.py", "backend/routes/voice.py"},
+        "hic_svnt_nexus.observability.turn_history": {
+            "observability/diagnostics.py",
+            "backend/routes/voice.py",
+        },
     }
     for module, users in allowed.items():
         found = {

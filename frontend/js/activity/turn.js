@@ -1,0 +1,228 @@
+// One voice turn, as the live trace and the history show it. Nothing is kept here.
+
+import { describe, setStatus } from "../shared/dom.js";
+import { clockTime, duration, percent, shortId } from "./format.js";
+
+const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language" });
+
+function languageName(code) {
+  try {
+    return LANGUAGES.of(code);
+  } catch {
+    return code; // Whatever the service has sent.
+  }
+}
+
+export const OUTCOMES = {
+  answered: ["Answered", "good"],
+  failure_spoken: ["Failed, and said so", "bad"],
+  no_speech: ["No speech", "pending"],
+  not_understood: ["Not accepted", "pending"],
+  failed: ["Failed", "bad"],
+  blocked: ["Refused", "bad"],
+  superseded: ["Interrupted", "pending"],
+  disconnected: ["Connection ended", "bad"],
+  stopped: ["Nexus stopped", "pending"],
+};
+
+export const STAGES = {
+  listening: "Listening",
+  stt: "Whisper",
+  run: "Harness",
+  tts: "Speech synthesis",
+  playback: "Playback",
+  tone: "Failure tone",
+};
+
+const SERVICE_FAILURES = {
+  busy: "the service was busy",
+  timeout: "the service took too long",
+  unavailable: "the service cannot be reached",
+  invalid_response: "the service sent an unusable answer",
+  service_error: "the service reported an error",
+};
+
+const REASONS = {
+  no_speech_detected: "nothing was taken for speech",
+  no_words: "Whisper found no words",
+  language_not_configured: "the language is not one of the configured ones",
+  reply_too_long: "the answer was too long to be spoken",
+  deadline: "the answer was not ready within 25 seconds",
+  conversation_busy: "the conversation was in use",
+  newer_request: "a newer request replaced it",
+  request_closed: "the connection was lost, or the microphone went silent",
+  nexus_stopped: "Nexus was stopped",
+  earlier_turn_unfinished: "an earlier turn had not ended",
+  not_acknowledged: "the device did not confirm that it played the answer",
+  internal_error: "an error inside Nexus; see its log",
+  skill_failed: "the skill failed",
+  model_busy: "the model was busy",
+  model_unavailable: "the model cannot be reached",
+  model_failed: "the model failed",
+  answer_truncated: "the answer of the model was cut off",
+  ...SERVICE_FAILURES,
+};
+
+const ENDINGS = {
+  end_of_speech: "ended by silence",
+  limit: "ended by the time limit",
+  no_speech: "gave up without speech",
+};
+
+const PLAYBACK = {
+  none: "Nothing was played",
+  played: "Played, as the device confirmed",
+  cut: "Interrupted by somebody",
+  unconfirmed: "Not confirmed by the device",
+};
+
+/** Why a turn was not answered, in words. */
+export function describeReason(record) {
+  if (record.failure === "language_uncertain") {
+    const wake = record.only_lead_in ? "; only the lead-in was heard, so probably the wake sound" : "";
+    return `only ${percent(record.language_probability)} sure of the language, and ${percent(record.min_language_probability)} are needed${wake}`;
+  }
+  return REASONS[record.failure] ?? record.failure;
+}
+
+const quoted = (text) => (text ? `“${text}”` : "No words");
+
+/** Lines for each stage. What did not happen is said too. */
+function describeStage(name, { record, texts }) {
+  if (name === "listening") {
+    if (record.listened_seconds === null) return [];
+    const spoken =
+      record.speech_seconds === null
+        ? "No speech detected"
+        : `Speech from ${duration(record.speech_began_seconds)} for ${duration(record.speech_seconds)}`;
+    return [
+      `${duration(record.listened_seconds)} of audio (16 kHz, 16-bit, mono), ${ENDINGS[record.listening_ended]}`,
+      record.only_lead_in ? `${spoken}, only in the lead-in` : spoken,
+      record.speech_seconds === null
+        ? "Not sent to Whisper"
+        : `${duration(record.recording_seconds)} kept for Whisper`,
+      record.speech_share === null ? "" : `${percent(record.speech_share)} of the audio was taken for speech`,
+    ];
+  }
+  if (name === "stt") {
+    if (texts.transcript === undefined) return [];
+    const sure =
+      record.language_probability === null
+        ? "confidence not reported"
+        : `${percent(record.language_probability)} sure, ${percent(record.min_language_probability)} needed`;
+    return [quoted(texts.transcript), `${languageName(texts.detected_language)}, ${sure}`];
+  }
+  if (name === "run") {
+    const route = record.skill
+      ? `Skill ${record.skill}`
+      : record.model
+        ? `No skill matched, so model ${record.model} (${record.provider}) was asked`
+        : "No skill or model was reached";
+    return [
+      texts.submitted === undefined ? "" : `Submitted: ${quoted(texts.submitted)}`,
+      route,
+      record.run_id ? `Run ${shortId(record.run_id)}` : "",
+    ];
+  }
+  if (name === "tts") {
+    return [
+      texts.reply === undefined ? "" : quoted(texts.reply),
+      record.reply_language ? `In ${languageName(record.reply_language)}` : "",
+      record.reply_seconds === null ? "" : `${duration(record.reply_seconds)} of audio`,
+    ];
+  }
+  return [PLAYBACK[name === "tone" ? record.failure_tone : record.playback]];
+}
+
+function createStage(label, outcome, seconds, lines) {
+  const row = document.createElement("li");
+  row.dataset.outcome = outcome;
+  const title = document.createElement("span");
+  title.className = "voice-stage";
+  title.textContent = label;
+  const state = document.createElement("small");
+  state.textContent = [outcome === "completed" ? "" : outcome, seconds === null ? "" : duration(seconds)]
+    .filter(Boolean)
+    .join(" · ");
+  const content = document.createElement("div");
+  for (const line of lines.filter(Boolean)) {
+    const part = document.createElement("p");
+    part.textContent = line;
+    content.append(part);
+  }
+  row.append(title, state, content);
+  return row;
+}
+
+/** A closed or open element with one line about the turn. The caller adds what is inside. */
+export function createTurn({ record, stage, decided }, open) {
+  const [label, tone] = decided
+    ? (OUTCOMES[record.outcome] ?? [record.outcome, "pending"])
+    : [stage ? `Now: ${STAGES[stage]}` : "Waiting", "pending"];
+  const root = document.createElement("details");
+  root.dataset.turn = record.turn_id;
+  root.open = open;
+  const summary = document.createElement("summary");
+  const time = document.createElement("span");
+  time.textContent = `${clockTime(record.started_at)} · ${record.device_id}`;
+  const state = document.createElement("span");
+  state.className = "status";
+  setStatus(state, label, tone);
+  summary.append(time, state);
+  if (decided && record.failure) {
+    const reason = document.createElement("span");
+    reason.className = "voice-reason";
+    reason.textContent = `${STAGES[record.failed_stage] ?? "Before listening"}: ${describeReason(record)}`;
+    summary.append(reason);
+  }
+  root.append(summary);
+  return root;
+}
+
+/** The stages with what was said, and the facts below them. */
+export function createStages(turn) {
+  const { record, running, stage } = turn;
+  const stages = document.createElement("ol");
+  stages.className = "voice-stages";
+  stages.append(
+    createStage("Wake word", "completed", null, [`${record.wake_word ?? "Not named by the device"}`]),
+    ...record.stages.map((s) => createStage(STAGES[s.name], s.outcome, s.seconds, describeStage(s.name, turn))),
+  );
+  if (running && stage && !record.stages.some(({ name }) => name === stage)) {
+    stages.append(createStage(STAGES[stage], "running", null, []));
+  }
+  if (!running) {
+    // Not the same as a stage that failed.
+    const reached = new Set(record.stages.map(({ name }) => name));
+    for (const name of ["listening", "stt", "run", "tts", "playback"]) {
+      if (!reached.has(name)) stages.append(createStage(STAGES[name], "not reached", null, []));
+    }
+  }
+  const facts = document.createElement("dl");
+  facts.className = "voice-facts";
+  describe(facts, [
+    ["End of speech to answer ready", duration(record.response_seconds)],
+    ["Settings revision", record.settings_revision ?? "—"],
+    ["Turn", record.turn_id],
+    ["Run", record.run_id ?? "—"],
+  ]);
+  return [stages, facts];
+}
+
+const EVENTS = {
+  PipelineRequested: (d) => ["Wake word received", d.wake_word],
+  AudioCaptureStarted: () => ["Audio arrives"],
+  AudioCaptureEnded: (d) => ["Audio ended", `${duration(d.seconds)}, ${d.reason}`],
+  DeviceStateChanged: (d) => [`Connection: ${d.state}`, d.error],
+  DeviceControlEvent: (d) => [`Device sent “${d.type}”`],
+  VoiceTurnEnded: (d) => [
+    `Turn ${shortId(d.turn_id)}: ${(OUTCOMES[d.outcome]?.[0] ?? d.outcome).toLowerCase()}`,
+    REASONS[d.reason] ?? d.reason?.replaceAll("_", " "),
+  ],
+};
+
+/** What a device did, which holds nothing that was said. */
+export function describeEvent({ type, details }) {
+  const [text, more] = EVENTS[type]?.(details) ?? [type];
+  return `${text}${more ? ` (${more})` : ""}`;
+}

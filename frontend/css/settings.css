@@ -161,7 +161,7 @@ h3 + .setting {
   margin-right: auto;
 }
 
-.diagnostics-state .error {
+.diagnostics-state .error:last-child {
   flex: 1 0 100%;
 }
 
