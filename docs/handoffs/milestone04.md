@@ -6,7 +6,7 @@ Written 2026-12-29 for whoever continues, person or coding agent. Read `AGENTS.m
 |---|---|
 | **Functionality** | Complete, and accepted by Kenneth with its limitations |
 | **Evidence from the Donkey** | What exists is accepted as the baseline; the rest is deferred |
-| **Closure** | **Not closed.** The reviews are accepted and the final tests passed. Kenneth's acceptance of the milestone and the merge are [pending](#until-the-merge) |
+| **Closure** | **Not closed.** The reviews are accepted and the final tests passed. Kenneth formally accepted the milestone on 2026-12-29. The authorized merge is [pending](#until-the-merge) |
 | **Milestone 03** | Stays open |
 | **Next milestone** | Not decided |
 
@@ -32,6 +32,8 @@ Somebody says "Hey Jarvis" and a request to the physical Donkey, and hears the a
 ### What was not shown
 
 **The remaining physical session of nine steps is deferred** by Kenneth to the next development phase, as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). It is no condition for closing. Until then, these were **not shown on the real device in a conversation:** interrupting an answer, stopped services, killing Nexus during an answer, ten wake words without a request at the limit of 0.60, a follow-up across languages, and a search for spoken words outside the diagnostic store. Simulations cover most of them. **None of these counts as passed.**
+
+**Two trials with the real speech services** were not recorded either, and are deferred with D18: the Lab experiments for speech from the terminal in three languages, and with each service stopped.
 
 **Accepted limitations** are under *Unresolved* in [section 4](#4-engineering-findings).
 
@@ -212,7 +214,7 @@ The two findings: an unsupported request counted as a successful answer in the d
 Done: the independent review with its corrections, the browser run with its corrections, and the final standard run.
 
 1. The pull request from `feature/voice-integration` to `main`.
-2. **Kenneth accepts the milestone and authorizes the merge.** The [closure assessment](../specifications/milestone-04-validation.md#10-criteria-at-the-closure) names what is shown and what is deferred.
+2. ~~Kenneth accepts the milestone and authorizes the merge.~~ Both on 2026-12-29. The [closure assessment](../specifications/milestone-04-validation.md#10-criteria-at-the-closure) names what is shown and what is deferred.
 
 A further change of the application needs its affected tests again.
 

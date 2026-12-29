@@ -573,7 +573,7 @@ Two commits, reviewed separately: **04.1a**, the device audio runtime with the e
 
 ### Checkpoint 04.2: speech services
 
-**Accepted by Kenneth on 2026-12-29.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The automated criteria were matched with their tests on 2026-12-29. Two trials with the real services are not recorded; see the [closure assessment](milestone-04-validation.md#10-criteria-at-the-closure).
+**Accepted by Kenneth on 2026-12-29.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The automated criteria were matched with their tests on 2026-12-29. Two trials with the real services are not recorded, and deferred too; see the [closure assessment](milestone-04-validation.md#10-criteria-at-the-closure).
 
 The [detailed design](milestone-04-speech-services.md) makes this section and section 9 precise, and names where it differs from them.
 
@@ -581,7 +581,7 @@ Contracts, both adapters, configuration, activation rules, and experiments in th
 
 - [x] Automated: every row of the tables in section 9: admission, time limits, and the checks of audio, with samples split across pieces, leftover bytes, NaN and infinity, too much, empty and silent audio, and a cut connection.
 - [x] Automated: unreachable services, malformed transcripts, cancellation, and no text in errors or logs.
-- [ ] The script works with both real services and the approved voice. **Not recorded for the script.** The page of the Lab ran all samples with both services ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)), and conversations use the approved voice.
+- [ ] The script works with both real services and the approved voice. **Not recorded for the script,** deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The page of the Lab ran all samples with both services ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)), and conversations use the approved voice.
 - [x] **The [privacy gate](#privacy) is passed** before real speech reaches a service, and its results are recorded.
 
 ### Checkpoint 04.3: conversation

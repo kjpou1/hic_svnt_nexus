@@ -483,9 +483,9 @@ Simulated services on real loopback sockets, like the existing one for Ollama. T
 
 ### With the real services, synthetic speech only
 
-- [ ] Both experiments pass from the page and from the terminal, for all three languages. **From the page: yes** ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)). From the terminal: not recorded.
+- [ ] Both experiments pass from the page and from the terminal, for all three languages. **From the page: yes** ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)). From the terminal: not recorded, deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 - [ ] Kenneth listens to a file for each language and accepts the voice. **English: accepted** ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)). Italian and Spanish: [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
-- [ ] Each service stopped: the experiment ends with `unavailable`, and the other one still passes.
+- [ ] Each service stopped: the experiment ends with `unavailable`, and the other one still passes. **Not recorded,** deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 - [x] The benchmarks are recorded in EXP-011, and the limit of characters is confirmed or lowered.
 - [x] **The privacy gate is confirmed item by item,** and recorded.
 

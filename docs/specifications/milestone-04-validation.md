@@ -1,6 +1,6 @@
 # Milestone 04: closure assessment
 
-**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. The final review is accepted, and the final test run passed. **The milestone itself is accepted with the merge,** which Kenneth has not authorized yet.
+**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. The final review is accepted, and the final test run passed. **Kenneth formally accepted the milestone on 2026-12-29** and authorized the merge.
 **Code:** `c672e61`, branch `feature/voice-integration`, not yet merged to `main`. EXP-014 was recorded with `00a5651` and earlier. Since then, a name in the code changed, and the two findings of the final review were corrected.
 **Criteria:** [Milestone 04](milestone-04-voice.md#11-checkpoints), [04.2](milestone-04-speech-services.md#10-tests-and-acceptance), [04.3](milestone-04-conversation.md#9-order-and-acceptance), [diagnostics](voice-diagnostics.md#11-acceptance), [settings](settings-page.md).
 
@@ -8,7 +8,7 @@
 
 **The goal is reached:** somebody says the wake word and a request to the physical Donkey, and hears the answer, in three languages.
 
-**Before the merge,** only Kenneth's acceptance is missing. No defect is known that prevents the closure. [Section 10](#10-criteria-at-the-closure) sums up the criteria. Rows that are open in section 2 were **not shown,** and are deferred.
+No defect is known that prevents the closure. [Section 10](#10-criteria-at-the-closure) sums up the criteria. Rows that are open in section 2 were **not shown,** and are deferred.
 
 ## 2. Criteria on the physical Donkey
 
@@ -188,6 +188,8 @@ By Kenneth on 2026-12-29.
 | 6 | Physical session | Deferred to the next development phase; no condition for the closure |
 | 7 | Acceptance | ADR 0009, checkpoint 04.2 and Settings are accepted |
 | 8 | Final review | Accepted, with both ranges and the corrections up to `c672e61` |
+| 9 | Milestone 04 | **Formally accepted;** the merge of pull request 8 into `main` is authorized |
+| 10 | Two trials of 04.2 with the real services, see section 10 | Deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation), not passed |
 
 ## 10. Criteria at the closure
 
@@ -200,11 +202,11 @@ By Kenneth on 2026-12-29.
 | Voice turns in the standard records, "never finished", `speaking` in the Lab | **Deferred by Kenneth,** [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) |
 | Open and partly shown rows of section 2 | **Deferred by Kenneth,** [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). Not passed |
 
-**Two trials of 04.2 with the real services were never recorded, and D18 does not name them.** They came up when the criteria were matched. Kenneth accepted 04.2 as a whole; whether that includes these two is to be confirmed with the acceptance of the milestone:
+**Two trials of 04.2 with the real services were never recorded.** They came up when the criteria were matched. **Kenneth deferred both as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) on 2026-12-29. They are not passed:**
 
 | Criterion | What exists |
 |---|---|
 | Both Lab experiments pass from the terminal, in all three languages | From the page, all 21 passed ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)). From the terminal, automated tests with simulated services |
-| With a stopped service, its Lab experiment ends with `unavailable`, and the other one still passes | Automated tests with simulated services. D18 has the same for a conversation |
+| With a stopped service, its Lab experiment ends with `unavailable`, and the other one still passes | Automated tests with simulated services |
 
 Neither is a known defect.

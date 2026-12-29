@@ -306,7 +306,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 - **Reference:** the [session with the Donkey](../specifications/milestone-04-validation.md#6-the-session-with-the-donkey), nine steps of about 25 minutes [estimate].
 - **Not shown on the real Donkey in a conversation:** interrupting an answer; each stopped service; Nexus killed during an answer; ten wake words without a request at the limit of 0.60; a follow-up across languages; a search for spoken words outside the diagnostic store; recorded trials of *Reload* and *Save and Reload*.
-- **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline.
+- **Not recorded with the real speech services,** from [04.2](../specifications/milestone-04-speech-services.md#with-the-real-services-synthetic-speech-only), and without a Donkey: the Lab experiments `recognition` and `synthesis` from the terminal in all three languages; each service stopped, so that its experiment ends with `unavailable` while the other one still passes. The nine steps do not contain these two. The second fits steps 6 and 7, which stop the services.
+- **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline. The two trials of 04.2 were added on the same day, with the acceptance of the milestone. **Nothing in this entry is passed.**
 - **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
 - **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
 
