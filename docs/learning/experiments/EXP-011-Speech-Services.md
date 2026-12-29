@@ -8,6 +8,8 @@
 
 Only fixed sentences and synthetic voices were used. No speech of a person was sent.
 
+> **Added on 2026-12-29:** what followed from this experiment is in [findings 3 and 4](../milestone-04-engineering-findings.md#3-whisper-invents-words). The privacy gate was confirmed later; see the [specification](../../specifications/milestone-04-voice.md#privacy). The text below is unchanged.
+
 ## 1. Questions
 
 1. How long do recognition and synthesis take, alone and while Ollama generates?

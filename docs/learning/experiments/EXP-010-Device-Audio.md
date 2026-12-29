@@ -7,6 +7,8 @@
 - **Revision:** Parts A, B and E used no code of Nexus. Parts C and D used `515d474`. After the corrections of the independent review, part D, and capture and interruption of part C, were repeated with `6c3bc88`. Part F used the code of 04.1b that is committed together with it (`cc50127`). Part G ran after `1631f5f` was committed; see its [note](#9-part-g-the-page-with-a-person)
 - **Evidence:** [`device_protocol.py`](EXP-010/device_protocol.py) with its [output](EXP-010/device_protocol-output.txt), [`shutdown_signals.py`](EXP-010/shutdown_signals.py) with its [output](EXP-010/shutdown_signals-output.txt), [`with_person.py`](EXP-010/with_person.py) with its [output](EXP-010/with_person-output.txt), [`suspended_deadline.py`](EXP-010/suspended_deadline.py) with its [output](EXP-010/suspended_deadline-output.txt), the [output of the Lab](EXP-010/device_lab-unattended.txt), and that of its repetitions [without](EXP-010/device_lab-after-review.txt) and [with a person](EXP-010/device_lab-after-review-with-person.txt); [`nexus_with_page.py`](EXP-010/nexus_with_page.py) with its [output](EXP-010/nexus_with_page-output.txt); the five results that Kenneth saved [from the page](EXP-010/page-with-person/)
 
+> **Added on 2026-12-29:** what followed from this experiment is in [findings 1 and 2](../milestone-04-engineering-findings.md#1-an-old-acknowledgement-looks-like-a-new-one). The text below is unchanged.
+
 ## 1. Research questions
 
 The [specification of Milestone 04](../../specifications/milestone-04-voice.md#7-playback-and-its-acknowledgement) relied on the source code of the firmware for how a Donkey acknowledges sounds. Is that how the device behaves?

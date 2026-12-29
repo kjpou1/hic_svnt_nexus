@@ -7,6 +7,8 @@
 - **Revision:** at first `64f7ff4` or older, and `00a5651` from 09:06 on [assumption: from the restart of Nexus and the first stored probabilities]
 - **Evidence:** [`turns.jsonl`](EXP-014/turns.jsonl), from the persistent diagnostics. It holds measurements only: no transcript, no reply, no audio. This document quotes [one transcript](#comparison-between-kenneth-and-irene) at Kenneth's request
 
+What followed from this experiment is in [findings 3, 5 and 7](../milestone-04-engineering-findings.md#5-the-language-is-sometimes-wrong).
+
 ## Questions
 
 1. Do requests in English, Italian and Spanish work from the wake word to the spoken answer?
@@ -69,7 +71,7 @@ WebRTC VAD in mode 2, end of speech after 0.8 s, Whisper large-v3-turbo, `qwen3.
 |---|---|
 | 1 | English at 0.67, refused with the limit of 0.85. With 0.60 it would have been accepted |
 | 5 | English at 0.56 |
-| 6 | Another language at 0.67. Only 0.8 s of speech, directly after the wake word, so perhaps no request at all |
+| 6 | Another language at 0.67. Only 0.8 s of speech, directly after the wake word. **It was the wake word alone, and Whisper invented a text in Czech** [Kenneth]. It passed the limit of 0.60, and was refused because Czech is not configured |
 | 8 | Portuguese 0.49, English 0.26, Spanish 0.17. **It was Spanish** |
 | 9 | English 0.63, Spanish 0.12. **It was Spanish, and was answered in English** |
 | 18 | Italian 0.38, Portuguese 0.32, Spanish 0.12: **the right one leads, but far below the limit** |
@@ -121,6 +123,6 @@ Controlled comparisons in Spanish and Italian. Kenneth confirmed who spoke, and 
 - **The wake word alone** with the limit of 0.60. In [EXP-012](EXP-012-Listening.md#recognizing-invented-words), sounds without a request reached 0.64, and one probably 0.79. They were refused with 0.85.
 - Interruptions, stopped services and noise. No turn of this day was interrupted.
 - One room, two people, 20 requests. No rate can be derived.
-- What turn 6 was, and who spoke in turns 1 to 7.
+- Who spoke in turns 1 to 7.
 
 Kenneth decided that these experiments need no repetition.

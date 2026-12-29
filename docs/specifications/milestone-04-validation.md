@@ -49,7 +49,7 @@ There seem to be tests for all of them, judged by their names; each criterion is
 | B4 | The complete test run in three browsers | Required before a merge to `main` |
 | B5 | Documents: [section 7](#7-documents) | Required by 04.4 |
 
-**Known behavior that B1 has to judge.** If only the lead-in was heard and Whisper reports a language that is not configured, the Donkey plays the tone. That is as [specified](milestone-04-conversation.md#the-failure-tone), but it contradicts "a wake word without a request ends quietly". Turn 6 of EXP-014 may be such a case. If the session shows that it matters, a correction needs Kenneth's decision.
+**Known behavior that B1 has to judge.** If only the lead-in was heard and Whisper reports a language that is not configured, the Donkey plays the tone. That is as [specified](milestone-04-conversation.md#the-failure-tone), but it contradicts "a wake word without a request ends quietly". Turn 6 of EXP-014 was such a case: with the limit of 0.60, the wake word alone led to a tone. With 0.85, it would have ended quietly. If the session shows that it matters, a correction needs Kenneth's decision.
 
 **Later improvements, not blocking:**
 
@@ -142,9 +142,10 @@ The first request after a start may be slow or fail with the tone, because the m
 |---|---|
 | [Execution flow](../learning/nexus-execution-flow.md) and [architecture](../architecture.md) | **Accepted by Kenneth on 2026-12-29** |
 | [EXP-014](../learning/experiments/EXP-014-Household-Languages.md) | **Complete,** with the confirmed speakers |
+| [From experiments to engineering decisions](../learning/milestone-04-engineering-findings.md) | Written: seven findings with evidence, decision, code, validation and limits |
 | ADR about speech synthesis, speech detection, the second engine and playback | **Missing.** The [specification](milestone-04-voice.md#12-components) promises it |
 | README | Corrected |
-| Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone), status lines of the specifications, and the diagram in the diagnostics specification that shows standard records as built | Open |
+| Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone; an older reference voice) and the same comment in `core/config.py`, status lines of the specifications, and the diagram in the diagnostics specification that shows standard records as built | Open |
 | Register of deferred work, handoff, study progress | Open |
 | This record, with ticked criteria | After B1 to B4 |
 
