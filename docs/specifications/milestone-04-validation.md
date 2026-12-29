@@ -1,14 +1,14 @@
 # Milestone 04: closure assessment
 
-**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. **The milestone itself is accepted with the merge,** after the final review and test run.
-**Code:** `666fff0`, branch `feature/voice-integration`, not yet merged to `main`. EXP-014 was recorded with `00a5651` and earlier; since then, only a name in the code changed.
+**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. The final review is accepted, and the final test run passed. **The milestone itself is accepted with the merge,** which Kenneth has not authorized yet.
+**Code:** `c672e61`, branch `feature/voice-integration`, not yet merged to `main`. EXP-014 was recorded with `00a5651` and earlier. Since then, a name in the code changed, and the two findings of the final review were corrected.
 **Criteria:** [Milestone 04](milestone-04-voice.md#11-checkpoints), [04.2](milestone-04-speech-services.md#10-tests-and-acceptance), [04.3](milestone-04-conversation.md#9-order-and-acceptance), [diagnostics](voice-diagnostics.md#11-acceptance), [settings](settings-page.md).
 
 ## 1. Result
 
 **The goal is reached:** somebody says the wake word and a request to the physical Donkey, and hears the answer, in three languages.
 
-**Before the merge,** a look at the corrections of the independent review and the final standard test run are missing. No defect is known that prevents the closure. Rows that are open in section 2 were **not shown,** and are deferred.
+**Before the merge,** only Kenneth's acceptance is missing. No defect is known that prevents the closure. [Section 10](#10-criteria-at-the-closure) sums up the criteria. Rows that are open in section 2 were **not shown,** and are deferred.
 
 ## 2. Criteria on the physical Donkey
 
@@ -34,10 +34,18 @@
 
 ## 3. Automated criteria
 
-There seem to be tests for all of them, judged by their names; each criterion is still to be matched with its test. They are ticked after the complete run, not before. Open until then:
+**All are met.** On 2026-12-29, each open one was matched with its tests, and is ticked in its specification.
 
-- **The complete suite** has not run since the diagnostics were added; only affected tests did.
-- **WebKit and Firefox:** the pages for voice passed there on 2026-12-29; four tests about sorting and copying stored turns only after a correction of the tests.
+| Run | Commit | Result |
+|---|---|---|
+| Complete standard run | `2dc040b`, clean working tree | **2033 passed, none failed or skipped** |
+| `ruff check`, `ruff format --check`, Pyright for the application and for the browser tests | `2dc040b` | No findings |
+| Complete browser run, 468 tests | `a5c360a` | Chromium: 156 passed. Firefox: 152 passed, 4 failed. WebKit: 153 passed, 3 failed |
+| The four tests with these 7 failures, corrected | `cde5234` | 12 of 12 passed, in all three browsers |
+| Browser tests of the pages for voice turns, after the last correction | `c672e61` | 20 passed, Chromium only |
+
+- `2dc040b` has the same code as `c672e61`. Later commits of this closure change documents only.
+- All 7 failures were [faults of the tests](../handoffs/milestone04.md#tests). **The complete browser run was not repeated.** After it, only two labels changed on the page, and Firefox and WebKit have not run with these.
 
 ## 4. Blocking or later
 
@@ -47,9 +55,9 @@ There seem to be tests for all of them, judged by their names; each criterion is
 |---|---|---|
 | B1 | ~~A short session with the Donkey for the open rows of section 2~~ | **Deferred by Kenneth** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). They are mostly criteria about safety, privacy and recovery |
 | B2 | ~~A decision about `min_language_probability`~~ | **Decided:** 0.60 locally, the default stays 0.85 |
-| B3 | Independent review. **Made at `9378893`,** with two findings (P2), corrected in `c672e61`. A look at the corrections, `9378893..c672e61`, is pending. Acceptance of 04.2b and the settings page: given | Required by the specifications. See the [handoff](../handoffs/milestone04.md#reviews) |
-| B4 | The complete test run in three browsers. **The browser part ran on 2026-12-29: 461 passed, 7 failed** because of faults in four tests. They are corrected in `cde5234` and pass in all three browsers; see the [handoff](../handoffs/milestone04.md#tests). The standard part is missing | Required before a merge to `main` |
-| B5 | Documents: [section 7](#7-documents) | Required by 04.4 |
+| B3 | ~~Independent review~~ | **Done and accepted by Kenneth on 2026-12-29.** Two findings (P2), corrected in `c672e61`; the corrections were reviewed too. See the [handoff](../handoffs/milestone04.md#reviews) |
+| B4 | ~~The complete test run in three browsers, and the standard run~~ | **Done** on 2026-12-29, see [section 3](#3-automated-criteria) |
+| B5 | ~~Documents: [section 7](#7-documents)~~ | **Done** |
 
 **Known behavior that D18 has to judge.** If only the lead-in was heard and Whisper reports a language that is not configured, the Donkey plays the tone. That is as [specified](milestone-04-conversation.md#the-failure-tone), but it contradicts "a wake word without a request ends quietly". Turn 6 of EXP-014 was such a case: with the limit of 0.60, the wake word alone led to a tone. With 0.85, it would have ended quietly. If the session shows that it matters, a correction needs Kenneth's decision.
 
@@ -149,19 +157,19 @@ The first request after a start may be slow or fail with the tone, because the m
 | [From experiments to engineering decisions](../learning/milestone-04-engineering-findings.md) | Written: seven findings with evidence, decision, code, validation and limits |
 | [ADR 0009](../adr/0009-voice-integration.md), voice integration | **Accepted by Kenneth on 2026-12-29** |
 | README | Corrected |
-| Corrections: ~~example configuration and the same comment in `core/config.py`~~, done in `cde5234`; the diagram in the diagnostics specification that shows standard records as built | Open |
+| Corrections: example configuration and the same comment in `core/config.py`; the diagram in the diagnostics specification | Done. The diagram names the standard records as deferred |
 | [Study record](../learning/agent-harness-engineering.md) of agent harness engineering, which replaces the study progress document | Initial version written; expanded after the merge |
 | Register of deferred work | Updated |
 | [Handoff](../handoffs/milestone04.md) | Written |
-| This record, with ticked criteria | After B3 and B4 |
+| This record, with ticked criteria | Done |
 
 ## 8. Order until the merge
 
 1. ~~Kenneth decides section 9.~~
 2. ~~The session with the Donkey (B1).~~ Deferred.
-3. Independent review of the code; corrections.
-4. The corrections of comments named in section 7.
-5. The complete test run, once, on the final code: Ruff, format, Pyright, and pytest in Chromium, WebKit and Firefox.
+3. ~~Independent review of the code; corrections.~~
+4. ~~The corrections of comments named in section 7.~~
+5. ~~The complete test run: Ruff, format, Pyright, the standard tests, and the browser tests.~~
 6. Pull request to `main`. Kenneth accepts the milestone and authorizes the merge.
 
 **Milestone 03 stays open.** Its context management ([D2](../roadmap/deferred-work.md#d2-advanced-context-management)), small evaluation ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)), validation record and handoff are still mandatory. D2 is also the natural next step towards memory.
@@ -179,3 +187,24 @@ By Kenneth on 2026-12-29.
 | 5 | Scope | No new voice functionality, and no further architectural changes |
 | 6 | Physical session | Deferred to the next development phase; no condition for the closure |
 | 7 | Acceptance | ADR 0009, checkpoint 04.2 and Settings are accepted |
+| 8 | Final review | Accepted, with both ranges and the corrections up to `c672e61` |
+
+## 10. Criteria at the closure
+
+| | State |
+|---|---|
+| Automated criteria of 04.1 to 04.4, Lab, diagnostics and Settings | **Met,** see [section 3](#3-automated-criteria) |
+| Physical criteria of 04.1 and the Lab | **Met,** [EXP-010](../learning/experiments/EXP-010-Device-Audio.md) |
+| Conversation in three languages, waiting time, 20 counted requests, privacy gate | **Shown,** see [section 2](#2-criteria-on-the-physical-donkey) |
+| Recognition, choice of language and endpointing | **Accepted with limitations,** [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language) |
+| Voice turns in the standard records, "never finished", `speaking` in the Lab | **Deferred by Kenneth,** [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) |
+| Open and partly shown rows of section 2 | **Deferred by Kenneth,** [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). Not passed |
+
+**Two trials of 04.2 with the real services were never recorded, and D18 does not name them.** They came up when the criteria were matched. Kenneth accepted 04.2 as a whole; whether that includes these two is to be confirmed with the acceptance of the milestone:
+
+| Criterion | What exists |
+|---|---|
+| Both Lab experiments pass from the terminal, in all three languages | From the page, all 21 passed ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)). From the terminal, automated tests with simulated services |
+| With a stopped service, its Lab experiment ends with `unavailable`, and the other one still passes | Automated tests with simulated services. D18 has the same for a conversation |
+
+Neither is a known defect.

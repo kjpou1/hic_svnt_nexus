@@ -6,7 +6,7 @@ Written 2026-12-29 for whoever continues, person or coding agent. Read `AGENTS.m
 |---|---|
 | **Functionality** | Complete, and accepted by Kenneth with its limitations |
 | **Evidence from the Donkey** | What exists is accepted as the baseline; the rest is deferred |
-| **Closure** | **Not closed.** The final review, the final tests and the merge are [pending](#7-repository-and-validation-baseline) |
+| **Closure** | **Not closed.** The reviews are accepted and the final tests passed. Kenneth's acceptance of the milestone and the merge are [pending](#until-the-merge) |
 | **Milestone 03** | Stays open |
 | **Next milestone** | Not decided |
 
@@ -172,18 +172,18 @@ The [study record](../learning/agent-harness-engineering.md) is our living docum
 
 ### Reviews
 
-Independent reviews were made by reading the source; the reviewer ran no tests.
+Independent reviews were made by reading the source; the reviewer ran no tests. **Kenneth accepted the final review on 2026-12-29.** It covered both ranges, `5a52511..9d02a2a` and `ab4c383..9378893`, and afterwards the corrections up to `c672e61`. No finding is open.
 
 | Code | State |
 |---|---|
 | 04.1, up to `1631f5f` | Reviewed and accepted |
 | 04.2a, up to `622b93b` | Reviewed and accepted |
 | 04.2b, up to `805019c` | Accepted by Kenneth on 2026-12-29. No separate review is recorded |
-| 04.3, steps 1 to 3: `5a52511..9d02a2a` | Independent review at `9378893`, with two findings (P2), both corrected in `c672e61` |
+| 04.3, steps 1 to 3: `5a52511..9d02a2a` | Reviewed at `9378893` and accepted. Two findings (P2), both corrected in `c672e61` |
 | Settings, `9d02a2a..dc97f8f` | Reviewed at `dc97f8f`; the correction is in the next row. Accepted on 2026-12-29 |
 | Trace, tone and diagnostics, `dc97f8f..ab4c383` | Reviewed in two parts; the corrections of the second are in the next row |
-| `ab4c383..9378893` | The same review |
-| **`9378893..c672e61`** | **Pending:** the corrections of both findings, and of the browser tests and comments in `cde5234` |
+| `ab4c383..9378893` | The same review, accepted |
+| `9378893..c672e61` | Reviewed and accepted: the corrections of both findings, and of the browser tests and comments in `cde5234` |
 
 The two findings: an unsupported request counted as a successful answer in the diagnostics, and a turn that waited while Nexus stopped left no record. See [findings of the review](../specifications/voice-diagnostics.md#findings-of-the-review).
 
@@ -191,12 +191,14 @@ The two findings: an unsupported request counted as a successful answer in the d
 
 | Run | Result |
 |---|---|
-| Last complete standard run, 2026-12-28, before Settings was reviewed | 1951 passed |
+| Earlier complete standard run, 2026-12-28, before Settings was reviewed | 1951 passed |
 | Chromium and WebKit at the same time | 266 passed |
-| Since then | Affected tests only, all passed. The last ones, for `666fff0`: 105 standard and 51 browser tests |
+| Between the two complete standard runs | Affected tests only, all passed |
 | **Complete browser run on `a5c360a`, 468 tests** | Chromium: 156 passed. Firefox: 152 passed, 4 failed. WebKit: 153 passed, 3 failed. All 7 failures are corrected; see below |
 | For `c672e61`, affected tests only | 100 standard and 20 Chromium tests passed; Ruff, format and Pyright without findings. Firefox and WebKit were not run again: for the page, only two labels changed |
-| **Final standard run, Ruff, format and Pyright** | **Pending** |
+| **Final complete standard run,** 2026-12-29, on `2dc040b` with a clean working tree | **2033 passed, none failed or skipped.** Ruff, format, and Pyright for the application and for the browser tests: no findings |
+
+`2dc040b` has the same code as `c672e61`; it changed documents only, as did everything after it. The standard run does not include the browser tests, which run separately.
 
 **The 7 failures were faults of four tests, and are corrected in `cde5234`.** All were in `test_voice_history.py`, about sorting and copying stored voice turns, which had only run in Chromium before. Afterwards, **these four tests passed in all three browsers,** 12 of 12. The complete run was not repeated, because nothing else changed for the browser.
 
@@ -207,16 +209,18 @@ The two findings: an unsupported request counted as a successful answer in the d
 
 ### Until the merge
 
-1. Independent review of the corrections, `9378893..c672e61`. Kenneth confirms that the review at `9378893` covered both ranges above.
-2. ~~The browser run and its corrections.~~ Done. A correction of the application needs its affected tests again.
-3. The final standard run: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`; also `uv run --group browser pyright -p tests/frontend`.
-4. A pull request to `main`. **Kenneth accepts the milestone and authorizes the merge.**
+Done: the independent review with its corrections, the browser run with its corrections, and the final standard run.
+
+1. The pull request from `feature/voice-integration` to `main`.
+2. **Kenneth accepts the milestone and authorizes the merge.** The [closure assessment](../specifications/milestone-04-validation.md#10-criteria-at-the-closure) names what is shown and what is deferred.
+
+A further change of the application needs its affected tests again.
 
 ### After the merge
 
 This handoff describes the branch **before** the merge. Afterwards, and only with what was really observed:
 
-1. In section 7, replace branch and commits with the merge commit on `main`, and the pending rows of reviews and tests with their results.
+1. In section 7, replace branch and commits with the merge commit on `main`. The results of reviews and tests stay, with the commits on which they were obtained.
 2. Change *Closure* at the top to closed, with the date of Kenneth's acceptance. Do the same in the [closure assessment](../specifications/milestone-04-validation.md) and in the [specification](../specifications/milestone-04-voice.md).
 3. **Leave sections 1 and D18 as they are:** a merge does not show anything on the Donkey.
 4. Ask Kenneth before the branch or its worktree is removed. The worktree holds the only used copies of `config/nexus.toml`, `assets/`, `.env` and `data/`, which are not in Git. Copy what is needed first.

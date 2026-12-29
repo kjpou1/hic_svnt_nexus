@@ -1,6 +1,6 @@
 # Checkpoint 04.2: speech service integration
 
-**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a was accepted** after its independent review at `622b93b`. **04.2 with 04.2b was accepted by Kenneth on 2026-12-29;** no separate review of the code of 04.2b is recorded. The privacy gate was [confirmed](milestone-04-voice.md#privacy) on 2026-12-28. Open boxes in section 10 were not matched with their tests one by one.
+**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a was accepted** after its independent review at `622b93b`. **04.2 with 04.2b was accepted by Kenneth on 2026-12-29;** no separate review of the code of 04.2b is recorded. The privacy gate was [confirmed](milestone-04-voice.md#privacy) on 2026-12-28. The automated criteria of section 10 were matched with their tests on 2026-12-29. What stays open there was not recorded; see the [closure assessment](milestone-04-validation.md#10-criteria-at-the-closure).
 **Code baseline:** `1631f5f`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md), whose [section 9](milestone-04-voice.md#9-speech-services) is approved and stays authoritative. This document makes it precise. Where it differs, [section 11](#11-differences-and-decisions) says so.
 
@@ -467,27 +467,27 @@ Simulated services on real loopback sockets, like the existing one for Ollama. T
 
 ### Automated
 
-- [ ] STT: the exact request; every rule for an answer; an answer of 64 KiB and one byte more.
-- [ ] TTS: the exact request; every row of the [checks](milestone-04-voice.md#checks-of-synthesized-audio); samples divided at every possible position; left-over bytes; NaN and both infinities; values outside the range; a cut connection; more than 60 s; empty, too short and silent audio.
-- [ ] Every row of the [translation of errors](#translation-of-errors).
-- [ ] Streaming: a consumer that holds a piece beyond the deadline gets `timeout` with its next step, and nothing more; closing it instead gives the place back; code of the consumer is never interrupted. While a client does not accept events, the place of a collected reply is free.
-- [ ] Every row of the [bounds](#bounds), at the limit and beyond. What breaks them takes no place and opens no connection.
-- [ ] Admission: a second call gets `busy` and opens no connection. The place is free again after success, every error, a cancellation at each step of the [table](#cancellation), and a cancellation of the cleanup.
-- [ ] Time limits: before the headers, between pieces, and with a service that sends slowly but steadily. A caller's shorter limit works.
-- [ ] No text, transcript, recording or reference voice in errors, their causes and contexts, `repr`, or logs, for all of the above, among them a 422 that returns its input, an internal error and a cancellation, also with the log level `DEBUG` for Nexus, HTTPX and HTTPCore.
-- [ ] The same with malformed answers of every kind, which the HTTP libraries would log, and after a cancellation at each stage: unread, waiting, after the headers, within the body, and during the cleanup.
-- [ ] Every row of the [activation](#6-configuration-and-activation). Without the sections, no client is created, and the device behaves as before.
-- [ ] A browser that stops reading an experiment does not keep a service `busy`, tested over a real connection.
-- [ ] The experiments: success, each code, closing early, both services absent. The page in three browsers.
-- [ ] The boundaries of section 3. `harness/` is unchanged, and the tests of the Ollama adapter are not edited.
+- [x] STT: the exact request; every rule for an answer; an answer of 64 KiB and one byte more.
+- [x] TTS: the exact request; every row of the [checks](milestone-04-voice.md#checks-of-synthesized-audio); samples divided at every possible position; left-over bytes; NaN and both infinities; values outside the range; a cut connection; more than 60 s; empty, too short and silent audio.
+- [x] Every row of the [translation of errors](#translation-of-errors).
+- [x] Streaming: a consumer that holds a piece beyond the deadline gets `timeout` with its next step, and nothing more; closing it instead gives the place back; code of the consumer is never interrupted. While a client does not accept events, the place of a collected reply is free.
+- [x] Every row of the [bounds](#bounds), at the limit and beyond. What breaks them takes no place and opens no connection.
+- [x] Admission: a second call gets `busy` and opens no connection. The place is free again after success, every error, a cancellation at each step of the [table](#cancellation), and a cancellation of the cleanup.
+- [x] Time limits: before the headers, between pieces, and with a service that sends slowly but steadily. A caller's shorter limit works.
+- [x] No text, transcript, recording or reference voice in errors, their causes and contexts, `repr`, or logs, for all of the above, among them a 422 that returns its input, an internal error and a cancellation, also with the log level `DEBUG` for Nexus, HTTPX and HTTPCore.
+- [x] The same with malformed answers of every kind, which the HTTP libraries would log, and after a cancellation at each stage: unread, waiting, after the headers, within the body, and during the cleanup.
+- [x] Every row of the [activation](#6-configuration-and-activation). Without the sections, no client is created, and the device behaves as before.
+- [x] A browser that stops reading an experiment does not keep a service `busy`, tested over a real connection.
+- [x] The experiments: success, each code, closing early, both services absent. The page in three browsers.
+- [x] The boundaries of section 3. `harness/` is unchanged by 04.2, and the tests of the Ollama adapter are not edited.
 
 ### With the real services, synthetic speech only
 
-- [ ] Both experiments pass from the page and from the terminal, for all three languages.
-- [ ] Kenneth listens to a file for each language and accepts the voice.
+- [ ] Both experiments pass from the page and from the terminal, for all three languages. **From the page: yes** ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)). From the terminal: not recorded.
+- [ ] Kenneth listens to a file for each language and accepts the voice. **English: accepted** ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)). Italian and Spanish: [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 - [ ] Each service stopped: the experiment ends with `unavailable`, and the other one still passes.
-- [ ] The benchmarks are recorded in EXP-011, and the limit of characters is confirmed or lowered.
-- [ ] **The privacy gate is confirmed item by item,** and recorded.
+- [x] The benchmarks are recorded in EXP-011, and the limit of characters is confirmed or lowered.
+- [x] **The privacy gate is confirmed item by item,** and recorded.
 
 ### Order of implementation
 

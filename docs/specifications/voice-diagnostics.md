@@ -1,6 +1,6 @@
 # Persistent Voice Diagnostics
 
-**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A, B** (storage, settings, clearing) **and C** (the history in Activity). An independent source-based review of A and B on 2026-12-28 found the architecture sound and two defects, which are [corrected](#findings-of-the-review). Step C was reviewed too; its corrections are part of the final review. Turns of the real Donkey were explained with it in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). The remaining trials are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
+**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A, B** (storage, settings, clearing) **and C** (the history in Activity). An independent source-based review of A and B on 2026-12-28 found the architecture sound and two defects, which are [corrected](#findings-of-the-review). Step C and its corrections were reviewed too, and accepted on 2026-12-29. Turns of the real Donkey were explained with it in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). The remaining trials are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 **Purpose:** an engineering tool that somebody turns on deliberately, to investigate failures afterwards while Nexus is developed. It is no part of normal operation.
 **Belongs to:** checkpoint [04.3](milestone-04-conversation.md). The decision to store what was said is [ADR 0008](../adr/0008-local-diagnostic-content.md).
 
@@ -293,7 +293,7 @@ Added at Kenneth's request, for analysis in other programs. Buttons copy to the 
 - [x] Automated: an open turn disappears when it expires or when the retention is shortened, although nothing new was stored and no file was deleted (`test_voice_history.py`).
 - [x] Automated: the comparison tells generated, synthesized, confirmed, interrupted and unconfirmed answers apart.
 - [x] Automated: turns are copied in each format, only by a click; CSV and the list have no conversation text; a refusal of the browser is told (`test_voice_history.py`).
-- [x] Independent source-code review of `c51fa56..ab4c383`; see [below](#findings-of-the-review). Its corrections are not reviewed yet.
+- [x] Independent source-code review of `c51fa56..ab4c383`; see [below](#findings-of-the-review). Its corrections were reviewed with the milestone and accepted.
 - [ ] On the Donkey: ten requests without an open page, among them a wake word alone, an interruption and a stopped Whisper. Hours later, and after a restart of Nexus, Activity explains each of them.
 
 ### Findings of the review

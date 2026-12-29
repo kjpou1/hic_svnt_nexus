@@ -1,6 +1,6 @@
 # Checkpoint 04.3: the first conversation
 
-**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented,** and Kenneth has talked with the real Donkey in English. **Step 3 is implemented** and was used on the real Donkey in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). Kenneth accepted the functionality on 2026-12-29. The review of the code is pending, and the remaining physical criteria are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations.
+**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented,** and Kenneth has talked with the real Donkey in English. **Step 3 is implemented** and was used on the real Donkey in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). Kenneth accepted the functionality on 2026-12-29. The review of the code is accepted, and the remaining physical criteria are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations.
 **Code baseline:** `922b81a`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md). Its sections 4 to 10 are approved and stay authoritative. This document only adds what they leave open, and [section 8](#8-differences-and-decisions) lists every difference.
 
@@ -311,22 +311,22 @@ Not included, as decided: a new routing framework, and another complete benchmar
 | **4a** | Reasons and stage outcomes, failure tone, Live Voice Trace, device event history | Real conversations, explained by the trace |
 | **4b** | *Voice turns* in Activity, from the [persistent diagnostics](voice-diagnostics.md#8-activity) (done). `speaking` and the record in the file are [deferred](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) | The remaining physical criteria |
 
-One independent review, after commit 4b. **State on 2026-12-29:** 4a and 4b were reviewed, 1 to 3 (`5a52511..9d02a2a`) not yet. While working, only affected tests run; the full suite runs once before each push.
+One independent review, after commit 4b. **State on 2026-12-29:** all steps were reviewed, with their corrections up to `c672e61`, and accepted. While working, only affected tests run; the full suite runs once before each push.
 
 **First conversation (commit 2):**
 
 - [ ] "What time is it?" is answered audibly and correctly, 5 times out of 5 in a quiet room, without a model.
 - [ ] With Ollama stopped, it still works.
-- [ ] The log has the time of each stage, and neither transcript nor reply.
+- [x] The log has the time of each stage, and neither transcript nor reply.
 
 **Three languages (commit 3):**
 
 - [ ] On the Donkey: the time, the date, a general question and a spoken failure in English, Italian and Spanish. Each answer is in the right language and pronounced as such, as judged by Kenneth.
 - [ ] On the Donkey: consecutive turns in one conversation, English, Italian, Spanish and English again, with the time and with general questions. One follow-up refers to an answer in another language.
-- [ ] Wrongly detected languages are counted and recorded, as other errors of recognition are.
+- [x] Wrongly detected languages are counted and recorded, as other errors of recognition are.
 - [x] Automated: the same sequence with simulated services. Each request to the model has the instruction for its language only, and TTS gets the right language.
 - [x] Automated: an Italian phrase that was detected as Spanish is answered in Italian. One o'clock, every day and every month are right in all three languages.
-- [ ] Automated: without a language, requests to the model and answers in the browser chat are the same as before. `test_boundaries.py` keeps its rules for `harness/`.
+- [x] Automated: without a language, requests to the model and answers in the browser chat are the same as before. `test_boundaries.py` keeps its rules for `harness/`.
 
 **Explainable turns (commit 4a):**
 
@@ -340,15 +340,15 @@ One independent review, after commit 4b. **State on 2026-12-29:** 4a and 4b were
 
 **Checkpoint:** the criteria of [04.3](milestone-04-voice.md#checkpoint-043-conversation) apply unchanged, and in addition:
 
-- [ ] Automated: a gap of 0.7 s in the arrival of audio is not silence.
-- [ ] Automated: with `enabled = false`, the pipeline does not exist and `live-recognition` is refused with 409.
-- [ ] Automated: a shutdown during a reply sends `audio-stop` before the connection closes.
-- [ ] Automated: every row of [failing closed](#failing-closed). In particular, a request during the restart of a crashed worker gets the error ring at once and is not taken up later, and no turn begins while an old one still runs.
-- [ ] Automated: 1000 requests to a blocked device, while a refusal cannot be sent, never lead to more than one refusal task and one waiting request.
-- [ ] Automated: an answer of 300 characters is spoken completely. One of 301 is not spoken at all, and stays complete in the conversation. All fixed texts of Nexus fit.
-- [ ] Automated: the page shows turns with and without a run, in three browsers. That `voice_turn` in the standard file changes no totals moved to [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
-- [ ] Automated: a saved result and the log contain no text of a live transcript.
-- [ ] Automated: `voice_turn` does not reach the LangSmith exporter (that it reaches the standard file moved to [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)); a text placed in the transcript and the reply appears in no log, record, device event history or `repr`. It does appear in the conversation, where a follow-up finds it.
+- [x] Automated: a gap of 0.7 s in the arrival of audio is not silence.
+- [x] Automated: with `enabled = false`, the pipeline does not exist and `live-recognition` is refused with 409.
+- [x] Automated: a shutdown during a reply sends `audio-stop` before the connection closes.
+- [x] Automated: every row of [failing closed](#failing-closed). In particular, a request during the restart of a crashed worker gets the error ring at once and is not taken up later, and no turn begins while an old one still runs.
+- [x] Automated: 1000 requests to a blocked device, while a refusal cannot be sent, never lead to more than one refusal task and one waiting request.
+- [x] Automated: an answer of 300 characters is spoken completely. One of 301 is not spoken at all, and stays complete in the conversation. All fixed texts of Nexus fit.
+- [x] Automated: the page shows turns with and without a run, in three browsers. That `voice_turn` in the standard file changes no totals moved to [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
+- [x] Automated: a saved result and the log contain no text of a live transcript.
+- [x] Automated: `voice_turn` does not reach the LangSmith exporter (that it reaches the standard file moved to [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)); a text placed in the transcript and the reply appears in no log, record, device event history or `repr`. It does appear in the conversation, where a follow-up finds it.
 - [ ] Nexus with voice enabled is killed during a reply. After the next start, the next request is answered (left open by EXP-010).
 
 ## 10. Learning

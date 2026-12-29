@@ -573,41 +573,41 @@ Two commits, reviewed separately: **04.1a**, the device audio runtime with the e
 
 ### Checkpoint 04.2: speech services
 
-**Accepted by Kenneth on 2026-12-29.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). Open automated criteria are not yet matched with their tests one by one; the final run before the merge covers them together.
+**Accepted by Kenneth on 2026-12-29.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The automated criteria were matched with their tests on 2026-12-29. Two trials with the real services are not recorded; see the [closure assessment](milestone-04-validation.md#10-criteria-at-the-closure).
 
 The [detailed design](milestone-04-speech-services.md) makes this section and section 9 precise, and names where it differs from them.
 
 Contracts, both adapters, configuration, activation rules, and experiments in the Lab for each service, with their times. The script can print a transcript and write a reply on request.
 
-- [ ] Automated: every row of the tables in section 9: admission, time limits, and the checks of audio, with samples split across pieces, leftover bytes, NaN and infinity, too much, empty and silent audio, and a cut connection.
-- [ ] Automated: unreachable services, malformed transcripts, cancellation, and no text in errors or logs.
-- [ ] The script works with both real services and the approved voice.
-- [ ] **The [privacy gate](#privacy) is passed** before real speech reaches a service, and its results are recorded.
+- [x] Automated: every row of the tables in section 9: admission, time limits, and the checks of audio, with samples split across pieces, leftover bytes, NaN and infinity, too much, empty and silent audio, and a cut connection.
+- [x] Automated: unreachable services, malformed transcripts, cancellation, and no text in errors or logs.
+- [ ] The script works with both real services and the approved voice. **Not recorded for the script.** The page of the Lab ran all samples with both services ([EXP-011](../learning/experiments/EXP-011-Speech-Services.md#from-the-page)), and conversations use the approved voice.
+- [x] **The [privacy gate](#privacy) is passed** before real speech reaches a service, and its results are recorded.
 
 ### Checkpoint 04.3: conversation
 
-**The functionality is accepted by Kenneth on 2026-12-29; the final code review is pending.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
+**The functionality and the final code review are accepted by Kenneth on 2026-12-29.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 
 Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. The Lab gets speech detection, endpointing and the pipeline. **Device event history and observability of the voice pipeline** are planned here too, and need their design together with this checkpoint. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
 
 - [ ] On the Donkey: the time without a model; a general question; a follow-up that needs the previous turn; one request in each configured language.
 - [ ] In a quiet room, a wake word without a request ends quietly.
 - [ ] At least 20 spoken requests, and 10 activations without speech, some of them with noise. Missed, cut, endless and invented requests are **counted and recorded** as the baseline for the comparison. There is no limit for errors caused by noise, because they are expected. Kenneth judges whether recognition and endpointing are acceptable **under normal household conditions.** If they are not, bringing the Silero adapter forward is reconsidered before this checkpoint is accepted.
-- [ ] Automated: each part of section 4 on its own; frames of 20 and 32 ms with a scripted detector; pieces of irregular size; no state of a detector reaches the next turn; an error of a detector is not silence.
-- [ ] Automated: every activation error, a missing library among them; nothing is imported while voice is disabled; the pipeline imports no adapter.
+- [x] Automated: each part of section 4 on its own; frames of 20 and 32 ms with a scripted detector; pieces of irregular size; no state of a detector reaches the next turn; an error of a detector is not silence.
+- [x] Automated: every activation error, a missing library among them; nothing is imported while voice is disabled; the pipeline imports no adapter.
 - [ ] Interrupting a reply starts a new turn.
 - [ ] Each stopped service leads to the specified ending, and Nexus stays connected.
-- [ ] The browser chat works during a voice turn.
-- [ ] Automated: every row of the tables in section 6, among them a task that ignores its cancellation: the device is blocked, no conversation is created, and it recovers when the task ends.
-- [ ] Automated: the shared limits of section 5.
+- [x] The browser chat works during a voice turn.
+- [x] Automated: every row of the tables in section 6, among them a task that ignores its cancellation: the device is blocked, no conversation is created, and it recovers when the task ends.
+- [x] Automated: the shared limits of section 5.
 
 ### Checkpoint 04.4: records and closure
 
-- [ ] Each stage and the main measure are visible in the log, and in Activity while persistent diagnostics are on. **Changed by Kenneth on 2026-12-29:** the standard file was required too; see [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
+- [x] Each stage and the main measure are visible in the log, and in Activity while persistent diagnostics are on. **Changed by Kenneth on 2026-12-29:** the standard file was required too; see [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - [ ] A search of the files and logs after a live session finds no transcript, reply or audio, except transcripts and replies in the [diagnostic store](voice-diagnostics.md) that Kenneth turned on.
-- [ ] LangSmith receives no voice record.
+- [x] LangSmith receives no voice record (automated).
 - [x] Validation record, [handoff](../handoffs/milestone04.md), and the study record are updated.
-- [ ] The standard and browser tests pass.
+- [x] The standard and browser tests pass, the browser tests after a [correction of four tests](milestone-04-validation.md#3-automated-criteria).
 
 ### Follow-up: Silero and the comparison
 
