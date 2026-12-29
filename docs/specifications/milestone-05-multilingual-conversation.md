@@ -1,0 +1,73 @@
+# Milestone 05: multilingual conversation and assistant experience
+
+**Status:** initial plan, 2026-12-29, **proposed** for Kenneth's review. The direction and step 1 are approved by Kenneth; everything else needs its own approval before it is built.
+**Code baseline:** `cd7f3dd`, branch `feature/multilingual-conversation`.
+
+## 1. Goal
+
+Nexus sounds natural in each language it speaks, and further languages and voices can be added without a redesign.
+
+**Experiments come first.** What a language or a voice needs in the configuration is decided after listening, and not before. This is no redesign of the architecture.
+
+## 2. Steps
+
+| # | Step | Result | State |
+|---|---|---|---|
+| 1 | Reference voices from macOS | `scripts/macos_voice_reference.py` | Implemented, awaits review |
+| 2 | Experiments with reference voices for Qwen3-TTS | [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md): assessments by Kenneth and Irene | Audio generated; the listening is open |
+| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill | Planned |
+| 4 | Validated voices and spoken languages in the configuration | Specification, then code | Planned; needs 2 |
+| 5 | A default voice for each language | The same | Planned; needs 2 |
+| 6 | Policies of language and voice for skills | Specification | Planned; needs 4 and 5 |
+| 7 | Adding a spoken language | A documented procedure, tried with one more language | Planned; needs 4 |
+| 8 | Multilingual evaluation, and the postponed physical validation | Evaluation set; trials of [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) | Planned |
+
+## 3. Questions for the experiments
+
+- Does the accepted English reference give Italian and Spanish an accent, and does a reference in the same language avoid it?
+- Is one voice for all languages good enough, or does each language need its own?
+- Does a voice stay the same from answer to answer? This was the problem of [EXP-013](../learning/experiments/EXP-013-Steady-Voice.md).
+- Are times better spoken from digits, such as `14:35`, or from words?
+
+## 4. What a language needs today
+
+Read in the code at the baseline, as a starting point for steps 4 to 7. No change is proposed yet.
+
+| Part | Today |
+|---|---|
+| Languages that are accepted | `voice.languages`; only `en`, `it` and `es` have the fixed texts that Nexus needs |
+| Voice | One reference for all languages, in `[voice.tts]` |
+| Skill | Phrases and answers of `datetime` in three languages; the phrase decides about the language of the answer |
+| Model | One instruction for each language, in the policy of the voice engine |
+| Synthesis | The language of each request. Qwen3-TTS has ten: `de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt`, `ru`, `zh` |
+
+## 5. Boundaries
+
+- One harness, two pipelines, and skills that know no channel. The harness gets no responsibility for audio, so a policy for voices belongs outside it.
+- A changed configuration becomes active only by an explicit action.
+- No text of conversations in standard logs or LangSmith. Local diagnostics follow [ADR 0008](../adr/0008-local-diagnostic-content.md).
+- **Reference voices and synthesized audio never go into Git,** because of copyright and the rights of the people who speak. So each installation has to create its voices, also for each further language.
+- **One exception, decided by Kenneth on 2026-12-29:** `assets/en-donkey.wav` with its `.txt`, so that voice works from the start. It is `donkey-reference-steady-1` under another name, byte for byte: synthesized with a voice cloned from a recording of a film character ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)). Nobody gave permission for it, so it has to be replaced before the repository is made public or shared.
+- Any other voice that becomes a permanent default needs a known source, and a licence or the consent of the speaker. The voices of EXP-015 are for private tests only; their rights were not examined.
+
+**Out of scope:** translation of the frontend, which stays English; a datetime tool that the model can call, and a general tool loop; persistent memory; wider routing; new providers; other deferred work.
+
+**Milestone 03 stays open and unchanged.** Context management ([D2](../roadmap/deferred-work.md#d2-advanced-context-management)), evaluation ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)), its checks with physical devices, its validation record and its final handoff stay mandatory. Step 8 may contribute to D3, but does not replace it.
+
+## 6. Step 1: reference voices from macOS
+
+A tool for the developer. Nexus itself never uses it, and it changes nothing that runs.
+
+**It works only on a Mac.** Nexus itself does not depend on it: it accepts any WAV file with its exact words, wherever they come from. A way to generate voices on other systems, such as the Raspberry Pi, does not exist yet and is not planned in this milestone; until then, the files are copied there.
+
+| Decision | Reason |
+|---|---|
+| Voices are discovered with `NSSpeechSynthesizer`, by a short script for `osascript` | It has identifiers and the same voices as `say`. No dependency and no compiler |
+| `say` writes the recording | It creates WAV files itself, so no second tool converts them |
+| Mono, 24 kHz, PCM16 | The rate of the model, so the service converts nothing; the format of the accepted voice. The service refuses less than 2 s, and Nexus refuses more than 7 MB or 1000 characters |
+| **A voice that sounds exactly like another one is refused** | macOS lists voices that it does not really have, and speaks with another one without an error; see [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md#installed-voices) |
+| Existing files are never replaced, and there is no option for it | They are evidence, and not in Git |
+| A `.json` beside each pair | Voice, locale, words, format, checksums and version of macOS |
+| Default sentences for the ten languages of Qwen3-TTS | They translate the words of the accepted voice. All other languages work with `--text` |
+
+**Accepted when** Kenneth has reviewed it, has heard `preview` once, and Kenneth and Irene could assess the voices made with it.
