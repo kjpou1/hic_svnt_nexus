@@ -10,7 +10,7 @@ import pytest
 import pytest_asyncio
 from conftest import FRONTEND
 from fixtures.server import serving
-from playwright.async_api import Browser, Locator, Page, expect
+from playwright.async_api import Browser, Locator, Page, Route, expect
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import SettingsSource
@@ -334,3 +334,20 @@ async def test_narrow_screen(view: SettingsPage) -> None:
     width = "document.documentElement.scrollWidth <= innerWidth"
     assert await view.page.evaluate(width)
     await expect(view.end).to_be_visible()
+
+
+async def test_a_script_of_another_version_is_not_taken_for_a_lost_connection(
+    view: SettingsPage,
+) -> None:
+    labels = (FRONTEND / "js/settings/labels.js").read_text()
+    assert labels.count('["diagnostics", ') == 1
+
+    async def outdated(route: Route) -> None:
+        body = labels.replace('["diagnostics", ', '["unknown", ')
+        await route.fulfill(body=body, content_type="text/javascript")
+
+    await view.page.route("**/js/settings/labels.js", outdated)
+    await view.page.reload()
+    unavailable = view.page.locator("#settings-unavailable")
+    await expect(unavailable).to_contain_text("Reload the page without its cache")
+    await expect(view.status).to_have_text("Unknown")

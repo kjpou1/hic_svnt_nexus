@@ -338,24 +338,36 @@ function explainFailure(error) {
   return error.message;
 }
 
+/** Drafts are kept, for the case that Nexus is only being restarted. */
+function showUnavailable(reason) {
+  state = null;
+  unavailable = reason;
+  render();
+}
+
 /** Return whether the state is now the latest one. */
 async function refresh() {
   const before = actions;
+  let next, names;
   try {
-    const [next, names] = await Promise.all([getSettings(), getVoices()]);
-    if (busy || before !== actions) return false;
-    voices = names;
-    accept(next);
-    refreshDiagnostics();
-    return true;
+    [next, names] = await Promise.all([getSettings(), getVoices()]);
   } catch (error) {
     if (busy || before !== actions) return false;
-    // Drafts are kept, for the case that Nexus is only being restarted.
-    state = null;
-    unavailable = explainFailure(error);
-    render();
+    showUnavailable(explainFailure(error));
     return false;
   }
+  if (busy || before !== actions) return false;
+  try {
+    voices = names;
+    accept(next);
+  } catch (error) {
+    // Nexus has answered, so this is a defect here, or a script of another version.
+    console.error(error);
+    showUnavailable("Nexus answered, but this page cannot show the settings. Reload the page without its cache (Shift+Reload).");
+    return false;
+  }
+  refreshDiagnostics();
+  return true;
 }
 
 const isShown = () =>

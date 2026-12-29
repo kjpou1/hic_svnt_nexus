@@ -5,7 +5,9 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from hic_svnt_nexus.backend.lifespan import runtime_lifespan
 from hic_svnt_nexus.backend.routes import (
@@ -22,6 +24,18 @@ from hic_svnt_nexus.core.config import Settings, SettingsSource
 from hic_svnt_nexus.core.runtime import NexusRuntime
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class _Frontend(StaticFiles):
+    """The files of the page. Browsers may keep them, but must ask whether they changed.
+
+    Without this rule, a browser may guess, and mix scripts of two versions after an update.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def create_app(
@@ -56,7 +70,7 @@ def create_app(
     frontend = settings.backend.frontend_dir
     if frontend.is_dir():
         # Mounted last so that it cannot shadow API routes.
-        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+        app.mount("/", _Frontend(directory=frontend, html=True), name="frontend")
     else:
         _LOGGER.warning("Frontend directory %s not found; serving the API only", frontend)
     return app
