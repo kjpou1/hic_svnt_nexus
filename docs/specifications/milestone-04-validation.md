@@ -146,7 +146,9 @@ The first request after a start may be slow or fail with the tone, because the m
 | ADR about speech synthesis, speech detection, the second engine and playback | **Missing.** The [specification](milestone-04-voice.md#12-components) promises it |
 | README | Corrected |
 | Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone; an older reference voice) and the same comment in `core/config.py`, status lines of the specifications, and the diagram in the diagnostics specification that shows standard records as built | Open |
-| Register of deferred work, handoff, study progress | Open |
+| [Study record](../learning/agent-harness-engineering.md) of agent harness engineering, which replaces the study progress document | Initial version written; expanded after the merge |
+| Register of deferred work | Updated |
+| Handoff | Open |
 | This record, with ticked criteria | After B1 to B4 |
 
 ## 8. Order until the merge

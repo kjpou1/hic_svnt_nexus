@@ -656,7 +656,7 @@ Once this document is accepted, the decisions of sections 3, 4, 5 and 7 are reco
 
 ## 14. Learning
 
-The [study progress document](../learning/Nexus-Agent-Harness-Engineering-Progress.md) changes when a checkpoint is accepted, by its own rules. Candidates for Teachable Moments:
+The [study progress document](../learning/agent-harness-engineering.md) changes when a checkpoint is accepted, by its own rules. Candidates for Teachable Moments:
 
 1. **Turn-taking is a protocol between two state machines.** The device's silence about an interruption decides how audio must be sent (04.1).
 2. **Input has to be checked before inference.** A model turns noise into a confident sentence (04.3).

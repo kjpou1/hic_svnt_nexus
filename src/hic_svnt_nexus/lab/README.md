@@ -192,7 +192,7 @@ The route is tested over real connections in [`test_lab_api.py`](../../../tests/
 
 ## Learning objectives
 
-The Lab supports our study of [Agent Harness Engineering](../../../docs/learning/Nexus-Agent-Harness-Engineering-Progress.md):
+The Lab supports our study of [Agent Harness Engineering](../../../docs/learning/agent-harness-engineering.md):
 
 | Topic | What an experiment shows |
 |---|---|

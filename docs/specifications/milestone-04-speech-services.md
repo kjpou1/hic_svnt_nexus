@@ -546,4 +546,4 @@ Synthetic experiments, the complete privacy gate and EXP-011 stay as they were. 
 | **A limit is a promise about the worst case.** Three limits that look sensible alone contradict each other together | Section 5 |
 | **A search that finds nothing is evidence only if it could have found something** | Section 9 |
 
-The [study progress document](../learning/Nexus-Agent-Harness-Engineering-Progress.md) changes when the checkpoint is accepted.
+The [study progress document](../learning/agent-harness-engineering.md) changes when the checkpoint is accepted.

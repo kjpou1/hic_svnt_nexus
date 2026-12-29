@@ -1,0 +1,222 @@
+# Agent harness engineering: our study record
+
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** Milestones 01 to 04 are covered fully after the merge into `main`. **Code:** `666fff0`.
+
+It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
+
+**In one sentence:** Nexus has a sound engine for one pass, which either executes one skill or asks one model. It is not yet an agent that decides, acts and observes repeatedly.
+
+## The two sources
+
+| | What it is | Read by us |
+|---|---|---|
+| **Course** | *Agent Harness Engineering*, with its [code and notes](https://github.com/coderonfleek/harness-course-build), seen at `0a71804` | Parts of the code and notes, on 2026-12-29. **Not the lectures** |
+| **Book** | [*Claude Code From Source*](https://claude-code-from-source.com/), an unofficial account based on reverse engineering, seen at `a6d5e45` | Chapters 3, 5, 6 and 7; parts of 1, 4, 11, 12 and 17. Its details are unverified |
+
+- Neither is a specification for Nexus, and no code was copied. More is in the [references](../references.md#agent-harness-design).
+- **Lesson numbers** are those of the course repository, such as 4.4. Our older notes count the sections of the curriculum, which seem to be one higher: its section 5 is chapter 4 there [assumption].
+
+| Relation | Meaning |
+|---|---|
+| **Followed** | The same approach, and the source supported our decision |
+| **Adapted** | The idea of the source, changed for Nexus |
+| **Departed** | We decided differently, for a reason |
+| **Independent** | Similar or not, but our decision did not come from the source. Any likeness was found afterwards |
+| **Not started** | Nothing to compare yet |
+
+## Overview
+
+| Maturity | Meaning |
+|---|---|
+| **Validated** | Integrated, tested and accepted within a defined scope |
+| **Experimental** | Integrated and tested, but basic, or with known weaknesses in real use |
+| **Prototype** | Works for a narrow case, and is expected to be replaced |
+| **Pending** | Not implemented. An empty module counts as pending |
+
+**Agent harness engineering:**
+
+| # | Concept | Maturity | Relation |
+|---|---|---|---|
+| 1 | [Asynchronous streaming execution](#1-asynchronous-streaming-execution) | Validated | Followed the book, adapted to Python |
+| 2 | [Agentic tool loop](#2-agentic-tool-loop) | **Pending** | Departed on purpose, for now |
+| 3 | [Intent routing](#3-intent-routing) | Prototype | Departed |
+| 4 | [Skills and tools](#4-skills-and-tools) | Prototype | Adapted |
+| 5 | [Model inference](#5-model-inference) | Validated for local Ollama | Independent |
+| 6 | [Concurrency and isolation](#6-concurrency-and-isolation) | Validated between runs | Adapted for state, otherwise independent |
+| 7 | [Context management](#7-context-management) | Experimental, basic | Independent |
+| 8 | [Persistent memory](#8-persistent-memory) | **Pending** | Not started |
+| 9 | [Permissions and sandbox](#9-permissions-and-sandbox) | **Pending** | Not started |
+| 10 | [Observability](#10-observability) | Validated for requests | Departed from the course |
+| 11 | [Evaluation](#11-evaluation) | **Pending** | Not started |
+| 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
+
+**Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
+
+## 1. Asynchronous streaming execution
+
+- **Principle:** a run is a stream of events with one owner. Its result is committed at one point, or not at all.
+- **Book:** chapter 5, *Why an Async Generator*. The generator gives backpressure, a typed end, and composition.
+- **Course:** lesson 4.4. Its loop is an ordinary function that waits for each complete answer, and does not stream.
+- **Nexus:** `AgentEngine.open_run` and `_execute` in [engine.py](../../src/hic_svnt_nexus/harness/engine.py), and [events.py](../../src/hic_svnt_nexus/harness/events.py). [Execution flow, section 4](nexus-execution-flow.md#4-shared-harness-execution).
+- **Relation: followed, with two changes.** Python's async generators return no value, so the result is the last event. A context manager owns the generator, because Python does not close an abandoned one at once.
+- **Learned:** free backpressure has a price. A slow browser holds the model, so delivery needs a deadline of its own, held by whoever owns the resource. See [ADR 0002](../adr/0002-harness-execution-architecture.md), [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md) and Teachable Moments [01](Nexus-Teachable-Moment-01-Async-Harness.md), [06](Nexus-Teachable-Moment-06-From-Model-to-Browser.md) and [08](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md#6-why-the-deadline-must-not-belong-to-the-borrower).
+- **Limits:** a run cannot be cancelled from another connection.
+- **To study:** chapter 5, *Error Recovery* and *Abort Handling*, together with the loop.
+
+## 2. Agentic tool loop
+
+- **Principle:** the model chooses an action, the harness executes it, and the result goes back to the model, until it is done or a limit is reached.
+- **Course:** lesson 4.4. A loop with at most 25 steps. At the limit, the model must summarize without tools. An error of a tool becomes text for the model, which can correct itself.
+- **Book:** chapter 5. The same loop, with limits for every kind of retry.
+- **Nexus:** **not implemented.** `harness/loop.py`, `harness/policies.py` and `harness/tools/` are empty, and the provider contract has no tool calls.
+- **Relation: departed on purpose.** [ADR 0002](../adr/0002-harness-execution-architecture.md) chose one pass first. The book gives similar advice: start with a minimal loop, and add each part when its problem appears.
+- **Learned:** a stable single pass came first, with clear ends, limits and records. A loop will repeat exactly these.
+- **Limits:** Nexus cannot combine two steps, such as reading a calendar and then answering.
+- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. **This is the largest gap between Nexus and both sources.**
+
+## 3. Intent routing
+
+- **Principle:** answer predictably without a model where that is reliable, and use inference for the rest.
+- **Course and book:** in the parts we read, the model decides every action. We found no router before the model.
+- **Nexus:** `PhraseRouter` in [router.py](../../src/hic_svnt_nexus/harness/router.py), with [phrases](../../src/hic_svnt_nexus/skills/datetime/phrases.py) in English, Italian and Spanish. A whole request must match.
+- **Relation: departed.** Local inference is slow and a small model may be wrong about facts such as the time. With Milestone 04, a skill answered in 2.1 s and the model in 3.0 s (medians, [EXP-014](experiments/EXP-014-Household-Languages.md#waiting-time)).
+- **Learned:** exact phrases are safe but brittle. "Che ora sono?" is understandable to a person, but matches no phrase; see [finding 5](milestone-04-engineering-findings.md#5-the-language-is-sometimes-wrong).
+- **Limits:** one skill, no arguments. Accuracy with real requests was never measured.
+- **To study:** how tool selection by a model and a deterministic router can live together. This decides how the loop (2) begins.
+
+## 4. Skills and tools
+
+- **Principle:** a small contract separates choosing a capability from executing it.
+- **Course:** `harness/tools/registry.py`. A decorator registers a function in one global registry, and derives its schema for the model.
+- **Book:** chapter 6. Each tool declares its schema, permissions and concurrency, with careful defaults.
+- **Nexus:** the contract in [skill.py](../../src/hic_svnt_nexus/harness/skill.py), a [registry](../../src/hic_svnt_nexus/skills/registry.py), and one skill, [date and time](../../src/hic_svnt_nexus/skills/datetime/skill.py).
+- **Relation: adapted.** A registry and a contract, but it is created by the runtime and passed to the engine, not global. No model can call it.
+- **A trap in the words:** a *skill* in chapter 12 is a text that teaches the model something. **A skill in Nexus is code, and closer to what both sources call a tool.**
+- **Learned:** the same skill serves text and voice without a change, because it knows neither.
+- **Limits:** no schema for a model, no skill with arguments or side effects.
+- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3.
+
+## 5. Model inference
+
+- **Principle:** the harness depends on a neutral contract. An adapter translates one service into it, including every way to fail.
+- **Course:** calls the OpenAI client directly in the loop, for clarity.
+- **Book:** chapter 4. A generator around the service, a watchdog for a stream that stops, retries, and another model as a fallback.
+- **Nexus:** the contract in [inference.py](../../src/hic_svnt_nexus/harness/inference.py), and the adapter in [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py).
+- **Relation: independent.** It came from our own experiments with Ollama, in Teachable Moments [02](Nexus-Teachable-Moment-02-Raw-Inference.md) to [05](Nexus-Teachable-Moment-05-Ollama-Adapter.md). Compared afterwards: our `read_timeout` between two pieces serves the same purpose as the watchdog. **Nexus never retries by itself and has no fallback model.**
+- **Learned:** a successful answer of the service is not yet a usable answer. See [ADR 0004](../adr/0004-inference-provider-contract.md) and [EXP-005](experiments/EXP-005-Thinking-Truncation-and-Captured-Responses.md).
+- **Limits:** one adapter, so nobody knows whether the contract is really neutral ([D6](../roadmap/deferred-work.md#d6-additional-adapters)).
+- **To study:** chapter 4 completely, and how tool calls would extend the contract.
+
+## 6. Concurrency and isolation
+
+- **Principle:** shared machinery, separate state for each run, and explicit limits instead of hidden queues.
+- **Book:** chapter 3 separates mutable state from what is fixed for a query. Chapter 7 is about several *tools* within one run.
+- **Course:** one session with one user in a terminal. We found nothing about several clients.
+- **Nexus:** an immutable `RunContext`; leases in [conversations.py](../../src/hic_svnt_nexus/memory/conversations.py); a limit for generations in the adapter. [Execution flow, section 5](nexus-execution-flow.md#5-concurrency-and-asynchronous-execution).
+- **Relation:** state for each run is **adapted;** Nexus avoids a mutable singleton. Leases and limits between clients are **independent,** because Nexus has several clients at once and the sources mainly have one.
+- **Learned:** two engines do not mean two models. One GPU serves language model, recognition and synthesis; see [finding 4](milestone-04-engineering-findings.md#4-language-model-and-speech-synthesis-share-one-gpu).
+- **Limits:** a second request for the model is refused and does not wait ([D15](../roadmap/deferred-work.md#d15-shared-access-to-the-model)); [open investigations F1 to F3](../roadmap/deferred-work.md#follow-up-investigations).
+- **To study:** chapter 7 again, once a run has more than one tool.
+
+## 7. Context management
+
+- **Principle:** the model knows only what is sent. Choosing it is a task of the harness, with a budget.
+- **Course:** lesson 7.2 and `harness/context/`. Above 60,000 tokens, older turns are summarized and the last three stay. Long tool results go to a file.
+- **Book:** chapter 5. Several layers, light ones first: remove, then summarize.
+- **Nexus:** `select_history` in [generation.py](../../src/hic_svnt_nexus/harness/generation.py) sends the latest whole turns within 4000 characters. `memory/context_builder.py` is empty.
+- **Relation: independent.** It resembles the lightest layer of the book. Nothing is summarized, and characters are counted instead of tokens.
+- **Learned:** small local context makes this urgent earlier than in the sources, which work with much larger windows.
+- **Limits:** facts were lost in a long live conversation, and the cause is not established.
+- **To study first:** lesson 7.2, chapter 5 *Four Compression Layers*, and chapter 17. **Mandatory for Milestone 03** ([D2](../roadmap/deferred-work.md#d2-advanced-context-management)).
+
+## 8. Persistent memory
+
+- **Principle:** what should outlast a conversation is stored deliberately, and retrieved when relevant.
+- **Course:** chapter 6. One file, `AGENTS.md`, which the model rewrites at the end of a session, and separately a search in documents with embeddings.
+- **Book:** chapter 11. Files that people can read and edit, chosen by a model. **It argues against embeddings for this purpose.**
+- **Nexus:** **not implemented.** Conversations end with the process. `memory/store.py` and `persistence/` are empty.
+- **Relation:** not started. Both sources use readable files for what an agent has learned, and that would fit a local-first system. They are written for one developer, and **a household has several people:** whose memory is it?
+- **To study:** chapter 11 completely and course chapter 6, before a specification. It also needs a store that can wait; see the [completion boundary](../specifications/milestone-02-agent-harness.md#completion-boundary).
+
+## 9. Permissions and sandbox
+
+- **Principle:** the harness, and not the model, decides what may be done and where it runs.
+- **Course:** lesson 2.4 separates soft limits in the prompt from hard ones in code. Lesson 4.5 has lists of allowed and forbidden commands, and chapter 5 a container.
+- **Book:** chapters 1 and 6. Several modes of permission and a fixed order of checks.
+- **Nexus:** **no permissions and no sandbox,** and nothing that needs them yet: the only skill reads the clock. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
+- **Relation:** not started.
+- **Learned:** "You have no tools" in our prompt is a soft limit. That the engine cannot call one is the hard limit.
+- **Limits:** this is required before the first skill with side effects.
+- **To study:** chapter 6, *The Permission System*; lesson 4.5 and course chapter 5. Open question: how does somebody confirm an action by *voice*, and who was it?
+
+## 10. Observability
+
+- **Principle:** record once how a request was processed, and let every view use that record.
+- **Course:** chapter 9. It wraps the client and each tool with LangSmith, and improves the harness from its traces.
+- **Book:** we found no chapter about it.
+- **Nexus:** [records.py](../../src/hic_svnt_nexus/harness/records.py) in the harness; log, file, Activity and an optional export in [observability/](../../src/hic_svnt_nexus/observability/).
+- **Relation: departed.** The harness knows no tracing service. It gives a record without conversation text to an observer. Words exist only in separate, local and temporary diagnostics; see [ADR 0006](../adr/0006-optional-export-to-langsmith.md) and [ADR 0008](../adr/0008-local-diagnostic-content.md).
+- **Learned:** [Teachable Moment 07](Nexus-Teachable-Moment-07-Observability.md), and [finding 7](milestone-04-engineering-findings.md#7-a-failed-conversation-could-not-be-explained). From storing what was said, also:
+  - Deleting is harder than storing: waiting records and running turns would bring deleted text back.
+  - The time of an event is not the time of its storage, and a retention is only as exact as the unit that is deleted.
+  - A task in the background fails silently unless somebody asks it.
+- **Limits:** [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs) and [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
+- **To study:** course chapter 9, about what a trace has to show once there is a loop.
+
+## 11. Evaluation
+
+- **Principle:** tests show that the harness works. Only an evaluation shows whether the assistant is good.
+- **Course:** lesson 9.4. Observe, form a hypothesis, change one thing, run again, decide. It says itself that comparing without an evaluation is hard.
+- **Book:** we found no chapter about it.
+- **Nexus:** **not implemented;** `evals/` is empty. Our experiments are the first half of that cycle, done by hand.
+- **Relation:** not started. The [findings of Milestone 04](milestone-04-engineering-findings.md) follow a similar cycle, but did not come from the lesson.
+- **Learned:** "played" is not "right", and good results with synthetic voices did not predict the household.
+- **To study:** lesson 9.4 completely. A small repeatable set is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)), and should exist before the loop, so that its effect can be seen.
+
+## 12. Subagents and coordination
+
+- **Principle:** separate contexts for separate tasks, with a coordinator that owns the result.
+- **Course:** lesson 8.4. A child with its own loop, fewer tools and at most 15 steps returns only a summary, and cannot create further children.
+- **Book:** chapters 8 to 10, not read.
+- **Nexus:** **not implemented,** and not needed. It would need the loop (2) first.
+- **Not a subagent:** the voice engine. It is a second set of instructions for the same harness, and nobody delegates to it; see the [architecture](../architecture.md#one-harness-two-engine-objects).
+- **To study:** only when a real need appears.
+
+## Application infrastructure
+
+Good engineering, but not the engineering of an agent. **The test:** would it still be needed if the harness were replaced? The [architecture](../architecture.md#who-owns-what) shows who owns what.
+
+| Part | Where | What it taught us |
+|---|---|---|
+| HTTP, streaming and browser | `backend/`, `frontend/` | [Teachable Moment 06](Nexus-Teachable-Moment-06-From-Model-to-Browser.md) |
+| Device link, playback, recovery | `devices/` | [Findings 1 and 2](milestone-04-engineering-findings.md#1-an-old-acknowledgement-looks-like-a-new-one), [Teachable Moment 08](Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md) |
+| Listening, recognition, acceptance, synthesis | `voice/`, `inference/stt/`, `inference/tts/` | [Findings 3, 5 and 6](milestone-04-engineering-findings.md#3-whisper-invents-words) |
+| Settings, saving and reload | `core/administration.py` | [Settings specification](../specifications/settings-page.md) |
+| Start, stop and supervision | `core/` | [Execution flow, section 1](nexus-execution-flow.md#1-runtime-initialization) |
+| Experiment Lab | `lab/` | [Its guide](../../src/hic_svnt_nexus/lab/README.md) |
+
+**Voice is a channel into the harness, and not a part of it.** Neither source explains it; the book only mentions a voice integration in passing. It works on the real Donkey, and its acceptance is in the [closure of Milestone 04](../specifications/milestone-04-validation.md). Two things were still learned *about* the harness:
+
+- A new kind of client needed only optional additions for the language: in the request, the instructions and the answer. The contract held.
+- **Input has to be judged before inference.** A model answers invented words as confidently as real ones.
+
+Some concepts have a foot on both sides. Observability is one: the *record* belongs to the harness, and the files and pages to the application.
+
+## What to study next
+
+In this order, as a proposal:
+
+1. **Context management (7)** and a **small evaluation (11):** mandatory for Milestone 03.
+2. **Permissions (9)** and **tools with arguments (4):** before any action with side effects.
+3. **The loop (2),** including its relation to the router (3).
+4. **Memory (8):** after a decision about people and privacy.
+
+## Maintaining this document
+
+The complete process is defined after the merge. Until then:
+
+- Update a section when a checkpoint is accepted. Change the date and commit at the top.
+- Raise the maturity only with evidence. Code that is not integrated does not count.
+- **Say "followed" or "adapted" only if the source really influenced the decision.** A likeness that was found later is "independent".
+- Name a chapter or lesson as read only after it was read, and record that in the [references](../references.md) too.
+- Link to details; do not repeat them here.

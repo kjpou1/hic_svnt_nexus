@@ -330,7 +330,7 @@ What 04.1b defined more precisely than this document:
 
 ## 11. Learning
 
-| Topic of [Agent Harness Engineering](../learning/Nexus-Agent-Harness-Engineering-Progress.md) | What the Lab shows |
+| Topic of [Agent Harness Engineering](../learning/agent-harness-engineering.md) | What the Lab shows |
 |---|---|
 | 1. Asynchronous streaming execution | The pattern of a run works for something that is not an agent: a generator, one owner, cancellation by closing |
 | 6. Concurrency and isolation | A shared resource is lent for a limited time, and returned in every case |
