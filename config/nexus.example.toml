@@ -58,10 +58,12 @@ enabled = false
 # [voice]
 # enabled = false               # true permits that speech of a person reaches the services
 #                               # below. Only after the privacy gate; see the specification
-# languages = ["en", "it", "es"]  # requests in any other language end quietly
-# min_language_probability = 0.85  # 0 to 1. Below it, the Donkey stays quiet, because speech
-#                               # recognition invents words for sounds. Lower it if real
-#                               # requests are ignored; see language_probability in the log
+# languages = ["en", "it", "es"]  # others are refused with two falling notes
+# min_language_probability = 0.85  # 0 to 1. Below it, a request is refused, because speech
+#                               # recognition invents words for sounds: with two falling
+#                               # notes, or quietly if it was probably only the wake sound.
+#                               # Lower it if real requests are refused; see
+#                               # language_probability in the log
 # [voice.listening]             # in seconds
 # end_silence = 0.8             # a request has ended after this much silence
 # lead_in = 1.8                 # speech that ends before this may be only the wake sound
@@ -82,8 +84,8 @@ enabled = false
 # [voice.tts]                   # Qwen3-TTS
 # base_url = "http://127.0.0.1:7500"
 # timeout = 20.0
-# reference_audio = "assets/donkey-reference-v5.wav"  # relative to where Nexus is started
-# reference_text = "assets/donkey-reference-v5.txt"   # the exact words of the recording
+# reference_audio = "assets/donkey-reference-steady-1.wav"  # relative to where Nexus is started
+# reference_text = "assets/donkey-reference-steady-1.txt"   # the exact words of the recording
 # seed = 7                      # 1 to 1000; the same text then always sounds the same
 
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.

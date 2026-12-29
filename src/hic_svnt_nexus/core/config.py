@@ -356,14 +356,15 @@ class VoiceConfig(_ConfigModel):
 
     # Permits that the microphone's audio reaches the speech services. Nothing else does.
     enabled: bool = False
-    # Requests in any other language end quietly.
+    # Requests in any other language are refused with the failure tone.
     languages: Annotated[tuple[Literal["en", "it", "es"], ...], Field(min_length=1)] = (
         "en",
         "it",
         "es",
     )
-    # A request ends quietly if speech recognition is less sure of its language, because it
-    # invents words for sounds without speech. 0 accepts everything.
+    # A request is refused if speech recognition is less sure of its language, because it
+    # invents words for sounds without speech: with the failure tone, or quietly if it was
+    # probably only the wake sound. 0 accepts everything.
     min_language_probability: Annotated[float, Field(ge=0, le=1)] = 0.85
     listening: ListeningConfig = ListeningConfig()
     diagnostics: VoiceDiagnosticsConfig = VoiceDiagnosticsConfig()

@@ -289,8 +289,19 @@ async def test_narrow_screen(view: HistoryPage) -> None:
     assert await view.page.evaluate("document.documentElement.scrollWidth") <= 360
 
 
+async def simulate_clipboard(view: HistoryPage) -> None:
+    """Replace the clipboard: each browser has other permissions, and it is shared."""
+    await view.page.evaluate(
+        """() => {
+          let copy = "";
+          navigator.clipboard.writeText = async (text) => { copy = text; };
+          navigator.clipboard.readText = async () => copy;
+        }"""
+    )
+
+
 async def test_turns_are_sorted_in_both_directions(view: HistoryPage) -> None:
-    await view.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await simulate_clipboard(view)
     view.runtime.diagnostics.configure(ON)
     await view.add(record(1), record(2))
     await view.refresh()
@@ -324,7 +335,7 @@ async def copied(view: HistoryPage, name: str, feedback: str) -> str:
 
 
 async def test_one_turn_is_copied_as_text_json_and_csv(view: HistoryPage) -> None:
-    await view.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await simulate_clipboard(view)
     view.runtime.diagnostics.configure(ON)
     view.runtime.diagnostics.add_event(DeviceControlEvent("test", "played"))
     stages = (StageRecord("run", 1, 0.1), StageRecord("tts", 1.1, 0.25, "failed"))
@@ -387,7 +398,7 @@ async def test_one_turn_is_copied_as_text_json_and_csv(view: HistoryPage) -> Non
 
 
 async def test_filtered_turns_are_copied_without_what_was_said(view: HistoryPage) -> None:
-    await view.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    await simulate_clipboard(view)
     group = view.page.get_by_role("group", name="Copy the listed turns")
     await expect(group).to_have_count(0)
     view.runtime.diagnostics.configure(ON)
@@ -427,6 +438,9 @@ async def test_a_refused_copy_is_told_and_nothing_is_copied_without_a_click(
     await view.refresh()
     await view.turns.first.locator("summary").click()
     button = view.page.get_by_role("button", name="Copy as text, with what was said")
+    # A key first, so that every browser takes the focus for one by keyboard, and shows the
+    # tooltip. Tab alone does not reach buttons in WebKit.
+    await view.page.keyboard.press("Tab")
     await button.focus()
     assert await view.page.evaluate("window.copies") == 0
     await button.press("Enter")
