@@ -1,6 +1,6 @@
 # Agent harness engineering: our study record
 
-**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** Milestones 01 to 04 are covered fully after the merge into `main`. **Code:** `666fff0`.
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is.
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
@@ -213,7 +213,7 @@ In this order, as a proposal:
 
 ## Maintaining this document
 
-The complete process is defined after the merge. Until then:
+The complete process is still to be defined. Until then:
 
 - Update a section when a checkpoint is accepted. Change the date and commit at the top.
 - Raise the maturity only with evidence. Code that is not integrated does not count.

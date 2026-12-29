@@ -1,7 +1,7 @@
 # Milestone 04: closure assessment
 
-**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. The final review is accepted, and the final test run passed. **Kenneth formally accepted the milestone on 2026-12-29** and authorized the merge.
-**Code:** `c672e61`, branch `feature/voice-integration`, not yet merged to `main`. EXP-014 was recorded with `00a5651` and earlier. Since then, a name in the code changed, and the two findings of the final review were corrected.
+**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. The final review is accepted, and the final test run passed. **Kenneth formally accepted the milestone on 2026-12-29. It is closed,** with the merge into `main` as `6830101`.
+**Code:** `c672e61`, in `main` since the merge `6830101`. EXP-014 was recorded with `00a5651` and earlier. Since then, a name in the code changed, and the two findings of the final review were corrected.
 **Criteria:** [Milestone 04](milestone-04-voice.md#11-checkpoints), [04.2](milestone-04-speech-services.md#10-tests-and-acceptance), [04.3](milestone-04-conversation.md#9-order-and-acceptance), [diagnostics](voice-diagnostics.md#11-acceptance), [settings](settings-page.md).
 
 ## 1. Result
@@ -158,19 +158,19 @@ The first request after a start may be slow or fail with the tone, because the m
 | [ADR 0009](../adr/0009-voice-integration.md), voice integration | **Accepted by Kenneth on 2026-12-29** |
 | README | Corrected |
 | Corrections: example configuration and the same comment in `core/config.py`; the diagram in the diagnostics specification | Done. The diagram names the standard records as deferred |
-| [Study record](../learning/agent-harness-engineering.md) of agent harness engineering, which replaces the study progress document | Initial version written; expanded after the merge |
+| [Study record](../learning/agent-harness-engineering.md) of agent harness engineering, which replaces the study progress document | Initial version written, and compared with the merged code; still to be expanded |
 | Register of deferred work | Updated |
 | [Handoff](../handoffs/milestone04.md) | Written |
 | This record, with ticked criteria | Done |
 
-## 8. Order until the merge
+## 8. Order of the closure
 
 1. ~~Kenneth decides section 9.~~
 2. ~~The session with the Donkey (B1).~~ Deferred.
 3. ~~Independent review of the code; corrections.~~
 4. ~~The corrections of comments named in section 7.~~
 5. ~~The complete test run: Ruff, format, Pyright, the standard tests, and the browser tests.~~
-6. Pull request to `main`. Kenneth accepts the milestone and authorizes the merge.
+6. ~~Pull request to `main`. Kenneth accepts the milestone and authorizes the merge.~~ Merged on 2026-12-29 as `6830101`.
 
 **Milestone 03 stays open.** Its context management ([D2](../roadmap/deferred-work.md#d2-advanced-context-management)), small evaluation ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)), validation record and handoff are still mandatory. D2 is also the natural next step towards memory.
 

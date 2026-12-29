@@ -6,7 +6,7 @@ Written 2026-12-29 for whoever continues, person or coding agent. Read `AGENTS.m
 |---|---|
 | **Functionality** | Complete, and accepted by Kenneth with its limitations |
 | **Evidence from the Donkey** | What exists is accepted as the baseline; the rest is deferred |
-| **Closure** | **Not closed.** The reviews are accepted and the final tests passed. Kenneth formally accepted the milestone on 2026-12-29. The authorized merge is [pending](#until-the-merge) |
+| **Closure** | **Closed on 2026-12-29:** formally accepted by Kenneth, and merged into `main` as `6830101` |
 | **Milestone 03** | Stays open |
 | **Next milestone** | Not decided |
 
@@ -142,7 +142,7 @@ The [register](../roadmap/deferred-work.md) is the authority. **None of this blo
 
 ## 6. Agent harness engineering
 
-The [study record](../learning/agent-harness-engineering.md) is our living document. It is an initial version, to be expanded for Milestones 01 to 04 after the merge.
+The [study record](../learning/agent-harness-engineering.md) is our living document. It is an initial version, still to be expanded for Milestones 01 to 04.
 
 - **Two sources:** the course *Agent Harness Engineering* and the book *Claude Code From Source*. They give ideas and are no specification; no code is copied. See the [references](../references.md).
 - **How we study:** read the chapter or lesson, compare it with our code, note whether we followed, adapted or departed, and decide in a specification or ADR. Only what was read is called read.
@@ -168,9 +168,10 @@ The [study record](../learning/agent-harness-engineering.md) is our living docum
 | | |
 |---|---|
 | Repository | `kjpou1/hic_svnt_nexus`, private |
-| Branch | `feature/voice-integration`, in its own worktree `hic_svnt_nexus-voice-integration` |
+| `main` | Merge commit `6830101` (`6830101d201321c30c978272b0ba1fd1e5de7b03`), [pull request 8](https://github.com/kjpou1/hic_svnt_nexus/pull/8). Before it: `5cccc2b` |
+| Branch | `feature/voice-integration`, merged at `17ff103`. **Kept by Kenneth's decision,** with its worktree `hic_svnt_nexus-voice-integration` |
+| Validated baseline | The code of `2dc040b`. The merge commit differs from it in `docs/` only, so the results below hold for `main`. No tests were repeated after the merge |
 | Last change of the application | `c672e61` |
-| `main` | `5cccc2b`, the commit from which the branch started, so the merge has no conflicts as long as `main` stays there |
 
 ### Reviews
 
@@ -209,24 +210,11 @@ The two findings: an unsupported request counted as a successful answer in the d
 | 6: three tests, in Firefox and WebKit | They granted clipboard permissions by names that only Chromium knows | A simulated clipboard. The real one was tried separately: the copy button reported success in Firefox and WebKit |
 | 1: a refused copy, in Firefox | Focus set by a script after a click does not count as focus by keyboard there, so the tooltip stayed hidden | The test presses a key first |
 
-### Until the merge
+### Working from here
 
-Done: the independent review with its corrections, the browser run with its corrections, and the final standard run.
-
-1. The pull request from `feature/voice-integration` to `main`.
-2. ~~Kenneth accepts the milestone and authorizes the merge.~~ Both on 2026-12-29. The [closure assessment](../specifications/milestone-04-validation.md#10-criteria-at-the-closure) names what is shown and what is deferred.
-
-A further change of the application needs its affected tests again.
-
-### After the merge
-
-This handoff describes the branch **before** the merge. Afterwards, and only with what was really observed:
-
-1. In section 7, replace branch and commits with the merge commit on `main`. The results of reviews and tests stay, with the commits on which they were obtained.
-2. Change *Closure* at the top to closed, with the date of Kenneth's acceptance. Do the same in the [closure assessment](../specifications/milestone-04-validation.md) and in the [specification](../specifications/milestone-04-voice.md).
-3. **Leave sections 1 and D18 as they are:** a merge does not show anything on the Donkey.
-4. Ask Kenneth before the branch or its worktree is removed. The worktree holds the only used copies of `config/nexus.toml`, `assets/`, `.env` and `data/`, which are not in Git. Copy what is needed first.
-5. Start new work from `main` in a branch of its own, after `uv sync` with the extras of section 3.
+- **The worktree of the voice branch holds the only used copies** of `config/nexus.toml`, `assets/`, `.env` and `data/`, which are not in Git. It and the branch stay until Kenneth decides otherwise. Copy what is needed before anything is removed.
+- Start new work from `main` in a branch of its own, after `uv sync` with the extras of section 3.
+- **The merge showed nothing on the Donkey.** Section 1 and [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) stay as they are until somebody makes the trials.
 
 ## 8. Starting a new session
 
@@ -244,8 +232,6 @@ This handoff describes the branch **before** the merge. Afterwards, and only wit
 - While working, run the affected tests only. The full standard run with Chromium and WebKit comes once before a push of code, and Firefox before a merge to `main`. Kenneth starts long benchmarks.
 - Commit and push only when Kenneth asks for it.
 - Nobody opens stored voice turns with their words unless Kenneth asks for it.
-
-**First, if it is still open:** finish the closure in [section 7](#until-the-merge).
 
 **Recommended start of the next design discussion,** as a proposal: context management together with a small evaluation.
 
