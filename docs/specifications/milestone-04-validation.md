@@ -1,6 +1,6 @@
 # Milestone 04: closure assessment
 
-**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. The physical session is next. **The milestone itself is not accepted yet.**
+**Status:** assessment **accepted by Kenneth on 2026-12-29,** with the [decisions](#9-decisions) below. **The remaining physical session is deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) and no longer a condition. 04.2, Settings and ADR 0009 are accepted. **The milestone itself is accepted with the merge,** after the final review and test run.
 **Code:** `666fff0`, branch `feature/voice-integration`, not yet merged to `main`. EXP-014 was recorded with `00a5651` and earlier; since then, only a name in the code changed.
 **Criteria:** [Milestone 04](milestone-04-voice.md#11-checkpoints), [04.2](milestone-04-speech-services.md#10-tests-and-acceptance), [04.3](milestone-04-conversation.md#9-order-and-acceptance), [diagnostics](voice-diagnostics.md#11-acceptance), [settings](settings-page.md).
 
@@ -8,9 +8,11 @@
 
 **The goal is reached:** somebody says the wake word and a request to the physical Donkey, and hears the answer, in three languages.
 
-**The milestone is not ready to close yet.** No defect is known that prevents it. What is missing is evidence for a few criteria, the reviews, one complete test run, and documents.
+**Before the merge,** the independent review of two ranges of code and the final test run are missing. No defect is known that prevents the closure. Rows that are open in section 2 were **not shown,** and are deferred.
 
 ## 2. Criteria on the physical Donkey
+
+**Open** and **Partly** now mean: deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation), and not passed. What was shown is the accepted baseline.
 
 | Criterion | Evidence | State |
 |---|---|---|
@@ -43,13 +45,13 @@ There seem to be tests for all of them, judged by their names; each criterion is
 
 | # | What | Why |
 |---|---|---|
-| B1 | A short session with the Donkey for the open rows of section 2 | These are mostly criteria about safety, privacy and recovery, and not about quality |
+| B1 | ~~A short session with the Donkey for the open rows of section 2~~ | **Deferred by Kenneth** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). They are mostly criteria about safety, privacy and recovery |
 | B2 | ~~A decision about `min_language_probability`~~ | **Decided:** 0.60 locally, the default stays 0.85 |
-| B3 | Independent review of `82a1748..HEAD`, and the outstanding acceptance of 04.2b and the settings page | Required by the specifications |
+| B3 | Independent review of `5a52511..9d02a2a` (04.3, steps 1 to 3) and `ab4c383..666fff0`. ~~Acceptance of 04.2b and the settings page~~: given | Required by the specifications. **Corrected on 2026-12-29:** an earlier version named `82a1748..HEAD`, which left out the first range and the corrections in `82a1748` itself. See the [handoff](../handoffs/milestone04.md#reviews) |
 | B4 | The complete test run in three browsers | Required before a merge to `main` |
 | B5 | Documents: [section 7](#7-documents) | Required by 04.4 |
 
-**Known behavior that B1 has to judge.** If only the lead-in was heard and Whisper reports a language that is not configured, the Donkey plays the tone. That is as [specified](milestone-04-conversation.md#the-failure-tone), but it contradicts "a wake word without a request ends quietly". Turn 6 of EXP-014 was such a case: with the limit of 0.60, the wake word alone led to a tone. With 0.85, it would have ended quietly. If the session shows that it matters, a correction needs Kenneth's decision.
+**Known behavior that D18 has to judge.** If only the lead-in was heard and Whisper reports a language that is not configured, the Donkey plays the tone. That is as [specified](milestone-04-conversation.md#the-failure-tone), but it contradicts "a wake word without a request ends quietly". Turn 6 of EXP-014 was such a case: with the limit of 0.60, the wake word alone led to a tone. With 0.85, it would have ended quietly. If the session shows that it matters, a correction needs Kenneth's decision.
 
 **Later improvements, not blocking:**
 
@@ -70,11 +72,13 @@ There seem to be tests for all of them, judged by their names; each criterion is
 | "Never finished" for a turn that Nexus did not survive | **No** | Activity does not say it. The stored events show it |
 | Language probabilities in standard records | **No** | They exist while diagnostics are on |
 | `speaking` in the Lab | **No** | Conversations test the same path |
-| The remaining physical criteria of 04.3 | **Yes** | They are B1 |
+| The remaining physical criteria of 04.3 | First judged essential, then deferred | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
 
 **Decided by Kenneth:** the first four are deferred as [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records). The criteria of [04.3](milestone-04-conversation.md#9-order-and-acceptance) and [04.4](milestone-04-voice.md#checkpoint-044-records-and-closure) name the change.
 
 ## 6. The session with the Donkey
+
+**Deferred** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The plan stays valid. The wake word is "Hey Jarvis".
 
 About 25 minutes [estimate]. A quiet room, persistent diagnostics on, confidence limit 0.60, **no page of Nexus open** until step 9. Nexus stores times, languages, outcomes and playback itself. **Kenneth writes down only what is in the last column.**
 
@@ -102,7 +106,7 @@ uv run --extra langsmith nexus serve 2>&1 | tee -i /private/tmp/nexus-session.lo
 - searches the log, `data/requests.jsonl`, the other files in `data/` and new temporary files for "penguin" and "elephant". They may be found in `data/voice-diagnostics/` only;
 - checks that both speech services run the same files, on loopback only.
 
-**What would stop the closure:** an invented answer to a wake word alone, a device that does not recover, words outside the diagnostic store, a missing tone, or an answer in the wrong language after a correct detection. A refused real request does not, and is counted. A tone after a wake word alone is counted and discussed.
+**What needs a correction at once:** an invented answer to a wake word alone, a device that does not recover, words outside the diagnostic store, a missing tone, or an answer in the wrong language after a correct detection. A refused real request does not, and is counted. A tone after a wake word alone is counted and discussed.
 
 ### Stopping and starting the speech services
 
@@ -143,20 +147,20 @@ The first request after a start may be slow or fail with the tone, because the m
 | [Execution flow](../learning/nexus-execution-flow.md) and [architecture](../architecture.md) | **Accepted by Kenneth on 2026-12-29** |
 | [EXP-014](../learning/experiments/EXP-014-Household-Languages.md) | **Complete,** with the confirmed speakers |
 | [From experiments to engineering decisions](../learning/milestone-04-engineering-findings.md) | Written: seven findings with evidence, decision, code, validation and limits |
-| [ADR 0009](../adr/0009-voice-integration.md), voice integration | Written, awaits its review |
+| [ADR 0009](../adr/0009-voice-integration.md), voice integration | **Accepted by Kenneth on 2026-12-29** |
 | README | Corrected |
-| Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone; an older reference voice) and the same comment in `core/config.py`, status lines of the specifications, and the diagram in the diagnostics specification that shows standard records as built | Open |
+| Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone; an older reference voice) and the same comment in `core/config.py`, and the diagram in the diagnostics specification that shows standard records as built | Open |
 | [Study record](../learning/agent-harness-engineering.md) of agent harness engineering, which replaces the study progress document | Initial version written; expanded after the merge |
 | Register of deferred work | Updated |
-| Handoff | Open |
-| This record, with ticked criteria | After B1 to B4 |
+| [Handoff](../handoffs/milestone04.md) | Written |
+| This record, with ticked criteria | After B3 and B4 |
 
 ## 8. Order until the merge
 
 1. ~~Kenneth decides section 9.~~
-2. The session with the Donkey (B1).
+2. ~~The session with the Donkey (B1).~~ Deferred.
 3. Independent review of the code; corrections.
-4. The remaining documents.
+4. The corrections of comments named in section 7.
 5. The complete test run, once, on the final code: Ruff, format, Pyright, and pytest in Chromium, WebKit and Firefox.
 6. Pull request to `main`. Kenneth accepts the milestone and authorizes the merge.
 
@@ -173,3 +177,5 @@ By Kenneth on 2026-12-29.
 | 3 | Confidence limit | 0.60 stays in the local configuration for the physical tests. **Ten silent wake words are not enough evidence for a general default,** so it stays 0.85 |
 | 4 | Baseline | The 20 requests of EXP-014 count. Confirmed playback is kept apart from verified correctness |
 | 5 | Scope | No new voice functionality, and no further architectural changes |
+| 6 | Physical session | Deferred to the next development phase; no condition for the closure |
+| 7 | Acceptance | ADR 0009, checkpoint 04.2 and Settings are accepted |

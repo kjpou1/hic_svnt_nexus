@@ -1,6 +1,6 @@
 # ADR 0009: voice integration
 
-Status: records decisions that Kenneth Pouncey accepted one by one on 2026-12-28 and 2026-12-29, with the approved specifications of Milestone 04. They are implemented. Written on 2026-12-29; this text itself has not been reviewed yet.
+Status: accepted by Kenneth Pouncey, 2026-12-29. It records decisions made on 2026-12-28 and 2026-12-29 with the approved specifications of Milestone 04. Implemented.
 
 ## Context
 
@@ -126,7 +126,7 @@ A turn records its stages, their outcomes and a fixed reason. It takes an immuta
 - Voice can be turned off completely, and then nothing of it exists.
 - One turn is simple to follow and to cancel. The price is waiting time.
 - The harness can still be extracted as a package.
-- The physical validation of interruptions, stopped services and a killed Nexus is recorded in the [closure of Milestone 04](../specifications/milestone-04-validation.md), and was not complete when this was written.
+- The physical validation of interruptions, stopped services and a killed Nexus is deferred to the next development phase as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). It is not a condition for closing the milestone.
 
 ## Reconsider when
 

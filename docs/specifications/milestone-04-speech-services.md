@@ -1,6 +1,6 @@
 # Checkpoint 04.2: speech service integration
 
-**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a was accepted** after its independent review at `622b93b`. **04.2b is implemented and awaits its independent review.** The privacy gate stays closed.
+**Status:** detailed design, 2026-12-28, **approved** after independent architectural review of `3f56357`, with four [clarifications](#clarifications-of-the-review) that this version includes. **04.2a was accepted** after its independent review at `622b93b`. **04.2 with 04.2b was accepted by Kenneth on 2026-12-29;** no separate review of the code of 04.2b is recorded. The privacy gate was [confirmed](milestone-04-voice.md#privacy) on 2026-12-28. Open boxes in section 10 were not matched with their tests one by one.
 **Code baseline:** `1631f5f`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md), whose [section 9](milestone-04-voice.md#9-speech-services) is approved and stays authoritative. This document makes it precise. Where it differs, [section 11](#11-differences-and-decisions) says so.
 

@@ -27,11 +27,12 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
 | [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
 | [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; streaming audio to the Donkey is a high-priority follow-up of checkpoint 04.3 |
-| [D13. Settings page](#d13-settings-page) | Voice and speech settings implemented, review pending; other groups stay read-only |
+| [D13. Settings page](#d13-settings-page) | Voice and speech settings implemented and accepted; other groups stay read-only |
 | [D14. Conversations for further channels](#d14-conversations-for-further-channels) | Enhancement; waits for another channel that needs it |
 | [D15. Shared access to the model](#d15-shared-access-to-the-model) | Known limitation; future investigation |
 | [D16. Voice turns in the standard records](#d16-voice-turns-in-the-standard-records) | Enhancement; was step D of the voice diagnostics |
 | [D17. Recognition and choice of language](#d17-recognition-and-choice-of-language) | Known limitation; future investigation |
+| [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; deferred to the next development phase, not a blocker |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -262,7 +263,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reference:** the [proposal](../specifications/settings-page.md), requested by Kenneth on 2026-12-28.
 - **Capability:** the configuration in groups, with saved and running values; saving to the active file; and an explicit reload of the settings for speech detection and endpointing, without a restart.
 - **Decided:** `nexus.toml` stays the only persistent source, and the existing models validate it. Keys are never shown or entered.
-- **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2). Independent review and the trials on the Donkey are pending.
+- **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2), and accepted by Kenneth on 2026-12-29. The remaining trials on the Donkey are part of [D18](#d18-remaining-physical-validation).
 - **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
 - **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
 
@@ -300,6 +301,14 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **To investigate:** a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
 - **Decided by Kenneth on 2026-12-29:** accepted with this limitation. The rule stays as it is. 0.60 is a local setting for the physical tests, and the default stays 0.85: ten silent wake words would not justify another one.
 - **Reconsider:** when the diagnostics hold more real turns with probabilities, including wake words without a request.
+
+## D18. Remaining physical validation
+
+- **Reference:** the [session with the Donkey](../specifications/milestone-04-validation.md#6-the-session-with-the-donkey), nine steps of about 25 minutes [estimate].
+- **Not shown on the real Donkey in a conversation:** interrupting an answer; each stopped service; Nexus killed during an answer; ten wake words without a request at the limit of 0.60; a follow-up across languages; a search for spoken words outside the diagnostic store; recorded trials of *Reload* and *Save and Reload*.
+- **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline.
+- **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
+- **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
 
 ## Follow-up investigations
 

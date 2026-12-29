@@ -1,0 +1,178 @@
+# Handoff: Milestone 04, voice conversation with a Donkey
+
+Written 2026-12-29 for whoever continues, person or coding agent. Read `AGENTS.md` first, then the [architecture](../architecture.md). Nothing here needs the conversation in which it was written.
+
+**State:** the functionality is complete and accepted. The final review, the final test run and the merge are [still pending](#7-repository-and-validation-baseline). **Milestone 03 stays open,** and the next milestone is not decided.
+
+## 1. Outcome
+
+Somebody says "Hey Jarvis" and a request to the physical Donkey, and hears the answer in English, Italian or Spanish. Time and date are answered without a model, everything else by a local one. Browser chat works as before.
+
+| Accepted by Kenneth | Where it is specified |
+|---|---|
+| Device audio, playback, recovery and the Experiment Lab (04.1) | [Milestone 04](../specifications/milestone-04-voice.md), [Lab](../specifications/experiment-lab.md) |
+| Whisper and Qwen3-TTS behind contracts (04.2) | [Speech services](../specifications/milestone-04-speech-services.md) |
+| Conversation, three languages, reasons and failure tone (04.3) | [Conversation](../specifications/milestone-04-conversation.md) |
+| Settings page with saving and reload | [Settings](../specifications/settings-page.md) |
+| Decisions of voice integration | [ADR 0009](../adr/0009-voice-integration.md) |
+
+**Evidence on the real Donkey** is [EXP-014](../learning/experiments/EXP-014-Household-Languages.md): 20 requests, 15 with confirmed playback, 5 refused. The reply was ready after a median of 2.1 s with a skill and 3.0 s with the model. *Confirmed playback* does not say that the answer was right: one of the 15 was in the wrong language.
+
+**The remaining physical session is deferred** by Kenneth to the next development phase, as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). It is no condition for closing. Until then, these were **not shown on the real device in a conversation:** interrupting an answer, stopped services, killing Nexus during an answer, ten wake words without a request at the limit of 0.60, a follow-up across languages, and a search for spoken words outside the diagnostic store. Simulations cover most of them.
+
+## 2. Architecture
+
+```text
+Browser ─> backend/routes/conversations.py ─> text_engine  ─┐
+                                                            ├─ one implementation: AgentEngine
+Donkey ─> devices/ ─> VoicePipeline ───────> voice engine ──┘
+             ▲            │
+             └─ audio ─── TTS        STT before the engine, TTS after it
+```
+
+| Shared by both engines | Separate |
+|---|---|
+| Router, skills, model provider with its limit, conversation store | `GenerationPolicy`: long answers for text, at most 80 tokens for voice |
+| Observer of request records | Conversations: one for each device, others for the browser |
+
+`NexusRuntime` creates, owns and closes all of it. A run belongs to the task that consumes it, and a voice turn to one supervised task for each device.
+
+- **Read next:** [who owns what](../architecture.md#who-owns-what), the [execution flow](../learning/nexus-execution-flow.md) through the code, and the [ADRs](../adr/) 0002, 0004, 0005, 0008 and 0009.
+
+**Keep these properties,** in addition to those of [Milestone 02](milestone02.md#properties-to-keep) and [03.4A](milestone03-text-integration.md#properties-to-keep):
+
+- `harness/` knows nothing about audio, devices, HTTP or speech services. `tests/unit/test_boundaries.py` checks it. **Problems of recognition are not solved in the harness.**
+- A device has one turn at a time, and a turn that does not end blocks its device.
+- At most one playback is open. After a contradiction, the connection is renewed.
+- A turn keeps the settings it began with.
+- What was said is only in the conversation in memory, in the live trace, and in the diagnostics that somebody turned on. **Never in logs, request records or LangSmith.**
+- Audio is never stored.
+
+## 3. Running it
+
+Everything runs on one Mac, and all services listen on this computer only.
+
+| Service | Address | Start |
+|---|---|---|
+| Ollama, with the model of the active profile | `localhost:11434` | The Ollama app |
+| Whisper large-v3-turbo (MLX) | `127.0.0.1:5001` | [Commands](../specifications/milestone-04-validation.md#stopping-and-starting-the-speech-services) |
+| Qwen3-TTS (MLX) | `127.0.0.1:7500` | The same place |
+| Nexus | <http://127.0.0.1:8000> | Below |
+
+```bash
+uv sync --extra langsmith --extra vad-webrtc    # name every extra; others are removed
+uv run --extra langsmith nexus serve            # from the root of the worktree
+```
+
+Without the export to LangSmith, leave that extra out in both lines.
+
+**Not in Git, so each worktree needs its own copy:**
+
+| | |
+|---|---|
+| `config/nexus.toml` | Begin with `config/nexus.example.toml`: the device, `[inference]`, and `[voice]` with `vad`, `stt` and `tts` |
+| `.env` | Keys only, such as the one for LangSmith |
+| `assets/` | The reference voice and its text; [checksums](../specifications/milestone-04-voice.md#configuration) |
+| `.venv`, `data/` | Created locally |
+
+**Local values that differ from the defaults,** on Kenneth's computer on 2026-12-29: voice on, `min_language_probability` 0.60 instead of 0.85, request records and LangSmith on. **Persistent diagnostics are on too,** so what is said near the Donkey is stored as text for about 24 hours.
+
+**The Donkey:**
+
+- **The wake word is "Hey Jarvis".** The device reports it as `alexa`, because the firmware hardcodes that name.
+- It accepts one client at a time. Disconnect Home Assistant or a second Nexus first.
+- After a lost connection during a reply, it may need up to 65 s.
+- **Two falling notes** mean that it heard somebody but has no answer. Activity tells why.
+
+**Pages:**
+
+| Page | Use |
+|---|---|
+| Activity | Requests; the live trace; stored voice turns with stages, reasons and comparison |
+| Settings | Edits voice and speech services. *Reload* applies six settings of voice and those of diagnostics; the page names what needs a restart |
+| Lab | Borrows the Donkey for one experiment at a time; [guide](../../src/hic_svnt_nexus/lab/README.md) |
+
+**If a speech server is changed or replaced,** the [privacy gate](../specifications/milestone-04-voice.md#privacy) applies again. The versions in use hold uncommitted corrections in their own repositories: a fresh checkout there would log what is said.
+
+## 4. Engineering findings
+
+[From experiments to engineering decisions](../learning/milestone-04-engineering-findings.md) has seven findings, with evidence, code and limits. The experiments of this milestone are EXP-009 to EXP-014, in [this folder](../learning/experiments/).
+
+| State | What |
+|---|---|
+| **Shown on the real Donkey** | The complete voice path in three languages; matching of acknowledgements and recovery ([EXP-010](../learning/experiments/EXP-010-Device-Audio.md)); listening after the wake word ([EXP-012](../learning/experiments/EXP-012-Listening.md)); one steady voice ([EXP-013](../learning/experiments/EXP-013-Steady-Voice.md)); failures explained from stored turns |
+| **Mitigated, not solved** | Whisper invents words: confidence limit and rules about duration. One GPU for everything: one step after the other, and short answers. Late first sound: short answers |
+| **Unresolved** | Real requests are refused, or taken for another language. WebRTC takes noise for speech. 300 characters are not confirmed while Ollama is busy. A second request for the model is refused and does not wait |
+
+## 5. Deferred work
+
+The [register](../roadmap/deferred-work.md) is the authority. **None of this blocks the next phase.**
+
+| Topic | Entry |
+|---|---|
+| Remaining physical validation | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
+| Recognition and choice of language | [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language) |
+| Streaming speech, faster replies, endpointing | [D12](../roadmap/deferred-work.md#d12-faster-voice-replies) |
+| Second speech detector | [D10](../roadmap/deferred-work.md#d10-second-speech-detector-and-comparison) |
+| Competition for the model and the GPU | [D15](../roadmap/deferred-work.md#d15-shared-access-to-the-model) |
+| Voice turns in the standard records | [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) |
+| Conversations for further channels | [D14](../roadmap/deferred-work.md#d14-conversations-for-further-channels) |
+| Services on another computer | [D8](../roadmap/deferred-work.md#d8-inference-beyond-this-computer), required before the Raspberry Pi |
+
+## 6. Agent harness engineering
+
+The [study record](../learning/agent-harness-engineering.md) is our living document: each concept with its chapter or lesson, our code, and what to study next. It is an initial version, to be expanded for Milestones 01 to 04 after the merge.
+
+**Still mandatory for Milestone 03:** the basic part of [context management (D2)](../roadmap/deferred-work.md#d2-advanced-context-management), a small [evaluation (D3)](../roadmap/deferred-work.md#d3-evaluation-harness), checks with physical devices, the validation record and the final handoff. See its [acceptance criteria](../specifications/milestone-03-inference.md#8-milestone-wide-acceptance-criteria).
+
+| Topic | Today |
+|---|---|
+| [Context management](../learning/agent-harness-engineering.md#7-context-management) | The latest turns within 4000 characters |
+| [Evaluation](../learning/agent-harness-engineering.md#11-evaluation) | Not started |
+| [Tool contracts](../learning/agent-harness-engineering.md#4-skills-and-tools) and the [tool loop](../learning/agent-harness-engineering.md#2-agentic-tool-loop) | One skill that no model can call; no loop |
+| [Routing and decisions](../learning/agent-harness-engineering.md#3-intent-routing) | Exact phrases, otherwise the model |
+| [Memory and retrieval](../learning/agent-harness-engineering.md#8-persistent-memory) | Not started. Conversations end with the process |
+
+The order, and the next milestone, are Kenneth's decision and **not made yet.**
+
+## 7. Repository and validation baseline
+
+| | |
+|---|---|
+| Repository | `kjpou1/hic_svnt_nexus`, private |
+| Branch | `feature/voice-integration`, in its own worktree `hic_svnt_nexus-voice-integration` |
+| Last change of the application | `666fff0`. Later commits change documentation only; this handoff is one of them |
+| `main` | `5cccc2b`, the commit from which the branch started, so the merge has no conflicts |
+
+### Reviews
+
+Independent reviews were made by reading the source; the reviewer ran no tests.
+
+| Code | State |
+|---|---|
+| 04.1, up to `1631f5f` | Reviewed and accepted |
+| 04.2a, up to `622b93b` | Reviewed and accepted |
+| 04.2b, up to `805019c` | Accepted by Kenneth on 2026-12-29. No separate review is recorded |
+| **04.3, steps 1 to 3: `5a52511..9d02a2a`** | **Pending.** The design was reviewed, but no review of this code is recorded: listening, the voice pipeline and the languages |
+| Settings, `9d02a2a..dc97f8f` | Reviewed at `dc97f8f`; the correction is in the next row. Accepted on 2026-12-29 |
+| Trace, tone and diagnostics, `dc97f8f..ab4c383` | Reviewed in two parts; the corrections of the second are in the next row |
+| **`ab4c383..666fff0`** | **Pending.** Corrections of the last review, copying and sorting of turns, language probabilities, the renamed engine |
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Last complete standard run, 2026-12-28, before Settings was reviewed | 1951 passed |
+| Chromium and WebKit at the same time | 266 passed |
+| Since then | Affected tests only, all passed. The last ones, for `666fff0`: 105 standard and 51 browser tests |
+| **Complete browser run on `a5c360a`, 468 tests in Chromium, Firefox and WebKit** | **Still running when this was written, with 4 failures so far:** Firefox, sorting and copying stored voice turns in `test_voice_history.py`. The cause is being established |
+| **Final standard run, Ruff, format and Pyright** | **Pending** |
+
+### Until the merge
+
+1. Independent review of the two pending ranges, and corrections if needed.
+2. The result of the browser run. A correction of the code needs its affected tests again.
+3. The final standard run: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`; also `uv run --group browser pyright -p tests/frontend`.
+4. A pull request to `main`. **Kenneth accepts the milestone and authorizes the merge.**
+
+**A small correction is open:** comments in `config/nexus.example.toml` and `core/config.py` say that the Donkey stays quiet, where it now plays the tone.

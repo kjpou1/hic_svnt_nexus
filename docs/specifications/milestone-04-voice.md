@@ -1,6 +1,6 @@
 # Milestone 04: voice conversation with a Donkey
 
-**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Checkpoint 04.1 is closed.** The [detailed design of 04.2](milestone-04-speech-services.md) is approved. Its part 04.2a is accepted; 04.2b is implemented and awaits its review; nothing uses the services yet.
+**Status:** revised after independent review, 2026-12-28; **approved** after independent review of `c06b9c4`. The [Experiment Lab](experiment-lab.md) was added afterwards. Kenneth had approved the architecture, the choice of technologies and the four checkpoints. The review asked for [five clarifications](#independent-review), which are included. Afterwards, Kenneth decided to start with [WebRTC VAD behind a neutral contract](#4-decision-speech-detection), and to add Silero later. **Checkpoint 04.1 is closed.** The [detailed design of 04.2](milestone-04-speech-services.md) is approved. **04.2 is accepted, and 04.3 is implemented and used on the real Donkey.** The state until the merge is in the [closure assessment](milestone-04-validation.md).
 **Code baseline:** `5cccc2bcaab59178b13d8b79451e393570f729ff`, branch `feature/voice-integration`.
 
 ## 1. Goal
@@ -573,6 +573,8 @@ Two commits, reviewed separately: **04.1a**, the device audio runtime with the e
 
 ### Checkpoint 04.2: speech services
 
+**Accepted by Kenneth on 2026-12-29.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). Open automated criteria are not yet matched with their tests one by one; the final run before the merge covers them together.
+
 The [detailed design](milestone-04-speech-services.md) makes this section and section 9 precise, and names where it differs from them.
 
 Contracts, both adapters, configuration, activation rules, and experiments in the Lab for each service, with their times. The script can print a transcript and write a reply on request.
@@ -583,6 +585,8 @@ Contracts, both adapters, configuration, activation rules, and experiments in th
 - [ ] **The [privacy gate](#privacy) is passed** before real speech reaches a service, and its results are recorded.
 
 ### Checkpoint 04.3: conversation
+
+**The functionality is accepted by Kenneth on 2026-12-29; the final code review is pending.** Open criteria on the Donkey are not passed; they are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 
 Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, second engine, deadlines and cancellation. The Lab gets speech detection, endpointing and the pipeline. **Device event history and observability of the voice pipeline** are planned here too, and need their design together with this checkpoint. Adds `webrtcvad-wheels` as an optional dependency. **Silero is not part of this checkpoint and cannot delay it.**
 
@@ -602,7 +606,7 @@ Detector contract with the WebRTC adapter, buffering, endpointing, pipeline, sec
 - [ ] Each stage and the main measure are visible in the log, and in Activity while persistent diagnostics are on. **Changed by Kenneth on 2026-12-29:** the standard file was required too; see [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - [ ] A search of the files and logs after a live session finds no transcript, reply or audio, except transcripts and replies in the [diagnostic store](voice-diagnostics.md) that Kenneth turned on.
 - [ ] LangSmith receives no voice record.
-- [ ] Validation record, handoff, and the study progress document are updated.
+- [x] Validation record, [handoff](../handoffs/milestone04.md), and the study record are updated.
 - [ ] The standard and browser tests pass.
 
 ### Follow-up: Silero and the comparison

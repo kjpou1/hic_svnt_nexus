@@ -1,6 +1,6 @@
 # Settings: page, saving and reload
 
-**Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below; independent review is pending. **S1 and S2 are implemented,** and tested with simulated devices; the trials on the Donkey are open.
+**Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below, and **accepted on 2026-12-29** after an independent review of `dc97f8f`. **S1 and S2 are implemented.** The recorded trials on the Donkey are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 **Changed from the second version:** a change is activated only by an explicit action, and no longer automatically. *Save* and *Reload* are separate.
 **Builds on:** the [direction of Milestone 03](milestone-03-inference.md#frontend-settings-and-persistence-direction), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) and [D4](../roadmap/deferred-work.md#d4-provider-discovery-and-settings).
 

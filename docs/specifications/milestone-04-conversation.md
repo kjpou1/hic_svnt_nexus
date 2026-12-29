@@ -1,6 +1,6 @@
 # Checkpoint 04.3: the first conversation
 
-**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented,** and Kenneth has talked with the real Donkey in English. **Step 3 is implemented** and tested with a simulated Donkey and simulated services only; its trial on the real Donkey is next. The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations.
+**Status:** detailed design, 2026-12-28. **approved** after independent review of `d1afabd`. **Step 1** was tried on the Donkey in [EXP-012](../learning/experiments/EXP-012-Listening.md). **Step 2 is implemented,** and Kenneth has talked with the real Donkey in English. **Step 3 is implemented** and was used on the real Donkey in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). Kenneth accepted the functionality on 2026-12-29. The review of the code is pending, and the remaining physical criteria are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). The [privacy gate](milestone-04-voice.md#privacy) was confirmed on 2026-12-28, with documented limitations.
 **Code baseline:** `922b81a`, branch `feature/voice-integration`.
 **Belongs to:** [Milestone 04](milestone-04-voice.md). Its sections 4 to 10 are approved and stay authoritative. This document only adds what they leave open, and [section 8](#8-differences-and-decisions) lists every difference.
 
@@ -311,7 +311,7 @@ Not included, as decided: a new routing framework, and another complete benchmar
 | **4a** | Reasons and stage outcomes, failure tone, Live Voice Trace, device event history | Real conversations, explained by the trace |
 | **4b** | *Voice turns* in Activity, from the [persistent diagnostics](voice-diagnostics.md#8-activity) (done). `speaking` and the record in the file are [deferred](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) | The remaining physical criteria |
 
-One independent review, after commit 4b. While working, only affected tests run; the full suite runs once before each push.
+One independent review, after commit 4b. **State on 2026-12-29:** 4a and 4b were reviewed, 1 to 3 (`5a52511..9d02a2a`) not yet. While working, only affected tests run; the full suite runs once before each push.
 
 **First conversation (commit 2):**
 

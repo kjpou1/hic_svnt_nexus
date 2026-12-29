@@ -1,6 +1,6 @@
 # Persistent Voice Diagnostics
 
-**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A, B** (storage, settings, clearing) **and C** (the history in Activity). An independent source-based review of A and B on 2026-12-28 found the architecture sound and two defects, which are [corrected](#findings-of-the-review). Step C is not reviewed yet, and nothing was tried on the Donkey.
+**Status:** approved in principle by Kenneth on 2026-12-28, with clarifications that are included here. **Implemented: steps A, B** (storage, settings, clearing) **and C** (the history in Activity). An independent source-based review of A and B on 2026-12-28 found the architecture sound and two defects, which are [corrected](#findings-of-the-review). Step C was reviewed too; its corrections are part of the final review. Turns of the real Donkey were explained with it in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). The remaining trials are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 **Purpose:** an engineering tool that somebody turns on deliberately, to investigate failures afterwards while Nexus is developed. It is no part of normal operation.
 **Belongs to:** checkpoint [04.3](milestone-04-conversation.md). The decision to store what was said is [ADR 0008](../adr/0008-local-diagnostic-content.md).
 
@@ -263,8 +263,8 @@ Added at Kenneth's request, for analysis in other programs. Buttons copy to the 
 |---|---|---|
 | **A** | Done: reasons, tone, Live Voice Trace, device events | Trials on the Donkey |
 | **B** | Done and reviewed: store, settings, clearing | Kenneth turns it on. From here on, nothing is lost, even without a list |
-| **C** | Done, before its review: list, filters, one turn and comparison in Activity | The question of section 1, on the Donkey |
-| **D** | **Deferred** as [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records): `voice_turn` in the standard records, "never finished", `speaking` in the Lab. The remaining physical criteria of 04.3 stay in the [validation](milestone-04-validation.md) | Not part of Milestone 04 |
+| **C** | Done and reviewed: list, filters, one turn and comparison in Activity | The question of section 1, on the Donkey |
+| **D** | **Deferred** as [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records): `voice_turn` in the standard records, "never finished", `speaking` in the Lab. The remaining physical criteria of 04.3 are [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) | Not part of Milestone 04 |
 
 **B before C,** because what was not stored cannot be shown later.
 
