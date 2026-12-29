@@ -37,6 +37,8 @@ class AssistantResponse:
     skill: str | None = None
     # As reported by the skill. Unknown for a model, which may not do as it was told.
     language: str | None = None
+    # The same reply worded for listening, if the skill has one.
+    spoken_text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

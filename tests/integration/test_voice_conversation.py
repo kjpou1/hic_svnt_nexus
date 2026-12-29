@@ -110,7 +110,7 @@ async def test_wake_word_question_and_spoken_answer(
     assert caplog.text.count("Voice turn on test: answered") == 2
     assert "playback=played" in caplog.text
     [text, _] = [text for text, _ in nexus.speech.requested]
-    assert text.startswith("It is ")
+    assert text.startswith("It's ")
     assert text not in caplog.text
     assert "What time" not in caplog.text
     assert "Runtime stopped" in caplog.text

@@ -22,9 +22,13 @@ class SkillCall:
 class SkillResult:
     """What a skill produced."""
 
+    # The written response. It is what the conversation remembers.
     text: str
-    # The language of the text, such as "it", if the skill knows it.
+    # The language of the response, such as "it", if the skill knows it. It applies to both
+    # wordings, and need not be the language of the question.
     language: str | None = None
+    # The same response worded for listening, if that differs.
+    spoken_text: str | None = None
 
 
 class Skill(Protocol):

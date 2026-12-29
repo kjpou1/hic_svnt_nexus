@@ -608,4 +608,4 @@ def _reply(result: RunCompleted | RunFailed, detected: str) -> tuple[str, str]:
     if response.outcome == "unsupported":
         return FIXED_REPLIES[detected]["unsupported"], detected
     # A skill answers in the language of the phrase, which may have been detected wrongly.
-    return response.text, response.language or detected
+    return response.spoken_text or response.text, response.language or detected

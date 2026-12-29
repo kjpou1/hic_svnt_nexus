@@ -15,7 +15,7 @@ Nexus sounds natural in each language it speaks, and further languages and voice
 |---|---|---|---|
 | 1 | Reference voices from macOS | `scripts/macos_voice_reference.py` | Implemented, awaits review |
 | 2 | Experiments with reference voices for Qwen3-TTS | [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md): assessments by Kenneth and Irene | Audio generated; the listening is open |
-| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill | Planned |
+| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md), awaits physical acceptance |
 | 4 | Validated voices and spoken languages in the configuration | Specification, then code | Planned; needs 2 |
 | 5 | A default voice for each language | The same | Planned; needs 2 |
 | 6 | Policies of language and voice for skills | Specification | Planned; needs 4 and 5 |

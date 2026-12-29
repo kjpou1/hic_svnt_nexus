@@ -227,7 +227,9 @@ class AgentEngine:
                 finally:
                     recording.skill = clock.step(call.skill, began)
                 yield SkillFinished(run_id, call.skill, recording.skill.seconds)
-                response = AssistantResponse(result.text, "answered", call.skill, result.language)
+                response = AssistantResponse(
+                    result.text, "answered", call.skill, result.language, result.spoken_text
+                )
             # Completion boundary. Nothing may await between here and the
             # terminal event, so cancellation falls either before the
             # commit or after the run has completed.

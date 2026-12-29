@@ -116,6 +116,8 @@ async def test_time_request_through_the_running_application() -> None:
     assert completed["type"] == "run_completed"
     assert completed["response"]["outcome"] == "answered"
     assert re.fullmatch(r"It is \d\d:\d\d\.", completed["response"]["text"])
+    # The wording for listening is no part of this API.
+    assert completed["response"].keys() == {"text", "outcome", "skill", "language"}
 
 
 async def test_unsupported_request_is_a_completed_run() -> None:

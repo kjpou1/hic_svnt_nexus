@@ -467,6 +467,26 @@ async def test_skill_cannot_change_the_arguments_of_other_runs() -> None:
     assert rule.call.arguments == {"rooms": ["kitchen"]}
 
 
+async def test_spoken_wording_is_passed_on_but_not_remembered() -> None:
+    class SpeakingSkill:
+        name = "fake"
+        description = "Test skill."
+
+        async def execute(self, arguments: Mapping[str, Any], context: RunContext) -> SkillResult:
+            return SkillResult("14:35", "it", "le tre meno venticinque")
+
+    store = InMemoryConversationStore()
+    engine = AgentEngine(FakeRouter(), SkillRegistry([SpeakingSkill()]), store)
+    conversation = store.create()
+    completed = (await collect(engine, conversation, "hello"))[-1]
+    assert isinstance(completed, RunCompleted)
+    assert completed.response == AssistantResponse(
+        "14:35", "answered", "fake", language="it", spoken_text="le tre meno venticinque"
+    )
+    lease = store.claim(conversation)
+    assert lease.history == (Turn("hello", "14:35"),)
+
+
 async def test_router_defects_are_internal_errors() -> None:
     store = InMemoryConversationStore()
     for router in (BrokenRouter(), FakeRouter(skill="missing")):

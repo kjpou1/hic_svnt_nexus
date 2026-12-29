@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -185,7 +186,7 @@ async def test_time_is_spoken_without_a_model(caplog: pytest.LogCaptureFixture) 
         request = await voice.ask()
     assert request.sent == ["listening ended", "reply"]
     [(text, language)] = voice.tts.requested
-    assert text.startswith("It is ")
+    assert text.startswith("It's ")
     assert language == "en"
     assert request.played == [b"".join(voice.tts.pieces)]
     record = voice.last
@@ -406,6 +407,30 @@ async def test_switching_languages_in_one_conversation() -> None:
         history = [message.content for message in provider.requests[-1].messages]
         assert "Raccontami una storia" in history
         assert len(provider.requests) == 4  # The time needs no model.
+
+
+async def test_the_spoken_wording_is_heard_and_the_written_one_remembered() -> None:
+    async with serving(Voice(model("Yes."))) as voice:
+        voice.trace.start()
+        voice.stt.understood, voice.stt.language = "Che ore sono?", "it"
+        await voice.ask()
+        # The model has only one wording, which is spoken as it is.
+        voice.stt.understood = "Raccontami una storia"
+        await voice.ask()
+        conversation = voice.device.conversation
+        assert conversation is not None
+        lease = voice.conversations.claim(conversation)
+        lease.release()
+        turns = voice.trace.state().turns
+    (time, language), model_answer = voice.tts.requested
+    assert language == "it"
+    assert not any(character.isdigit() for character in time)
+    assert model_answer == ("Yes.", "it")
+    written = [turn.assistant for turn in lease.history]
+    assert re.fullmatch(r"Sono le \d\d:\d\d\.|È l'una( e \d+)?\.", written[0])
+    assert written[1] == "Yes."
+    # Diagnostics show what was sent to the synthesis.
+    assert [turn.texts["reply"] for turn in turns] == ["Yes.", time]
 
 
 async def test_phrase_decides_the_language_of_a_skill() -> None:
