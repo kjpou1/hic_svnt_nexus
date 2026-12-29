@@ -28,6 +28,8 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
 | [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; streaming audio to the Donkey is a high-priority follow-up of checkpoint 04.3 |
 | [D13. Settings page](#d13-settings-page) | Voice and speech settings implemented, review pending; other groups stay read-only |
+| [D14. Conversations for further channels](#d14-conversations-for-further-channels) | Enhancement; waits for another channel that needs it |
+| [D15. Shared access to the model](#d15-shared-access-to-the-model) | Known limitation; future investigation |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -261,6 +263,24 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2). Independent review and the trials on the Donkey are pending.
 - **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
 - **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
+
+## D14. Conversations for further channels
+
+- **Reference:** [execution flow, section 6](../learning/nexus-execution-flow.md#6-are-both-pipelines-identifiable).
+- **Capability:** keeping a conversation for a chat on the server: create it, begin a new one after a pause, and replace one that was discarded.
+- **Today:** the browser keeps its own conversation ID. For the Donkey, `VoicePipeline._ask()` does this.
+- **Decided by Kenneth on 2026-12-29:** nothing is extracted now, and there is no `TextPipeline` class only for symmetry.
+- **Reason for deferral:** one user of this logic does not show what a second one needs.
+- **Reconsider:** with the first further channel on the server, such as Telegram.
+
+## D15. Shared access to the model
+
+- **Reference:** [execution flow, section 5.4](../learning/nexus-execution-flow.md#54-browser-and-donkey-at-the-same-time); `max_concurrent_generations` of the active profile.
+- **Known limitation:** the browser chat and all devices share one provider. When its limit is reached, a further request fails at once with `model_busy`. The browser shows a failed run, and the Donkey says that the model is busy. Nothing waits, and nobody has priority. Requests that a skill answers are not affected.
+- **Decided:** the behavior stays as it is. Refusing at once is simple and bounded.
+- **To investigate:** how often it happens in real use; whether a short, bounded wait is better than a refusal, within the deadline of 25 s of a voice turn; whether voice should come first; and what several generations at once cost, since synthesis is about three times slower while Ollama generates.
+- **Reconsider:** when refusals are noticed in daily use, with a second device, or with tasks that run in the background.
+- **Related:** [F1](#follow-up-investigations); [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md); [EXP-011](../learning/experiments/EXP-011-Speech-Services.md).
 
 ## Follow-up investigations
 

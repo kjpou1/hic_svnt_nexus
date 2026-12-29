@@ -646,6 +646,7 @@ Once this document is accepted, the decisions of sections 3, 4, 5 and 7 are reco
 - One request at a time for each service. A second Donkey is refused, and other programs may cause a `timeout`.
 - A complete reply cannot be told from one that ended regularly but too early.
 - After a connection was lost during a reply, the device may be unavailable for up to 65 s.
+- The browser chat and the Donkey share the model. If its limit of generations is reached, the later request is refused as busy and does not wait; see [D15](../roadmap/deferred-work.md#d15-shared-access-to-the-model).
 - While Ollama generates for somebody else, synthesis takes about three times as long, and a turn may miss its deadline.
 - An answer that was completed but not heard stays in the conversation.
 - The microphone is closed until the reply plays, so a request cannot be corrected or stopped meanwhile.

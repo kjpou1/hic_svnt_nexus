@@ -57,9 +57,13 @@ Nexus starts as a clean software project built on these findings. The hardware l
 
 The first development milestone is to establish a maintainable, testable assistant core and reproduce the validated voice pipeline reliably.
 
+## Architecture
+
+A text pipeline for the browser and a voice pipeline for the devices feed one agent harness, which does all routing, skills and model calls. See [Architecture](docs/architecture.md).
+
 ## Running Nexus
 
-Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date without an LLM. With [local inference](#local-inference) enabled, a model on the same computer answers everything else. Nexus does not yet process speech.
+Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date without an LLM. With [local inference](#local-inference) enabled, a model on the same computer answers everything else. With [voice](#speech-services) enabled, it answers spoken requests aloud, in English, Italian and Spanish.
 
 ```bash
 cp config/nexus.example.toml config/nexus.toml   # then describe your devices
@@ -99,7 +103,7 @@ model = "your-model"    # a name from `ollama list`
 
 ### Speech services
 
-Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English only so far. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This was tested with simulated devices and services, and not yet with a real Donkey. As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
+Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English, Italian or Spanish. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This works with a real Donkey; recognition still refuses some real requests, see the [known limitations](docs/specifications/milestone-04-voice.md#13-known-limitations). As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
 
 ### Configuration
 
