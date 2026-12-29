@@ -30,6 +30,8 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D13. Settings page](#d13-settings-page) | Voice and speech settings implemented, review pending; other groups stay read-only |
 | [D14. Conversations for further channels](#d14-conversations-for-further-channels) | Enhancement; waits for another channel that needs it |
 | [D15. Shared access to the model](#d15-shared-access-to-the-model) | Known limitation; future investigation |
+| [D16. Voice turns in the standard records](#d16-voice-turns-in-the-standard-records) | Enhancement; was step D of the voice diagnostics |
+| [D17. Recognition and choice of language](#d17-recognition-and-choice-of-language) | Known limitation; future investigation |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -281,6 +283,23 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **To investigate:** how often it happens in real use; whether a short, bounded wait is better than a refusal, within the deadline of 25 s of a voice turn; whether voice should come first; and what several generations at once cost, since synthesis is about three times slower while Ollama generates.
 - **Reconsider:** when refusals are noticed in daily use, with a second device, or with tasks that run in the background.
 - **Related:** [F1](#follow-up-investigations); [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md); [EXP-011](../learning/experiments/EXP-011-Speech-Services.md).
+
+## D16. Voice turns in the standard records
+
+- **Reference:** step D of the [voice diagnostics](../specifications/voice-diagnostics.md#10-steps).
+- **Capability:** `voice_turn` in `data/requests.jsonl`, so that Activity lists turns without persistent diagnostics; "never finished" for a turn that Nexus did not survive; a decision whether language probabilities belong there; the experiment `speaking` in the Lab.
+- **Decided by Kenneth on 2026-12-29:** not part of Milestone 04. The criteria of 04.3 and 04.4 were changed.
+- **What is missing meanwhile:** without persistent diagnostics, a turn is only in the log and, for a short time, in the event history of its device.
+- **Moves here:** a turn in the standard file changes neither the number of requests nor the token totals, and never reaches LangSmith.
+- **Reconsider:** when diagnostics are turned off in normal operation, for example before the Raspberry Pi.
+
+## D17. Recognition and choice of language
+
+- **Reference:** [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
+- **Known limitation:** Whisper sometimes finds the wrong language or is unsure, and Nexus then refuses a real request before the harness sees it.
+- **To investigate:** comparing the configured languages only; a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
+- **Decided by Kenneth on 2026-12-29:** accepted with this limitation. The rule stays as it is. 0.60 is a local setting for the physical tests, and the default stays 0.85: ten silent wake words would not justify another one.
+- **Reconsider:** when the diagnostics hold more real turns with probabilities, including wake words without a request.
 
 ## Follow-up investigations
 

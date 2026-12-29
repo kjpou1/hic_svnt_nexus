@@ -27,7 +27,7 @@ The pipeline already produces both parts at the end of a turn. No second instrum
 
 ```text
                     ┌─ VoiceTurnRecord (no text field) ─┬─> log
-VoicePipeline ──────┤                                   ├─> standard records   (never LangSmith)
+VoicePipeline ──────┤                                   ├─> standard records   (deferred, D16)
  one turn           │                                   └─> device events
                     └─ ContentSink: record + texts ─────┬─> Live Voice Trace   (memory)
                                                         └─> DiagnosticStore    (disk)
@@ -243,7 +243,7 @@ Added at Kenneth's request, for analysis in other programs. Buttons copy to the 
 - **A copy leaves the control of Nexus:** it does not expire, and a clipboard may be kept or shared with other devices by the system. Each button says whether its copy contains what was said.
 - CSV has the same columns for all turns, a point for decimals, and an empty cell for what is unknown. Text that a spreadsheet would run as a formula begins with `'`.
 
-**Left for step D:** `voice_turn` in the standard records, so that a list without text works without diagnostics, and "never finished" for a turn that Nexus did not survive. Neither is needed to explain a failure while diagnostics are on.
+**Step D, deferred by Kenneth on 2026-12-29** as [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records): `voice_turn` in the standard records, so that a list without text works without diagnostics, and "never finished" for a turn that Nexus did not survive. Neither is needed to explain a failure while diagnostics are on.
 
 ## 9. Trade-offs
 
@@ -264,7 +264,7 @@ Added at Kenneth's request, for analysis in other programs. Buttons copy to the 
 | **A** | Done: reasons, tone, Live Voice Trace, device events | Trials on the Donkey |
 | **B** | Done and reviewed: store, settings, clearing | Kenneth turns it on. From here on, nothing is lost, even without a list |
 | **C** | Done, before its review: list, filters, one turn and comparison in Activity | The question of section 1, on the Donkey |
-| **D** | `voice_turn` in the standard records, "never finished", `speaking` in the Lab, remaining criteria of 04.3 | Review |
+| **D** | **Deferred** as [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records): `voice_turn` in the standard records, "never finished", `speaking` in the Lab. The remaining physical criteria of 04.3 stay in the [validation](milestone-04-validation.md) | Not part of Milestone 04 |
 
 **B before C,** because what was not stored cannot be shown later.
 

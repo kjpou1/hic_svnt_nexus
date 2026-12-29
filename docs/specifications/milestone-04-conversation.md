@@ -309,7 +309,7 @@ Not included, as decided: a new routing framework, and another complete benchmar
 | **2** | Pipeline, second engine, shutdown, `voice_turn` in the log. English only, `harness/` unchanged | **"What time is it?"**, once the gate is confirmed |
 | **3** | [The language of a turn](#the-language-of-a-turn): the four fields, phrases and texts in Italian and Spanish | The three languages, and switching between them |
 | **4a** | Reasons and stage outcomes, failure tone, Live Voice Trace, device event history | Real conversations, explained by the trace |
-| **4b** | *Voice turns* in Activity, from the [persistent diagnostics](voice-diagnostics.md#8-activity) (done); `speaking`, record in the file | The remaining physical criteria |
+| **4b** | *Voice turns* in Activity, from the [persistent diagnostics](voice-diagnostics.md#8-activity) (done). `speaking` and the record in the file are [deferred](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) | The remaining physical criteria |
 
 One independent review, after commit 4b. While working, only affected tests run; the full suite runs once before each push.
 
@@ -346,9 +346,9 @@ One independent review, after commit 4b. While working, only affected tests run;
 - [ ] Automated: every row of [failing closed](#failing-closed). In particular, a request during the restart of a crashed worker gets the error ring at once and is not taken up later, and no turn begins while an old one still runs.
 - [ ] Automated: 1000 requests to a blocked device, while a refusal cannot be sent, never lead to more than one refusal task and one waiting request.
 - [ ] Automated: an answer of 300 characters is spoken completely. One of 301 is not spoken at all, and stays complete in the conversation. All fixed texts of Nexus fit.
-- [ ] Automated: `voice_turn` changes neither the number of requests nor the token totals in Activity. The page shows turns with and without a run, in three browsers.
+- [ ] Automated: the page shows turns with and without a run, in three browsers. That `voice_turn` in the standard file changes no totals moved to [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - [ ] Automated: a saved result and the log contain no text of a live transcript.
-- [ ] Automated: `voice_turn` reaches the file and not the LangSmith exporter; a text placed in the transcript and the reply appears in no log, record, device event history or `repr`. It does appear in the conversation, where a follow-up finds it.
+- [ ] Automated: `voice_turn` does not reach the LangSmith exporter (that it reaches the standard file moved to [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)); a text placed in the transcript and the reply appears in no log, record, device event history or `repr`. It does appear in the conversation, where a follow-up finds it.
 - [ ] Nexus with voice enabled is killed during a reply. After the next start, the next request is answered (left open by EXP-010).
 
 ## 10. Learning
