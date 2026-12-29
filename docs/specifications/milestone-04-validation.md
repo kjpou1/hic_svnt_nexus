@@ -8,7 +8,7 @@
 
 **The goal is reached:** somebody says the wake word and a request to the physical Donkey, and hears the answer, in three languages.
 
-**Before the merge,** the independent review of two ranges of code and the final test run are missing. No defect is known that prevents the closure. Rows that are open in section 2 were **not shown,** and are deferred.
+**Before the merge,** a look at the corrections of the independent review and the final standard test run are missing. No defect is known that prevents the closure. Rows that are open in section 2 were **not shown,** and are deferred.
 
 ## 2. Criteria on the physical Donkey
 
@@ -47,7 +47,7 @@ There seem to be tests for all of them, judged by their names; each criterion is
 |---|---|---|
 | B1 | ~~A short session with the Donkey for the open rows of section 2~~ | **Deferred by Kenneth** as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation). They are mostly criteria about safety, privacy and recovery |
 | B2 | ~~A decision about `min_language_probability`~~ | **Decided:** 0.60 locally, the default stays 0.85 |
-| B3 | Independent review of `5a52511..9d02a2a` (04.3, steps 1 to 3) and `ab4c383..cde5234`. ~~Acceptance of 04.2b and the settings page~~: given | Required by the specifications. **Corrected on 2026-12-29:** an earlier version named `82a1748..HEAD`, which left out the first range and the corrections in `82a1748` itself. See the [handoff](../handoffs/milestone04.md#reviews) |
+| B3 | Independent review. **Made at `9378893`,** with two findings (P2), corrected in `c672e61`. A look at the corrections, `9378893..c672e61`, is pending. Acceptance of 04.2b and the settings page: given | Required by the specifications. See the [handoff](../handoffs/milestone04.md#reviews) |
 | B4 | The complete test run in three browsers. **The browser part ran on 2026-12-29: 461 passed, 7 failed** because of faults in four tests. They are corrected in `cde5234` and pass in all three browsers; see the [handoff](../handoffs/milestone04.md#tests). The standard part is missing | Required before a merge to `main` |
 | B5 | Documents: [section 7](#7-documents) | Required by 04.4 |
 

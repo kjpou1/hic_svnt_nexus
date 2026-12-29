@@ -167,7 +167,7 @@ The [study record](../learning/agent-harness-engineering.md) is our living docum
 |---|---|
 | Repository | `kjpou1/hic_svnt_nexus`, private |
 | Branch | `feature/voice-integration`, in its own worktree `hic_svnt_nexus-voice-integration` |
-| Last change of the application | `666fff0`. Since then only comments, tests and the example configuration, in `cde5234`, and documentation |
+| Last change of the application | `c672e61` |
 | `main` | `5cccc2b`, the commit from which the branch started, so the merge has no conflicts as long as `main` stays there |
 
 ### Reviews
@@ -179,10 +179,13 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 | 04.1, up to `1631f5f` | Reviewed and accepted |
 | 04.2a, up to `622b93b` | Reviewed and accepted |
 | 04.2b, up to `805019c` | Accepted by Kenneth on 2026-12-29. No separate review is recorded |
-| **04.3, steps 1 to 3: `5a52511..9d02a2a`** | **Pending.** The design was reviewed, but no review of this code is recorded: listening, the voice pipeline and the languages |
+| 04.3, steps 1 to 3: `5a52511..9d02a2a` | Independent review at `9378893`, with two findings (P2), both corrected in `c672e61` |
 | Settings, `9d02a2a..dc97f8f` | Reviewed at `dc97f8f`; the correction is in the next row. Accepted on 2026-12-29 |
 | Trace, tone and diagnostics, `dc97f8f..ab4c383` | Reviewed in two parts; the corrections of the second are in the next row |
-| **`ab4c383..cde5234`** | **Pending.** Corrections of the last review, copying and sorting of turns, language probabilities, the renamed engine, the corrected browser tests |
+| `ab4c383..9378893` | The same review |
+| **`9378893..c672e61`** | **Pending:** the corrections of both findings, and of the browser tests and comments in `cde5234` |
+
+The two findings: an unsupported request counted as a successful answer in the diagnostics, and a turn that waited while Nexus stopped left no record. See [findings of the review](../specifications/voice-diagnostics.md#findings-of-the-review).
 
 ### Tests
 
@@ -191,7 +194,8 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 | Last complete standard run, 2026-12-28, before Settings was reviewed | 1951 passed |
 | Chromium and WebKit at the same time | 266 passed |
 | Since then | Affected tests only, all passed. The last ones, for `666fff0`: 105 standard and 51 browser tests |
-| **Complete browser run on `a5c360a`, 468 tests in Chromium, Firefox and WebKit** | **Finished: 461 passed, 7 failed.** All 156 passed in Chromium. The failures, 4 in Firefox and 3 in WebKit, are corrected; see below |
+| **Complete browser run on `a5c360a`, 468 tests** | Chromium: 156 passed. Firefox: 152 passed, 4 failed. WebKit: 153 passed, 3 failed. All 7 failures are corrected; see below |
+| For `c672e61`, affected tests only | 100 standard and 20 Chromium tests passed; Ruff, format and Pyright without findings. Firefox and WebKit were not run again: for the page, only two labels changed |
 | **Final standard run, Ruff, format and Pyright** | **Pending** |
 
 **The 7 failures were faults of four tests, and are corrected in `cde5234`.** All were in `test_voice_history.py`, about sorting and copying stored voice turns, which had only run in Chromium before. Afterwards, **these four tests passed in all three browsers,** 12 of 12. The complete run was not repeated, because nothing else changed for the browser.
@@ -203,7 +207,7 @@ Independent reviews were made by reading the source; the reviewer ran no tests.
 
 ### Until the merge
 
-1. Independent review of the two pending ranges, and corrections if needed.
+1. Independent review of the corrections, `9378893..c672e61`. Kenneth confirms that the review at `9378893` covered both ranges above.
 2. ~~The browser run and its corrections.~~ Done. A correction of the application needs its affected tests again.
 3. The final standard run: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`; also `uv run --group browser pyright -p tests/frontend`.
 4. A pull request to `main`. **Kenneth accepts the milestone and authorizes the merge.**
