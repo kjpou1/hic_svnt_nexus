@@ -9,11 +9,18 @@
     <link rel="stylesheet" href="css/chat.css">
     <link rel="stylesheet" href="css/overview.css">
     <link rel="stylesheet" href="css/activity.css">
+    <link rel="stylesheet" href="css/voice.css">
+    <link rel="stylesheet" href="css/lab.css">
+    <link rel="stylesheet" href="css/settings.css">
     <!-- Not a module, so that the chosen theme applies before the first paint. -->
     <script src="js/shared/theme.js"></script>
     <script type="module" src="js/app.js"></script>
     <script type="module" src="js/chat/chat.js"></script>
     <script type="module" src="js/activity/activity.js"></script>
+    <script type="module" src="js/activity/voice.js"></script>
+    <script type="module" src="js/activity/history.js"></script>
+    <script type="module" src="js/lab/lab.js"></script>
+    <script type="module" src="js/settings/settings.js"></script>
   </head>
   <body>
     <svg hidden>
@@ -22,7 +29,12 @@
       <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M20 15a3 3 0 0 1-3 3H9l-5 3V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3Z"/></symbol>
       <symbol id="icon-overview" viewBox="0 0 24 24"><path d="M4 4h7v7H4ZM13 4h7v4h-7ZM13 11h7v9h-7ZM4 14h7v6H4Z"/></symbol>
       <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M4 6h9M8 12h12M6 18h8"/></symbol>
+      <symbol id="icon-lab" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3M7.5 14h9"/></symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
       <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9L19 9M19 4v5h-5"/></symbol>
+      <symbol id="icon-text" viewBox="0 0 24 24"><path d="M5 6h14M5 10h14M5 14h14M5 18h8"/></symbol>
+      <symbol id="icon-json" viewBox="0 0 24 24"><path d="M9 4H8a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1"/></symbol>
+      <symbol id="icon-csv" viewBox="0 0 24 24"><path d="M4 5h16v14H4ZM4 10h16M4 14.5h16M10 5v14"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="icon-previous" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
       <symbol id="icon-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
@@ -47,6 +59,8 @@
           <span id="offline-count" class="badge" hidden></span>
         </a>
         <a href="#activity" data-view-link="activity"><svg aria-hidden="true"><use href="#icon-activity"/></svg>Activity</a>
+        <a href="#lab" data-view-link="lab"><svg aria-hidden="true"><use href="#icon-lab"/></svg>Lab<small id="lab-running" hidden>Running</small></a>
+        <a href="#settings" data-view-link="settings"><svg aria-hidden="true"><use href="#icon-settings"/></svg>Settings<small id="settings-unsaved" hidden>Unsaved</small></a>
       </nav>
       <div class="sidebar-lists">
         <section id="chats" aria-labelledby="chats-heading" hidden>
@@ -122,6 +136,83 @@
           </button>
         </header>
         <p id="activity-problem" class="notice" role="status" hidden></p>
+
+        <section id="voice-trace" class="panel voice-trace" aria-labelledby="voice-heading">
+          <div class="voice-heading">
+            <h2 id="voice-heading">Live Voice Trace</h2>
+            <span id="voice-status" class="status" role="status" data-tone="pending">Unknown</span>
+            <button id="voice-start" type="button" class="quiet-button" disabled>Start trace</button>
+            <button id="voice-stop" type="button" class="quiet-button" hidden>Stop and clear</button>
+          </div>
+          <p class="note">Shows each voice turn, with what was said and answered. It is kept in memory only, for the latest 20 turns and 30 minutes at most. Stopping deletes it.</p>
+          <p id="voice-problem" class="error" role="alert" hidden></p>
+          <p id="voice-hint" role="status"></p>
+          <div id="voice-turns" class="voice-turns"></div>
+          <details id="voice-events-section">
+            <summary>Device events</summary>
+            <ul id="voice-events" tabindex="0" aria-label="Device events"></ul>
+          </details>
+        </section>
+
+        <section id="voice-history" class="panel voice-trace" aria-labelledby="history-heading">
+          <div class="voice-heading">
+            <h2 id="history-heading">Voice turns</h2>
+            <p id="history-count" class="note" role="status"></p>
+          </div>
+          <p id="voice-stored" class="notice waiting" role="status" hidden><span></span> <a href="#settings">Settings</a></p>
+          <p id="history-problem" class="error" role="alert" hidden></p>
+          <div id="history-filters" class="voice-filters" hidden>
+            <div class="choice">
+              <label for="history-period">Time</label>
+              <select id="history-period" aria-label="Time of voice turns">
+                <option value="">All stored</option>
+                <option value="1">Last hour</option>
+                <option value="6">Last 6 hours</option>
+                <option value="24">Last 24 hours</option>
+                <option value="custom">From … to …</option>
+              </select>
+            </div>
+            <div id="history-custom" class="choice" hidden>
+              <input id="history-from" type="datetime-local" aria-label="From">
+              <input id="history-to" type="datetime-local" aria-label="To">
+            </div>
+            <div class="choice">
+              <label for="history-device">Device</label>
+              <select id="history-device" aria-label="Device of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-outcome">Outcome</label>
+              <select id="history-outcome" aria-label="Outcome of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-reason">Reason</label>
+              <select id="history-reason" aria-label="Reason of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-configuration">Configuration</label>
+              <select id="history-configuration" aria-label="Configuration of voice turns"></select>
+            </div>
+            <div class="choice">
+              <label for="history-order">Order</label>
+              <select id="history-order" aria-label="Order of voice turns">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
+          </div>
+          <details id="history-compare" class="voice-compare" hidden>
+            <summary>Compare configurations</summary>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Configurations">
+              <table>
+                <thead><tr><th scope="col">Configuration</th><th scope="col">What differs</th><th scope="col">Turns</th><th scope="col">Answer generated</th><th scope="col">Synthesized</th><th scope="col">Playback confirmed</th><th scope="col">Interrupted</th><th scope="col">Not confirmed</th><th scope="col">Why playback was not confirmed</th><th scope="col">Median until the answer was ready</th></tr></thead>
+                <tbody id="history-configurations"></tbody>
+              </table>
+            </div>
+            <p class="note">Turns of the chosen time and device, whatever their outcome. Only a confirmed playback counts as a success. A few turns prove little.</p>
+          </details>
+          <p id="history-hint"></p>
+          <div id="history-turns" class="voice-turns"></div>
+        </section>
 
         <div id="activity-state" class="console-state" role="status">
           <h2 data-field="title">Loading activity…</h2>
@@ -212,6 +303,102 @@
             </dialog>
           </div>
         </div>
+      </section>
+
+      <section id="view-lab" class="console" aria-labelledby="lab-heading" hidden>
+        <header class="console-header">
+          <h1 id="lab-heading">Lab</h1>
+          <div id="lab-device-choice" class="lab-device">
+            <div class="choice">
+              <label for="lab-device">Device</label>
+              <select id="lab-device"></select>
+            </div>
+            <span id="lab-device-state" class="status" data-tone="pending">Unknown</span>
+          </div>
+        </header>
+        <p class="note">Try one part of Nexus at a time. An experiment with a device borrows it, and wake words then reach nothing else. One with a speech service needs no device.</p>
+
+        <form id="lab-form" class="lab">
+          <fieldset id="lab-experiments" class="panel lab-choices">
+            <legend class="visually-hidden">Experiment</legend>
+          </fieldset>
+          <div class="lab-main">
+            <section class="panel" aria-labelledby="lab-title">
+              <div class="lab-heading">
+                <h2 id="lab-title"></h2>
+                <button id="lab-start" type="submit" class="quiet-button primary" disabled>Start</button>
+                <button id="lab-stop" type="button" class="quiet-button" disabled>Stop</button>
+              </div>
+              <p id="lab-question"></p>
+              <fieldset id="lab-options" class="lab-options" hidden>
+                <legend class="visually-hidden">Settings</legend>
+                <label><input type="radio" name="sound" value="tone" checked> Tone</label>
+                <label><input type="radio" name="sound" value="silence"> Silence</label>
+                <label>Seconds <input id="lab-seconds" type="number" min="0.2" max="60" step="0.1" value="3" required></label>
+              </fieldset>
+              <fieldset id="lab-speech-options" class="lab-options" hidden>
+                <legend class="visually-hidden">Settings</legend>
+                <div class="choice">
+                  <label id="lab-choice-label" for="lab-choice"></label>
+                  <select id="lab-choice"></select>
+                </div>
+                <p id="lab-spoken" class="note"></p>
+              </fieldset>
+              <p id="lab-settings" class="note" hidden><span id="lab-settings-state"></span> <a href="#settings">Settings</a></p>
+              <h3>What to expect</h3>
+              <ul id="lab-expected" class="lab-expected"></ul>
+              <p id="lab-availability" class="note" role="status"></p>
+            </section>
+
+            <!-- Always in the document, so that screen readers notice a new request. -->
+            <div role="status" aria-live="assertive"><p id="lab-action" class="lab-action" hidden></p></div>
+
+            <section id="lab-run" class="panel" aria-label="Result" hidden>
+              <div class="lab-heading">
+                <p id="lab-result" role="status">Result: <span id="lab-status" class="status" tabindex="-1"></span></p>
+                <button id="lab-save" type="button" class="quiet-button" disabled>Save result</button>
+              </div>
+              <p id="lab-explanation" role="status"></p>
+              <p id="lab-used" class="note"></p>
+              <dl id="lab-transcript" class="facts" aria-label="Transcript"></dl>
+              <ul id="lab-checks" class="lab-checks" aria-label="Checks"></ul>
+              <dl id="lab-measurements" class="facts" aria-label="Measurements"></dl>
+              <p id="lab-heard" class="note">Nexus cannot know whether a sound was heard. “Acknowledged” only means that the device processed the end of the audio.</p>
+              <div id="lab-timeline">
+                <h3 id="lab-timeline-heading">Messages between Nexus and the device</h3>
+                <div class="lab-messages" tabindex="0" role="region" aria-labelledby="lab-timeline-heading">
+                  <table>
+                    <thead><tr><th scope="col" class="numeric">Seconds</th><th scope="col" class="numeric">Since last</th><th scope="col">Direction</th><th scope="col">Message</th><th scope="col">Audio</th></tr></thead>
+                    <tbody id="lab-messages"></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          </div>
+        </form>
+      </section>
+
+      <section id="view-settings" class="console" aria-labelledby="settings-heading" hidden>
+        <header class="console-header">
+          <h1 id="settings-heading">Settings</h1>
+          <span id="settings-revision" class="note"></span>
+        </header>
+        <p class="note">Saved settings are in the configuration file. Active ones are used by Nexus right now. An edited value is neither until you save it.</p>
+        <p id="settings-voice-active" class="notice" role="status" hidden>Voice is still active, although it is turned off in the file. Restart Nexus to turn it off.</p>
+        <p id="settings-problem" class="notice" role="status" hidden></p>
+        <div class="panel settings-actions" role="group" aria-label="Actions">
+          <span id="settings-status" class="status" role="status" data-tone="pending">Unknown</span>
+          <button id="settings-discard" type="button" class="quiet-button" disabled>Discard</button>
+          <button id="settings-reload" type="button" class="quiet-button" disabled>Reload</button>
+          <button id="settings-save" type="button" class="quiet-button" disabled>Save</button>
+          <button id="settings-save-reload" type="button" class="quiet-button primary" disabled>Save and Reload</button>
+          <p id="settings-result" role="status"></p>
+        </div>
+        <p id="settings-elsewhere" class="notice waiting" role="status" hidden>The file has been changed elsewhere since you began to edit. Your changes are kept here, and the values that are saved now are shown beside them.</p>
+        <p id="settings-reloadable" class="notice waiting" role="status" hidden></p>
+        <p id="settings-restart" class="notice waiting" role="status" hidden></p>
+        <p id="settings-unavailable" class="note" role="status"></p>
+        <form id="settings-form" class="settings-form" hidden></form>
       </section>
     </main>
 

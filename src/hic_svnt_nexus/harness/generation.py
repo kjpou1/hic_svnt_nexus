@@ -2,9 +2,9 @@
 
 import asyncio
 import time
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import get_args
 
 from hic_svnt_nexus.harness.context import RunContext, Turn
@@ -53,11 +53,15 @@ class GenerationPolicy:
     max_output_tokens: int = 1024
     # Characters, because the harness cannot count tokens.
     max_history_characters: int = 4000
+    # Added to the system prompt if the client knows the language of the message.
+    language_instructions: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 def build_request(context: RunContext, policy: GenerationPolicy) -> InferenceRequest:
     """Combine the system prompt, earlier turns and the current message."""
-    messages = [Message("system", policy.system_prompt)]
+    instruction = policy.language_instructions.get(context.language or "")
+    prompt = f"{policy.system_prompt} {instruction}" if instruction else policy.system_prompt
+    messages = [Message("system", prompt)]
     for turn in select_history(context.history, policy.max_history_characters):
         messages += Message("user", turn.user), Message("assistant", turn.assistant)
     messages.append(Message("user", context.text))

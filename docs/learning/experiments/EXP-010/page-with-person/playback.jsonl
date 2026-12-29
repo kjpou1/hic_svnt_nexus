@@ -1,0 +1,15 @@
+{"experiment":"playback","device_id":"donkey-01","device_version":"2026.12.19.174208","nexus_version":"0.1.0","settings":{"seconds":3,"sound":"tone"},"started_at":"2026-12-28T09:32:13.989314+00:00","type":"experiment_started"}
+{"action":"listen","offset_seconds":1.064,"type":"action_needed"}
+{"direction":"sent","message":"describe","offset_seconds":0.044,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"info","offset_seconds":0.052,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"audio-stop","offset_seconds":0.053,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"played","offset_seconds":0.062,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"run-satellite","offset_seconds":1.064,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"audio-start","offset_seconds":1.068,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"audio-chunk","offset_seconds":1.068,"count":30,"audio_bytes":144000,"type":"device_message"}
+{"direction":"sent","message":"audio-stop","offset_seconds":1.069,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"played","offset_seconds":4.26,"count":1,"audio_bytes":0,"type":"device_message"}
+{"name":"sent_within","value":0.001,"unit":"s","type":"measurement"}
+{"name":"acknowledged_after_end","value":0.192,"unit":"s","type":"measurement"}
+{"name":"acknowledged_as_played","passed":true,"observed":"played","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":5.263,"type":"experiment_finished"}

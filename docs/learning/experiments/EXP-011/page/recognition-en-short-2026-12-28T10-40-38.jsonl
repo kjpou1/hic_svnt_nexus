@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"en-short"},"started_at":"2026-12-28T10:40:38.610195+00:00","type":"experiment_started"}
+{"name":"audio","value":1.465,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.544,"unit":"s","type":"measurement"}
+{"text":"What is the weather like today?","expected":"What is the weather like today?","language":"en","type":"transcript"}
+{"name":"words","value":6,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"en","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.545,"type":"experiment_finished"}

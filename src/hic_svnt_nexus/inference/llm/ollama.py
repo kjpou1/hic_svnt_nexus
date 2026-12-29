@@ -1,10 +1,9 @@
 """Provider for Ollama's native chat API."""
 
 import asyncio
-import logging
 import re
-from collections.abc import AsyncGenerator, AsyncIterable
-from contextlib import aclosing, asynccontextmanager
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 
 import httpx
 from pydantic import ValidationError
@@ -22,9 +21,9 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
+from hic_svnt_nexus.inference.client import discard_http_logs
+from hic_svnt_nexus.inference.exchange import close_after_failure, limit_step, now, raw_body
 from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, parse_object, read_ndjson
-
-_LOGGER = logging.getLogger(__name__)
 
 # Provisional: a safety limit, not based on the records that Ollama really sends.
 _MAX_RECORD_BYTES = 1024 * 1024
@@ -63,17 +62,10 @@ class OllamaProvider:
     """
 
     def __init__(self, client: httpx.AsyncClient, profile: InferenceProfile) -> None:
-        # Repeats rules of the configuration, because copying a profile skips them.
-        if profile.adapter != "ollama_native":
-            raise ValueError("the profile is not for the ollama_native adapter")
-        if profile.api_key_env is not None:
-            # Refused rather than ignored: requests would silently lack the key.
-            raise ValueError("credentials are not supported by the ollama_native adapter")
-        self._options = _check_options(profile.ollama_options)
         # Used from here on: a copy may hold values that validation converts, such as "4".
-        profile = _check_profile(profile)
-        if profile.model is None:
-            raise ValueError("the profile needs a model")
+        profile, self._options = self.check(profile)
+        assert profile.model is not None
+        discard_http_logs()  # Also if the client was created elsewhere.
         self._client = client
         self._provider = profile.provider
         self._model = profile.model
@@ -89,6 +81,21 @@ class OllamaProvider:
         self._max_active = profile.max_concurrent_generations
         self._active = 0
 
+    @staticmethod
+    def check(profile: InferenceProfile) -> tuple[InferenceProfile, OllamaOptions]:
+        """Return the profile and its options if they can be used, or raise ``ValueError``."""
+        # Repeats rules of the configuration, because copying a profile skips them.
+        if profile.adapter != "ollama_native":
+            raise ValueError("the profile is not for the ollama_native adapter")
+        if profile.api_key_env is not None:
+            # Refused rather than ignored: requests would silently lack the key.
+            raise ValueError("credentials are not supported by the ollama_native adapter")
+        options = _check_options(profile.ollama_options)
+        profile = _check_profile(profile)
+        if profile.model is None:
+            raise ValueError("the profile needs a model")
+        return profile, options
+
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
         """Run one invocation; see ``InferenceProvider``.
 
@@ -101,7 +108,7 @@ class OllamaProvider:
             raise InferenceError("busy")
         self._active += 1
         try:
-            deadline = _now() + self._overall_timeout
+            deadline = now() + self._overall_timeout
             http_request = self._client.build_request(
                 "POST",
                 self._url,
@@ -118,20 +125,20 @@ class OllamaProvider:
             try:
                 try:
                     # May fail after the response has arrived, which must be closed then.
-                    async with self._limit_step(deadline):
+                    async with limit_step(deadline, self._cleanup_timeout):
                         response = await self._client.send(
                             http_request, stream=True, follow_redirects=False
                         )
                     if response.status_code != 200:
-                        async with self._limit_step(deadline):
+                        async with limit_step(deadline, self._cleanup_timeout):
                             code = await _describe_failure(response)
                         raise InferenceError(code)
                     async with aclosing(
-                        read_ndjson(_raw_body(response), max_record_bytes=_MAX_RECORD_BYTES)
+                        read_ndjson(raw_body(response), max_record_bytes=_MAX_RECORD_BYTES)
                     ) as records:
                         while True:
                             # Left before any yield; the next step gets a new one.
-                            async with self._limit_step(deadline):
+                            async with limit_step(deadline, self._cleanup_timeout):
                                 record = await anext(records, None)
                             if record is None:
                                 break
@@ -144,12 +151,12 @@ class OllamaProvider:
                         raise InferenceError("invalid_response")
                 except BaseException:
                     if response is not None:
-                        await self._close_after_failure(response)
+                        await close_after_failure(response, self._cleanup_timeout)
                     raise
                 async with asyncio.timeout(self._cleanup_timeout):
                     await response.aclose()
                 # Closing may take longer than the deadline, but success may not.
-                if _now() >= deadline:
+                if now() >= deadline:
                     raise TimeoutError
             except NdjsonError:
                 failure = "invalid_response"
@@ -165,50 +172,6 @@ class OllamaProvider:
         finally:
             self._active -= 1
         yield finished
-
-    @asynccontextmanager
-    async def _limit_step(self, deadline: float) -> AsyncGenerator[None]:
-        """Limit one step of an invocation, which must not yield to the consumer."""
-        # A timeout interrupts only code that waits. Without the checks before and after,
-        # data could still be delivered after the deadline.
-        if _now() >= deadline:
-            raise TimeoutError
-        # The transport closes its connection when it is interrupted, still within this
-        # step. The outer limit ends that too, because each limit interrupts only once.
-        async with (
-            asyncio.timeout_at(deadline + self._cleanup_timeout),
-            asyncio.timeout_at(deadline),
-        ):
-            yield
-        if _now() >= deadline:
-            raise TimeoutError
-
-    async def _close_after_failure(self, response: httpx.Response) -> None:
-        """Close ``response`` without replacing the error or cancellation being handled.
-
-        A new cancellation does propagate.
-        """
-        try:
-            async with asyncio.timeout(self._cleanup_timeout):
-                await response.aclose()
-        except Exception as error:  # noqa: BLE001 -- any would replace the first one
-            _LOGGER.warning("closing a response failed: %s", type(error).__name__)
-
-
-def _now() -> float:
-    """The time of the event loop, which is also the one that its timeouts use."""
-    return asyncio.get_running_loop().time()
-
-
-def _raw_body(response: httpx.Response) -> AsyncIterable[bytes]:
-    """Return the undecoded body, in chunks as they arrive.
-
-    Unlike ``aiter_raw()``, it does not close the response at its end. That would
-    mark the response as closed even if closing fails, and hide it from us.
-    """
-    if not isinstance(response.stream, httpx.AsyncByteStream):
-        raise TypeError("the response has no asynchronous body")
-    return response.stream
 
 
 def _check_profile(profile: InferenceProfile) -> InferenceProfile:
@@ -247,7 +210,7 @@ async def _reports_missing_model(response: httpx.Response) -> bool:
     """Whether the body is Ollama's report of a missing model. Its text goes no further."""
     body = bytearray()
     try:
-        async for chunk in _raw_body(response):
+        async for chunk in raw_body(response):
             if len(body) + len(chunk) > _MAX_ERROR_BYTES:
                 return False
             body += chunk

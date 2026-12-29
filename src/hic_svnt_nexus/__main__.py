@@ -12,9 +12,10 @@ from hic_svnt_nexus.core.config import (
     DEFAULT_CONFIG_FILE,
     DEFAULT_ENV_FILE,
     ConfigurationError,
-    load_settings,
+    SettingsSource,
 )
 from hic_svnt_nexus.core.runtime import InferenceActivationError
+from hic_svnt_nexus.core.speech import VoiceActivationError
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -39,35 +40,28 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan: bool) -> None:
+    source = SettingsSource(config, DEFAULT_ENV_FILE, host="0.0.0.0" if lan else None, port=port)
     try:
-        settings = load_settings(config, DEFAULT_ENV_FILE)
+        # With the options, so that the runtime judges the address that is really used.
+        settings = source.load()
     except FileNotFoundError as err:
         parser.error(f"{err} (copy config/nexus.example.toml to get started)")
     except ConfigurationError as err:
         parser.error(f"invalid configuration: {err}")
 
-    # Applied to the settings, so that the runtime judges the address that is really used.
-    changes: dict[str, object] = {}
-    if lan:
-        changes["host"] = "0.0.0.0"
-    if port is not None:
-        changes["port"] = port
-    backend = settings.backend.model_copy(update=changes)
-    settings = settings.model_copy(update={"backend": backend})
-
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
     )
     try:
-        app = create_app(settings, DEFAULT_ENV_FILE)
-    except InferenceActivationError as err:
+        app = create_app(settings, DEFAULT_ENV_FILE, source)
+    except (InferenceActivationError, VoiceActivationError) as err:
         parser.error(str(err))
     # One process owns the runtime, so that each device has a single connection.
     # Access logs are off because the frontend polls continuously.
     uvicorn.run(
         app,
-        host=backend.host,
-        port=backend.port,
+        host=settings.backend.host,
+        port=settings.backend.port,
         workers=1,
         access_log=False,
         # Do not let an unfinished conversation request delay shutdown for long.

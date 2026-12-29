@@ -1,0 +1,22 @@
+{"experiment":"capture","device_id":"donkey-01","device_version":"2026.12.19.174208","nexus_version":"0.1.0","settings":{},"started_at":"2026-12-28T09:32:47.265369+00:00","type":"experiment_started"}
+{"action":"say_wake_word","offset_seconds":1.029,"type":"action_needed"}
+{"direction":"sent","message":"describe","offset_seconds":0.018,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"info","offset_seconds":0.023,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"audio-stop","offset_seconds":0.024,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"played","offset_seconds":0.028,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"run-satellite","offset_seconds":1.029,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"sent","message":"ping","offset_seconds":10.026,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"pong","offset_seconds":10.033,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"run-pipeline","offset_seconds":10.372,"count":1,"audio_bytes":0,"type":"device_message"}
+{"direction":"received","message":"audio-chunk","offset_seconds":10.372,"count":244,"audio_bytes":160256,"type":"device_message"}
+{"direction":"sent","message":"transcript","offset_seconds":14.547,"count":1,"audio_bytes":0,"type":"device_message"}
+{"name":"sample_rate","value":16000,"unit":"Hz","type":"measurement"}
+{"name":"captured","value":5.008,"unit":"s","type":"measurement"}
+{"name":"loudness","value":-17.7,"unit":"dBFS","type":"measurement"}
+{"name":"peak","value":-1.1,"unit":"dBFS","type":"measurement"}
+{"name":"largest_arrival_gap","value":0.619,"unit":"s","type":"measurement"}
+{"name":"pieces_after_closing","value":0,"unit":"","type":"measurement"}
+{"name":"last_piece_after_closing","value":0,"unit":"s","type":"measurement"}
+{"name":"microphone_closed","passed":true,"observed":"0.000 s","type":"check"}
+{"direction":"sent","message":"error","offset_seconds":15.55,"count":1,"audio_bytes":0,"type":"device_message"}
+{"outcome":"passed","error":null,"offset_seconds":15.551,"type":"experiment_finished"}

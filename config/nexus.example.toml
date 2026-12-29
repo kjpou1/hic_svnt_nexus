@@ -49,6 +49,45 @@ enabled = false
 # agent_id = "hic-svnt-nexus"        # as registered in LangSmith
 # environment = "local"
 
+# Speech services on this computer. Each is used if its section is not commented out.
+# With voice.enabled, requests after a wake word are answered aloud. Without it, only
+# experiments use them.
+# Nexus refuses to start with one of them unless the service and Nexus itself use a
+# loopback address. That does not say who else can reach the service: start it so that
+# it listens on 127.0.0.1 only.
+# [voice]
+# enabled = false               # true permits that speech of a person reaches the services
+#                               # below. Only after the privacy gate; see the specification
+# languages = ["en", "it", "es"]  # others are refused with two falling notes
+# min_language_probability = 0.85  # 0 to 1. Below it, a request is refused, because speech
+#                               # recognition invents words for sounds: with two falling
+#                               # notes, or quietly if it was probably only the wake sound.
+#                               # Lower it if real requests are refused; see
+#                               # language_probability in the log
+# [voice.listening]             # in seconds
+# end_silence = 0.8             # a request has ended after this much silence
+# lead_in = 1.8                 # speech that ends before this may be only the wake sound
+# lead_in_pause = 2.0           # so the request may follow within this time; 0 turns it off
+# [voice.diagnostics]           # for explaining failures later; exclude the folder from
+#                               # backups first, see "Persistent Voice Diagnostics" in README
+# enabled = false               # true stores what is said and answered, as readable text in
+#                               # data/voice-diagnostics; never audio
+# retention_hours = 24          # 1 to 168; deleted by the hour, so up to an hour more
+# max_megabytes = 10            # 1 to 50, for all files; the oldest are deleted first
+# [voice.vad]                   # tells speech from silence; needs `uv sync --extra vad-webrtc`
+# detector = "webrtc"
+# [voice.vad.webrtc]
+# mode = 2                      # 0 to 3; higher takes less for speech
+# [voice.stt]                   # Whisper; it decides itself which model it uses
+# base_url = "http://127.0.0.1:5001"
+# timeout = 10.0                # seconds for a whole request; at most 60
+# [voice.tts]                   # Qwen3-TTS
+# base_url = "http://127.0.0.1:7500"
+# timeout = 20.0
+# reference_audio = "assets/donkey-reference-steady-1.wav"  # relative to where Nexus is started
+# reference_text = "assets/donkey-reference-steady-1.txt"   # the exact words of the recording
+# seed = 7                      # 1 to 1000; the same text then always sounds the same
+
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
 # Nexus itself use a loopback address.

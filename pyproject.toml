@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.29.0",
     "pydantic-settings>=2.16.4",
     "python-dotenv>=1.2.5",
+    "tomlkit>=0.15.3",
     "uvicorn[standard]>=0.58.0",
     "wyoming==1.10.2",
 ]
@@ -24,6 +25,9 @@ nexus = "hic_svnt_nexus.__main__:main"
 [project.optional-dependencies]
 langsmith = [
     "langsmith>=0.18.3,<0.19",
+]
+vad-webrtc = [
+    "webrtcvad-wheels==2.0.14.post1",
 ]
 
 [build-system]
@@ -42,6 +46,7 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
+    "webrtcvad-wheels==2.0.14.post1",
 ]
 
 [tool.pytest.ini_options]

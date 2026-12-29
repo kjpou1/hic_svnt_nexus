@@ -22,8 +22,17 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D5. Model routing](#d5-model-routing) | Enhancement |
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
 | [D7. Voice-controlled thinking](#d7-voice-controlled-thinking) | Enhancement |
-| [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | Enhancement; lifts a temporary restriction |
+| [D8. Inference beyond this computer](#d8-inference-beyond-this-computer) | **Mandatory before Nexus is deployed on the Raspberry Pi;** does not block local voice |
 | [D9. Observability: dashboard, history and costs](#d9-observability-dashboard-history-and-costs) | Enhancement; a minimal local view is delivered with checkpoint 03.2B.5D, the rest stays deferred |
+| [D10. Second speech detector and comparison](#d10-second-speech-detector-and-comparison) | Enhancement; planned after checkpoint 04.3, or sooner |
+| [D11. Experiment Lab](#d11-experiment-lab) | Resumed; device experiments delivered with checkpoint 04.1, later parts deferred |
+| [D12. Faster voice replies](#d12-faster-voice-replies) | Enhancement; streaming audio to the Donkey is a high-priority follow-up of checkpoint 04.3 |
+| [D13. Settings page](#d13-settings-page) | Voice and speech settings implemented and accepted; other groups stay read-only |
+| [D14. Conversations for further channels](#d14-conversations-for-further-channels) | Enhancement; waits for another channel that needs it |
+| [D15. Shared access to the model](#d15-shared-access-to-the-model) | Known limitation; future investigation |
+| [D16. Voice turns in the standard records](#d16-voice-turns-in-the-standard-records) | Enhancement; was step D of the voice diagnostics |
+| [D17. Recognition and choice of language](#d17-recognition-and-choice-of-language) | Known limitation; future investigation |
+| [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; deferred to the next development phase, not a blocker |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -51,8 +60,9 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 | Requirement | Source |
 | --- | --- |
-| Authentication, `Host` checks and resource protection | Specification, [section 6](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); [Milestone 02 security concerns](../specifications/milestone-02-agent-harness.md#security-concerns) |
+| Authentication, `Host` checks and resource protection. [D13](#d13-settings-page) has a limited exception for local voice and speech settings | Specification, [section 6](../specifications/milestone-03-inference.md#frontend-settings-and-persistence-direction); [Milestone 02 security concerns](../specifications/milestone-02-agent-harness.md#security-concerns) |
 | Explicit cancellation of a run, before remote access | [Milestone 02 handoff](../handoffs/milestone02.md) |
+| Authorized access to the Experiment Lab from workstations, with a permission of its own. Mandatory before the Lab is used on a deployed Raspberry Pi | [Experiment Lab](../specifications/experiment-lab.md#remote-access-from-workstations) |
 | Usage of failed invocations, before paid providers | [ADR 0004](../adr/0004-inference-provider-contract.md) |
 
 ## D1. Observability and LangSmith
@@ -179,9 +189,10 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reference:** [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md), decision 4; [section 6.5](../specifications/milestone-03-inference.md#activation).
 - **Capability:** using a model on another computer, such as Nexus on a Raspberry Pi with Ollama on a MacBook, and using inference while Nexus is reachable from the network.
 - **Decided:** the restriction to loopback is temporary. It belongs to the first integration, not to the architecture.
+- **Mandatory, decided by Kenneth on 2026-12-28:** the heavyweight services, which are Ollama, Whisper and TTS, stay on the MacBook. Nexus therefore cannot be deployed on the Raspberry Pi before this is resolved. It does not block the local voice checkpoints of [Milestone 04](../specifications/milestone-04-voice.md).
 - **Reason for deferral:** the API has no authentication, and plain HTTP exposes conversations to the network.
 - **Dependencies:** for access from the network, the security blockers above. For a remote service only, a decision about trusted networks and TLS, and measurements of `send_timeout` and new connections there.
-- **Reconsider:** when Nexus moves to the Raspberry Pi.
+- **Reconsider:** before Nexus moves to the Raspberry Pi. The speech services will have the same restriction, and are included.
 - **Related:** [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md); [EXP-008](../learning/experiments/EXP-008-HTTP-Backpressure-and-Stalled-Consumers.md).
 
 ## D9. Observability: dashboard, history and costs
@@ -207,6 +218,98 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Dependencies:** the security blockers above before access from the network. For costs, a maintained source of prices.
 - **Reconsider:** when a question about longer periods comes up that the file cannot answer, or before a paid provider is activated.
 - **Related:** [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#11-what-the-second-session-teaches).
+
+## D10. Second speech detector and comparison
+
+- **Reference:** [Milestone 04 specification](../specifications/milestone-04-voice.md#follow-up-silero-and-the-comparison).
+- **Capability:** Silero VAD as a second adapter behind the detector contract, and a comparison with WebRTC VAD: with prepared clips, on the Donkey, and on the Raspberry Pi 5.
+- **Decided:** WebRTC VAD comes first, but is not the final choice. Silero is planned and not abandoned. Both adapters stay, one is selected by configuration, and there is no automatic fallback.
+- **Reason for deferral:** `pysilero-vad` 3.4.1 could not be built on an Intel Mac, and must not delay the first spoken conversation.
+- **Dependencies:** checkpoint 04.3; the comparison becomes a part of the [Experiment Lab](#d11-experiment-lab).
+- **Reconsider:** when 04.3 is accepted; sooner if tests on the Donkey show unacceptable recognition or endpointing under normal household conditions.
+- **Related:** [EXP-009](../learning/experiments/EXP-009-Voice-Design-Measurements.md#3-speech-detection), whose synthetic results favour Silero.
+
+## D11. Experiment Lab
+
+- **Status:** **resumed on 2026-12-28** as a permanent part of the frontend, within Milestone 04; see its [specification](../specifications/experiment-lab.md). Kenneth had first recorded it as a separate proposal.
+- **Delivered and accepted on 2026-12-28:** experiments with a device (checkpoint 04.1). Speech services (04.2), the voice pipeline (04.3) and the comparison of detectors (D10) add their own sections to the specification.
+- **Still deferred:** benchmarks of inference, evaluation of routing, experiments with context management, and evaluation of agents. No work on them is authorized.
+- **Not a replacement** for the evaluation harness (D3): an experiment shows how something behaves, and an evaluation judges it repeatedly.
+
+## D12. Faster voice replies
+
+- **Reference:** none before this register. Kenneth asked on 2026-12-28 whether Whisper supports streaming.
+- **Found:** it does not. `mlx_whisper_fastapi.py` takes a complete recording and returns a complete transcript, and `mlx-whisper` 0.4.3 has no interface for partial results. Whisper works on windows of 30 s. TTS does stream, but Nexus collects the whole reply before playing it.
+- **Capability:** a shorter time from the end of speech to the first sound.
+- **Priorities, decided by Kenneth on 2026-12-28:**
+
+  | Optimization | Priority | Benefit and risk |
+  | --- | --- | --- |
+  | Buffered voice pipeline from end to end | **Now,** as checkpoint 04.3. Not deferred | The basis for everything below |
+  | Measuring the waiting time in real conversations | **Now,** with the voice turn records of 04.3. Not deferred | Shows where the time goes |
+  | Tuning speech detection and endpointing | After physical testing | A shorter silence saves time in every turn, but may cut people off |
+  | **Streaming synthesized audio to the Donkey** | **High-priority follow-up** | Saves most for long replies. May cause gaps while the GPU is busy, and synthesis may fail in the middle of a sentence |
+  | Speculative early transcription | Experimental | Begins after a short silence, and is discarded if speech goes on. Whisper cannot be cancelled, so a wrong guess delays the next request |
+  | Native streaming STT providers | Future investigation | Need an extended contract, an adapter, and measurements in three languages |
+
+- **Decided:** no implementation, dependency or experiment for the deferred rows now. TTS can stream already, and recognition is fast enough: its median was below 1 s on an idle computer, also for 18 s of speech.
+- **Reason for deferral:** it is not known yet where the time goes in real conversations.
+- **Dependencies:** checkpoint 04.3 with its records. The contract of `TextToSpeech` yields pieces already, so streaming to the Donkey changes the pipeline and the playback of a device, and not the adapter.
+- **Reconsider:** when 04.3 is accepted, beginning with streaming to the Donkey; sooner if the records show that replies commonly need more than 3 s of synthesis.
+- **Related:** [Milestone 04, section 3](../specifications/milestone-04-voice.md#3-decision-speech-synthesis); [EXP-011](../learning/experiments/EXP-011-Speech-Services.md#3-results).
+
+## D13. Settings page
+
+- **Reference:** the [proposal](../specifications/settings-page.md), requested by Kenneth on 2026-12-28.
+- **Capability:** the configuration in groups, with saved and running values; saving to the active file; and an explicit reload of the settings for speech detection and endpointing, without a restart.
+- **Decided:** `nexus.toml` stays the only persistent source, and the existing models validate it. Keys are never shown or entered.
+- **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2), and accepted by Kenneth on 2026-12-29. The remaining trials on the Donkey are part of [D18](#d18-remaining-physical-validation).
+- **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
+- **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
+
+## D14. Conversations for further channels
+
+- **Reference:** [execution flow, section 6](../learning/nexus-execution-flow.md#6-are-both-pipelines-identifiable).
+- **Capability:** keeping a conversation for a chat on the server: create it, begin a new one after a pause, and replace one that was discarded.
+- **Today:** the browser keeps its own conversation ID. For the Donkey, `VoicePipeline._ask()` does this.
+- **Decided by Kenneth on 2026-12-29:** nothing is extracted now, and there is no `TextPipeline` class only for symmetry.
+- **Reason for deferral:** one user of this logic does not show what a second one needs.
+- **Reconsider:** with the first further channel on the server, such as Telegram.
+
+## D15. Shared access to the model
+
+- **Reference:** [execution flow, section 5.4](../learning/nexus-execution-flow.md#54-browser-and-donkey-at-the-same-time); `max_concurrent_generations` of the active profile.
+- **Known limitation:** the browser chat and all devices share one provider. When its limit is reached, a further request fails at once with `model_busy`. The browser shows a failed run, and the Donkey says that the model is busy. Nothing waits, and nobody has priority. Requests that a skill answers are not affected.
+- **Decided:** the behavior stays as it is. Refusing at once is simple and bounded.
+- **To investigate:** how often it happens in real use; whether a short, bounded wait is better than a refusal, within the deadline of 25 s of a voice turn; whether voice should come first; and what several generations at once cost, since synthesis is about three times slower while Ollama generates.
+- **Reconsider:** when refusals are noticed in daily use, with a second device, or with tasks that run in the background.
+- **Related:** [F1](#follow-up-investigations); [EXP-006](../learning/experiments/EXP-006-Admission-Control-and-Concurrent-Generation.md); [EXP-011](../learning/experiments/EXP-011-Speech-Services.md).
+
+## D16. Voice turns in the standard records
+
+- **Reference:** step D of the [voice diagnostics](../specifications/voice-diagnostics.md#10-steps).
+- **Capability:** `voice_turn` in `data/requests.jsonl`, so that Activity lists turns without persistent diagnostics; "never finished" for a turn that Nexus did not survive; a decision whether language probabilities belong there; the experiment `speaking` in the Lab.
+- **Decided by Kenneth on 2026-12-29:** not part of Milestone 04. The criteria of 04.3 and 04.4 were changed.
+- **What is missing meanwhile:** without persistent diagnostics, a turn is only in the log and, for a short time, in the event history of its device.
+- **Moves here:** a turn in the standard file changes neither the number of requests nor the token totals, and never reaches LangSmith.
+- **Reconsider:** when diagnostics are turned off in normal operation, for example before the Raspberry Pi.
+
+## D17. Recognition and choice of language
+
+- **Reference:** [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
+- **Known limitation:** Whisper sometimes finds the wrong language or is unsure. Nexus then refuses a real request before the harness sees it, or accepts it and answers in the wrong language. EXP-014 has both, and shows that no single limit corrects them, nor does comparing the configured languages only.
+- **To investigate:** a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
+- **Decided by Kenneth on 2026-12-29:** accepted with this limitation. The rule stays as it is. 0.60 is a local setting for the physical tests, and the default stays 0.85: ten silent wake words would not justify another one.
+- **Reconsider:** when the diagnostics hold more real turns with probabilities, including wake words without a request.
+
+## D18. Remaining physical validation
+
+- **Reference:** the [session with the Donkey](../specifications/milestone-04-validation.md#6-the-session-with-the-donkey), nine steps of about 25 minutes [estimate].
+- **Not shown on the real Donkey in a conversation:** interrupting an answer; each stopped service; Nexus killed during an answer; ten wake words without a request at the limit of 0.60; a follow-up across languages; a search for spoken words outside the diagnostic store; recorded trials of *Reload* and *Save and Reload*.
+- **Not recorded with the real speech services,** from [04.2](../specifications/milestone-04-speech-services.md#with-the-real-services-synthetic-speech-only), and without a Donkey: the Lab experiments `recognition` and `synthesis` from the terminal in all three languages; each service stopped, so that its experiment ends with `unavailable` while the other one still passes. The nine steps do not contain these two. The second fits steps 6 and 7, which stop the services.
+- **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline. The two trials of 04.2 were added on the same day, with the acceptance of the milestone. **Nothing in this entry is passed.**
+- **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
+- **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
 
 ## Follow-up investigations
 

@@ -38,6 +38,8 @@ class RunRequest:
     client_id: ClientId
     text: str
     user_id: UserId = LOCAL_USER
+    # The language of the message, such as "it", if the client knows it.
+    language: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +62,8 @@ class RunContext:
     text: str
     history: tuple[Turn, ...]
     """Turns completed before this run, oldest first."""
+    language: str | None = None
+    """The language of the message, if the client knows it."""
 
 
 class ConversationLease(Protocol):

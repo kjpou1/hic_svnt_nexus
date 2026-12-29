@@ -5,26 +5,53 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from hic_svnt_nexus.backend.lifespan import runtime_lifespan
-from hic_svnt_nexus.backend.routes import activity, conversations, devices, health
-from hic_svnt_nexus.core.config import Settings
+from hic_svnt_nexus.backend.routes import (
+    activity,
+    administration,
+    conversations,
+    devices,
+    health,
+    lab,
+    voice,
+)
+from hic_svnt_nexus.core.administration import SettingsAdministration
+from hic_svnt_nexus.core.config import Settings, SettingsSource
 from hic_svnt_nexus.core.runtime import NexusRuntime
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings, env_file: Path | None = None) -> FastAPI:
+class _Frontend(StaticFiles):
+    """The files of the page. Browsers may keep them, but must ask whether they changed.
+
+    Without this rule, a browser may guess, and mix scripts of two versions after an update.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+def create_app(
+    settings: Settings, env_file: Path | None = None, source: SettingsSource | None = None
+) -> FastAPI:
     """Build the application and the runtime it exposes.
 
-    ``env_file`` may hold the keys that ``settings`` refer to.
+    ``env_file`` may hold the keys that ``settings`` refer to. ``source`` is where the
+    settings come from; without it, they can be neither shown nor changed.
     """
     runtime = NexusRuntime(settings, env_file)
     app = FastAPI(
         title=settings.app_name, version=settings.app_version, lifespan=runtime_lifespan(runtime)
     )
     app.state.runtime = runtime
+    app.state.administration = SettingsAdministration(source, runtime) if source else None
     if settings.inference.enabled:
         # Otherwise, a website could point its own name at this address and use the model
         # through the browser. The runtime has made sure that the address is local.
@@ -36,11 +63,14 @@ def create_app(settings: Settings, env_file: Path | None = None) -> FastAPI:
     app.include_router(devices.router, prefix="/api")
     app.include_router(conversations.router, prefix="/api")
     app.include_router(activity.router, prefix="/api")
+    app.include_router(lab.router, prefix="/api")
+    app.include_router(voice.router, prefix="/api")
+    app.include_router(administration.router, prefix="/api")
 
     frontend = settings.backend.frontend_dir
     if frontend.is_dir():
         # Mounted last so that it cannot shadow API routes.
-        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+        app.mount("/", _Frontend(directory=frontend, html=True), name="frontend")
     else:
         _LOGGER.warning("Frontend directory %s not found; serving the API only", frontend)
     return app

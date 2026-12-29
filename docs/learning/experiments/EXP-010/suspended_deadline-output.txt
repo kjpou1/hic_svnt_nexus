@@ -1,0 +1,3 @@
+checks_the_clock       released after 0.6 s    reader: undisturbed
+timeout_around_yield   released after not yet  reader: CancelledError in its own code after 0.2 s
+owner_holds_the_clock  released after 0.2 s    reader: undisturbed

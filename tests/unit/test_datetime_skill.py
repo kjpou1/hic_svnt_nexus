@@ -54,6 +54,80 @@ async def test_answers_in_the_configured_timezone(
     assert (await skill_at(*utc).execute({"query": query}, context())).text == expected
 
 
+async def ask(language: str, query: str, *utc: int) -> str:
+    result = await skill_at(*utc).execute({"query": query, "language": language}, context())
+    assert result.language == language
+    return result.text
+
+
+@pytest.mark.parametrize(
+    ("utc", "italian", "spanish"),
+    [
+        ((2026, 12, 26, 13, 5), "Sono le 14:05.", "Son las 14:05."),
+        ((2026, 12, 26, 0, 0), "È l'una.", "Es la una."),
+        ((2026, 12, 26, 0, 5), "È l'una e 5.", "Es la una y 5."),
+        ((2026, 12, 26, 12, 5), "Sono le 13:05.", "Son las 13:05."),
+        ((2026, 12, 26, 1, 0), "Sono le 02:00.", "Son las 02:00."),
+    ],
+)
+async def test_time_in_other_languages(utc: tuple[int, ...], italian: str, spanish: str) -> None:
+    assert await ask("it", "time", *utc) == italian
+    assert await ask("es", "time", *utc) == spanish
+
+
+async def test_every_day_in_other_languages() -> None:
+    italian = [await ask("it", "weekday", 2026, 6, day, 12) for day in range(1, 8)]
+    assert " ".join(italian) == (
+        "Oggi è lunedì. Oggi è martedì. Oggi è mercoledì. Oggi è giovedì. "
+        "Oggi è venerdì. Oggi è sabato. Oggi è domenica."
+    )
+    spanish = [await ask("es", "weekday", 2026, 6, day, 12) for day in range(1, 8)]
+    assert " ".join(spanish) == (
+        "Hoy es lunes. Hoy es martes. Hoy es miércoles. Hoy es jueves. "
+        "Hoy es viernes. Hoy es sábado. Hoy es domingo."
+    )
+
+
+async def test_every_month_in_other_languages() -> None:
+    italian = [(await ask("it", "date", 2026, m, 2, 12)).split()[-2] for m in range(1, 13)]
+    assert italian == [
+        "gennaio",
+        "febbraio",
+        "marzo",
+        "aprile",
+        "maggio",
+        "giugno",
+        "luglio",
+        "agosto",
+        "settembre",
+        "ottobre",
+        "novembre",
+        "dicembre",
+    ]
+    spanish = [(await ask("es", "date", 2026, m, 2, 12)).split()[-3] for m in range(1, 13)]
+    assert spanish == [
+        "enero",
+        "febrero",
+        "marzo",
+        "abril",
+        "mayo",
+        "junio",
+        "julio",
+        "agosto",
+        "septiembre",
+        "octubre",
+        "noviembre",
+        "diciembre",
+    ]
+    assert await ask("it", "date", 2026, 6, 1, 12) == "Oggi è lunedì primo giugno 2026."
+    assert await ask("es", "date", 2026, 6, 1, 12) == "Hoy es lunes, 1 de junio de 2026."
+
+
+async def test_rejects_unknown_language() -> None:
+    with pytest.raises(ValueError, match="unknown language"):
+        await ask("fr", "time", 2026, 1, 1)
+
+
 async def test_rejects_unknown_query() -> None:
     with pytest.raises(ValueError, match="unknown query"):
         await skill_at(2026, 1, 1).execute({}, context())
@@ -80,12 +154,51 @@ async def test_rejects_unknown_query() -> None:
 async def test_routes_supported_phrases(text: str, query: str) -> None:
     call = await PhraseRouter(PHRASES).route(context(text))
     assert call is not None
-    assert (call.skill, call.arguments) == ("datetime", {"query": query})
+    assert (call.skill, call.arguments) == (
+        "datetime",
+        {"query": query, "language": "en"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "query"),
+    [
+        ("Che ore sono?", "it", "time"),
+        ("Che ora è?", "it", "time"),
+        ("che ora e", "it", "time"),
+        ("Per favore, dimmi che ore sono.", "it", "time"),
+        ("Mi puoi dire che ore sono adesso, per favore?", "it", "time"),
+        ("Puoi dirmi l'ora?", "it", "time"),
+        ("Che data è oggi?", "it", "date"),
+        ("Qual è la data di oggi?", "it", "date"),
+        ("Quanti ne abbiamo oggi?", "it", "date"),
+        ("Che giorno è oggi?", "it", "weekday"),
+        ("Oggi che giorno è?", "it", "weekday"),
+        ("¿Qué hora es?", "es", "time"),
+        ("que hora es", "es", "time"),
+        ("¿Me puedes decir qué hora es, por favor?", "es", "time"),
+        ("Dime la hora.", "es", "time"),
+        ("¿Qué fecha es hoy?", "es", "date"),
+        ("¿A cuántos estamos?", "es", "date"),
+        ("¿Qué día es hoy?", "es", "weekday"),
+        ("¿Qué día de la semana es?", "es", "weekday"),
+    ],
+)
+async def test_routes_other_languages(text: str, language: str, query: str) -> None:
+    call = await PhraseRouter(PHRASES).route(context(text))
+    assert call is not None
+    assert call.arguments == {"query": query, "language": language}
 
 
 @pytest.mark.parametrize(
     "text",
     [
+        "Che ore sono a Tokyo?",
+        "Che giorno è domani?",
+        "Dimmi",
+        "¿Qué hora es en Madrid?",
+        "¿Qué día es mañana?",
+        "La hora",
         "What time is it in Tokyo?",
         "What time is it tomorrow?",
         "What time does the train leave?",

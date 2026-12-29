@@ -44,6 +44,137 @@ def test_protocol_utilities_depend_on_the_standard_library_only() -> None:
             assert module.split(".")[0] in sys.stdlib_module_names, f"{file.name} imports {module}"
 
 
+def nexus_modules(path: str) -> set[str]:
+    target = PACKAGE / path
+    files = [target] if target.is_file() else list(target.rglob("*.py"))
+    assert files
+    modules = {module for file in files for module in imported_modules(file)}
+    return {module for module in modules if module.startswith("hic_svnt_nexus.")}
+
+
+def test_audio_formats_depend_on_nothing_and_speech_only_on_them() -> None:
+    assert nexus_modules("core/audio.py") == set()
+    assert nexus_modules("voice/speech.py") == {"hic_svnt_nexus.core.audio"}
+
+
+def test_speech_adapters_know_neither_devices_nor_the_harness() -> None:
+    allowed = (
+        "hic_svnt_nexus.voice.speech",
+        "hic_svnt_nexus.core.audio",
+        "hic_svnt_nexus.core.config",
+        "hic_svnt_nexus.inference.",
+    )
+    for path in ("inference/speech.py", "inference/stt", "inference/tts"):
+        assert all(module.startswith(allowed) for module in nexus_modules(path)), path
+
+
+def test_only_the_activation_knows_the_speech_adapters() -> None:
+    adapters = ("hic_svnt_nexus.inference.stt.", "hic_svnt_nexus.inference.tts.")
+    for file in PACKAGE.rglob("*.py"):
+        if file != PACKAGE / "core/speech.py":
+            assert not any(m.startswith(adapters) for m in imported_modules(file)), f"{file}"
+
+
+def test_listening_knows_neither_detectors_nor_devices() -> None:
+    assert nexus_modules("voice/vad.py") == set()
+    assert nexus_modules("voice/endpointing.py") == set()
+    assert nexus_modules("voice/audio.py") == {"hic_svnt_nexus.core.audio"}
+    assert all(
+        module.startswith("hic_svnt_nexus.voice.") for module in nexus_modules("voice/listening.py")
+    )
+    detectors = "hic_svnt_nexus.voice.detectors."
+    for file in PACKAGE.rglob("*.py"):
+        modules = imported_modules(file)
+        if file != PACKAGE / "core/speech.py":
+            assert not any(module.startswith(detectors) for module in modules), f"{file}"
+        if file != PACKAGE / "voice/detectors/webrtc.py":
+            assert "webrtcvad" not in modules, f"{file}"
+
+
+def test_pipeline_knows_contracts_and_no_adapters() -> None:
+    # The latter only for probabilities of languages, which are codes and numbers.
+    assert nexus_modules("voice/models.py") == {
+        "hic_svnt_nexus.voice.endpointing",
+        "hic_svnt_nexus.voice.speech",
+    }
+    allowed = (
+        "hic_svnt_nexus.voice.",
+        "hic_svnt_nexus.harness.",
+        "hic_svnt_nexus.devices.base",
+        "hic_svnt_nexus.core.audio",
+    )
+    modules = nexus_modules("voice/pipeline.py")
+    assert all(module.startswith(allowed) for module in modules), modules
+    assert not any("detectors" in module for module in modules)
+
+
+def test_what_was_said_reaches_two_places_only() -> None:
+    """The separation of records from content is one of types, and not of filters."""
+    content = "hic_svnt_nexus.voice.content"
+    trace = "hic_svnt_nexus.voice.trace"
+    diagnostics = "hic_svnt_nexus.observability.diagnostics"
+    allowed = {
+        content: {"voice/pipeline.py", "voice/trace.py", "observability/diagnostics.py"},
+        trace: {"core/runtime.py"},
+        diagnostics: {"core/runtime.py", "backend/routes/voice.py"},
+        "hic_svnt_nexus.observability.turn_history": {
+            "observability/diagnostics.py",
+            "backend/routes/voice.py",
+        },
+    }
+    for module, users in allowed.items():
+        found = {
+            str(file.relative_to(PACKAGE))
+            for file in PACKAGE.rglob("*.py")
+            if module in imported_modules(file)
+        }
+        assert found == users, module
+
+
+def test_pipelines_leave_all_answering_to_the_harness() -> None:
+    """So a skill or a model exists once, whatever channel a request came from."""
+    forbidden = (
+        "hic_svnt_nexus.skills",
+        "hic_svnt_nexus.inference.llm",
+        "hic_svnt_nexus.harness.router",
+        "hic_svnt_nexus.harness.skill",
+        "hic_svnt_nexus.harness.inference",
+        "hic_svnt_nexus.harness.generation",
+    )
+    for path in ("backend", "devices", "voice"):
+        modules = nexus_modules(path)
+        assert not any(module.startswith(forbidden) for module in modules), path
+
+
+def test_only_the_runtime_provides_engines() -> None:
+    users = {
+        str(file.relative_to(PACKAGE))
+        for file in PACKAGE.rglob("*.py")
+        if "hic_svnt_nexus.harness.engine" in imported_modules(file)
+    }
+    # The pipeline is given its engine, and needs only the type.
+    assert users == {"core/runtime.py", "voice/pipeline.py"}
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)
+
+
+def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
+    for file in PACKAGE.rglob("*.py"):
+        modules = imported_modules(file)
+        if file.is_relative_to(PACKAGE / "lab"):
+            nexus = {module for module in modules if module.startswith("hic_svnt_nexus.")}
+            allowed = (
+                "hic_svnt_nexus.lab.",
+                "hic_svnt_nexus.devices.base",
+                "hic_svnt_nexus.voice.speech",
+                "hic_svnt_nexus.voice.listening",
+                "hic_svnt_nexus.voice.tuning",
+                "hic_svnt_nexus.voice.vad",
+                "hic_svnt_nexus.core.audio",
+            )
+            assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"
+        elif file != PACKAGE / "backend/routes/lab.py":
+            assert not any(m.startswith("hic_svnt_nexus.lab") for m in modules), f"{file}"

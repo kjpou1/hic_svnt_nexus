@@ -1,9 +1,10 @@
 import { getDevices, getHealth } from "./shared/api.js";
 import { markDevicesUnknown, renderDevices } from "./overview/devices.js";
+import { showLabDevices } from "./lab/lab.js";
 import { describe, setStatus, setText } from "./shared/dom.js";
 
 const POLL_INTERVAL_MS = 2000;
-const VIEWS = { chat: "Chat", overview: "Overview", activity: "Activity" };
+const VIEWS = { chat: "Chat", overview: "Overview", activity: "Activity", lab: "Lab", settings: "Settings" };
 
 const sidebar = document.getElementById("sidebar");
 const backendStatus = document.getElementById("backend-status");
@@ -68,6 +69,7 @@ async function refresh() {
     backendNotice.hidden = false;
     renderSummary([["Backend", "Unavailable"]]);
     markDevicesUnknown();
+    showLabDevices(null);
     return;
   }
   setStatus(backendStatus, "Online", "good");
@@ -80,6 +82,7 @@ async function refresh() {
     ["Version", health.version],
   ]);
   renderDevices(devices);
+  showLabDevices(devices);
 }
 
 async function poll() {

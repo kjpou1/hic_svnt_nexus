@@ -1,5 +1,6 @@
 """Translation between Wyoming messages and generic device types."""
 
+from wyoming.asr import Transcript
 from wyoming.audio import AudioChunk
 from wyoming.error import Error
 from wyoming.event import Event
@@ -57,3 +58,22 @@ def end_of_request() -> Event:
     "nothing was said" and ends quietly instead of signalling an error.
     """
     return Error(text="No speech pipeline configured", code="stt-no-text-recognized").event()
+
+
+def nothing_said() -> Event:
+    """Build the reply that ends a voice request quietly."""
+    return Error(text="Nothing was said", code="stt-no-text-recognized").event()
+
+
+def request_failed() -> Event:
+    """Build the reply that lets the device signal an error."""
+    return Error(text="The request failed", code="request-failed").event()
+
+
+def listening_ended() -> Event:
+    """Build the message that closes the microphone.
+
+    It is meant for the transcript. That stays empty, because the device does not need
+    the words, and may log them.
+    """
+    return Transcript(text="").event()

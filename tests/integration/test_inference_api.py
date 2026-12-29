@@ -71,7 +71,7 @@ class Nexus:
     def record_runs(self) -> list[RequestRecord]:
         """Collect records from now on, instead of logging them."""
         records: list[RequestRecord] = []
-        self.runtime.agent._observer = records.append
+        self.runtime.text_engine._observer = records.append
         return records
 
     @property
@@ -148,7 +148,12 @@ async def test_text_arrives_while_the_model_is_still_answering() -> None:
             pause.open.set()
             events = [json.loads(line) async for line in lines]
         assert types(events) == ["answer_delta", "run_completed"]
-        assert events[-1]["response"] == {"text": "One two", "outcome": "answered", "skill": None}
+        assert events[-1]["response"] == {
+            "text": "One two",
+            "outcome": "answered",
+            "skill": None,
+            "language": None,
+        }
         assert nexus.history(conversation) == (Turn("Count", "One two"),)
         await nexus.nothing_is_held(conversation)
 

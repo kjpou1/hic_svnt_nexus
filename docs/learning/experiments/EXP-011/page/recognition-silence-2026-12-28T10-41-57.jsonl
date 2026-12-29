@@ -1,0 +1,5 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"silence"},"started_at":"2026-12-28T10:41:57.504095+00:00","type":"experiment_started"}
+{"name":"audio","value":3,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.544,"unit":"s","type":"measurement"}
+{"text":"Thank you.","expected":null,"language":"en","type":"transcript"}
+{"outcome":"passed","error":null,"offset_seconds":0.545,"type":"experiment_finished"}

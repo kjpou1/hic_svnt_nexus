@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"it-short"},"started_at":"2026-12-28T10:41:06.354221+00:00","type":"experiment_started"}
+{"name":"audio","value":1.699,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.549,"unit":"s","type":"measurement"}
+{"text":"Che tempo fa oggi in montagna?","expected":"Che tempo fa oggi in montagna?","language":"it","type":"transcript"}
+{"name":"words","value":6,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"it","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.551,"type":"experiment_finished"}

@@ -1,0 +1,8 @@
+{"experiment":"synthesis","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sentence":"it-medium"},"started_at":"2026-12-28T10:43:29.919299+00:00","type":"experiment_started"}
+{"name":"first_audio_after","value":0.437,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":2.015,"unit":"s","type":"measurement"}
+{"name":"audio","value":5.92,"unit":"s","type":"measurement"}
+{"name":"characters","value":97,"unit":"","type":"measurement"}
+{"name":"characters_per_second","value":48.1,"unit":"","type":"measurement"}
+{"name":"peak","value":-10,"unit":"dBFS","type":"measurement"}
+{"outcome":"passed","error":null,"offset_seconds":2.016,"type":"experiment_finished"}

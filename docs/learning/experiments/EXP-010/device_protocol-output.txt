@@ -1,0 +1,117 @@
+
+bare_stop: A bare audio-stop, before run-satellite.
+    0.000  > describe
+    0.008  < info
+    0.012  > audio-stop
+    0.018  < played
+  = acknowledged after 0.006 s
+    1.021  disconnected
+
+complete_playback: Complete playbacks: how long after the audio is played sent?
+    0.000  > describe
+    0.006  < info
+    0.006  > run-satellite
+    0.011  > audio-start
+    0.012  > 0.2 s of audio
+    0.012  > audio-stop
+    0.368  < played
+  = 0.2 s: played +0.157 s after its end
+    0.889  > audio-start
+    0.890  > 1 s of audio
+    0.890  > audio-stop
+    2.116  < played
+  = 1 s: played +0.228 s after its end
+    2.653  > audio-start
+    2.654  > 3 s of audio
+    2.654  > audio-stop
+    5.962  < played
+  = 3 s: played +0.308 s after its end
+    6.503  > audio-start
+    6.503  > 3 s of audio
+    6.503  > audio-stop
+    9.745  < played
+  = 3 s: played +0.242 s after its end
+  = 4 acknowledgements for 4 playbacks
+   11.247  disconnected
+
+repeated_stop: One playback with two audio-stops: a repeated acknowledgement.
+    0.001  > describe
+    0.006  < info
+    0.006  > run-satellite
+    0.026  > audio-start
+    0.027  > 1 s of audio
+    0.027  > audio-stop
+    0.027  > audio-stop
+    1.253  < played
+    1.262  < played
+  = 8 ms apart
+    2.265  disconnected
+
+lost_after_stop: Connection lost after audio-stop, while the audio still plays; then the boundary.
+    0.000  > describe
+    0.007  < info
+    0.012  > run-satellite
+    0.067  > audio-start
+    0.189  > 6 s of audio
+    0.189  > audio-stop
+    1.191  disconnected
+    0.000  > describe
+    0.009  < info
+    0.012  > audio-stop
+    5.063  < played
+    5.063  < played
+  = 2 acknowledgements, after 5.051, 5.051 s
+    6.564  > run-satellite
+    6.577  > audio-start
+    6.578  > 1 s of audio
+    6.578  > audio-stop
+    7.860  < played
+  = next sound: played +0.283 s after its end
+    7.865  disconnected
+
+lost_before_stop: Connection lost before audio-stop was sent; then the boundary.
+    0.000  > describe
+    0.008  < info
+    0.013  > run-satellite
+    0.052  > audio-start
+    0.080  > 6 s of audio
+    1.083  disconnected
+    0.000  > describe
+    0.006  < info
+    0.006  > audio-stop
+    5.189  < played
+  = 1 acknowledgement, after 5.183 s
+    6.692  disconnected
+
+without_boundary: The same loss without the boundary: a stale acknowledgement during the next sound.
+    0.000  > describe
+    0.008  < info
+    0.011  > run-satellite
+    0.049  > audio-start
+    0.492  > 4 s of audio
+    0.492  > audio-stop
+    1.494  disconnected
+    0.000  > describe
+    0.033  < info
+    0.034  > run-satellite
+    0.062  > audio-start
+    0.063  > 3 s of audio
+    0.063  > audio-stop
+    2.683  < played
+    5.899  < played
+  = played 2.621 s after the start of a sound of 3 s
+  = played 5.837 s after the start of a sound of 3 s
+    5.902  disconnected
+
+heartbeats: 60 s of silence sent at once, with a ping every 0.25 s until 5 s after it.
+    0.000  > describe
+    0.008  < info
+    0.013  > run-satellite
+    0.013  > audio-start
+    0.283  > 60 s of audio
+    0.283  > audio-stop
+  = sent within 0.270 s
+  = 20 heartbeats, median 8 ms, slowest 155 ms
+   60.229  < played
+  = played +0.216 s after its end
+   60.235  disconnected

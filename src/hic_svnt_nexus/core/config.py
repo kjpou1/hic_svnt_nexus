@@ -11,6 +11,7 @@ them. ``resolve_api_key`` resolves the one that a provider needs, on activation.
 import os
 import re
 import tomllib
+from dataclasses import dataclass
 from importlib.metadata import version
 from ipaddress import ip_address
 from pathlib import Path
@@ -19,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -53,13 +55,23 @@ DeviceId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]*$", ma
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+# For one exchange with a speech service. The device itself gives up after 30 s.
+MAX_SPEECH_TIMEOUT = 60.0
+SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_nan=False)]
 # Single underscores only: "__" separates the parts of an environment variable.
 ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
 EnvVarName = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]*$")]
 
 
 class ConfigurationError(ValueError):
-    """Configuration that cannot be used; the message contains no configured values."""
+    """Configuration that cannot be used; the message contains no configured values.
+
+    ``problems`` has the setting and the reason of each problem, if they are known.
+    """
+
+    def __init__(self, message: str, problems: tuple[tuple[str, str], ...] = ()) -> None:
+        super().__init__(message)
+        self.problems = problems
 
 
 class _RuleError(ValueError):
@@ -204,11 +216,7 @@ class InferenceProfile(_ConfigModel):
     def _check_base_url(self) -> Self:
         # Judged by the endpoint alone: provider and adapter are labels, and say
         # nothing about where the service runs.
-        url = self.base_url
-        if url.username is not None or url.password is not None:
-            raise _RuleError("base_url must not contain credentials")
-        if url.query is not None or url.fragment is not None:
-            raise _RuleError("base_url must not contain a query or fragment")
+        url = _check_plain_url(self.base_url)
         if url.scheme == "http":
             host = (url.host or "").strip("[]")
             if self.api_key_env is not None and not is_loopback(host):
@@ -216,6 +224,14 @@ class InferenceProfile(_ConfigModel):
             if not _is_local_form(host):
                 raise _RuleError("base_url must use https unless its host has a local form")
         return self
+
+
+def _check_plain_url(url: HttpUrl) -> HttpUrl:
+    if url.username is not None or url.password is not None:
+        raise _RuleError("base_url must not contain credentials")
+    if url.query is not None or url.fragment is not None:
+        raise _RuleError("base_url must not contain a query or fragment")
+    return url
 
 
 def is_loopback(host: str) -> bool:
@@ -270,6 +286,93 @@ class InferenceConfig(_ConfigModel):
         return self
 
 
+class SpeechToTextConfig(_ConfigModel):
+    """The Whisper service. It decides itself which model it uses."""
+
+    # Must be this computer for now, which is checked on activation.
+    base_url: Annotated[HttpUrl, AfterValidator(_check_plain_url)]
+    # For a whole exchange. Longer waits are refused, not queued.
+    timeout: SpeechTimeout = 10.0
+
+
+class TextToSpeechConfig(_ConfigModel):
+    """The Qwen3-TTS service, and the voice to speak with."""
+
+    base_url: Annotated[HttpUrl, AfterValidator(_check_plain_url)]
+    timeout: SpeechTimeout = 20.0
+    # A recording of the voice, and a text file with its exact words. Read at startup.
+    reference_audio: Path
+    reference_text: Path
+    # The same text then gives the same audio. The service accepts no other numbers.
+    seed: Annotated[int, Field(ge=1, le=1000)] | None = None
+
+
+class WebRtcConfig(_ConfigModel):
+    """Settings of the WebRTC detector."""
+
+    # From 0, which takes most for speech, to 3.
+    mode: Annotated[int, Field(ge=0, le=3)] = 2
+
+
+class VoiceActivityConfig(_ConfigModel):
+    """Which detector tells speech from silence. Only that one's section is used."""
+
+    # Never replaced by another one automatically, because they behave differently.
+    detector: Literal["webrtc"]
+    webrtc: WebRtcConfig = WebRtcConfig()
+
+
+class ListeningConfig(_ConfigModel):
+    """When a request begins and ends, in seconds of audio."""
+
+    # A request has ended after this much without speech.
+    end_silence: Annotated[float, Field(ge=0.2, le=3)] = 0.8
+    # Speech that ends before this may be only a sound of the device, so more may follow.
+    # The audio of a Donkey begins with 0.8 s of silence. 0 turns this off.
+    lead_in: Annotated[float, Field(ge=0, le=3)] = 1.8
+    # How long to wait for more in that case.
+    lead_in_pause: Annotated[float, Field(ge=0, le=4)] = 2.0
+
+    @model_validator(mode="after")
+    def _check_sum(self) -> Self:
+        # Listening without any speech ends after 5 s, and would forget the first sound.
+        if self.lead_in + self.lead_in_pause > 4.5:
+            raise _RuleError("lead_in and lead_in_pause must not exceed 4.5 seconds together")
+        return self
+
+
+class VoiceDiagnosticsConfig(_ConfigModel):
+    """Storage of voice turns with what was said, on this computer; see ADR 0008."""
+
+    enabled: bool = False
+    # Files are deleted by the hour, so the last ones may stay for about an hour longer.
+    retention_hours: Annotated[int, Field(ge=1, le=168)] = 24
+    # For all files together, in units of 1024 * 1024 bytes.
+    max_megabytes: Annotated[int, Field(ge=1, le=50)] = 10
+
+
+class VoiceConfig(_ConfigModel):
+    """Speech detection and speech services; each is used if it is configured."""
+
+    # Permits that the microphone's audio reaches the speech services. Nothing else does.
+    enabled: bool = False
+    # Requests in any other language are refused with the failure tone.
+    languages: Annotated[tuple[Literal["en", "it", "es"], ...], Field(min_length=1)] = (
+        "en",
+        "it",
+        "es",
+    )
+    # A request is refused if speech recognition is less sure of its language, because it
+    # invents words for sounds without speech: with the failure tone, or quietly if it was
+    # probably only the wake sound. 0 accepts everything.
+    min_language_probability: Annotated[float, Field(ge=0, le=1)] = 0.85
+    listening: ListeningConfig = ListeningConfig()
+    diagnostics: VoiceDiagnosticsConfig = VoiceDiagnosticsConfig()
+    vad: VoiceActivityConfig | None = None
+    stt: SpeechToTextConfig | None = None
+    tts: TextToSpeechConfig | None = None
+
+
 class JsonlConfig(_ConfigModel):
     """Storage of one record for each request, without text of conversations."""
 
@@ -322,6 +425,7 @@ class Settings(BaseSettings):
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()
+    voice: VoiceConfig = VoiceConfig()
     observability: ObservabilityConfig = ObservabilityConfig()
 
     @model_validator(mode="after")
@@ -351,8 +455,12 @@ def _refuse_settings_debugging() -> None:
         raise ConfigurationError(f"unset {SETTINGS_DEBUG_VARIABLE}: it logs raw settings")
 
 
-def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
+def load_settings(
+    config_file: Path, env_file: Path | None = None, *, environment: bool = True
+) -> Settings:
     """Load settings from ``config_file``, the environment and an optional ``env_file``.
+
+    Without ``environment``, only the file and the defaults count.
 
     Raises ``FileNotFoundError`` without a configuration file, and
     ``ConfigurationError`` if any source is unreadable or invalid, or if
@@ -362,14 +470,55 @@ def load_settings(config_file: Path, env_file: Path | None = None) -> Settings:
     if not config_file.is_file():
         raise FileNotFoundError(f"configuration file not found: {config_file}")
     try:
-        return _read_settings(config_file, env_file)
+        return _read_settings(config_file, env_file, environment)
     except ConfigurationError:
         raise
     except (ValueError, OSError) as err:
         message = _describe(err)
+        problems = _list_problems(err) if isinstance(err, ValidationError) else ()
     # Raised here, not in the handler, so that the original error is not attached:
     # it holds the rejected values.
-    raise ConfigurationError(message)
+    raise ConfigurationError(message, problems)
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsSource:
+    """Everything that the settings of a process come from."""
+
+    config_file: Path
+    env_file: Path | None = None
+    # The options of the command line, which win over everything else.
+    host: str | None = None
+    port: int | None = None
+
+    def load(self, config_file: Path | None = None) -> Settings:
+        """Load the settings as a start would, optionally from a copy of the file."""
+        settings = load_settings(config_file or self.config_file, self.env_file)
+        options = {"host": self.host, "port": self.port}
+        changes = {name: value for name, value in options.items() if value is not None}
+        if not changes:
+            return settings
+        backend = settings.backend.model_copy(update=changes)
+        return settings.model_copy(update={"backend": backend})
+
+
+def read_variables(env_file: Path | None) -> dict[str, tuple[str, str]]:
+    """Return the variables that set settings, by their name in lower case.
+
+    Each has the name of its source and its content, which must not be shown.
+    """
+    sources = ((".env", _read_dotenv(env_file)), ("environment", os.environ))
+    return {
+        name.lower(): (source, value or "")
+        for source, variables in sources  # The later one wins.
+        for name, value in variables.items()
+        if name.upper().startswith(ENV_PREFIX)
+    }
+
+
+def is_key_available(name: str, env_file: Path | None) -> bool:
+    """Whether the variable ``name`` holds anything. Says nothing about its validity."""
+    return bool(_read_variable(name, env_file))
 
 
 def resolve_api_key(
@@ -394,7 +543,7 @@ def resolve_api_key(
     return key
 
 
-def _read_settings(config_file: Path, env_file: Path | None) -> Settings:
+def _read_settings(config_file: Path, env_file: Path | None, environment: bool) -> Settings:
     # The whole file is parsed, but only our own entries go further, so that
     # provider keys never reach Pydantic.
     # Its names are in lower case.
@@ -416,6 +565,8 @@ def _read_settings(config_file: Path, env_file: Path | None) -> Settings:
             dotenv_settings: PydanticBaseSettingsSource,
             file_secret_settings: PydanticBaseSettingsSource,
         ) -> tuple[PydanticBaseSettingsSource, ...]:
+            if not environment:
+                return (TomlConfigSettingsSource(settings_cls),)
             # Pydantic's source cannot turn interpolation off, so it reads no file
             # and is given the entries instead. "match_prefix" reports unknown names.
             literal = DotEnvSettingsSource(
@@ -446,12 +597,7 @@ def _read_variable(name: str, env_file: Path | None) -> SecretStr | None:
 def _describe(error: ValueError | OSError) -> str:
     """Describe ``error`` without any text that comes from the configuration."""
     if isinstance(error, ValidationError):
-        details = error.errors(include_url=False, include_input=False)
-        return "; ".join(
-            f"{_describe_location(detail['loc'])}: "
-            f"{_describe_reason(detail['type'], detail.get('ctx', {}).get('error'))}"
-            for detail in details
-        )
+        return "; ".join(f"{location}: {reason}" for location, reason in _list_problems(error))
     if isinstance(error, tomllib.TOMLDecodeError):
         position = re.search(r"\(at (line \d+, column \d+|end of document)\)$", str(error))
         return f"invalid TOML at {position[1]}" if position else "invalid TOML"
@@ -460,6 +606,16 @@ def _describe(error: ValueError | OSError) -> str:
     if isinstance(error, OSError | UnicodeDecodeError):
         return "the configuration file cannot be read as UTF-8 text"
     return "the configuration cannot be interpreted"
+
+
+def _list_problems(error: ValidationError) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (
+            _describe_location(detail["loc"]),
+            _describe_reason(detail["type"], detail.get("ctx", {}).get("error")),
+        )
+        for detail in error.errors(include_url=False, include_input=False)
+    )
 
 
 def _describe_location(location: tuple[int | str, ...]) -> str:

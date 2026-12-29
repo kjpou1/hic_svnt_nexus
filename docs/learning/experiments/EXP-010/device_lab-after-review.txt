@@ -1,0 +1,252 @@
+
+$ uv run python scripts/device_lab.py connection donkey-01
+2026-12-28 09:19:10,148 INFO Experiment connection with donkey-01 started
+{"experiment": "connection", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {}, "started_at": "2026-12-28T08:19:10.149065+00:00", "type": "experiment_started"}
+2026-12-28 09:19:10,171 INFO donkey-01: waiting until earlier audio has ended
+{"name": "ready_after", "value": 1.033, "unit": "s", "type": "measurement"}
+{"direction": "sent", "message": "describe", "offset_seconds": 0.015, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.023, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.023, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.031, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.033, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "connected_after", "value": 0.015, "unit": "s", "type": "measurement"}
+{"name": "identified_after", "value": 0.007, "unit": "s", "type": "measurement"}
+{"direction": "sent", "message": "ping", "offset_seconds": 10.024, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 10.134, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 20.137, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 20.143, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 30.144, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 30.153, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "slowest_heartbeat", "value": 0.111, "unit": "s", "type": "measurement"}
+{"name": "heartbeats_answered", "passed": true, "observed": "3", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 30.202, "type": "experiment_finished"}
+2026-12-28 09:19:40,350 INFO Experiment connection with donkey-01: passed
+2026-12-28 09:19:40,380 INFO donkey-01: waiting until earlier audio has ended
+exit status 0
+
+$ uv run python scripts/device_lab.py playback donkey-01 --seconds 3 --repeat 3
+2026-12-28 09:19:41,615 INFO Experiment playback with donkey-01 started
+{"experiment": "playback", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {"seconds": 3.0, "sound": "tone"}, "started_at": "2026-12-28T08:19:41.615431+00:00", "type": "experiment_started"}
+2026-12-28 09:19:41,631 INFO donkey-01: waiting until earlier audio has ended
+{"action": "listen", "offset_seconds": 1.026, "type": "action_needed"}
+{"direction": "sent", "message": "describe", "offset_seconds": 0.01, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.016, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.016, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.025, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.026, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.03, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.03, "count": 30, "audio_bytes": 144000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.032, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 4.215, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.001, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.185, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 5.217, "type": "experiment_finished"}
+2026-12-28 09:19:46,832 INFO Experiment playback with donkey-01: passed
+2026-12-28 09:19:46,850 INFO donkey-01: waiting until earlier audio has ended
+2026-12-28 09:19:47,863 INFO Experiment playback with donkey-01 started
+{"experiment": "playback", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {"seconds": 3.0, "sound": "tone"}, "started_at": "2026-12-28T08:19:47.865732+00:00", "type": "experiment_started"}
+2026-12-28 09:19:47,888 INFO donkey-01: waiting until earlier audio has ended
+{"action": "listen", "offset_seconds": 1.035, "type": "action_needed"}
+{"direction": "sent", "message": "describe", "offset_seconds": 0.018, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.024, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.025, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.032, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.034, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.053, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.053, "count": 30, "audio_bytes": 144000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.055, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 4.235, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.002, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.182, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 5.237, "type": "experiment_finished"}
+2026-12-28 09:19:53,100 INFO Experiment playback with donkey-01: passed
+2026-12-28 09:19:53,124 INFO donkey-01: waiting until earlier audio has ended
+2026-12-28 09:19:54,133 INFO Experiment playback with donkey-01 started
+{"experiment": "playback", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {"seconds": 3.0, "sound": "tone"}, "started_at": "2026-12-28T08:19:54.136295+00:00", "type": "experiment_started"}
+2026-12-28 09:19:54,174 INFO donkey-01: waiting until earlier audio has ended
+{"action": "listen", "offset_seconds": 1.048, "type": "action_needed"}
+{"direction": "sent", "message": "describe", "offset_seconds": 0.031, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.04, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.041, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.047, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.048, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.067, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.067, "count": 30, "audio_bytes": 144000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.069, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 4.249, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.002, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.183, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 5.251, "type": "experiment_finished"}
+2026-12-28 09:19:59,384 INFO Experiment playback with donkey-01: passed
+2026-12-28 09:19:59,422 INFO donkey-01: waiting until earlier audio has ended
+exit status 0
+
+$ uv run python scripts/device_lab.py playback donkey-01 --seconds 60 --sound silence
+2026-12-28 09:20:00,680 INFO Experiment playback with donkey-01 started
+{"experiment": "playback", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {"seconds": 60.0, "sound": "silence"}, "started_at": "2026-12-28T08:20:00.681199+00:00", "type": "experiment_started"}
+2026-12-28 09:20:00,700 INFO donkey-01: waiting until earlier audio has ended
+{"direction": "sent", "message": "describe", "offset_seconds": 0.013, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.019, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.019, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.027, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.028, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.029, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.029, "count": 600, "audio_bytes": 2880000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.207, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 10.02, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 10.026, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 20.028, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 20.036, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 30.038, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 30.049, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 40.05, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 40.147, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 50.148, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 50.155, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 60.156, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 60.165, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 61.182, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.179, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.154, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"name": "slowest_heartbeat", "value": 0.097, "unit": "s", "type": "measurement"}
+{"outcome": "passed", "error": null, "offset_seconds": 62.186, "type": "experiment_finished"}
+2026-12-28 09:21:02,898 INFO Experiment playback with donkey-01: passed
+2026-12-28 09:21:02,931 INFO donkey-01: waiting until earlier audio has ended
+exit status 0
+
+$ uv run python scripts/device_lab.py recovery donkey-01 --repeat 3
+2026-12-28 09:21:04,167 INFO Experiment recovery with donkey-01 started
+{"experiment": "recovery", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {}, "started_at": "2026-12-28T08:21:04.167882+00:00", "type": "experiment_started"}
+2026-12-28 09:21:04,188 INFO donkey-01: waiting until earlier audio has ended
+{"direction": "sent", "message": "describe", "offset_seconds": 0.013, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.021, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.021, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.029, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.032, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.045, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.045, "count": 60, "audio_bytes": 288000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.081, "count": 1, "audio_bytes": 0, "type": "device_message"}
+2026-12-28 09:21:06,235 INFO donkey-01: waiting until earlier audio has ended
+{"name": "first_sound_unconfirmed", "passed": true, "observed": "unconfirmed", "type": "check"}
+{"direction": "sent", "message": "describe", "offset_seconds": 2.062, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 2.067, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 2.068, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 7.293, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 7.293, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 8.296, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "boundary", "value": 6.227, "unit": "s", "type": "measurement"}
+{"name": "acknowledgements_during_boundary", "value": 2, "unit": "", "type": "measurement"}
+{"action": "listen", "offset_seconds": 8.297, "type": "action_needed"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 8.308, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 8.309, "count": 10, "audio_bytes": 48000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 8.309, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 9.568, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.001, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.26, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 10.571, "type": "experiment_finished"}
+2026-12-28 09:21:14,738 INFO Experiment recovery with donkey-01: passed
+2026-12-28 09:21:14,760 INFO donkey-01: waiting until earlier audio has ended
+2026-12-28 09:21:15,783 INFO Experiment recovery with donkey-01 started
+{"experiment": "recovery", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {}, "started_at": "2026-12-28T08:21:15.786437+00:00", "type": "experiment_started"}
+2026-12-28 09:21:15,808 INFO donkey-01: waiting until earlier audio has ended
+{"direction": "sent", "message": "describe", "offset_seconds": 0.02, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.025, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.025, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.034, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.035, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.052, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.053, "count": 60, "audio_bytes": 288000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.087, "count": 1, "audio_bytes": 0, "type": "device_message"}
+2026-12-28 09:21:17,858 INFO donkey-01: waiting until earlier audio has ended
+{"name": "first_sound_unconfirmed", "passed": true, "observed": "unconfirmed", "type": "check"}
+{"direction": "sent", "message": "describe", "offset_seconds": 2.066, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 2.074, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 2.074, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 7.228, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 7.228, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 8.23, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "boundary", "value": 6.156, "unit": "s", "type": "measurement"}
+{"name": "acknowledgements_during_boundary", "value": 2, "unit": "", "type": "measurement"}
+{"action": "listen", "offset_seconds": 8.231, "type": "action_needed"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 8.25, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 8.251, "count": 10, "audio_bytes": 48000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 8.252, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 9.833, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.001, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.582, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 10.835, "type": "experiment_finished"}
+2026-12-28 09:21:26,619 INFO Experiment recovery with donkey-01: passed
+2026-12-28 09:21:26,698 INFO donkey-01: waiting until earlier audio has ended
+2026-12-28 09:21:27,711 INFO Experiment recovery with donkey-01 started
+{"experiment": "recovery", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {}, "started_at": "2026-12-28T08:21:27.713075+00:00", "type": "experiment_started"}
+2026-12-28 09:21:27,730 INFO donkey-01: waiting until earlier audio has ended
+{"direction": "sent", "message": "describe", "offset_seconds": 0.013, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.02, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.02, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 0.03, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 1.032, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 1.052, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 1.053, "count": 60, "audio_bytes": 288000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 1.106, "count": 1, "audio_bytes": 0, "type": "device_message"}
+2026-12-28 09:21:29,809 INFO donkey-01: waiting until earlier audio has ended
+{"name": "first_sound_unconfirmed", "passed": true, "observed": "unconfirmed", "type": "check"}
+{"direction": "sent", "message": "describe", "offset_seconds": 2.07, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 2.098, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 2.099, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 7.228, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 7.228, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 8.231, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "boundary", "value": 6.132, "unit": "s", "type": "measurement"}
+{"name": "acknowledgements_during_boundary", "value": 2, "unit": "", "type": "measurement"}
+{"action": "listen", "offset_seconds": 8.233, "type": "action_needed"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 8.246, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 8.246, "count": 10, "audio_bytes": 48000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 8.247, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 9.484, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.002, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.238, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"outcome": "passed", "error": null, "offset_seconds": 10.485, "type": "experiment_finished"}
+2026-12-28 09:21:38,196 INFO Experiment recovery with donkey-01: passed
+2026-12-28 09:21:38,227 INFO donkey-01: waiting until earlier audio has ended
+exit status 0
+
+# Killed with SIGKILL during a tone of 10 s, then started again at once:
+$ uv run python scripts/device_lab.py playback donkey-01 --seconds 10
+2026-12-28 09:21:39,439 INFO Experiment playback with donkey-01 started
+{"experiment": "playback", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {"seconds": 10.0, "sound": "tone"}, "started_at": "2026-12-28T08:21:39.439577+00:00", "type": "experiment_started"}
+2026-12-28 09:21:39,786 INFO donkey-01: waiting until earlier audio has ended
+{"action": "listen", "offset_seconds": 1.36, "type": "action_needed"}
+exit status 137
+
+$ uv run python scripts/device_lab.py playback donkey-01 --seconds 3
+2026-12-28 09:21:44,938 INFO Experiment playback with donkey-01 started
+{"experiment": "playback", "device_id": "donkey-01", "device_version": "2026.12.19.174208", "nexus_version": "0.1.0", "settings": {"seconds": 3.0, "sound": "tone"}, "started_at": "2026-12-28T08:21:44.938596+00:00", "type": "experiment_started"}
+2026-12-28 09:21:44,955 INFO donkey-01: waiting until earlier audio has ended
+{"action": "listen", "offset_seconds": 7.035, "type": "action_needed"}
+{"direction": "sent", "message": "describe", "offset_seconds": 0.011, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "info", "offset_seconds": 0.017, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 0.017, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 6.031, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 6.032, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "run-satellite", "offset_seconds": 7.034, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-start", "offset_seconds": 7.055, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "audio-chunk", "offset_seconds": 7.056, "count": 30, "audio_bytes": 144000, "type": "device_message"}
+{"direction": "sent", "message": "audio-stop", "offset_seconds": 7.059, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "sent", "message": "ping", "offset_seconds": 10.018, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "pong", "offset_seconds": 10.026, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"direction": "received", "message": "played", "offset_seconds": 10.365, "count": 1, "audio_bytes": 0, "type": "device_message"}
+{"name": "sent_within", "value": 0.004, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_after_end", "value": 0.31, "unit": "s", "type": "measurement"}
+{"name": "acknowledged_as_played", "passed": true, "observed": "played", "type": "check"}
+{"name": "slowest_heartbeat", "value": 0.008, "unit": "s", "type": "measurement"}
+{"outcome": "passed", "error": null, "offset_seconds": 11.37, "type": "experiment_finished"}
+2026-12-28 09:21:56,308 INFO Experiment playback with donkey-01: passed
+2026-12-28 09:21:56,371 INFO donkey-01: waiting until earlier audio has ended
+exit status 0

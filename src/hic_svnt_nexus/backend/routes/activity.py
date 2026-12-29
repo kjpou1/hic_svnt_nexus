@@ -2,29 +2,11 @@
 
 from datetime import UTC, datetime
 from typing import Annotated
-from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Response
 
-from hic_svnt_nexus.backend.dependencies import RuntimeDependency
-from hic_svnt_nexus.core.config import is_loopback
+from hic_svnt_nexus.backend.dependencies import RuntimeDependency, require_this_computer
 from hic_svnt_nexus.observability.activity import Activity, OutcomeFilter, Period
-
-
-def require_this_computer(request: Request) -> None:
-    """Refuse other computers, because the API has no authentication.
-
-    The name that the browser used is checked too. Otherwise, a website could point its
-    own name at this address and read the answer.
-    """
-    try:
-        name = urlsplit(f"//{request.headers.get('host', '')}").hostname
-    except ValueError:
-        name = None
-    client = request.client
-    if client is None or not is_loopback(client.host) or not is_loopback(name or ""):
-        raise HTTPException(403, "Activity is available only on the computer that runs Nexus")
-
 
 router = APIRouter(
     prefix="/activity", tags=["activity"], dependencies=[Depends(require_this_computer)]

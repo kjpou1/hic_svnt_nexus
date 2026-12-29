@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"it-medium"},"started_at":"2026-12-28T10:41:15.433686+00:00","type":"experiment_started"}
+{"name":"audio","value":5.442,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.58,"unit":"s","type":"measurement"}
+{"text":"La Luna gira intorno alla Terra circa una volta al mese, e ci mostra quasi sempre lo stesso lato.","expected":"La Luna gira intorno alla Terra circa una volta al mese, e ci mostra quasi sempre lo stesso lato.","language":"it","type":"transcript"}
+{"name":"words","value":19,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"it","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.582,"type":"experiment_finished"}

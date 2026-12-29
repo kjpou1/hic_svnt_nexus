@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"es-long"},"started_at":"2026-12-28T10:41:51.737387+00:00","type":"experiment_started"}
+{"name":"audio","value":17.55,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.724,"unit":"s","type":"measurement"}
+{"text":"Los burros son animales sociales que forman lazos fuertes entre ellos. Fueron domesticados en África hace miles de años. Todavía hoy llevan cargas, protegen a las ovejas y hacen compañía a las personas. A menudo los llaman tercos, pero casi siempre es solo prudencia. Un burro se para a pensar antes de hacer algo que podría ser peligroso.","expected":"Los burros son animales sociales que forman lazos fuertes entre ellos. Fueron domesticados en África hace miles de años. Todavía hoy llevan cargas, protegen a las ovejas y hacen compañía a las personas. A menudo los llaman tercos, pero casi siempre es solo prudencia. Un burro se para a pensar antes de hacer algo que podría ser peligroso.","language":"es","type":"transcript"}
+{"name":"words","value":58,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"es","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.726,"type":"experiment_finished"}

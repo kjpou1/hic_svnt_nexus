@@ -1,0 +1,8 @@
+{"experiment":"recognition","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"sample":"es-medium"},"started_at":"2026-12-28T10:41:43.997636+00:00","type":"experiment_started"}
+{"name":"audio","value":4.57,"unit":"s","type":"measurement"}
+{"name":"completed_after","value":0.581,"unit":"s","type":"measurement"}
+{"text":"La Luna gira alrededor de la Tierra una vez al mes, y siempre nos muestra casi la misma cara.","expected":"La Luna gira alrededor de la Tierra una vez al mes, y siempre nos muestra casi la misma cara.","language":"es","type":"transcript"}
+{"name":"words","value":19,"unit":"","type":"measurement"}
+{"name":"word_errors","value":0,"unit":"","type":"measurement"}
+{"name":"language_detected","passed":true,"observed":"es","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":0.584,"type":"experiment_finished"}

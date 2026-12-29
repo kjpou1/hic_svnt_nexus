@@ -55,7 +55,7 @@ A `CancelledError` does not say who caused it. The engine asks the consuming tas
 | `run_started` | `conversation_id` |
 | `skill_started` | `skill` |
 | `skill_finished` | `skill`, `seconds` |
-| `run_completed` | `response`: `text`, `outcome`, `skill` |
+| `run_completed` | `response`: `text`, `outcome`, `skill`; since checkpoint 04.3 also `language`, if the skill reports one |
 | `run_failed` | `code`, `message` |
 
 ```text

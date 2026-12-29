@@ -87,3 +87,13 @@ async def test_serves_frontend() -> None:
             "/js/chat/events.js",
         ):
             assert (await client.get(asset)).status_code == 200
+
+
+async def test_browsers_ask_whether_the_page_has_changed() -> None:
+    """Otherwise, they may mix scripts of two versions after an update."""
+    async with running_api() as client:
+        for path in ("/", "/js/settings/labels.js", "/css/main.css"):
+            first = await client.get(path)
+            assert (first.status_code, first.headers["cache-control"]) == (200, "no-cache")
+            again = await client.get(path, headers={"If-None-Match": first.headers["etag"]})
+            assert (again.status_code, again.headers["cache-control"]) == (304, "no-cache")

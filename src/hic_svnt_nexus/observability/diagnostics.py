@@ -1,0 +1,524 @@
+"""Persistent Voice Diagnostics: voice turns with what was said, on the local disk.
+
+Off by default, and apart from everything else that observes. Only here is text of a
+conversation written to a file, see ADR 0008. It must reach no log, no request record and
+no other service, so nothing else reads or imports this.
+
+Files are used by one thread only. What it waits for never concerns a voice turn.
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+import re
+from collections.abc import Callable, Generator, Iterable, Mapping
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, get_args
+
+from hic_svnt_nexus.core.events import DeviceEvent
+from hic_svnt_nexus.observability.background import BackgroundWriter, describe_error
+from hic_svnt_nexus.observability.jsonl import append_line
+from hic_svnt_nexus.observability.turn_history import (
+    EVENT_MARGIN,
+    SCHEMA_VERSION,
+    TurnDetail,
+    TurnFilter,
+    TurnList,
+    find_events,
+    find_turn,
+    search,
+)
+from hic_svnt_nexus.voice.content import MAX_TEXT_CHARACTERS, TextName, TurnProgress
+from hic_svnt_nexus.voice.models import StageName, VoiceTurnRecord
+
+_LOGGER = logging.getLogger(__name__)
+
+# Fixed, so that no setting can write elsewhere. Relative to where Nexus is started.
+FOLDER = Path("data/voice-diagnostics")
+MAX_RECORD_BYTES = 64 * 1024
+MAX_WAITING = 100
+CHECK_SECONDS = 600.0
+_CLEAR_TIMEOUT = 10.0
+_READ_TIMEOUT = 10.0
+# Each takes a place in the queue that a record could need.
+_MAX_READS = 4
+_SETTLE_TIMEOUT = 2.0
+# For a record that is too large with the complete ones.
+_SHORT_TEXT_CHARACTERS = 1000
+_HOUR = timedelta(hours=1)
+_NAME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}\.jsonl")
+_NAME_FORMAT = "%Y-%m-%dT%H.jsonl"
+
+
+class DiagnosticsError(Exception):
+    """The history could not be read or cleared. The message is safe to show."""
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticsPolicy:
+    """The settings. Replaced as a whole, and never changed."""
+
+    enabled: bool = False
+    retention: timedelta = timedelta(hours=24)
+    max_bytes: int = 10 * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticsStatus:
+    enabled: bool
+    retention_hours: int
+    max_bytes: int
+    used_bytes: int
+    # The hour in which the oldest file begins.
+    oldest: datetime | None
+    # Since Nexus was started, not counting what was withdrawn on purpose.
+    lost: int
+    # Why nothing is stored, although it should be.
+    problem: str | None
+    # Why something is still there that should have been deleted.
+    deletion_problem: str | None
+    # Grows whenever the list of turns may have changed.
+    changes: int
+
+
+class HourlyFiles:
+    """One file of lines for each hour, so that expired ones can be deleted as a whole.
+
+    It handles only files with its own kind of name. Every method blocks.
+    """
+
+    def __init__(self, folder: Path) -> None:
+        self._folder = folder
+
+    def append(self, line: bytes, at: datetime, max_bytes: int) -> None:
+        """Write ``line`` to the file of the hour ``at``, which decides when it expires.
+
+        The oldest files are deleted first if there is no room.
+        """
+        # One more byte for ending an incomplete line.
+        self.shrink(max_bytes - len(line) - 1)
+        self._folder.parent.mkdir(parents=True, exist_ok=True)
+        self._folder.mkdir(mode=0o700, exist_ok=True)
+        append_line(self._folder / at.strftime(_NAME_FORMAT), line)
+
+    def expire(self, before: datetime) -> None:
+        """Delete files whose whole hour lies ``before``. See ``_delete`` about failures."""
+        _delete(file for file in self._list() if _hour_of(file) + _HOUR <= before)
+
+    def shrink(self, max_bytes: int) -> None:
+        """Delete the oldest files until the others take ``max_bytes`` at most."""
+        sizes = {file: file.stat().st_size for file in self._list()}
+        total = sum(sizes.values())
+        for file, size in sizes.items():
+            if total <= max_bytes:
+                break
+            file.unlink(missing_ok=True)
+            total -= size
+
+    def clear(self) -> None:
+        """Delete all files. The folder stays, because it may be excluded from backups."""
+        _delete(self._list())
+
+    def read(self, since: datetime, until: datetime | None = None) -> Generator[bytes]:
+        """Yield the lines of all hours that touch this time, latest hour first."""
+        for file in reversed(self._list()):
+            hour = _hour_of(file)
+            if hour + _HOUR <= since or (until is not None and hour > until):
+                continue
+            with file.open("rb") as lines:
+                yield from lines
+
+    def usage(self) -> tuple[int, datetime | None]:
+        files = self._list()
+        return sum(file.stat().st_size for file in files), _hour_of(files[0]) if files else None
+
+    def _list(self) -> list[Path]:
+        """Return the files, oldest first."""
+        try:
+            return sorted(file for file in self._folder.iterdir() if _NAME.fullmatch(file.name))
+        except FileNotFoundError:
+            return []
+
+
+def _delete(files: Iterable[Path]) -> None:
+    """Delete ``files``, also if one of them fails; then raise its ``OSError``."""
+    failure: OSError | None = None
+    for file in files:
+        try:
+            file.unlink(missing_ok=True)
+        except OSError as error:
+            failure = error
+    if failure is not None:
+        raise failure
+
+
+def _hour_of(file: Path) -> datetime:
+    return datetime.strptime(file.name, _NAME_FORMAT).replace(tzinfo=UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class _Write:
+    # Written only if this is still the current one.
+    epoch: int
+    # When it was recorded, however long it waits for the disk.
+    at: datetime
+    describe: Callable[[], bytes] = field(repr=False)
+    is_turn: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _Command:
+    """Work that is no record, so it is neither withdrawn nor counted as lost."""
+
+    run: Callable[[], None]
+    # Called with the reason of a failure, or ``None``.
+    done: Callable[[str | None], None] = lambda _: None
+
+
+class _StoredTurn:
+    """The part of one turn. It is stored completely, or not at all."""
+
+    def __init__(self, store: "DiagnosticStore", epoch: int) -> None:
+        self._store = store
+        self._epoch = epoch
+        self._texts: dict[TextName, str] = {}
+
+    def note(self, name: TextName, text: str) -> None:
+        # One more, to notice later that it was cut.
+        self._texts[name] = text[: MAX_TEXT_CHARACTERS + 1]
+
+    def finish(self, record: VoiceTurnRecord) -> None:
+        texts, self._texts = self._texts, {}
+        self._store.add_turn(self._epoch, record, texts)
+
+
+class DiagnosticStore:
+    """The one store of a runtime; a ``ContentSink``. Use it in the event loop.
+
+    An *epoch* ends when collection is turned off, or when the history is cleared.
+    Whatever began in an earlier one is not written any more: neither a turn that is
+    still running, nor what already waits for the disk.
+    """
+
+    def __init__(
+        self,
+        policy: DiagnosticsPolicy,
+        context: Mapping[str, object],
+        *,
+        folder: Path = FOLDER,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        check_seconds: float = CHECK_SECONDS,
+    ) -> None:
+        """``context`` describes this start of Nexus, and becomes part of every record."""
+        self._policy = policy
+        self._context = dict(context)
+        self._now = now
+        self._files = HourlyFiles(folder)
+        self._epoch = 0
+        self._running = False
+        # Written by the thread, and replaced as a whole.
+        self._usage: tuple[int, datetime | None] = (0, None)
+        self._deletion_problem: str | None = None
+        self._changes = 0
+        self._reads = 0
+        self._writer = BackgroundWriter[_Write | _Command](
+            self._handle,
+            "voice diagnostics",
+            queue_size=MAX_WAITING,
+            idle=self._maintain,
+            idle_seconds=check_seconds,
+        )
+
+    # Lifecycle
+
+    def start(self) -> None:
+        """Begin to store, if that is on. Old files expire in any case."""
+        self._writer.start()
+        self._running = True
+        self._writer.try_put(_Command(self._maintain))
+        self._note_nexus("started")
+
+    async def stop(self) -> None:
+        """Write what is waiting, but give up after a time limit."""
+        self._note_nexus("stopped")
+        self._running = False
+        await self._writer.stop()
+
+    def configure(self, policy: DiagnosticsPolicy) -> None:
+        """Use ``policy`` from now on, without waiting.
+
+        A shorter time or a smaller size deletes files. Turning it off does not, but
+        nothing is handed to the disk after this.
+        """
+        previous, self._policy = self._policy, policy
+        if previous.enabled and not policy.enabled:
+            self._end_epoch()
+        if self._running:
+            self._writer.try_put(_Command(self._maintain))
+        if policy.enabled and not previous.enabled:
+            self._note_nexus("collection_started")
+
+    async def settle(self) -> bool:
+        """Wait until the disk has done what it began before, but not for long."""
+        if not self._running:
+            return True
+        try:
+            async with asyncio.timeout(_SETTLE_TIMEOUT):
+                await self._command(lambda: None)
+        except (TimeoutError, DiagnosticsError):
+            return False
+        return True
+
+    async def clear(self) -> None:
+        """Delete the whole history, and return when it is gone.
+
+        Raises ``DiagnosticsError``. After a time limit, it is still deleted as soon as
+        the disk answers, before anything new is written.
+        """
+        self._end_epoch()
+        try:
+            async with asyncio.timeout(_CLEAR_TIMEOUT):
+                reason = await self._command(self._clear)
+        except TimeoutError as err:
+            raise DiagnosticsError(
+                "the disk does not answer; the history is deleted as soon as it does"
+            ) from err
+        if reason is not None:
+            raise DiagnosticsError(f"some files could not be deleted: {reason}")
+
+    def status(self) -> DiagnosticsStatus:
+        """Describe the state as last seen by the thread, without asking the disk."""
+        policy = self._policy
+        used, oldest = self._usage
+        return DiagnosticsStatus(
+            policy.enabled,
+            round(policy.retention / _HOUR),
+            policy.max_bytes,
+            used,
+            oldest,
+            self._writer.lost,
+            self._writer.problem if policy.enabled else None,
+            self._deletion_problem,
+            self._changes,
+        )
+
+    # Reading. In the same thread, so that it never meets a file that is being deleted, and
+    # nothing that was cleared can be found afterwards.
+
+    async def search(self, wanted: TurnFilter) -> TurnList:
+        """List stored turns, without what was said. Raises ``DiagnosticsError``."""
+
+        def work() -> TurnList:
+            now, retention = self._now(), self._policy.retention
+            since = max(now - retention, wanted.since or now - retention)
+            return search(self._files.read(since), wanted, now, retention)
+
+        return await self._read(work)
+
+    async def find(self, turn_id: str) -> TurnDetail | None:
+        """Return one turn with what was said. Raises ``DiagnosticsError``."""
+
+        def work() -> TurnDetail | None:
+            oldest = self._now() - self._policy.retention
+            turn = find_turn(self._files.read(oldest), turn_id, oldest)
+            if turn is None:
+                return None
+            record = turn.record
+            since = max(oldest, record.started_at - EVENT_MARGIN)
+            until = record.started_at + timedelta(seconds=record.seconds) + EVENT_MARGIN
+            lines = self._files.read(since, until)
+            return TurnDetail(turn, find_events(lines, record.device_id, since, until))
+
+        return await self._read(work)
+
+    async def _read[T](self, work: Callable[[], T]) -> T:
+        if self._reads >= _MAX_READS:
+            raise DiagnosticsError("the disk is still busy with earlier questions")
+        found: list[T] = []
+
+        def run() -> None:
+            found.append(work())
+
+        self._reads += 1
+        try:
+            async with asyncio.timeout(_READ_TIMEOUT):
+                reason = await self._command(run, self._end_read)
+        except TimeoutError as err:
+            raise DiagnosticsError("the disk does not answer") from err
+        if reason is not None:
+            raise DiagnosticsError(reason)
+        return found[0]
+
+    def _end_read(self) -> None:
+        self._reads -= 1
+
+    # Collecting
+
+    def begin(self, progress: Callable[[], TurnProgress]) -> _StoredTurn | None:
+        return _StoredTurn(self, self._epoch) if self._policy.enabled else None
+
+    def add_turn(self, epoch: int, record: VoiceTurnRecord, texts: Mapping[TextName, str]) -> None:
+        def describe() -> bytes:
+            line = self._encode_turn(at, record, texts, MAX_TEXT_CHARACTERS)
+            if len(line) > MAX_RECORD_BYTES:
+                line = self._encode_turn(at, record, texts, _SHORT_TEXT_CHARACTERS)
+            return line
+
+        at = self._now()
+        self._add(epoch, at, describe, is_turn=True)
+
+    def add_event(self, event: DeviceEvent) -> None:
+        at = self._now()
+
+        def describe() -> bytes:
+            details = asdict(event)
+            device = {"device_id": details.pop("device_id"), "type": type(event).__name__}
+            return self._encode("device_event", at, device | {"details": details})
+
+        self._add(self._epoch, at, describe)
+
+    def _note_nexus(self, what: str) -> None:
+        at, lost = self._now(), self._writer.lost
+        self._add(self._epoch, at, lambda: self._encode("nexus", at, {"event": what, "lost": lost}))
+
+    def _add(
+        self, epoch: int, at: datetime, describe: Callable[[], bytes], *, is_turn: bool = False
+    ) -> None:
+        if self._running and self._policy.enabled and epoch == self._epoch:
+            self._writer.put(_Write(epoch, at, describe, is_turn))
+
+    def _end_epoch(self) -> None:
+        self._epoch += 1
+        self._writer.withdraw(lambda item: isinstance(item, _Write))
+
+    async def _command(
+        self, run: Callable[[], None], ended: Callable[[], None] = lambda: None
+    ) -> str | None:
+        """Let the thread ``run`` something after all that waits; return why it failed.
+
+        ``ended`` is called in the event loop when it is over, also if nobody waits then.
+        """
+        loop = asyncio.get_running_loop()
+        result: asyncio.Future[str | None] = loop.create_future()
+
+        def finish(reason: str | None) -> None:
+            ended()
+            if not result.done():
+                result.set_result(reason)
+
+        def done(reason: str | None) -> None:
+            with contextlib.suppress(RuntimeError):  # The loop has ended meanwhile.
+                loop.call_soon_threadsafe(finish, reason)
+
+        if not self._writer.try_put(_Command(run, done)):
+            ended()
+            raise DiagnosticsError("the storage of voice diagnostics is not running or is stuck")
+        return await result
+
+    # In the thread
+
+    def _handle(self, item: _Write | _Command) -> bool:
+        """Return whether a record was written."""
+        if isinstance(item, _Command):
+            reason: str | None = None
+            try:
+                item.run()
+            except Exception as error:  # noqa: BLE001 -- told to whoever asked for it
+                reason = describe_error(error)
+            item.done(reason)
+            return False
+        if item.epoch != self._epoch:
+            return False
+        line = item.describe()
+        if len(line) > MAX_RECORD_BYTES:
+            raise ValueError("the record is too large")
+        self._maintain()
+        # Again, because the disk may have taken long. If the record has expired while it
+        # waited, it was promised to be gone by now.
+        if item.epoch != self._epoch or item.at < self._now() - self._policy.retention:
+            return False
+        self._files.append(line, item.at, self._policy.max_bytes)
+        self._usage = self._files.usage()
+        if item.is_turn:
+            self._changes += 1
+        return True
+
+    def _maintain(self) -> None:
+        """Delete what must go. A failure is reported, and tried again next time."""
+        before = self._usage[1]
+        try:
+            self._files.expire(self._now() - self._policy.retention)
+            self._files.shrink(self._policy.max_bytes)
+            self._usage = self._files.usage()
+        except Exception as error:  # noqa: BLE001 -- shown in Settings and Activity
+            self._report_deletion(describe_error(error))
+        else:
+            self._report_deletion(None)
+        if self._usage[1] != before:
+            self._changes += 1
+
+    def _clear(self) -> None:
+        self._changes += 1
+        try:
+            self._files.clear()
+        except OSError as error:
+            self._report_deletion(describe_error(error))
+            raise
+        else:
+            self._report_deletion(None)
+        finally:
+            self._usage = self._files.usage()
+
+    def _report_deletion(self, problem: str | None) -> None:
+        if problem is not None and self._deletion_problem is None:
+            _LOGGER.error("Deleting voice diagnostics failed: %s", problem)
+        elif problem is None and self._deletion_problem is not None:
+            _LOGGER.warning("Deleting voice diagnostics works again")
+        self._deletion_problem = problem
+
+    # The form of a line
+
+    def _encode_turn(
+        self,
+        at: datetime,
+        record: VoiceTurnRecord,
+        texts: Mapping[TextName, str],
+        max_characters: int,
+    ) -> bytes:
+        turn = asdict(record)
+        reached = {stage["name"]: stage for stage in turn["stages"]}
+        # What was never reached must not look as if it had been forgotten or had failed.
+        turn["stages"] = [
+            reached.get(name, {"name": name, "outcome": "not_reached"})
+            for name in get_args(StageName)
+        ]
+        return self._encode(
+            "turn",
+            at,
+            {
+                "turn": turn,
+                "texts": {name: text[:max_characters] for name, text in texts.items()},
+                "shortened": [name for name, text in texts.items() if len(text) > max_characters],
+            },
+        )
+
+    def _encode(self, kind: str, at: datetime, content: Mapping[str, Any]) -> bytes:
+        common = {"schema_version": SCHEMA_VERSION, "kind": kind, "recorded_at": at.isoformat()}
+        line = json.dumps(
+            {**common, "nexus": self._context, **content},
+            allow_nan=False,
+            ensure_ascii=False,
+            default=_encode_value,
+        )
+        # A half of a character cannot be encoded, and must not cost the whole record.
+        return line.encode(errors="replace") + b"\n"
+
+
+def _encode_value(value: object) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    # Without the value, which may be text.
+    raise TypeError(f"cannot store a {type(value).__name__}")

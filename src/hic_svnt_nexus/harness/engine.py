@@ -164,6 +164,7 @@ class AgentEngine:
                 user_id=request.user_id,
                 text=text,
                 history=lease.history,
+                language=request.language,
             )
             async with aclosing(self._execute(context, lease, recording)) as events:
                 yield events
@@ -226,7 +227,7 @@ class AgentEngine:
                 finally:
                     recording.skill = clock.step(call.skill, began)
                 yield SkillFinished(run_id, call.skill, recording.skill.seconds)
-                response = AssistantResponse(result.text, "answered", call.skill)
+                response = AssistantResponse(result.text, "answered", call.skill, result.language)
             # Completion boundary. Nothing may await between here and the
             # terminal event, so cancellation falls either before the
             # commit or after the run has completed.

@@ -7,6 +7,8 @@ export class ApiError extends Error {
     super(typeof detail === "string" ? detail : `${path} returned HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
+    /** What the backend said, which may be more than a text. */
+    this.detail = detail;
   }
 }
 
@@ -19,8 +21,8 @@ async function request(path, options) {
   return response;
 }
 
-async function getJson(path, signals = []) {
-  const signal = AbortSignal.any([...signals, AbortSignal.timeout(TIMEOUT_MS)]);
+async function getJson(path, signals = [], timeout = TIMEOUT_MS) {
+  const signal = AbortSignal.any([...signals, AbortSignal.timeout(timeout)]);
   const response = await request(path, { signal });
   return response.json();
 }
@@ -31,6 +33,58 @@ export const getDevices = () => getJson("/api/devices");
 /** Recent requests; `filters` are the parameters of the API. */
 export const getActivity = (filters, signal) =>
   getJson(`/api/activity?${new URLSearchParams(filters)}`, [signal]);
+
+/** What a device just did, latest first. Nothing that was said. */
+export const getDeviceEvents = (id) => getJson(`/api/devices/${encodeURIComponent(id)}/events`);
+
+/** The live trace of voice turns. It holds what was said, so do not keep it. */
+export const getVoiceTrace = () => getJson("/api/voice/trace");
+
+/** Whether voice turns are stored on the disk, and how much there is. */
+export const getDiagnostics = () => getJson("/api/voice/diagnostics");
+
+/** Stored voice turns without what was said; `filters` are the parameters of the API. */
+export const getStoredTurns = (filters) =>
+  // Nexus may have to read all of them from a slow disk.
+  getJson(`/api/voice/turns?${new URLSearchParams(filters)}`, [], TIMEOUT_MS * 3);
+
+/** One stored turn. It holds what was said, so do not keep it. */
+export const getStoredTurn = (id) => getJson(`/api/voice/turns/${id}`, [], TIMEOUT_MS * 3);
+
+export async function clearDiagnostics() {
+  // Nexus waits for its disk for up to 10 s.
+  const signal = AbortSignal.timeout(TIMEOUT_MS * 3);
+  return (await request("/api/voice/diagnostics/clear", { method: "POST", signal })).json();
+}
+
+async function changeVoiceTrace(action) {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  return (await request(`/api/voice/trace/${action}`, { method: "POST", signal })).json();
+}
+
+export const startVoiceTrace = () => changeVoiceTrace("start");
+export const stopVoiceTrace = () => changeVoiceTrace("stop");
+
+/** The saved and the active settings. Only on the computer that runs Nexus. */
+export const getSettings = () => getJson("/api/settings");
+export const getVoices = () => getJson("/api/settings/voices");
+
+async function sendSettings(path, method, body) {
+  const response = await request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+  });
+  return response.json();
+}
+
+/** Save `changes`, by path; `file` is the version on which they are based. */
+export const saveSettings = (file, changes, reload) =>
+  sendSettings("/api/settings", "PATCH", { file, changes, reload });
+
+/** Activate what is saved, as far as that is possible without a restart. */
+export const reloadSettings = (file) => sendSettings("/api/settings/reload", "POST", { file });
 
 /** Start a conversation and return its identifier. */
 export async function createConversation(signal) {
@@ -48,6 +102,24 @@ export async function* sendMessage(conversationId, text, signal) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
+    signal,
+  });
+  yield* readJsonLines(response.body);
+}
+
+/** What experiments with speech services offer, and whether each service is configured. */
+export const getSpeechExperiments = () => getJson("/api/lab/speech");
+
+/**
+ * Run an experiment of the Lab and yield its events. Aborting ends it. Without a device,
+ * it is one with a speech service.
+ */
+export async function* runExperiment(deviceId, experiment, settings, signal) {
+  const subject = deviceId === null ? "speech" : `devices/${encodeURIComponent(deviceId)}`;
+  const response = await request(`/api/lab/${subject}/${experiment}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
     signal,
   });
   yield* readJsonLines(response.body);

@@ -56,3 +56,17 @@ async def test_reports_refused_connection_and_remote_close() -> None:
         await client.close()
     with pytest.raises(DeviceConnectionError, match="cannot connect"):
         await WyomingClient("127.0.0.1", satellite.port, timeout=1).connect()
+
+
+async def test_sending_after_or_during_close_reports_a_lost_connection() -> None:
+    async with running_satellite() as satellite:
+        client = WyomingClient("127.0.0.1", satellite.port, timeout=1)
+        await client.connect()
+        async with client._send_lock:
+            waiting = asyncio.create_task(client.send(Ping().event()))
+            await asyncio.sleep(0)
+            await client.close()
+        with pytest.raises(DeviceConnectionError, match="closed"):
+            await waiting
+        with pytest.raises(DeviceConnectionError, match="closed"):
+            await client.send(Ping().event())

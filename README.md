@@ -57,16 +57,20 @@ Nexus starts as a clean software project built on these findings. The hardware l
 
 The first development milestone is to establish a maintainable, testable assistant core and reproduce the validated voice pipeline reliably.
 
+## Architecture
+
+A text pipeline for the browser and a voice pipeline for the devices feed one agent harness, which does all routing, skills and model calls. See [Architecture](docs/architecture.md).
+
 ## Running Nexus
 
-Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date without an LLM. With [local inference](#local-inference) enabled, a model on the same computer answers everything else. Nexus does not yet process speech.
+Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date without an LLM. With [local inference](#local-inference) enabled, a model on the same computer answers everything else. With [voice](#speech-services) enabled, it answers spoken requests aloud, in English, Italian and Spanish.
 
 ```bash
 cp config/nexus.example.toml config/nexus.toml   # then describe your devices
 uv run nexus serve
 ```
 
-Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, and the Activity page shows recent requests. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, the Activity page shows recent requests, and the [Lab page](src/hic_svnt_nexus/lab/README.md) runs experiments with a device, and the Settings page shows the configuration. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
 
 To ask a question from the command line:
 
@@ -97,6 +101,10 @@ model = "your-model"    # a name from `ollama list`
 - For each answer, the log has the durations and token counts, but no text of the conversation.
 - Nexus can also store one record for each request, without that text. This is off by default; see `[observability.jsonl]` in `config/nexus.example.toml`. The Activity page needs it, and works only on the computer that runs Nexus. The same records can be sent to LangSmith, a cloud service; see [section 6.8](docs/specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith).
 
+### Speech services
+
+Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English, Italian or Spanish. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This works with a real Donkey; recognition still refuses some real requests, see the [known limitations](docs/specifications/milestone-04-voice.md#13-known-limitations). As for inference, Nexus then refuses to start with `--lan`. The voice files are not part of the repository.
+
 ### Configuration
 
 Nexus combines these sources; the first one that sets a value wins, field by field:
@@ -110,6 +118,22 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 | 5 | Defaults | Yes | No |
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
+
+**The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
+
+**Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.
+
+**Exclude the folder from Time Machine before you turn them on,** because Nexus can't delete what a backup has copied:
+
+```bash
+mkdir -p -m 700 data/voice-diagnostics
+tmutil addexclusion data/voice-diagnostics
+tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
+```
+
+See the [specification](docs/specifications/voice-diagnostics.md).
+
+**The Settings page** shows all settings, and edits those of voice and the speech services. *Save* writes them to `config/nexus.toml` and keeps its comments; the previous version stays beside it as `nexus.toml.bak`. *Reload* activates changed settings of voice and its diagnostics without a restart, also if you edited the file yourself. The page says which other changes need a restart. It works only on the computer that runs Nexus. See the [specification](docs/specifications/settings-page.md).
 
 Inference profiles are described under `[inference]`. Only the `ollama_native` adapter is implemented; other profiles are checked and otherwise unused. `config/nexus.example.toml` and `.env.example` show the format.
 
@@ -145,9 +169,12 @@ The browser tests are separate, because they need Playwright and its browsers. T
 
 ```bash
 uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
-uv run --group browser pytest tests/frontend                        # add -k chromium for one browser
+uv run --group browser pytest tests/frontend -k "not firefox"       # before each push
+uv run --group browser pytest tests/frontend                        # before a merge to main
 uv run --group browser pyright -p tests/frontend
 ```
+
+While working on a page, `-k chromium` is enough.
 
 On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
 

@@ -23,6 +23,8 @@ class SkillResult:
     """What a skill produced."""
 
     text: str
+    # The language of the text, such as "it", if the skill knows it.
+    language: str | None = None
 
 
 class Skill(Protocol):

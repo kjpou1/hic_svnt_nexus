@@ -2,6 +2,8 @@
 
 Status: accepted by Kenneth Pouncey, 2026-12-28, for checkpoint 03.2B.5C. It is implemented, and Kenneth demonstrated it live on the same day. ChatGPT's independent static source-code review found the architecture sound; its [findings](../specifications/milestone-03-inference.md#independent-review-of-032b5b-and-032b5c) are corrected.
 
+**Amended by [ADR 0008](0008-local-diagnostic-content.md):** what was said in voice turns may be stored on this computer, apart from these records, if somebody turns that on. For the records, the log and LangSmith, decision 1 stays unchanged.
+
 ## Context
 
 Nexus records each request once ([section 6.6](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records)) and can store the records in a file (section 6.7). Overlapping requests are hard to understand from lines of text. LangSmith displays them as traces, but it is a cloud service, and its SDK is a new dependency.

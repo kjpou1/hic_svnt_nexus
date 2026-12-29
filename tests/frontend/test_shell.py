@@ -144,6 +144,27 @@ async def test_device_activity_is_shown_beside_the_chat(chat: ChatPage) -> None:
     await expect(activity.nth(0)).to_have_text("Unknown")
 
 
+async def test_renewed_connection_is_not_shown_as_offline(chat: ChatPage) -> None:
+    """Nexus renews it on purpose, for example after an experiment."""
+    report = {"state": "reconnecting", "last_error": "gone", "last_communication": "2026-01-02"}
+
+    async def change(route: Route) -> None:
+        response = await route.fetch()
+        [device] = await response.json()
+        await route.fulfill(json=[device | report])
+
+    state = chat.page.locator("#device-links .status")
+    offline = chat.page.locator("#offline-count")
+    report["last_error_at"] = "2026-01-01"  # Before the last contact.
+    await chat.page.route("**/api/devices", change)
+    await expect(state).to_have_text("Recovering")
+    await expect(offline).to_be_hidden()
+
+    report["last_error_at"] = "2026-01-03"
+    await expect(state).to_have_text("Offline, reconnecting")
+    await expect(offline).to_be_visible()
+
+
 async def test_sidebar_is_a_menu_on_narrow_screens(chat: ChatPage) -> None:
     await chat.page.set_viewport_size({"width": 375, "height": 700})
     overview = chat.page.get_by_role("link", name="Overview")

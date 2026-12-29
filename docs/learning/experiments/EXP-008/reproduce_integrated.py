@@ -65,7 +65,7 @@ class Nexus:
 
     def state(self, conversation: str) -> str:
         turns = self.turns(conversation)
-        provider = self.runtime.agent._provider
+        provider = self.runtime.text_engine._provider
         return (
             f"conversation {'HELD' if turns is None else f'free, {turns} turn(s) committed'}, "
             f"places taken {getattr(provider, '_active', '?')}, "
