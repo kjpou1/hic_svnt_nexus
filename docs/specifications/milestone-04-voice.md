@@ -651,7 +651,7 @@ Once this document is accepted, the decisions of sections 3, 4, 5 and 7 are reco
 - An answer that was completed but not heard stays in the conversation.
 - The microphone is closed until the reply plays, so a request cannot be corrected or stopped meanwhile.
 - Accuracy of recognition at a distance has not been measured.
-- **Real requests are refused because of their language:** 5 of 20 in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). Accepted by Kenneth on 2026-12-29; see [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language).
+- **Real requests are refused because of their language:** 5 of 20 in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md). One more was accepted in the wrong language, and answered in it. Accepted by Kenneth on 2026-12-29; see [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language).
 - **The confidence limit is not settled.** The default is 0.85, and Kenneth uses 0.60 locally. Too few trials exist to change the default.
 
 ## 14. Learning

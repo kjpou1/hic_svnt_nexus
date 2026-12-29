@@ -27,7 +27,7 @@
 | No words or audio in files and logs after a live session | [Automated](milestone-04-conversation.md#9-order-and-acceptance) with synthetic sentences. Not searched after real use | **Open** |
 | Settings changed with *Reload* and *Save and Reload*, and a voice with a restart | Kenneth used the page and changed the limit. The exact trials are not recorded | **Partly** |
 | Diagnostics explain failures afterwards, without an open page, also after a restart | EXP-014 was reconstructed from them. An interruption and a stopped Whisper are missing | **Partly** |
-| 20 requests and 10 activations without speech, counted | EXP-014: 20 requests, 15 with confirmed playback, 5 refused. **Accepted as the baseline.** It does not verify that the answers were correct. The activations are missing | **Partly** |
+| 20 requests and 10 activations without speech, counted | EXP-014: 20 requests, 15 with confirmed playback, 5 refused. One of the 15 was Spanish, detected as English and answered in English. **Accepted as the baseline.** It does not verify that the answers were correct. The activations are missing | **Partly** |
 | Kenneth judges recognition and endpointing | Kenneth considers the primary objectives achieved, and asked to record recognition quality, language selection and endpointing as limitations | **Accepted with limitations,** [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language) |
 
 ## 3. Automated criteria
@@ -141,7 +141,7 @@ The first request after a start may be slow or fail with the tone, because the m
 | Document | State |
 |---|---|
 | [Execution flow](../learning/nexus-execution-flow.md) and [architecture](../architecture.md) | **Accepted by Kenneth on 2026-12-29** |
-| [EXP-014](../learning/experiments/EXP-014-Household-Languages.md) | Accepted as the baseline; the speakers are missing |
+| [EXP-014](../learning/experiments/EXP-014-Household-Languages.md) | **Complete,** with the confirmed speakers |
 | ADR about speech synthesis, speech detection, the second engine and playback | **Missing.** The [specification](milestone-04-voice.md#12-components) promises it |
 | README | Corrected |
 | Corrections: example configuration ("the Donkey stays quiet", where it now plays a tone), status lines of the specifications, and the diagram in the diagnostics specification that shows standard records as built | Open |

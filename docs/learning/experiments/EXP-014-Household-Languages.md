@@ -2,10 +2,10 @@
 
 - **Date:** 2026-12-29, 07:38 to 09:20
 - **Checkpoint:** Milestone 04, 04.3, step 3
-- **Status:** Measurements complete, and **accepted by Kenneth as baseline evidence** on 2026-12-29. Who spoke in which turn is not recorded yet
+- **Status:** Measurements complete, and **accepted by Kenneth as baseline evidence** on 2026-12-29. Speakers and languages of turns 8 to 20 were confirmed by Kenneth
 - **Speakers:** Kenneth and Irene, with the physical Donkey. **Analysis:** Claude
 - **Revision:** at first `64f7ff4` or older, and `00a5651` from 09:06 on [assumption: from the restart of Nexus and the first stored probabilities]
-- **Evidence:** [`turns.jsonl`](EXP-014/turns.jsonl), from the persistent diagnostics. It holds measurements only: no transcript, no reply, no audio
+- **Evidence:** [`turns.jsonl`](EXP-014/turns.jsonl), from the persistent diagnostics. It holds measurements only: no transcript, no reply, no audio. This document quotes [one transcript](#comparison-between-kenneth-and-irene) at Kenneth's request
 
 ## Questions
 
@@ -22,8 +22,8 @@ WebRTC VAD in mode 2, end of speech after 0.8 s, Whisper large-v3-turbo, `qwen3.
 | | |
 |---|---|
 | Requests | 20 |
-| **Playback confirmed** by the Donkey | **15:** 7 in Italian, 4 in English, 4 in Spanish |
-| **Answer verified as correct** | **Not recorded** for any turn |
+| **Playback confirmed** by the Donkey | **15.** Detected: 7 Italian, 4 English, 4 Spanish. **One of the 4 English ones was Spanish** (turn 9) |
+| **Answer verified as correct** | **Not recorded** for any turn. Turn 9 was answered in the wrong language |
 | Refused because of the language | **5** |
 | Failed services, missed deadlines, unconfirmed playback | 0 |
 
@@ -70,38 +70,57 @@ WebRTC VAD in mode 2, end of speech after 0.8 s, Whisper large-v3-turbo, `qwen3.
 | 1 | English at 0.67, refused with the limit of 0.85. With 0.60 it would have been accepted |
 | 5 | English at 0.56 |
 | 6 | Another language at 0.67. Only 0.8 s of speech, directly after the wake word, so perhaps no request at all |
-| 8 | Portuguese 0.50, English 0.26, Spanish 0.17: **three languages compete, and the first is not configured** |
-| 18 | Italian 0.38, Portuguese 0.32, Spanish 0.12: **the right one may lead, but far below the limit** |
+| 8 | Portuguese 0.49, English 0.26, Spanish 0.17. **It was Spanish** |
+| 9 | English 0.63, Spanish 0.12. **It was Spanish, and was answered in English** |
+| 18 | Italian 0.38, Portuguese 0.32, Spanish 0.12: **the right one leads, but far below the limit** |
 
 - **Every refusal happened before the harness.** Router, skills and model were not involved.
-- **Portuguese is the competitor** in both refused turns with stored probabilities.
+- **Portuguese competes** in both refused turns with stored probabilities. It is not a configured language.
 - **The limit is a compromise.** With 0.85, four of the 15 answered requests would have been refused too (0.63, 0.70, 0.78 and 0.83).
-- Comparing only the configured languages would give turn 18 to Italian with 72 %, but turn 8 to English with only 56 %. **Two turns decide nothing.** The rule was not changed.
 
 ### Comparison between Kenneth and Irene
 
-Kenneth describes these as controlled comparisons in Spanish and Italian. The turns form three series with the same pattern: a question for the model, one for the skill, and another for the model.
+Controlled comparisons in Spanish and Italian. Kenneth confirmed who spoke, and in which language, on 2026-12-29. Irene is a native speaker of Spanish [Kenneth].
 
-| Series | Turns | Detected | Confidence of each request | Refused |
-|---|---|---|---|---|
-| **S1** | 11, 12, 13 | Spanish | 0.95, 1.00, 0.99 | 0 of 3 |
-| **I1** | 14, 15, 16 | Italian | 0.70, 0.97, 0.97 | 0 of 3 |
-| **I2** | 17, 18, 19, 20 | Italian | 0.94, **0.38**, 0.99, 1.00 | **1 of 4** |
+| Speaker, language | Turns | Whisper detected | Probability of the language that was spoken | Right language | Answered |
+|---|---|---|---|---|---|
+| **Kenneth, Spanish** | 8, 9, 10 | Portuguese, English, Spanish | 0.17, 0.12, 0.78 | **1 of 3** | 2 of 3, **one of them in English** |
+| **Irene, Spanish** | 11, 12, 13 | Spanish, three times | 0.95, 1.00, 0.99 | 3 of 3 | 3 of 3 |
+| **Kenneth, Italian** | 14, 15, 16 | Italian, three times | 0.70, 0.97, 0.97 | 3 of 3 | 3 of 3 |
+| **Irene, Italian** | 17, 18, 19, 20 | Italian, four times | 0.94, **0.38**, 0.99, 1.00 | 4 of 4 | 3 of 4 |
 
-Turns 8 to 10 came before S1. Turn 10 was Spanish at 0.78; turns 8 and 9 were detected as Portuguese and English. Whether they belong to the comparison is not recorded.
+- **The language was found in 11 of 13 requests.** Both errors were in Kenneth's Spanish.
+- **Irene's Spanish was recognized better than Kenneth's** in each of these samples. That confirms the earlier observation, but three requests each are **not enough to say anything general about accents.** The wording was not compared either.
+- In Italian, no such difference is visible.
 
-- **In each Italian series, one request was clearly less certain** than the others, and the rest was at 0.94 or more. So the difference within a series is larger than that between the two.
-- **The questions for the skill were recognized best,** with 0.97 to 1.00. They were also the shortest, with 1.8 to 2.1 s of speech. Short speech alone is thus not the cause of a refusal.
-- **No conclusion about a speaker is possible:** the series are not assigned to a person yet, and three or four requests are too few. The wording was not compared.
+**There are two different kinds of error:**
+
+| | Turn 18: refused too strictly | Turn 9: accepted wrongly |
+|---|---|---|
+| Spoken | Italian, by Irene | Spanish, by Kenneth |
+| Whisper | Italian, 0.377 | English, 0.625 |
+| Nexus, with the limit 0.60 | Refused, with the tone | **Accepted, and answered in English** |
+| Seen as | A failure | **A success, with confirmed playback** |
+
+**Turn 18** (`f6223fcbc3014a629c7be05a2b70f8fe`): Whisper understood "Che ora sono?". This is **a meaningful transcription that the language acceptance policy rejected,** and no invented text. The sentence is quoted at Kenneth's request; all other words stay out of this document. Accepting it would not have been enough for the right time: this wording mixes "Che ora è?" and "Che ore sono?", and the phrases of the skill know only these two. The request would have gone to the model, which has no clock. Checked with the router; nothing was changed.
+
+### What this means for the acceptance policy
+
+| Idea | Turn 18, Italian | Turn 8, Spanish | Turn 9, Spanish |
+|---|---|---|---|
+| Lower the limit | Helps below 0.38 | Does not help: Portuguese leads | Does not help: English leads |
+| Compare the configured languages only | Helps: Italian, 72 % | **Wrong: English,** 56 % | **Wrong: English,** 82 % |
+| Raise the limit | Does not help | Does not help | Refuses the wrong answer from 0.63 on, but turn 10 is at 0.78 |
+
+**No single limit corrects all three.** Knowing the speaker or the language of the conversation might, and that is a question for [D17](../../roadmap/deferred-work.md#d17-recognition-and-choice-of-language). The policy was not changed.
 
 ## What this does not show
 
 - **Whether the answers were right.** "Answered" means that a reply was played.
-- **The language that was really spoken.** An accepted request with a wrongly detected language would look like a success here.
+- **The language that was really spoken in turns 1 to 7.** Turn 9 shows that a wrongly detected language can look like a success.
 - **The wake word alone** with the limit of 0.60. In [EXP-012](EXP-012-Listening.md#recognizing-invented-words), sounds without a request reached 0.64, and one probably 0.79. They were refused with 0.85.
 - Interruptions, stopped services and noise. No turn of this day was interrupted.
 - One room, two people, 20 requests. No rate can be derived.
+- What turn 6 was, and who spoke in turns 1 to 7.
 
-## To be added by Kenneth
-
-Who spoke in series S1, I1 and I2 and in turns 8 to 10; whether the answers were right; and what turn 6 was. **The stored turns expire 24 hours after they were spoken.**
+Kenneth decided that these experiments need no repetition.

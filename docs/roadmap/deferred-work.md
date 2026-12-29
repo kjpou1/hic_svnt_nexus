@@ -296,8 +296,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 ## D17. Recognition and choice of language
 
 - **Reference:** [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
-- **Known limitation:** Whisper sometimes finds the wrong language or is unsure, and Nexus then refuses a real request before the harness sees it.
-- **To investigate:** comparing the configured languages only; a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
+- **Known limitation:** Whisper sometimes finds the wrong language or is unsure. Nexus then refuses a real request before the harness sees it, or accepts it and answers in the wrong language. EXP-014 has both, and shows that no single limit corrects them, nor does comparing the configured languages only.
+- **To investigate:** a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
 - **Decided by Kenneth on 2026-12-29:** accepted with this limitation. The rule stays as it is. 0.60 is a local setting for the physical tests, and the default stays 0.85: ten silent wake words would not justify another one.
 - **Reconsider:** when the diagnostics hold more real turns with probabilities, including wake words without a request.
 
