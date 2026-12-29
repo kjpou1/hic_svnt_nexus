@@ -51,6 +51,8 @@ class StoredTurn:
     configuration: str | None
     values: Mapping[str, object]
     start_id: str
+    # Its retention counts from here.
+    recorded_at: datetime
     texts: Mapping[str, str] = field(repr=False)
     # Names of texts that were cut.
     shortened: tuple[str, ...] = ()
@@ -175,11 +177,10 @@ def search(
             if stored is None:
                 continue
             turn = _read_turn(stored)
-            at = datetime.fromisoformat(stored["recorded_at"])
         except (ValueError, TypeError, KeyError):
             skipped += 1
             continue
-        earliest = at if earliest is None else min(earliest, at)
+        earliest = min(earliest or turn.recorded_at, turn.recorded_at)
         record = turn.record
         devices.add(record.device_id)
         if record.failure:
@@ -287,5 +288,11 @@ def _read_turn(stored: dict[str, Any]) -> StoredTurn:
         configuration = hashlib.sha256(text.encode()).hexdigest()[:12]
     texts = {str(name): str(text) for name, text in stored["texts"].items()}
     return StoredTurn(
-        record, configuration, values, start_id, texts, tuple(map(str, stored["shortened"]))
+        record,
+        configuration,
+        values,
+        start_id,
+        datetime.fromisoformat(stored["recorded_at"]),
+        texts,
+        tuple(map(str, stored["shortened"])),
     )

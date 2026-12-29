@@ -19,6 +19,7 @@ Status: approved in principle by Kenneth Pouncey, 2026-12-28, with ten clarifica
 
 - Whoever can use this account, or read its backups, can read what was said within the retention, and in backups for longer.
 - Other people in the room are recorded too, as text. Whoever turns it on is responsible for telling them.
+- Activity can copy a turn to the clipboard, by a click only. Such a copy does not expire, and Nexus cannot delete it. The buttons say whether it contains what was said.
 - There are two places with facts about a turn. The identifier of the turn joins them.
 
 - Time Machine copies the folder unless it is excluded, and Nexus cannot delete such copies. Nexus does not change the configuration of backups; the [instructions](../specifications/voice-diagnostics.md#backups) are for whoever turns this on.

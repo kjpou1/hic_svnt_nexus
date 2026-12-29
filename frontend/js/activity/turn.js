@@ -84,6 +84,31 @@ const PLAYBACK = {
   unconfirmed: "Not confirmed by the device",
 };
 
+/** What the values of a configuration are called. */
+const NAMES = {
+  end_silence: "End of request after",
+  lead_in: "Wake sound ends before",
+  lead_in_pause: "Pause after the wake sound",
+  min_language_probability: "Language confidence",
+  languages: "Languages",
+  webrtc_mode: "Speech detector mode",
+  detector: "Speech detector",
+  stt_timeout: "Recognition: time limit",
+  tts_timeout: "Synthesis: time limit",
+  tts_seed: "Seed",
+  reference_voice: "Voice",
+  model: "Model",
+  version: "Version of Nexus",
+};
+
+export const settingName = (setting) => NAMES[setting] ?? setting.replaceAll("_", " ");
+export const settingValue = (value) => (Array.isArray(value) ? value.join(", ") : String(value ?? "—"));
+
+/** The outcome in words, and its tone. */
+export const describeOutcome = (record) =>
+  (record.outcome === "answered" && ANSWERS[record.playback]) ||
+  (OUTCOMES[record.outcome] ?? [record.outcome, "pending"]);
+
 /** Why a turn was not answered, in words. */
 export function describeReason(record) {
   if (record.failure === "language_uncertain") {
@@ -118,7 +143,7 @@ function describeStage(name, { record, texts }) {
       record.language_probability === null
         ? "confidence not reported"
         : `${percent(record.language_probability)} sure, ${percent(record.min_language_probability)} needed`;
-    return [quoted(texts.transcript), `${languageName(texts.detected_language)}, ${sure}`];
+    return [`Understood: ${quoted(texts.transcript)}`, `${languageName(texts.detected_language)}, ${sure}`];
   }
   if (name === "run") {
     const route = record.skill
@@ -130,11 +155,15 @@ function describeStage(name, { record, texts }) {
       texts.submitted === undefined ? "" : `Submitted: ${quoted(texts.submitted)}`,
       route,
       record.run_id ? `Run ${shortId(record.run_id)}` : "",
+      // Otherwise, it is shown where it was synthesized.
+      texts.reply === undefined || record.stages.some((s) => s.name === "tts")
+        ? ""
+        : `Reply, not synthesized: ${quoted(texts.reply)}`,
     ];
   }
   if (name === "tts") {
     return [
-      texts.reply === undefined ? "" : quoted(texts.reply),
+      texts.reply === undefined ? "" : `Reply: ${quoted(texts.reply)}`,
       record.reply_language ? `In ${languageName(record.reply_language)}` : "",
       record.reply_seconds === null ? "" : `${duration(record.reply_seconds)} of audio`,
     ];
@@ -142,7 +171,7 @@ function describeStage(name, { record, texts }) {
   return [PLAYBACK[name === "tone" ? record.failure_tone : record.playback]];
 }
 
-function createStage(label, outcome, seconds, lines) {
+function createStage({ label, outcome, seconds, lines }) {
   const row = document.createElement("li");
   row.dataset.outcome = outcome;
   const title = document.createElement("span");
@@ -153,7 +182,7 @@ function createStage(label, outcome, seconds, lines) {
     .filter(Boolean)
     .join(" · ");
   const content = document.createElement("div");
-  for (const line of lines.filter(Boolean)) {
+  for (const line of lines) {
     const part = document.createElement("p");
     part.textContent = line;
     content.append(part);
@@ -165,8 +194,7 @@ function createStage(label, outcome, seconds, lines) {
 /** A closed or open element with one line about the turn. The caller adds what is inside. */
 export function createTurn({ record, stage, decided }, open) {
   const [label, tone] = decided
-    ? ((record.outcome === "answered" && ANSWERS[record.playback]) ||
-      (OUTCOMES[record.outcome] ?? [record.outcome, "pending"]))
+    ? describeOutcome(record)
     : [stage ? `Now: ${STAGES[stage]}` : "Waiting", "pending"];
   const root = document.createElement("details");
   root.dataset.turn = record.turn_id;
@@ -188,25 +216,37 @@ export function createTurn({ record, stage, decided }, open) {
   return root;
 }
 
-/** The stages with what was said, and the facts below them. */
-export function createStages(turn) {
+/** Each stage with its lines, also those that were not reached. */
+export function listStages(turn) {
   const { record, running, stage } = turn;
-  const stages = document.createElement("ol");
-  stages.className = "voice-stages";
-  stages.append(
-    createStage("Wake word", "completed", null, [`${record.wake_word ?? "Not named by the device"}`]),
-    ...record.stages.map((s) => createStage(STAGES[s.name], s.outcome, s.seconds, describeStage(s.name, turn))),
-  );
-  if (running && stage && !record.stages.some(({ name }) => name === stage)) {
-    stages.append(createStage(STAGES[stage], "running", null, []));
-  }
+  const item = (name, outcome, seconds = null, lines = []) => ({
+    name,
+    label: STAGES[name] ?? "Wake word",
+    outcome,
+    seconds,
+    lines: lines.filter(Boolean),
+  });
+  const stages = [
+    item("wake", "completed", null, [record.wake_word ?? "Not named by the device"]),
+    ...record.stages.map((s) => item(s.name, s.outcome, s.seconds, describeStage(s.name, turn))),
+  ];
+  const reached = new Set(record.stages.map(({ name }) => name));
+  if (running && stage && !reached.has(stage)) stages.push(item(stage, "running"));
   if (!running) {
     // Not the same as a stage that failed.
-    const reached = new Set(record.stages.map(({ name }) => name));
     for (const name of ["listening", "stt", "run", "tts", "playback"]) {
-      if (!reached.has(name)) stages.append(createStage(STAGES[name], "not reached", null, []));
+      if (!reached.has(name)) stages.push(item(name, "not reached"));
     }
   }
+  return stages;
+}
+
+/** The stages with what was said, and the facts below them. */
+export function createStages(turn) {
+  const { record } = turn;
+  const stages = document.createElement("ol");
+  stages.className = "voice-stages";
+  stages.append(...listStages(turn).map(createStage));
   const facts = document.createElement("dl");
   facts.className = "voice-facts";
   describe(facts, [

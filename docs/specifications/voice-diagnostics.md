@@ -207,7 +207,7 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 
 | | |
 |---|---|
-| **List** | Time, device, outcome, and the stage and reason if there was no answer. The latest 200 that match, latest first |
+| **List** | Time, device, outcome, and the stage and reason if there was no answer. The latest 200 that match, newest or oldest first |
 | **Filters** | Time, device, outcome, reason, configuration, alone and combined |
 | **One turn** | What Whisper understood; the text for the harness; skill or model; the text for TTS; each stage with its time and outcome; the values of its configuration; what the device did, from 5 s before to 5 s after |
 | **Comparing configurations** | How many turns had an answer generated, and synthesized; how many playbacks were confirmed, interrupted or not confirmed; why the others were not confirmed; and the median time until the answer was ready. With the values that differ |
@@ -218,6 +218,21 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 - ***Not reached* is not *failed*,** and is shown differently.
 - **The list has nothing that was said.** That is loaded when a turn is opened, and forgotten when it is closed, or when the page is left or hidden.
 - The page asks for the state every 5 s, and reads the list again only if it may have changed: after a new turn, a deletion or a change of the retention, and when the first turn in it expires. So an expired turn disappears within about 5 s, also if it is open and its file still exists.
+
+### Copying turns
+
+Added at Kenneth's request, for analysis in other programs. Buttons copy to the clipboard; there is no file, no destination and nothing automatic.
+
+| Where | Format | What was said |
+|---|---|---|
+| One turn | **Text:** result, reason, stages with offsets and times, device events, all measurements, configuration | **Yes** |
+| | **JSON:** the complete answer of the API, with `contains_conversation_text` | **Yes** |
+| | **CSV:** one row of measurements, stages and settings | No |
+| The list | **JSONL and CSV:** one line for each listed turn, so for the filters and at most the latest 200, in the order shown | No |
+
+- **The list stays without what was said, also when it is copied.** Otherwise, one click would take a day of conversations.
+- **A copy leaves the control of Nexus:** it does not expire, and a clipboard may be kept or shared with other devices by the system. Each button says whether its copy contains what was said.
+- CSV has the same columns for all turns, a point for decimals, and an empty cell for what is unknown. Text that a spreadsheet would run as a formula begins with `'`.
 
 **Left for step D:** `voice_turn` in the standard records, so that a list without text works without diagnostics, and "never finished" for a turn that Nexus did not survive. Neither is needed to explain a failure while diagnostics are on.
 
@@ -268,6 +283,7 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 - [x] Automated: the page finds, opens and compares turns, tells `not reached` from `failed`, and forgets what was said (`test_voice_history.py`, Chromium only).
 - [x] Automated: an open turn disappears when it expires or when the retention is shortened, although nothing new was stored and no file was deleted (`test_voice_history.py`).
 - [x] Automated: the comparison tells generated, synthesized, confirmed, interrupted and unconfirmed answers apart.
+- [x] Automated: turns are copied in each format, only by a click; CSV and the list have no conversation text; a refusal of the browser is told (`test_voice_history.py`).
 - [x] Independent source-code review of `c51fa56..ab4c383`; see [below](#findings-of-the-review). Its corrections are not reviewed yet.
 - [ ] On the Donkey: ten requests without an open page, among them a wake word alone, an interruption and a stopped Whisper. Hours later, and after a restart of Nexus, Activity explains each of them.
 

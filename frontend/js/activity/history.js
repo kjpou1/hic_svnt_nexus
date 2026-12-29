@@ -4,7 +4,16 @@
 import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
 import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
-import { OUTCOMES, createStages, createTurn, describeEvent, describeReason } from "./turn.js";
+import { createListExport, createTurnExport } from "./export.js";
+import {
+  OUTCOMES,
+  createStages,
+  createTurn,
+  describeEvent,
+  describeReason,
+  settingName,
+  settingValue,
+} from "./turn.js";
 
 const INTERVAL_MS = 5000;
 
@@ -17,28 +26,11 @@ const compare = element("history-compare");
 const period = element("history-period");
 const from = element("history-from");
 const to = element("history-to");
+const order = element("history-order");
 const choices = Object.fromEntries(
   ["device", "outcome", "reason", "configuration"].map((name) => [name, element(`history-${name}`)]),
 );
 
-const NAMES = {
-  end_silence: "End of request after",
-  lead_in: "Wake sound ends before",
-  lead_in_pause: "Pause after the wake sound",
-  min_language_probability: "Language confidence",
-  languages: "Languages",
-  webrtc_mode: "Speech detector mode",
-  detector: "Speech detector",
-  stt_timeout: "Recognition: time limit",
-  tts_timeout: "Synthesis: time limit",
-  tts_seed: "Seed",
-  reference_voice: "Voice",
-  model: "Model",
-  version: "Version of Nexus",
-};
-
-const nameOf = (setting) => NAMES[setting] ?? setting.replaceAll("_", " ");
-const valueOf = (value) => (Array.isArray(value) ? value.join(", ") : String(value ?? "—"));
 /** The reason alone, without the values of one turn. */
 const reasonOf = (reason) =>
   reason === "language_uncertain"
@@ -107,7 +99,7 @@ function renderConfigurations(configurations) {
       const row = document.createElement("tr");
       const cells = [
         configurationName(summary),
-        differing.map((name) => `${nameOf(name)}: ${valueOf(summary.values[name])}`).join("; "),
+        differing.map((name) => `${settingName(name)}: ${settingValue(summary.values[name])}`).join("; "),
         summary.turns,
         summary.generated,
         summary.synthesized,
@@ -131,12 +123,13 @@ const shown = new Map();
 /** Identifiers only, so that the same turns are open when somebody comes back. */
 const opened = new Set();
 
-function createDetail({ turn, events }) {
+function createDetail(detail) {
+  const { turn, events } = detail;
   const [stages, facts] = createStages({ ...turn, running: false, stage: null });
   const values = document.createElement("dl");
   values.className = "voice-facts";
   describe(values, [
-    ...Object.entries(turn.values).map(([name, value]) => [nameOf(name), valueOf(value)]),
+    ...Object.entries(turn.values).map(([name, value]) => [settingName(name), settingValue(value)]),
     ["Start of Nexus", shortId(turn.start_id)],
   ]);
   const moments = document.createElement("ul");
@@ -149,11 +142,11 @@ function createDetail({ turn, events }) {
       return item;
     }),
   );
-  const parts = [stages, facts, values, moments];
+  const parts = [createTurnExport(detail), stages, facts, values, moments];
   if (turn.shortened.length) {
     const cut = document.createElement("p");
     cut.textContent = `Cut because of its length: ${turn.shortened.join(", ")}`;
-    parts.splice(1, 0, cut);
+    parts.splice(2, 0, cut);
   }
   return parts;
 }
@@ -217,8 +210,24 @@ function renderTurns(turns) {
   if (focused) shown.get(focused)?.firstChild.focus({ preventScroll: true });
 }
 
+/** The turns on the page, as they can be copied, and how many match. */
+let listed = { turns: [], matching: 0 };
+const listExport = createListExport(() => listed);
+listExport.hidden = true;
+element("history-hint").before(listExport);
+
+function setListed(turns, matching, configurations) {
+  const values = new Map(configurations.map((summary) => [summary.configuration, summary.values]));
+  listed = {
+    turns: turns.map((turn) => ({ ...turn, values: values.get(turn.configuration) ?? null })),
+    matching,
+  };
+  listExport.hidden = !turns.length;
+}
+
 /** Forget everything that was said, and the list. */
 function clear() {
+  setListed([], 0, []);
   for (const root of shown.values()) forgetDetail(root);
   shown.clear();
   list.replaceChildren();
@@ -228,7 +237,10 @@ function render({ turns, matching, devices, reasons, configurations, skipped_lin
   setChoices(choices.device, devices.map((name) => [name, name]));
   setChoices(choices.reason, reasons.map((reason) => [reason, reasonOf(reason)]));
   renderConfigurations(configurations);
-  renderTurns(turns);
+  // Nexus sends the latest first. If there are too many, these stay the latest ones.
+  const ordered = order.value === "oldest" ? [...turns].reverse() : turns;
+  renderTurns(ordered);
+  setListed(ordered, matching, configurations);
   element("history-filters").hidden = !devices.length && !isFiltered();
   const parts = [plural(matching, "turn")];
   if (matching > turns.length) parts.push(`the latest ${turns.length} are shown`);
@@ -329,7 +341,7 @@ function reload() {
   refresh();
 }
 
-for (const control of [period, from, to, ...Object.values(choices)]) {
+for (const control of [period, from, to, order, ...Object.values(choices)]) {
   control.addEventListener("change", () => {
     element("history-custom").hidden = period.value !== "custom";
     reload();

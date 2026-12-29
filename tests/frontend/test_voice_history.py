@@ -1,5 +1,8 @@
 """Stored voice turns on the activity page, with a real backend, store and files."""
 
+import csv
+import io
+import json
 from collections.abc import AsyncGenerator, Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -16,6 +19,7 @@ from test_voice_trace import WORDS, record
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import BackendConfig, Settings
+from hic_svnt_nexus.core.events import DeviceControlEvent
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.observability import diagnostics as module
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
@@ -282,3 +286,133 @@ async def test_narrow_screen(view: HistoryPage) -> None:
     await view.turns.first.locator("summary").click()
     await expect(view.turns.first).to_contain_text(WORDS)
     assert await view.page.evaluate("document.documentElement.scrollWidth") <= 360
+
+
+async def test_turns_are_sorted_in_both_directions(view: HistoryPage) -> None:
+    await view.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    view.runtime.diagnostics.configure(ON)
+    await view.add(record(1), record(2))
+    await view.refresh()
+
+    async def expect_order(*numbers: int) -> None:
+        for place, number in enumerate(numbers):
+            turn = view.turns.nth(place)
+            await expect(turn).to_have_attribute("data-turn", str(number) * 32, timeout=8000)
+
+    await expect_order(2, 1)
+    await view.turns.last.locator("summary").click()
+    await expect(view.turns.last).to_contain_text(WORDS)
+    await view.page.get_by_label("Order of voice turns").select_option("oldest")
+    await expect_order(1, 2)
+    # An open turn stays open, and a new one goes to its place.
+    await expect(view.turns.first).to_contain_text(WORDS)
+    await view.add(record(3))
+    await expect_order(1, 2, 3)
+    name = "Copy the listed turns as CSV, without what was said"
+    table = await copied(view, name, "Copied 3 turns as CSV")
+    assert [row["turn_id"][0] for row in csv.DictReader(io.StringIO(table))] == ["1", "2", "3"]
+
+
+async def copied(view: HistoryPage, name: str, feedback: str) -> str:
+    """Press the button with this name, and return what is in the clipboard then."""
+    await view.page.get_by_role("button", name=name, exact=True).click()
+    await expect(
+        view.page.locator(".voice-export [role=status]").get_by_text(feedback)
+    ).to_be_visible()
+    return await view.page.evaluate("navigator.clipboard.readText()")
+
+
+async def test_one_turn_is_copied_as_text_json_and_csv(view: HistoryPage) -> None:
+    await view.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    view.runtime.diagnostics.configure(ON)
+    view.runtime.diagnostics.add_event(DeviceControlEvent("test", "played"))
+    stages = (StageRecord("run", 1, 0.1), StageRecord("tts", 1.1, 0.25, "failed"))
+    failure: dict[str, Any] = {"failed_stage": "tts", "failure": "timeout", "stages": stages}
+    texts: tuple[TextName, ...] = ("transcript", "detected_language", "submitted", "reply")
+    turn = record(1, settings=SLOW, wake_word='=1+"a",b', **({"outcome": "failed"} | failure))
+    await view.add(turn, texts=texts)
+    await view.refresh()
+    await view.turns.first.locator("summary").click()
+    await expect(view.turns.first).to_contain_text("Text and JSON contain what was said")
+
+    text = await copied(view, "Copy as text, with what was said", "Copied as text")
+    for part in (
+        "This text contains what was said and answered.",
+        f"Submitted: “{WORDS} (submitted)”",
+        f"Reply: “{WORDS} (reply)”",
+        "Reason: Speech synthesis: the service took too long (timeout)",
+        "+1.10 s  Speech synthesis: failed, 250 ms",
+        "Playback: not reached",
+        "Device sent “played”",
+        "End of request after: 0.8",
+        "speech seconds: 1.6",
+    ):
+        assert part in text
+
+    whole = json.loads(await copied(view, "Copy as JSON, with what was said", "Copied as JSON"))
+    assert whole.pop("contains_conversation_text") is True
+    url = f"/api/voice/turns/{turn.turn_id}"
+    assert whole == await view.page.evaluate("async (url) => (await fetch(url)).json()", url)
+    assert whole["turn"]["recorded_at"]
+
+    name = "Copy measurements as CSV, without what was said"
+    table = await copied(view, name, "Copied as CSV")
+    assert WORDS not in table
+    [row] = csv.DictReader(io.StringIO(table))
+    assert (row["failure"], row["speech_seconds"], row["run_id"]) == ("timeout", "1.6", "b" * 32)
+    assert (row["tts_stage_outcome"], row["tts_stage_seconds"]) == ("failed", "0.25")
+    assert (row["playback_stage_outcome"], row["playback_stage_seconds"]) == ("not_reached", "")
+    assert (row["setting_end_silence"], row["setting_languages"]) == ("0.8", "en")
+    # Quoted, and no formula for a spreadsheet.
+    assert row["wake_word"] == '\'=1+"a",b'
+    # The feedback is brief.
+    await expect(view.page.get_by_text("Copied as CSV")).to_have_count(0)
+
+
+async def test_filtered_turns_are_copied_without_what_was_said(view: HistoryPage) -> None:
+    await view.page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    group = view.page.get_by_role("group", name="Copy the listed turns")
+    await expect(group).to_have_count(0)
+    view.runtime.diagnostics.configure(ON)
+    other = {**FAST, "only_here": 7}
+    await view.add(
+        record(1, settings=SLOW), record(2, settings=other), record(3, settings=SLOW, **REJECTED)
+    )
+    await view.refresh()
+    await expect(group).to_contain_text("without what was said")
+    name = "Copy the listed turns as {}, without what was said"
+    table = await copied(view, name.format("CSV"), "Copied 3 turns as CSV")
+    rows = list(csv.DictReader(io.StringIO(table)))
+    assert [row["turn_id"][0] for row in rows] == ["3", "2", "1"]
+    assert [row["setting_only_here"] for row in rows] == ["", "7", ""]
+
+    await view.page.locator("#history-outcome").select_option("played")
+    await expect(view.turns).to_have_count(2)
+    lines = await copied(view, name.format("JSONL"), "Copied 2 turns as JSONL")
+    found = [json.loads(line) for line in lines.splitlines()]
+    assert [turn["record"]["turn_id"][0] for turn in found] == ["2", "1"]
+    assert found[0]["values"]["only_here"] == 7
+    assert not any(turn["contains_conversation_text"] for turn in found)
+    assert WORDS not in lines + table
+
+
+async def test_a_refused_copy_is_told_and_nothing_is_copied_without_a_click(
+    view: HistoryPage,
+) -> None:
+    await view.page.evaluate(
+        """() => {
+          window.copies = 0;
+          navigator.clipboard.writeText = async () => { window.copies += 1; throw new Error(); };
+        }"""
+    )
+    view.runtime.diagnostics.configure(ON)
+    await view.add(record(1))
+    await view.refresh()
+    await view.turns.first.locator("summary").click()
+    button = view.page.get_by_role("button", name="Copy as text, with what was said")
+    await button.focus()
+    assert await view.page.evaluate("window.copies") == 0
+    await button.press("Enter")
+    await expect(view.turns.first).to_contain_text("Not copied")
+    tooltip = await button.evaluate("e => getComputedStyle(e, '::after').content")
+    assert "with what was said" in tooltip
