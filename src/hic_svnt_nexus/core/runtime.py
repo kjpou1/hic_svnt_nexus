@@ -81,7 +81,7 @@ class NexusRuntime:
         self.speech_to_text: SpeechToText | None = None
         self.text_to_speech: TextToSpeech | None = None
         profile = _check_inference(settings) if settings.inference.enabled else None
-        voice = check_voice(settings)
+        voices = check_voice(settings)
         # The only settings that may change later. Replaced as a whole; see ``VoiceTuning``.
         self.tuning = create_tuning(settings)
         if profile is not None or settings.voice.stt or settings.voice.tts:
@@ -90,7 +90,7 @@ class NexusRuntime:
             if profile is not None:
                 provider = _create_provider(self._inference_client, profile)
             self.speech_to_text, self.text_to_speech = create_speech_services(
-                self._inference_client, settings, voice
+                self._inference_client, settings, voices
             )
         self.settings = settings
         self.events = EventBus()

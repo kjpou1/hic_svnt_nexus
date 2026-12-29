@@ -93,7 +93,10 @@ class VoiceTurnRecord:
     recording_seconds: float | None = None
     # Of all frames, those that the detector took for speech; from 0 to 1.
     speech_share: float | None = None
+    # What the synthesis was asked for, whatever the language of the request.
     reply_language: str | None = None
+    # The name of the reference, if the reply was sent to be synthesized.
+    reply_voice: str | None = None
     reply_seconds: float | None = None
     reply_characters: int | None = None
     playback: Playback = "none"

@@ -88,6 +88,13 @@ enabled = false
 # reference_text = "assets/en-donkey.txt"   # the exact words of the recording
 # seed = 7                      # 1 to 1000; the same text then always sounds the same
 
+# Optional: another voice for answers in one language. Repeat the section for each. All other
+# languages use the voice of [voice.tts]. You have to create these recordings yourself, see
+# "Speech services" in README.
+# [voice.tts.language_voices.it]
+# reference_audio = "assets/voice-references/it-IT-alice.wav"
+# reference_text = "assets/voice-references/it-IT-alice.txt"
+
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
 # Nexus itself use a loopback address.

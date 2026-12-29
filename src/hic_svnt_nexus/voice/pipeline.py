@@ -133,6 +133,7 @@ class _Turn:
         self.reply_seconds: float | None = None
         self.reply_characters: int | None = None
         self.reply_language: str | None = None
+        self.reply_voice: str | None = None
         self.skill: str | None = None
         self.provider: str | None = None
         self.model: str | None = None
@@ -236,6 +237,7 @@ class _Turn:
             ),
             speech_share=heard.speech_share if heard else None,
             reply_language=self.reply_language,
+            reply_voice=self.reply_voice,
             reply_seconds=seconds,
             reply_characters=characters,
             playback=self.playback,
@@ -517,6 +519,7 @@ class VoicePipeline:
                 if no_answer is not None:
                     turn.mark("failed" if isinstance(result, RunFailed) else "rejected")
                 with turn.stage("tts"):
+                    turn.reply_voice = self._tts.voice_for(language)
                     speech = await collect_speech(self._tts, text, language)
         except TimeoutError as err:
             if limit.expired():

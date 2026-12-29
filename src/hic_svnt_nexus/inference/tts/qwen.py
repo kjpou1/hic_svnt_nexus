@@ -31,6 +31,8 @@ class ReferenceVoice:
 
     audio: bytes = field(repr=False)
     text: str = field(repr=False)
+    # For diagnostics.
+    name: str = "unnamed"
 
     def __post_init__(self) -> None:
         if not 0 < len(self.audio) <= MAX_REFERENCE_AUDIO_BYTES:
@@ -41,8 +43,19 @@ class ReferenceVoice:
             )
 
 
+@dataclass(frozen=True, slots=True)
+class Voices:
+    """The voice for each language, and the one for all others."""
+
+    default: ReferenceVoice
+    by_language: Mapping[str, ReferenceVoice] = field(default_factory=dict[str, ReferenceVoice])
+
+    def get(self, language: str) -> ReferenceVoice:
+        return self.by_language.get(language, self.default)
+
+
 class QwenSynthesizer:
-    """A ``TextToSpeech`` with one voice.
+    """A ``TextToSpeech`` that chooses its voice by the language of the reply.
 
     With ``seed``, the same text gives the same audio. See ``SpeechService`` about
     ``client`` and ``timeout``.
@@ -53,16 +66,17 @@ class QwenSynthesizer:
         client: httpx.AsyncClient,
         base_url: str,
         timeout: float,
-        voice: ReferenceVoice,
+        voices: Voices,
         seed: int | None = None,
     ) -> None:
         self._service = SpeechService(client, f"{base_url.rstrip('/')}/stream", timeout)
-        self._settings: dict[str, object] = {
-            "audio_base64": base64.b64encode(voice.audio).decode("ascii"),
-            # Its presence selects the way of cloning that was measured.
-            "reference_text": voice.text,
-            "streaming_interval": _STREAMING_INTERVAL,
+        self._voices = voices
+        # Encoded once, by the identity of a voice.
+        self._references = {
+            id(voice): base64.b64encode(voice.audio).decode("ascii")
+            for voice in (voices.default, *voices.by_language.values())
         }
+        self._settings: dict[str, object] = {"streaming_interval": _STREAMING_INTERVAL}
         if seed is not None:
             if not 1 <= seed <= 1000:  # Others are refused by the service.
                 raise ValueError("seed must be 1 to 1000")
@@ -72,12 +86,23 @@ class QwenSynthesizer:
     def audio_format(self) -> AudioFormat:
         return _FORMAT
 
+    def voice_for(self, language: str) -> str:
+        return self._voices.get(language).name
+
     async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         """Yield the reply as it arrives; see ``TextToSpeech``."""
         check_reply(text, language)
+        voice = self._voices.get(language)
 
         def prepare() -> Mapping[str, object]:
-            return {"json": self._settings | {"text": text, "language": language}}
+            content: dict[str, object] = {
+                "text": text,
+                "language": language,
+                "audio_base64": self._references[id(voice)],
+                # Its presence selects the way of cloning that was measured.
+                "reference_text": voice.text,
+            }
+            return {"json": self._settings | content}
 
         rest = b""
         async with aclosing(self._service.exchange(prepare, _HEADERS)) as chunks:

@@ -53,6 +53,9 @@ class ScriptedSpeech:
     def audio_format(self) -> AudioFormat:
         return AudioFormat(rate=24_000, width=2, channels=1)
 
+    def voice_for(self, language: str) -> str:
+        return f"voice-{language}"
+
     async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         self.requested.append((text, language))
         self.active += 1

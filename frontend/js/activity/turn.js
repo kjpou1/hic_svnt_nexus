@@ -160,6 +160,7 @@ function describeStage(name, { record, texts }) {
     return [
       texts.reply === undefined ? "" : `Reply: ${quoted(texts.reply)}`,
       record.reply_language ? `In ${languageName(record.reply_language)}` : "",
+      record.reply_voice ? `Voice: ${record.reply_voice}` : "",
       record.reply_seconds === null ? "" : `${duration(record.reply_seconds)} of audio`,
     ];
   }

@@ -18,7 +18,7 @@ import speech_samples
 from fixtures.inference import Pause
 from fixtures.satellite import eventually
 from fixtures.server import serving
-from fixtures.speech import TTS_HEADERS, VOICE, answer, floats
+from fixtures.speech import TTS_HEADERS, VOICES, answer, floats
 from fixtures.speech_lab import TONE, ScriptedSpeech, write_sample
 from fixtures.speech_server import SpeechServer, chunk, head, speech_serving
 from httpx import AsyncClient
@@ -356,7 +356,7 @@ async def nexus_with_services(
         running_nexus(send_timeout=send_timeout) as (client, runtime),
     ):
         runtime.speech_to_text = WhisperTranscriber(http, server.url, 10)
-        runtime.text_to_speech = QwenSynthesizer(http, server.url, 10, VOICE)
+        runtime.text_to_speech = QwenSynthesizer(http, server.url, 10, VOICES)
         yield client, runtime
 
 

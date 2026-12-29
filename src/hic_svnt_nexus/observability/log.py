@@ -51,6 +51,8 @@ def log_voice_turn(record: VoiceTurnRecord) -> None:
         "only_lead_in": record.only_lead_in or None,
         "speech_s": record.speech_seconds,
         **{f"{stage.name}_s": stage.seconds for stage in record.stages},
+        "reply_language": record.reply_language,
+        "reply_voice": record.reply_voice,
         "reply_characters": record.reply_characters,
         "reply_s": record.reply_seconds,
         "response_s": record.response_seconds,

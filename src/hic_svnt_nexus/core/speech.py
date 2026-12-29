@@ -6,13 +6,19 @@ from pathlib import Path
 import httpx
 
 from hic_svnt_nexus.core.audio import SPEECH_FORMAT
-from hic_svnt_nexus.core.config import Settings, TextToSpeechConfig, is_loopback
+from hic_svnt_nexus.core.config import (
+    ReferenceVoiceConfig,
+    Settings,
+    TextToSpeechConfig,
+    is_loopback,
+)
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import (
     MAX_REFERENCE_AUDIO_BYTES,
     MAX_REFERENCE_TEXT_CHARACTERS,
     QwenSynthesizer,
     ReferenceVoice,
+    Voices,
 )
 from hic_svnt_nexus.voice.endpointing import ListeningLimits
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
@@ -25,17 +31,17 @@ class VoiceActivationError(RuntimeError):
 
 
 def create_speech_services(
-    client: httpx.AsyncClient, settings: Settings, voice: ReferenceVoice | None
+    client: httpx.AsyncClient, settings: Settings, voices: Voices | None
 ) -> tuple[SpeechToText | None, TextToSpeech | None]:
-    """Create the adapters of the configured services. ``voice`` is from ``check_voice``."""
+    """Create the adapters of the configured services. ``voices`` are from ``check_voice``."""
     stt, tts = settings.voice.stt, settings.voice.tts
     recognizer: SpeechToText | None = None
     synthesizer: TextToSpeech | None = None
     try:
         if stt is not None:
             recognizer = WhisperTranscriber(client, str(stt.base_url), stt.timeout)
-        if tts is not None and voice is not None:
-            synthesizer = QwenSynthesizer(client, str(tts.base_url), tts.timeout, voice, tts.seed)
+        if tts is not None and voices is not None:
+            synthesizer = QwenSynthesizer(client, str(tts.base_url), tts.timeout, voices, tts.seed)
     except ValueError as err:
         # The adapters' messages are fixed texts.
         raise VoiceActivationError(str(err)) from err
@@ -107,10 +113,10 @@ def _unusable_detector(name: str) -> VoiceActivationError:
     )
 
 
-def check_voice(settings: Settings) -> ReferenceVoice | None:
+def check_voice(settings: Settings) -> Voices | None:
     """Check that the configured speech services may be used, without contacting them.
 
-    Returns the voice if there is synthesis. As for inference, everything stays on this
+    Returns the voices if there is synthesis. As for inference, everything stays on this
     computer for now. That says nothing about who else can reach the services.
     """
     if settings.voice.enabled:
@@ -137,21 +143,36 @@ def check_voice(settings: Settings) -> ReferenceVoice | None:
                 "for now, speech is refused while Nexus is reachable from the network; "
                 f"listen on loopback, without --lan, or remove [{name}]"
             )
-    return None if settings.voice.tts is None else _read_voice(settings.voice.tts)
+    return None if settings.voice.tts is None else _read_voices(settings.voice.tts)
 
 
-def _read_voice(config: TextToSpeechConfig) -> ReferenceVoice:
-    audio = _read_file(config.reference_audio, MAX_REFERENCE_AUDIO_BYTES, "reference_audio")
+def _read_voices(config: TextToSpeechConfig) -> Voices:
+    return Voices(
+        _read_voice(config, "voice.tts"),
+        {
+            language: _read_voice(voice, f"voice.tts.language_voices.{language}")
+            for language, voice in config.language_voices.items()
+        },
+    )
+
+
+def _read_voice(config: TextToSpeechConfig | ReferenceVoiceConfig, section: str) -> ReferenceVoice:
+    """Read one voice. Errors name ``section``, and neither path nor content."""
+    audio = _read_file(
+        config.reference_audio, MAX_REFERENCE_AUDIO_BYTES, f"{section}.reference_audio"
+    )
     # A character has at most four bytes.
-    text = _read_file(config.reference_text, 4 * MAX_REFERENCE_TEXT_CHARACTERS, "reference_text")
-    problem = "voice.tts.reference_text must be UTF-8 text"
+    text = _read_file(
+        config.reference_text, 4 * MAX_REFERENCE_TEXT_CHARACTERS, f"{section}.reference_text"
+    )
+    problem = f"{section}.reference_text must be UTF-8 text"
     try:
-        return ReferenceVoice(audio, text.decode("utf-8").strip())
+        return ReferenceVoice(audio, text.decode("utf-8").strip(), config.reference_audio.stem)
     except UnicodeDecodeError:
         pass  # Raised below, without the original error, which holds the text.
     except ValueError as err:
         # A fixed text that names the setting.
-        problem = f"voice.tts.{err}"
+        problem = f"{section}.{err}"
     raise VoiceActivationError(problem)
 
 
@@ -169,4 +190,4 @@ def _read_file(path: Path, max_bytes: int, setting: str) -> bytes:
         if len(content) <= max_bytes:
             return content
         reason = f"more than {max_bytes} bytes"
-    raise VoiceActivationError(f"voice.tts.{setting} cannot be used: {reason}")
+    raise VoiceActivationError(f"{setting} cannot be used: {reason}")

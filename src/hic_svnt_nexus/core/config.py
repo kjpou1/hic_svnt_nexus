@@ -295,14 +295,25 @@ class SpeechToTextConfig(_ConfigModel):
     timeout: SpeechTimeout = 10.0
 
 
+class ReferenceVoiceConfig(_ConfigModel):
+    """A recording of a voice, and a text file with its exact words. Read at startup."""
+
+    reference_audio: Path
+    reference_text: Path
+
+
 class TextToSpeechConfig(_ConfigModel):
-    """The Qwen3-TTS service, and the voice to speak with."""
+    """The Qwen3-TTS service, and the voices to speak with."""
 
     base_url: Annotated[HttpUrl, AfterValidator(_check_plain_url)]
     timeout: SpeechTimeout = 20.0
-    # A recording of the voice, and a text file with its exact words. Read at startup.
+    # The voice of all languages that have none of their own below.
     reference_audio: Path
     reference_text: Path
+    # By the language of the answer, such as "it", which may differ from that of the question.
+    language_voices: dict[
+        Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}$")], ReferenceVoiceConfig
+    ] = Field(default_factory=dict[str, ReferenceVoiceConfig])
     # The same text then gives the same audio. The service accepts no other numbers.
     seed: Annotated[int, Field(ge=1, le=1000)] | None = None
 

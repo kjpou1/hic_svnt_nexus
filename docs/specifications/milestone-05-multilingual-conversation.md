@@ -15,9 +15,9 @@ Nexus sounds natural in each language it speaks, and further languages and voice
 |---|---|---|---|
 | 1 | Reference voices from macOS | `scripts/macos_voice_reference.py` | Implemented, awaits review |
 | 2 | Experiments with reference voices for Qwen3-TTS | [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md): assessments by Kenneth and Irene | Audio generated; the listening is open |
-| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md), awaits physical acceptance |
+| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md); physical acceptance is open, with a voice for each language |
 | 4 | Validated voices and spoken languages in the configuration | Specification, then code | Planned; needs 2 |
-| 5 | A default voice for each language | The same | Planned; needs 2 |
+| 5 | A default voice for each language | [Section 7](#7-step-5-a-voice-for-each-language) | Smallest version implemented, for the physical acceptance of step 3; which voices are good is open |
 | 6 | Policies of language and voice for skills | Specification | Planned; needs 4 and 5 |
 | 7 | Adding a spoken language | A documented procedure, tried with one more language | Planned; needs 4 |
 | 8 | Multilingual evaluation, and the postponed physical validation | Evaluation set; trials of [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) | Planned |
@@ -71,3 +71,31 @@ A tool for the developer. Nexus itself never uses it, and it changes nothing tha
 | Default sentences for the ten languages of Qwen3-TTS | They translate the words of the accepted voice. All other languages work with `--text` |
 
 **Accepted when** Kenneth has reviewed it, has heard `preview` once, and Kenneth and Irene could assess the voices made with it.
+
+## 7. Step 5: a voice for each language
+
+Brought forward by Kenneth on 2026-12-29: the English voice is hard to understand in Italian and Spanish ([EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md)), so times and dates could not be judged fairly with it.
+
+```toml
+[voice.tts]                      # the voice for all languages without one of their own
+reference_audio = "assets/en-donkey.wav"
+reference_text = "assets/en-donkey.txt"
+
+[voice.tts.language_voices.it]   # one section for each language
+reference_audio = "assets/voice-references/it-IT-fabiola.wav"
+reference_text = "assets/voice-references/it-IT-fabiola.txt"
+```
+
+| | |
+|---|---|
+| **What selects** | The language of the **answer**. If Whisper takes a short Italian question for Spanish, and the skill answers in Italian, the Italian voice speaks |
+| **Where** | `QwenSynthesizer`, which gets the language with each reply already. The harness and the skills know nothing about it, and the voice pipeline names no language |
+| **Service** | One, as before. The reference is part of each request |
+| **Another language** | Another section. No code |
+| **Files** | Read and checked at startup. Nexus refuses to start with one that is missing, and names the setting but not the path |
+| **Diagnostics** | `reply_language` and `reply_voice` in the record of the turn, in the log and on the Activity page. The name is that of the audio file. The adapter that selects the voice reports it |
+| **Settings page** | Shows the names only. *Speaking voice* there is the one for all other languages |
+
+**Measured** with the real service: changing the voice between answers costs no time. Each of the three needed 0.6 to 0.8 s for a short answer, whatever was spoken before.
+
+**Not included:** choosing voices on the Settings page, several voices for one language, random choice, a catalogue of voices, and a voice chosen by a skill or a user.

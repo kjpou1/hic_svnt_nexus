@@ -442,6 +442,8 @@ async def test_phrase_decides_the_language_of_a_skill() -> None:
     assert text.startswith("Oggi è ")
     assert language == "it"
     assert voice.last.language == "es"
+    # The voice follows the answer, and not what was detected.
+    assert (voice.last.reply_language, voice.last.reply_voice) == ("it", "voice-it")
 
 
 @pytest.mark.parametrize("language", ["en", "it", "es"])

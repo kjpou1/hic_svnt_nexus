@@ -1,5 +1,6 @@
 """What each speech adapter sends, and which answers it accepts."""
 
+import base64
 import io
 import json
 import math
@@ -17,6 +18,7 @@ from fixtures.speech import (
     TTS,
     TTS_HEADERS,
     VOICE,
+    VOICES,
     SpeechHttp,
     answer,
     floats,
@@ -28,6 +30,7 @@ from hic_svnt_nexus.inference.tts.qwen import (
     MAX_REFERENCE_TEXT_CHARACTERS,
     QwenSynthesizer,
     ReferenceVoice,
+    Voices,
 )
 from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText, TextToSpeech, Transcript
 
@@ -191,9 +194,31 @@ async def test_request_for_a_reply() -> None:
     }
 
 
+async def test_language_of_the_reply_selects_the_voice() -> None:
+    """No language is special, and one without a voice of its own gets the default."""
+    service = SpeechHttp(TTS)
+    voices = Voices(
+        ReferenceVoice(b"default", "Default words.", "one"),
+        {"pt": ReferenceVoice(b"portuguese", "Palavras.", "two")},
+    )
+    tts = QwenSynthesizer(service.client, "http://localhost:1", 5, voices)
+    for language in ("pt", "it", "pt"):
+        assert [piece async for piece in tts.synthesize(REPLY, language)]
+    sent = [json.loads(request.content) for request in service.requests]
+    assert [
+        (content["language"], base64.b64decode(content["audio_base64"]), content["reference_text"])
+        for content in sent
+    ] == [
+        ("pt", b"portuguese", "Palavras."),
+        ("it", b"default", "Default words."),
+        ("pt", b"portuguese", "Palavras."),
+    ]
+    assert [tts.voice_for(language) for language in ("pt", "it")] == ["two", "one"]
+
+
 async def test_seed_is_sent_if_there_is_one() -> None:
     service = SpeechHttp(TTS)
-    tts = QwenSynthesizer(service.client, "http://localhost:1/", 5, VOICE, seed=1)
+    tts = QwenSynthesizer(service.client, "http://localhost:1/", 5, VOICES, seed=1)
     assert [piece async for piece in tts.synthesize(REPLY, "en")]
     assert json.loads(service.requests[0].content)["seed"] == 1
     assert str(service.requests[0].url) == "http://localhost:1/stream"
@@ -202,7 +227,7 @@ async def test_seed_is_sent_if_there_is_one() -> None:
 @pytest.mark.parametrize("seed", [0, -1, 1001])
 def test_seed_that_the_service_would_refuse(seed: int) -> None:
     with pytest.raises(ValueError, match="seed"):
-        QwenSynthesizer(httpx.AsyncClient(), "http://localhost:1", 5, VOICE, seed)
+        QwenSynthesizer(httpx.AsyncClient(), "http://localhost:1", 5, VOICES, seed)
 
 
 async def test_samples_are_converted_and_limited() -> None:

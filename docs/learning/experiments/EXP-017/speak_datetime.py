@@ -28,7 +28,7 @@ from speech_privacy_check import to_recording
 from hic_svnt_nexus.core.config import DEFAULT_CONFIG_FILE, DEFAULT_ENV_FILE, load_settings
 from hic_svnt_nexus.core.speech import check_voice, create_speech_services
 from hic_svnt_nexus.inference.client import create_inference_client
-from hic_svnt_nexus.inference.tts.qwen import ReferenceVoice
+from hic_svnt_nexus.inference.tts.qwen import ReferenceVoice, Voices
 from hic_svnt_nexus.skills.datetime.spoken import spoken
 from hic_svnt_nexus.skills.datetime.spoken.convention import Convention
 from hic_svnt_nexus.skills.datetime.written import WRITTEN
@@ -51,12 +51,12 @@ ANSWERS = [
 
 async def speak(config: Path, output: Path, languages: list[str], reference: Path | None) -> bool:
     settings = load_settings(config, DEFAULT_ENV_FILE)
-    voice, passed, rows = check_voice(settings), True, []
+    voices, passed, rows = check_voice(settings), True, []
     if reference is not None:
         words = reference.with_suffix(".txt").read_text(encoding="utf-8").strip()
-        voice = ReferenceVoice(reference.read_bytes(), words)  # noqa: ASYNC240
+        voices = Voices(ReferenceVoice(reference.read_bytes(), words, reference.stem))  # noqa: ASYNC240
     async with create_inference_client() as client:
-        recognition, synthesis = create_speech_services(client, settings, voice)
+        recognition, synthesis = create_speech_services(client, settings, voices)
         if recognition is None or synthesis is None:
             raise ValueError("[voice.stt] and [voice.tts] are both needed")
         output.mkdir(parents=True)  # noqa: ASYNC240  Nothing else runs here.
@@ -65,7 +65,7 @@ async def speak(config: Path, output: Path, languages: list[str], reference: Pat
                 for name, wording, query, moment in ANSWERS:
                     text = wording.answer(query, language, datetime.fromisoformat(moment))
                     file = f"{language}-{name}.wav"
-                    result = {"file": file, "text": text}
+                    result = {"file": file, "text": text, "voice": synthesis.voice_for(language)}
                     try:
                         speech = await collect_speech(synthesis, text, language)
                         write_wav(speech, output / file)

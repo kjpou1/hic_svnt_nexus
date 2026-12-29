@@ -537,3 +537,17 @@ def test_problems_name_settings_and_no_values(files: Files) -> None:
         SettingsSource(files.config).load()
     assert caught.value.problems == ((END, "float_parsing"),)
     assert SECRET not in json.dumps(caught.value.problems)
+
+
+async def test_voices_by_language_are_shown_without_their_folder_and_kept(files: Files) -> None:
+    section = (
+        "\n[voice.tts.language_voices.it]\n"
+        'reference_audio = "assets/one.wav"\nreference_text = "assets/one.txt"\n'
+    )
+    files.config.write_text(files.config.read_text() + section)
+    administration = files.start()
+    state = await administration.state()
+    shown = find(state, "voice.tts.language_voices.it.reference_voice")
+    assert (shown.active, shown.editable) == ("one", False)
+    await administration.change(state.file or "", {"voice.tts.seed": 9}, reload=False)
+    assert section in files.config.read_text()

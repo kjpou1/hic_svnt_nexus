@@ -160,24 +160,28 @@ A user who chooses the language of the response, whatever the language of the qu
 
 ## 8. Physical acceptance
 
-For Kenneth and Irene, about 10 minutes. **Not done yet.**
+For Kenneth and Irene, about 10 minutes. **Not done yet.** It needs a [voice for each language](milestone-05-multilingual-conversation.md#7-step-5-a-voice-for-each-language), which the local configuration of this worktree has.
 
 1. Stop the running Nexus with Ctrl+C, because only one may use the Donkey.
 2. Start this version in the folder of the worktree: `uv run nexus serve`
-3. After the wake word, ask each question once. The time is said as in [section 3](#3-wording).
+3. After the wake word, ask each question. The words are those of [section 3](#3-wording).
 
-| Ask | Expect |
-|---|---|
-| What time is it? | Words, and no digits read one by one |
-| Che ore sono? | "Sono le …" or "È l'una …" |
-| ¿Qué hora es? | "Son las …" or "Es la una …" |
-| What's the date today? Che data è oggi? ¿Qué fecha es hoy? | Weekday, day and month, without the year |
-| In the browser: What time is it? | Digits, as before |
+| Ask | Voice | Expect |
+|---|---|---|
+| What time is it? | `en-donkey` | "It's …", in words |
+| What's the date today? | `en-donkey` | Weekday, day and month, without the year |
+| Che ore sono? | `it-IT-fabiola` | "Sono le …", "È l'una …" |
+| Che data è oggi? | `it-IT-fabiola` | "Oggi è …" |
+| ¿Qué hora es? | `es-ES-monica` | "Son las …", "Es la una …" |
+| ¿Qué fecha es hoy? | `es-ES-monica` | "Hoy es …" |
+| Something for the model, in Italian and in Spanish | The same as above | The voice of that language |
+| In the browser: What time is it? | None | Digits, as before |
 
-4. Ask once shortly before a full hour, at 35, 40, 45, 50 or 55 minutes, to hear *to*, *meno* and *menos*.
-5. Listen to the variants in `assets/voice-experiments/datetime-1`, files `*-1435-a`, `-b` and `-c`, and answer the questions of [section 4](#4-questions-for-kenneth-and-irene).
-6. Stop this Nexus, and start the usual one again.
+4. Ask once at 35, 40, 45, 50 or 55 minutes, to hear *to*, *meno* and *menos*.
+5. The Activity page shows for each turn which language and voice were used.
+6. For the open choices, compare `assets/voice-experiments/datetime-2-by-language`, files `*-1435-a`, `-b` and `-c`, and answer [section 4](#4-questions-for-kenneth-and-irene).
+7. Stop this Nexus, and start the usual one again.
 
-Judge **wording** and **voice** separately: is it what one says, and is it clearly spoken?
+Judge **wording** and **voice** separately: is it what one says, and is it clearly spoken? For another voice, change the two paths in `config/nexus.toml` and restart.
 
 **Not included:** Portuguese and French, other countries, relative dates such as "tomorrow", durations, other timezones, the tool, and settings in the frontend.

@@ -44,9 +44,9 @@ async def speech_services(
     settings: Settings,
 ) -> AsyncGenerator[tuple[SpeechToText | None, TextToSpeech | None]]:
     """Provide the configured speech services, with the checks of Nexus itself."""
-    voice = check_voice(settings)
+    voices = check_voice(settings)
     async with create_inference_client() as client:
-        yield create_speech_services(client, settings, voice)
+        yield create_speech_services(client, settings, voices)
 
 
 async def run(experiment: Experiment, repeat: int = 1) -> bool:

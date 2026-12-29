@@ -42,7 +42,7 @@ from hic_svnt_nexus.core.speech import (
     create_speech_services,
 )
 from hic_svnt_nexus.inference.client import create_inference_client
-from hic_svnt_nexus.inference.tts.qwen import ReferenceVoice
+from hic_svnt_nexus.inference.tts.qwen import ReferenceVoice, Voices
 from hic_svnt_nexus.lab.speech import SENTENCES
 from hic_svnt_nexus.voice.speech import SpeechError, collect_speech
 
@@ -103,10 +103,10 @@ def describe(path: Path, voice: ReferenceVoice) -> dict[str, Any]:
 
 async def compare(language: str, paths: list[Path], config: Path, output: Path) -> bool:
     settings = load_settings(config, DEFAULT_ENV_FILE)
-    control, tts = check_voice(settings), settings.voice.tts
-    if control is None or tts is None:
+    configured, tts = check_voice(settings), settings.voice.tts
+    if configured is None or tts is None:
         raise VoiceActivationError("[voice.tts] is not configured")
-    voices = {tts.reference_audio: control}
+    voices = {tts.reference_audio: configured.default}
     for path in paths:
         text = path.with_suffix(".txt").read_text(encoding="utf-8").strip()
         voices[path] = ReferenceVoice(path.read_bytes(), text)
@@ -136,7 +136,7 @@ async def compare(language: str, paths: list[Path], config: Path, output: Path) 
             )
             for number, (path, voice) in enumerate(voices.items()):
                 record("reference", control=number == 0, **describe(path, voice))
-                synthesizer = create_speech_services(client, settings, voice)[1]
+                synthesizer = create_speech_services(client, settings, Voices(voice))[1]
                 assert synthesizer is not None  # [voice.tts] is there.
                 for name, text in {"warm-up": WARM_UP[language], **TEXTS[language]}.items():
                     values: dict[str, object] = {"reference": path.stem, "sentence": name}

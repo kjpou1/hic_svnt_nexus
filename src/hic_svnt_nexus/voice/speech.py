@@ -114,6 +114,10 @@ class TextToSpeech(Protocol):
         """The format of all pieces, which is 16 bits wide."""
         ...
 
+    def voice_for(self, language: str) -> str:
+        """The name of the voice that speaks this language, for diagnostics."""
+        ...
+
     def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         """Yield whole samples, in pieces of any size, as they arrive.
 

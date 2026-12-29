@@ -51,6 +51,8 @@ _LOGGER = logging.getLogger(__name__)
 VOICES = Path("assets")
 CUSTOM = "custom"
 _REFERENCE_VOICE = "voice.tts.reference_voice"
+# Shown by name only, and changed in the file for now.
+_LANGUAGE_VOICES = "voice.tts.language_voices."
 _REFERENCE_FILES = ("voice.tts.reference_audio", "voice.tts.reference_text")
 
 type Group = Literal[
@@ -326,13 +328,15 @@ class SettingsAdministration:
         except ConfigurationError:
             variables = {}
         for path in [*now, *(path for path in later if path not in now)]:
-            if path == _REFERENCE_FILES[1]:
+            section, _, last = path.rpartition(".")
+            if last == "reference_text":
                 continue  # Shown together with the first one.
-            files = _REFERENCE_FILES if path == _REFERENCE_FILES[0] else (path,)
+            is_voice = last == "reference_audio"
+            files = (path, f"{section}.reference_text") if is_voice else (path,)
             override = next(filter(None, (self._find_override(p, variables) for p in files)), None)
             values = in_file if in_file is not None else ({} if override else later)
             differs = any(now.get(p) != later.get(p) for p in files)
-            name = _REFERENCE_VOICE if len(files) > 1 else path
+            name = f"{section}.reference_voice" if is_voice else path
             model = EDITABLE.get(path)
             # Without its section, a setting has nothing to belong to.
             exists = path in later and pending is not None
@@ -359,6 +363,9 @@ class SettingsAdministration:
     def _show(self, name: str, values: Mapping[str, Json]) -> Json:
         if name == _REFERENCE_VOICE:
             return _name_voice(*(values.get(path) for path in _REFERENCE_FILES))
+        if name.startswith(_LANGUAGE_VOICES) and name.endswith(".reference_voice"):
+            audio = values.get(name.removesuffix("voice") + "audio")
+            return None if audio is None else Path(str(audio)).stem
         value = values.get(name)
         if value is None:
             return None

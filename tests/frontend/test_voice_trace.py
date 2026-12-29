@@ -40,6 +40,7 @@ def record(number: int, **changes: Any) -> VoiceTurnRecord:
         "recording_seconds": 2.7,
         "reply_seconds": 1.5,
         "reply_language": "en",
+        "reply_voice": "en-donkey",
         "playback": "played",
         "response_seconds": 2.26,
         "stages": (

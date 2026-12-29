@@ -33,6 +33,9 @@ class ScriptedTts:
     def audio_format(self) -> AudioFormat:
         return AudioFormat(24_000, 2, 1)
 
+    def voice_for(self, language: str) -> str:
+        return "test"
+
     async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         self.taken = True
         try:

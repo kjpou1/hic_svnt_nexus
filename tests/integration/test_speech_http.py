@@ -15,6 +15,7 @@ from fixtures.speech import (
     TRANSCRIPT,
     TTS_HEADERS,
     VOICE,
+    VOICES,
     answer,
     floats,
 )
@@ -47,7 +48,7 @@ async def adapters(
     async with create_inference_client() as client:
         yield (
             WhisperTranscriber(client, server.url, seconds),
-            QwenSynthesizer(client, server.url, seconds, VOICE),
+            QwenSynthesizer(client, server.url, seconds, VOICES),
         )
 
 

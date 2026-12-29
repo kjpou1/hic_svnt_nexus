@@ -206,6 +206,9 @@ class _Observed:
     def audio_format(self) -> AudioFormat:
         return self._tts.audio_format
 
+    def voice_for(self, language: str) -> str:
+        return self._tts.voice_for(language)
+
     async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         async with aclosing(self._tts.synthesize(text, language)) as pieces:
             async for piece in pieces:
