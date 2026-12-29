@@ -33,6 +33,8 @@ class ScriptedTts:
     def audio_format(self) -> AudioFormat:
         return AudioFormat(24_000, 2, 1)
 
+    async def prepare(self) -> None: ...
+
     def voice_for(self, language: str) -> str:
         return "test"
 

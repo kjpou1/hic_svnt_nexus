@@ -23,7 +23,7 @@ from hic_svnt_nexus.core.config import (
     load_settings,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
-from hic_svnt_nexus.core.speech import VoiceActivationError
+from hic_svnt_nexus.core.speech import VoiceActivationError, read_voice
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer
 from hic_svnt_nexus.voice.detectors.webrtc import WebRtcDetector
@@ -336,3 +336,17 @@ def test_invalid_language_of_a_voice(files: tuple[Path, Path], language: str) ->
     voice = {"reference_audio": files[0], "reference_text": files[1]}
     with pytest.raises(ValidationError):
         tts(files, language_voices={language: voice})
+
+
+# Volume
+
+
+def test_volume_is_left_to_the_service(files: tuple[Path, Path]) -> None:
+    voice = read_voice(tts(files, volume_db=-8), "voice.tts")
+    assert (voice.audio, voice.gain_db) == (b"marker audio", -8)
+
+
+@pytest.mark.parametrize("volume", [-20.1, 12.1, float("nan")])
+def test_invalid_volume(files: tuple[Path, Path], volume: float) -> None:
+    with pytest.raises(ValidationError):
+        tts(files, volume_db=volume)

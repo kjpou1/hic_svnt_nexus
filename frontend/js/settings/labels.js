@@ -13,6 +13,9 @@ export const GROUPS = [
 
 const LANGUAGES = { en: "English", it: "Italian", es: "Spanish" };
 
+const VOLUME =
+  "0 leaves the voice as it is, and 6 is clearly louder. A voice that is loud already sounds distorted if it gets much louder. Play uses this number before it is saved. The Donkey follows after a restart.";
+
 /** The label, an explanation and the unit of what can be edited, and of what needs one. */
 const SETTINGS = {
   "voice.enabled": [
@@ -64,8 +67,9 @@ const SETTINGS = {
   "voice.tts.timeout": ["Speech synthesis: time limit", "For a whole reply.", "s"],
   "voice.tts.reference_voice": [
     "Speaking voice",
-    "Recordings in the assets folder that have a text file of the same name.",
+    "Speaks all languages that have no voice of their own. Recordings in the assets folder that have a text file of the same name.",
   ],
+  "voice.tts.volume_db": ["Volume for all other languages", VOLUME, "dB"],
   "voice.tts.seed": [
     "Seed",
     "The same text then always sounds the same. Empty leaves it to chance.",
@@ -77,11 +81,23 @@ const readable = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-export const labelOf = (path) => SETTINGS[path]?.[0] ?? readable(path.split(".").at(-1));
-export const explanationOf = (path) => SETTINGS[path]?.[1] ?? "";
+/** The language and the last part, for a setting of a voice for one language. */
+export const languageVoice = (path) => path.match(/^voice\.tts\.language_voices\.([^.]+)\.([^.]+)$/)?.slice(1);
+
+function describe(path) {
+  const [language, name] = languageVoice(path) ?? [];
+  if (name === "volume_db") return [`Volume for ${languageOf(language)}`, VOLUME, "dB"];
+  if (name === "reference_voice") {
+    return [`Voice for ${languageOf(language)}`, "For now, it is changed in the configuration file."];
+  }
+  return SETTINGS[path];
+}
+
+export const labelOf = (path) => describe(path)?.[0] ?? readable(path.split(".").at(-1));
+export const explanationOf = (path) => describe(path)?.[1] ?? "";
 // The configuration gives all durations in seconds.
 const DURATION = /(timeout|delay|interval|capture_limit)$/;
-export const unitOf = (path) => SETTINGS[path]?.[2] ?? (DURATION.test(path) ? "s" : "");
+export const unitOf = (path) => describe(path)?.[2] ?? (DURATION.test(path) ? "s" : "");
 export const languageOf = (code) => LANGUAGES[code] ?? code;
 
 /** The heading of a setting within its group; "" for those that need none. */

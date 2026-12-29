@@ -86,6 +86,18 @@ export const saveSettings = (file, changes, reload) =>
 /** Activate what is saved, as far as that is possible without a restart. */
 export const reloadSettings = (file) => sendSettings("/api/settings/reload", "POST", { file });
 
+/** Speak a sentence with `voice`, and return the audio. Nothing is saved. */
+export async function previewVoice(voice) {
+  const response = await request("/api/settings/voice-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(voice),
+    // The time limit of the service is at most 60 s.
+    signal: AbortSignal.timeout(65_000),
+  });
+  return response.arrayBuffer();
+}
+
 /** Start a conversation and return its identifier. */
 export async function createConversation(signal) {
   const response = await request("/api/conversations", {

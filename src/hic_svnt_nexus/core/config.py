@@ -295,11 +295,18 @@ class SpeechToTextConfig(_ConfigModel):
     timeout: SpeechTimeout = 10.0
 
 
+# In decibels: 6 is clearly louder, and 0 leaves the voice as it is. The speech service has
+# the same limits.
+VolumeDb = Annotated[float, Field(ge=-20, le=12)]
+
+
 class ReferenceVoiceConfig(_ConfigModel):
     """A recording of a voice, and a text file with its exact words. Read at startup."""
 
     reference_audio: Path
     reference_text: Path
+    # The speech service applies it to what it has synthesized, not to the recording.
+    volume_db: VolumeDb = 0
 
 
 class TextToSpeechConfig(_ConfigModel):
@@ -310,6 +317,7 @@ class TextToSpeechConfig(_ConfigModel):
     # The voice of all languages that have none of their own below.
     reference_audio: Path
     reference_text: Path
+    volume_db: VolumeDb = 0
     # By the language of the answer, such as "it", which may differ from that of the question.
     language_voices: dict[
         Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}$")], ReferenceVoiceConfig

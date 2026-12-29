@@ -14,7 +14,9 @@ from hic_svnt_nexus.core.config import (
     ConfigurationError,
     InferenceConfig,
     InferenceProfile,
+    ReferenceVoiceConfig,
     Settings,
+    TextToSpeechConfig,
     is_loopback,
     resolve_api_key,
 )
@@ -22,6 +24,7 @@ from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.speech import (
     check_voice,
     create_speech_services,
+    create_synthesizer,
     create_tuning,
 )
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
@@ -43,7 +46,7 @@ from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import VoicePipeline
-from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
+from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText, TextToSpeech
 from hic_svnt_nexus.voice.trace import VoiceTrace
 
 _LOGGER = logging.getLogger(__name__)
@@ -150,6 +153,13 @@ class NexusRuntime:
         """When the runtime started, or ``None`` while it is stopped."""
         return self._started_at
 
+    def create_synthesizer(
+        self, settings: Settings, voice: TextToSpeechConfig | ReferenceVoiceConfig
+    ) -> TextToSpeech | None:
+        """See ``core/speech.py``. ``None`` if this runtime has started without services."""
+        client = self._inference_client
+        return None if client is None else create_synthesizer(client, settings, voice)
+
     async def start(self) -> None:
         """Start all components; does not wait for devices to connect."""
         if self._started_at is not None:
@@ -162,6 +172,8 @@ class NexusRuntime:
         self.diagnostics.start()
         self._supervisor.start("event-log", self._log_events)
         self._supervisor.start("device-history", self._keep_events)
+        if self.text_to_speech is not None:
+            self._supervisor.start("speech-capabilities", self._prepare_synthesis)
         if self._voice is not None:
             for device in self.settings.devices:
                 self._supervisor.start(f"voice:{device.id}", partial(self._voice.run, device.id))
@@ -215,6 +227,26 @@ class NexusRuntime:
             self.device_history.add_turn(record)
         finally:
             log_voice_turn(record)
+
+    async def _prepare_synthesis(self) -> None:
+        """Ask the service for its capabilities, and say early if a volume cannot work."""
+        assert self.text_to_speech is not None
+        try:
+            await self.text_to_speech.prepare()
+        except SpeechError as err:
+            if err.code == "gain_unsupported":
+                _LOGGER.error(
+                    "The speech synthesis service does not support a configured volume_db. "
+                    "Answers with that voice will fail. Update the service and restart both, "
+                    "or set volume_db to 0"
+                )
+            else:
+                _LOGGER.warning(
+                    "The capabilities of speech synthesis are unknown (%s). Nexus asks again "
+                    "before it uses a volume",
+                    err.code,
+                )
+        await asyncio.Event().wait()  # Supervised tasks do not return.
 
     async def _keep_events(self) -> None:
         with self.events.subscribe() as queue:

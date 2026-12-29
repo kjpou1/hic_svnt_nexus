@@ -4,6 +4,8 @@ The rules are those of ``core/administration.py``. Nothing here returns keys, pa
 recording and the words of a voice.
 """
 
+import io
+import wave
 from collections.abc import Awaitable
 from dataclasses import asdict
 from typing import Annotated, Any
@@ -19,8 +21,14 @@ from hic_svnt_nexus.core.administration import (
     SettingsRefusedError,
     list_voices,
 )
+from hic_svnt_nexus.core.config import VolumeDb
+from hic_svnt_nexus.voice.speech import Speech, SpeechError
 
 _MAX_BYTES = 10_000
+_GAIN_UNSUPPORTED = (
+    "The speech synthesis service does not support this volume. "
+    "Update and restart the service, or use 0."
+)
 
 # This exception to the need for a login is limited to initial development; see the
 # specification of the settings page.
@@ -37,6 +45,16 @@ class _Reload(BaseModel):
 class _Change(_Reload):
     changes: dict[str, bool | int | float | str | list[str] | None] = Field(min_length=1)
     reload: bool = False
+
+
+class _Preview(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # Without one, the voice of all languages that have none of their own.
+    language: str | None = Field(None, max_length=3)
+    volume_db: VolumeDb
+    # Instead of the saved one; only without a language.
+    reference_voice: str | None = Field(None, max_length=200)
 
 
 def _get_administration(request: Request) -> SettingsAdministration:
@@ -73,6 +91,31 @@ async def show_settings(administration: Administration, response: Response) -> d
 def show_voices(_: Administration) -> list[str]:
     """The names of the voices that can be chosen."""
     return list_voices()
+
+
+@router.post("/voice-preview", response_class=Response)
+async def preview_voice(request: Request, administration: Administration) -> Response:
+    """Return a sentence, spoken at the given volume. Nothing is saved."""
+    body = await read_json_body(request, _Preview)
+    try:
+        speech = await administration.preview(body.language, body.volume_db, body.reference_voice)
+    except SettingsRefusedError as err:
+        raise HTTPException(422, str(err)) from err
+    except SpeechError as err:
+        if err.code == "gain_unsupported":
+            raise HTTPException(409, _GAIN_UNSUPPORTED) from err
+        raise HTTPException(503, f"Speech synthesis failed: {err.code}") from err
+    return Response(_to_wav(speech), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+def _to_wav(speech: Speech) -> bytes:
+    result = io.BytesIO()
+    with wave.open(result, "wb") as writer:
+        writer.setframerate(speech.audio_format.rate)
+        writer.setsampwidth(speech.audio_format.width)
+        writer.setnchannels(speech.audio_format.channels)
+        writer.writeframes(speech.pcm)
+    return result.getvalue()
 
 
 @router.patch("")

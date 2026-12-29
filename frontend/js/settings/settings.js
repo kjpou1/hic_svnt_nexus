@@ -1,4 +1,4 @@
-import { ApiError, getSettings, getVoices, reloadSettings, saveSettings } from "../shared/api.js";
+import { ApiError, getSettings, getVoices, previewVoice, reloadSettings, saveSettings } from "../shared/api.js";
 import { setStatus, setText } from "../shared/dom.js";
 import { diagnosticsPanel, refreshDiagnostics } from "./diagnostics.js";
 import {
@@ -8,6 +8,7 @@ import {
   explanationOf,
   labelOf,
   languageOf,
+  languageVoice,
   nameOf,
   sectionOf,
   unitOf,
@@ -136,6 +137,50 @@ function createControl(setting) {
   return setting.limits.type === "string" ? textControl(setting) : numberControl(setting);
 }
 
+// Hearing a voice
+
+/** Created by the first click, because browsers allow sound only then. */
+let speaker = null;
+let playing = null;
+
+async function play(path, control, error) {
+  if (!control.reportValidity()) return;
+  speaker ??= new AudioContext();
+  speaker.resume();
+  playing?.stop();
+  playing = null;
+  const [language = null] = languageVoice(path) ?? [];
+  const voice = { language, volume_db: control.value === "" ? 0 : control.valueAsNumber };
+  if (language === null && drafts.has(VOICE)) voice.reference_voice = drafts.get(VOICE);
+  setText(error, "");
+  try {
+    const audio = await speaker.decodeAudioData(await previewVoice(voice));
+    playing?.stop();
+    playing = speaker.createBufferSource();
+    playing.buffer = audio;
+    playing.connect(speaker.destination);
+    playing.start();
+  } catch (failure) {
+    setText(error, failure instanceof ApiError ? failure.message : "The voice could not be played.");
+  }
+}
+
+function createPlayButton(path, control, error) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quiet-button";
+  button.textContent = "Play";
+  button.setAttribute("aria-label", `Play: ${labelOf(path)}`);
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.textContent = "Wait…";
+    await play(path, control, error);
+    button.disabled = false;
+    button.textContent = "Play";
+  });
+  return button;
+}
+
 // Showing
 
 function createRow(setting) {
@@ -172,6 +217,7 @@ function createRow(setting) {
     else control.setAttribute("aria-labelledby", label.id);
     control.setAttribute("aria-describedby", notes.id);
     value.append(control, unitOf(path));
+    if (path.endsWith(".volume_db")) value.append(createPlayButton(path, control, error));
   }
   root.append(label, value, notes);
   rows.set(path, { root, show, states, error });

@@ -549,5 +549,9 @@ async def test_voices_by_language_are_shown_without_their_folder_and_kept(files:
     state = await administration.state()
     shown = find(state, "voice.tts.language_voices.it.reference_voice")
     assert (shown.active, shown.editable) == ("one", False)
+    volume = "voice.tts.language_voices.it.volume_db"
+    assert (find(state, volume).active, find(state, volume).editable) == (0, True)
     await administration.change(state.file or "", {"voice.tts.seed": 9}, reload=False)
     assert section in files.config.read_text()
+    with pytest.raises(SettingsRefusedError):
+        await administration.change(await identity(administration), {volume: 21}, reload=False)

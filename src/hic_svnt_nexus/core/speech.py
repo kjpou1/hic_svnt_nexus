@@ -48,6 +48,16 @@ def create_speech_services(
     return recognizer, synthesizer
 
 
+def create_synthesizer(
+    client: httpx.AsyncClient, settings: Settings, voice: TextToSpeechConfig | ReferenceVoiceConfig
+) -> TextToSpeech | None:
+    """Create another synthesis with one voice, for hearing it before it is used.
+
+    Reads the files of the voice, so call it in a thread.
+    """
+    return create_speech_services(client, settings, Voices(read_voice(voice, "voice.tts")))[1]
+
+
 def create_detector_factory(settings: Settings) -> DetectorFactory | None:
     """Load the configured detector and try it, or return ``None`` without one.
 
@@ -148,16 +158,16 @@ def check_voice(settings: Settings) -> Voices | None:
 
 def _read_voices(config: TextToSpeechConfig) -> Voices:
     return Voices(
-        _read_voice(config, "voice.tts"),
+        read_voice(config, "voice.tts"),
         {
-            language: _read_voice(voice, f"voice.tts.language_voices.{language}")
+            language: read_voice(voice, f"voice.tts.language_voices.{language}")
             for language, voice in config.language_voices.items()
         },
     )
 
 
-def _read_voice(config: TextToSpeechConfig | ReferenceVoiceConfig, section: str) -> ReferenceVoice:
-    """Read one voice. Errors name ``section``, and neither path nor content."""
+def read_voice(config: TextToSpeechConfig | ReferenceVoiceConfig, section: str) -> ReferenceVoice:
+    """Read one voice, with its volume. Errors name ``section``, and neither path nor content."""
     audio = _read_file(
         config.reference_audio, MAX_REFERENCE_AUDIO_BYTES, f"{section}.reference_audio"
     )
@@ -167,7 +177,9 @@ def _read_voice(config: TextToSpeechConfig | ReferenceVoiceConfig, section: str)
     )
     problem = f"{section}.reference_text must be UTF-8 text"
     try:
-        return ReferenceVoice(audio, text.decode("utf-8").strip(), config.reference_audio.stem)
+        return ReferenceVoice(
+            audio, text.decode("utf-8").strip(), config.reference_audio.stem, config.volume_db
+        )
     except UnicodeDecodeError:
         pass  # Raised below, without the original error, which holds the text.
     except ValueError as err:

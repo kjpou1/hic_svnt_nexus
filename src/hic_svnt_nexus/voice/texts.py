@@ -43,3 +43,10 @@ FIXED_REPLIES: Mapping[str, Mapping[FixedReply, str]] = {
     },
 }
 """Has an entry for every language that can be configured."""
+
+PREVIEWS: Mapping[str, str] = {
+    "en": "Good morning. This is my voice, and this is how loud I am.",
+    "it": "Buongiorno. Questa è la mia voce, e questo è il mio volume.",
+    "es": "Buenos días. Esta es mi voz, y este es mi volumen.",
+}
+"""What a voice says when somebody tries it on the Settings page."""

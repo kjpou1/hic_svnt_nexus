@@ -68,7 +68,12 @@ In `voice/speech.py`. The consumer owns them, as for [inference](../adr/0004-inf
 
 ```python
 type SpeechErrorCode = Literal[
-    "busy", "timeout", "unavailable", "invalid_response", "service_error"
+    "busy",
+    "timeout",
+    "unavailable",
+    "invalid_response",
+    "service_error",
+    "gain_unsupported",  # Added in Milestone 05
 ]
 
 

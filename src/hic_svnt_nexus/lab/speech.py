@@ -209,6 +209,9 @@ class _Observed:
     def voice_for(self, language: str) -> str:
         return self._tts.voice_for(language)
 
+    async def prepare(self) -> None:
+        await self._tts.prepare()
+
     async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         async with aclosing(self._tts.synthesize(text, language)) as pieces:
             async for piece in pieces:

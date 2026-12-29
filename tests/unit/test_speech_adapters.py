@@ -299,3 +299,88 @@ def test_invalid_reference_voice(audio: bytes, text: str, name: str) -> None:
 
 def test_reference_voice_is_not_shown() -> None:
     assert "mark" not in repr(VOICE)
+
+
+# Volume
+
+GAIN: dict[str, object] = {"name": "output_gain_db", "default": 0.0, "min": -20.0, "max": 12.0}
+SUPPORTED = {"parameters": [{"name": "text", "min": None, "max": None}, GAIN]}
+
+
+class GainService:
+    """A synthesis service with these capabilities, or an error status instead."""
+
+    def __init__(self, capabilities: object, status: int = 200) -> None:
+        self.capabilities, self.status = capabilities, status
+        self.asked = 0
+        self.sent: list[dict[str, object]] = []
+        voice = ReferenceVoice(b"italian", "Parole.", "two", gain_db=7)
+        self.client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+        self.tts = QwenSynthesizer(
+            self.client, "http://localhost:1", 5, Voices(VOICE, {"it": voice})
+        )
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/capabilities":
+            self.asked += 1
+            content = json.dumps(self.capabilities).encode()
+            return httpx.Response(self.status, stream=Body(content))
+        self.sent.append(json.loads(request.content))
+        return httpx.Response(200, stream=Body(*TTS.good), headers=TTS_HEADERS)
+
+    async def speak(self, language: str) -> list[bytes]:
+        return [piece async for piece in self.tts.synthesize(REPLY, language)]
+
+
+async def test_supported_volume_is_sent_with_the_unchanged_recording() -> None:
+    service = GainService(SUPPORTED)
+    await service.tts.prepare()
+    for language in ("it", "en", "it"):
+        assert await service.speak(language)
+    italian, english, _ = service.sent
+    assert italian["output_gain_db"] == 7
+    assert base64.b64decode(str(italian["audio_base64"])) == b"italian"
+    assert "output_gain_db" not in english
+    assert service.asked == 1  # The answer is kept.
+
+
+@pytest.mark.parametrize(
+    ("capabilities", "status"),
+    [
+        ({"parameters": [{"name": "text"}]}, 200),
+        ({}, 404),
+        ([], 200),
+        ({"parameters": [GAIN | {"max": 6.0}]}, 200),
+    ],
+)
+async def test_unsupported_volume_is_found_before_anything_is_synthesized(
+    capabilities: object, status: int
+) -> None:
+    service = GainService(capabilities, status)
+    with pytest.raises(SpeechError, match="gain_unsupported"):
+        await service.tts.prepare()
+    with pytest.raises(SpeechError, match="gain_unsupported"):
+        await service.speak("it")
+    assert service.sent == []
+    # A voice without a volume needs nothing.
+    assert await service.speak("en")
+
+
+@pytest.mark.parametrize(("status", "code"), [(500, "service_error"), (302, "service_error")])
+async def test_unknown_capabilities_are_asked_for_again(status: int, code: str) -> None:
+    service = GainService(SUPPORTED, status)
+    with pytest.raises(SpeechError, match=code):
+        await service.tts.prepare()
+    service.status = 200
+    assert await service.speak("it")
+    assert service.asked == 2
+
+
+async def test_unreachable_service_has_unknown_capabilities() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(refuse))
+    tts = QwenSynthesizer(client, "http://localhost:1", 5, VOICES)
+    with pytest.raises(SpeechError, match="unavailable"):
+        await tts.prepare()

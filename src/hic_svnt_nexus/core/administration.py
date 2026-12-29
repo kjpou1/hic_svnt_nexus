@@ -26,6 +26,7 @@ from tomlkit.exceptions import TOMLKitError
 from hic_svnt_nexus.core.config import (
     ConfigurationError,
     ListeningConfig,
+    ReferenceVoiceConfig,
     Settings,
     SettingsSource,
     SpeechToTextConfig,
@@ -44,6 +45,8 @@ from hic_svnt_nexus.core.runtime import (
     create_diagnostics_policy,
 )
 from hic_svnt_nexus.core.speech import VoiceActivationError, create_tuning
+from hic_svnt_nexus.voice.speech import Speech, SpeechError, TextToSpeech, collect_speech
+from hic_svnt_nexus.voice.texts import PREVIEWS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,7 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 VOICES = Path("assets")
 CUSTOM = "custom"
 _REFERENCE_VOICE = "voice.tts.reference_voice"
-# Shown by name only, and changed in the file for now.
+# Voices are shown by name only. Except for their volume, they are changed in the file for now.
 _LANGUAGE_VOICES = "voice.tts.language_voices."
 _REFERENCE_FILES = ("voice.tts.reference_audio", "voice.tts.reference_text")
 
@@ -91,6 +94,7 @@ EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.tts.base_url": (TextToSpeechConfig, "base_url"),
     "voice.tts.timeout": (TextToSpeechConfig, "timeout"),
     "voice.tts.seed": (TextToSpeechConfig, "seed"),
+    "voice.tts.volume_db": (TextToSpeechConfig, "volume_db"),
 }
 # These are left out while they are not configured, so all others below them are too.
 _OPTIONAL_SECTIONS = {"voice.vad", "voice.stt", "voice.tts"}
@@ -174,6 +178,7 @@ class SettingsAdministration:
         self._source = source
         self._runtime = runtime
         self._lock = asyncio.Lock()
+        self._previewing = False
         # Those of the start, with the reloaded ones.
         self._active = runtime.settings
 
@@ -198,6 +203,59 @@ class SettingsAdministration:
         """
         return await self._alone(self._change(file, changes, reload))
 
+    async def preview(
+        self, language: str | None, volume_db: float, name: str | None = None
+    ) -> Speech:
+        """Speak with a voice of the file at another volume. Saves and activates nothing.
+
+        Without ``language``, it is the voice of all languages that have none of their own,
+        or the one called ``name``.
+        Raises ``SettingsRefusedError`` or ``SpeechError``.
+        """
+
+        def prepare() -> tuple[TextToSpeech, str]:
+            settings = self._load()
+            tts = settings.voice.tts
+            if tts is None:
+                raise SettingsRefusedError(("", "speech synthesis is not configured"))
+            config: TextToSpeechConfig | ReferenceVoiceConfig | None = tts
+            if language is not None:
+                config = tts.language_voices.get(language)
+            if config is None:
+                raise SettingsRefusedError(("", "this language has no voice of its own"))
+            update: dict[str, object] = {"volume_db": volume_db}
+            if language is None and name is not None:
+                if name not in list_voices():
+                    raise SettingsRefusedError((_REFERENCE_VOICE, "unknown voice"))
+                update["reference_audio"] = VOICES / f"{name}.wav"
+                update["reference_text"] = VOICES / f"{name}.txt"
+            speaks = language or next(
+                (code for code in settings.voice.languages if code not in tts.language_voices),
+                settings.voice.languages[0],
+            )
+            if speaks not in PREVIEWS:
+                raise SettingsRefusedError(("", "there is no sentence in this language"))
+            synthesizer = self._runtime.create_synthesizer(
+                settings, config.model_copy(update=update)
+            )
+            if synthesizer is None:
+                raise SettingsRefusedError(("", "speech synthesis needs a restart first"))
+            return synthesizer, speaks
+
+        try:
+            synthesizer, speaks = await asyncio.to_thread(prepare)
+        except (ConfigurationError, InferenceActivationError, VoiceActivationError) as err:
+            raise SettingsRefusedError(("", str(err))) from err
+        # It does not take the place of real answers, which wait in the service instead. More
+        # than one would make them wait for long.
+        if self._previewing:
+            raise SpeechError("busy")
+        self._previewing = True
+        try:
+            return await collect_speech(synthesizer, PREVIEWS[speaks], speaks)
+        finally:
+            self._previewing = False
+
     async def _alone[T](self, work: Coroutine[Any, Any, T]) -> T:
         async def locked() -> T:
             async with self._lock:
@@ -207,7 +265,7 @@ class SettingsAdministration:
         return await asyncio.shield(asyncio.create_task(locked()))
 
     async def _change(self, file: str, changes: Mapping[str, Json], reload: bool) -> ChangeResult:
-        names = ", ".join(sorted(set(changes) & {*EDITABLE, _REFERENCE_VOICE}))
+        names = ", ".join(sorted(n for n in changes if _find_model(n) or n == _REFERENCE_VOICE))
         try:
             saved = await asyncio.to_thread(self._save, file, changes)
         except SettingsConflictError:
@@ -337,7 +395,7 @@ class SettingsAdministration:
             values = in_file if in_file is not None else ({} if override else later)
             differs = any(now.get(p) != later.get(p) for p in files)
             name = f"{section}.reference_voice" if is_voice else path
-            model = EDITABLE.get(path)
+            model = _find_model(path)
             # Without its section, a setting has nothing to belong to.
             exists = path in later and pending is not None
             applies = (
@@ -522,6 +580,13 @@ def _with_reloadable(active: Settings, pending: Settings) -> Settings:
     if active.voice.vad is not None and pending.voice.vad is not None:
         update["vad"] = active.voice.vad.model_copy(update={"webrtc": pending.voice.vad.webrtc})
     return active.model_copy(update={"voice": active.voice.model_copy(update=update)})
+
+
+def _find_model(path: str) -> tuple[type[BaseModel], str] | None:
+    """Return where an editable setting is defined."""
+    if path.startswith(_LANGUAGE_VOICES) and path.endswith(".volume_db"):
+        return ReferenceVoiceConfig, "volume_db"
+    return EDITABLE.get(path)
 
 
 def _default(model: type[BaseModel], name: str) -> Json:

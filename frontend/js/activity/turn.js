@@ -38,6 +38,7 @@ const SERVICE_FAILURES = {
   unavailable: "the service cannot be reached",
   invalid_response: "the service sent an unusable answer",
   service_error: "the service reported an error",
+  gain_unsupported: "the service does not support the volume of this voice; update it, or set the volume to 0",
 };
 
 const REASONS = {

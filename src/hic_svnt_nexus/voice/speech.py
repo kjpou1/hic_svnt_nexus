@@ -8,7 +8,9 @@ from typing import Literal, Protocol, get_args
 
 from hic_svnt_nexus.core.audio import MAX_REPLY_SECONDS, SPEECH_FORMAT, AudioFormat
 
-SpeechErrorCode = Literal["busy", "timeout", "unavailable", "invalid_response", "service_error"]
+SpeechErrorCode = Literal[
+    "busy", "timeout", "unavailable", "invalid_response", "service_error", "gain_unsupported"
+]
 
 MAX_RECORDING_SECONDS = 30.0
 MAX_REPLY_CHARACTERS = 1000
@@ -116,6 +118,14 @@ class TextToSpeech(Protocol):
 
     def voice_for(self, language: str) -> str:
         """The name of the voice that speaks this language, for diagnostics."""
+        ...
+
+    async def prepare(self) -> None:
+        """Ask the service what it supports, and remember that.
+
+        Raises ``SpeechError``: ``gain_unsupported`` if a voice cannot be used as
+        configured. Optional, because ``synthesize`` does the same when it has to know.
+        """
         ...
 
     def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:

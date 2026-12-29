@@ -94,6 +94,7 @@ enabled = false
 # [voice.tts.language_voices.it]
 # reference_audio = "assets/voice-references/it-IT-alice.wav"
 # reference_text = "assets/voice-references/it-IT-alice.txt"
+# volume_db = 6                 # in decibels, -20 to 12; 0 changes nothing. Also for [voice.tts]
 
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and

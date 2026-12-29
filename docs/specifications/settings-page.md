@@ -146,6 +146,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 |---|---|
 | `GET /api/settings` | The hash of the file, the active revision, the state, and for each setting: group, saved, active, default, limits, boundary, source of an override, editable |
 | `GET /api/settings/voices` | Names of the reference voices |
+| `POST /api/settings/voice-preview` | Added in [Milestone 05](milestone-05-multilingual-conversation.md#volume): `{"language": "it", "volume_db": 6}`. Returns a spoken sentence as WAV, and saves nothing |
 | `PATCH /api/settings` | `{"file": "<hash>", "changes": {"voice.listening.end_silence": 0.7}, "reload": false}`. `null` removes a setting, so that the default applies |
 | `POST /api/settings/reload` | `{"file": "<hash>"}` |
 

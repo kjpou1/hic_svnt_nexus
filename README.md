@@ -107,6 +107,8 @@ Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer
 
 **The repository provides one voice,** the English `assets/en-donkey`, and the example configuration uses it. It also speaks Italian and Spanish. It is synthetic, but derived from a film character, so it is for private use and not covered by the license of this project. **You have to create all other voices yourself.** A voice is a WAV file of at least 2 s and a text file with its exact words, named by `reference_audio` and `reference_text`. **Each language can have its own voice:** name it in `[voice.tts.language_voices.it]`, and so on. The language of the answer selects it, and all others use the voice of `[voice.tts]`. This is recommended for Italian and Spanish, because the English voice is [hard to understand](docs/learning/experiments/EXP-017-Spoken-Answers.md) there. Restart Nexus after a change.
 
+**Voices differ in loudness,** because each speaks about as loud as its recording. Change the volume of one on the Settings page, and press **Play** beside it to hear the number before you save it. It is `volume_db` in the configuration, -20 to 12 decibels: 6 is clearly louder. The speech service applies it to the finished speech, and the recording is not changed. If a voice is loud already, much more volume distorts it. This needs a service that lists `output_gain_db` in its `/capabilities`; with an older one, Nexus says so, and only a volume of 0 works.
+
 **The tool that generates voices works only on a Mac,** because it uses the speech synthesis of macOS:
 
 ```bash

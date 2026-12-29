@@ -56,6 +56,9 @@ class ScriptedSpeech:
     def voice_for(self, language: str) -> str:
         return f"voice-{language}"
 
+    async def prepare(self) -> None:
+        """There is nothing to find out."""
+
     async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
         self.requested.append((text, language))
         self.active += 1

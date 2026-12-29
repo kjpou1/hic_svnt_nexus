@@ -1,15 +1,22 @@
 """The settings over HTTP: access, and what an answer says. The rules are tested elsewhere."""
 
 import asyncio
+import io
+import wave
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from fixtures.speech_lab import ScriptedSpeech
 from httpx import ASGITransport, AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
-from hic_svnt_nexus.core.config import Settings, SettingsSource
+from hic_svnt_nexus.core import administration
+from hic_svnt_nexus.core.audio import AudioFormat
+from hic_svnt_nexus.core.config import ReferenceVoiceConfig, Settings, SettingsSource
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.voice.speech import Speech
 
 URL = "/api/settings"
 END = "voice.listening.end_silence"
@@ -20,6 +27,28 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     file = tmp_path / "nexus.toml"
     file.write_text("[voice.listening]\nend_silence = 0.8\n")
+    return file
+
+
+@pytest.fixture
+def voices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    Path("assets").mkdir()
+    for name in ("one", "two", "italian"):
+        Path(f"assets/{name}.wav").write_bytes(b"recording")
+        Path(f"assets/{name}.txt").write_text("words")
+    file = tmp_path / "nexus.toml"
+    file.write_text("""\
+[voice]
+languages = ["it", "en"]
+[voice.tts]
+base_url = "http://127.0.0.1:7500"
+reference_audio = "assets/one.wav"
+reference_text = "assets/one.txt"
+[voice.tts.language_voices.it]
+reference_audio = "assets/italian.wav"
+reference_text = "assets/italian.txt"
+""")
     return file
 
 
@@ -68,6 +97,7 @@ async def test_only_this_computer_and_this_page(config: Path) -> None:
             session.get(f"{URL}/voices", headers=headers),
             session.patch(URL, json={"file": "", "changes": {END: 0.7}}, headers=headers),
             session.post(f"{URL}/reload", json={"file": ""}, headers=headers),
+            session.post(f"{URL}/voice-preview", json={"volume_db": 0}, headers=headers),
         )
         return {response.status_code for response in responses}
 
@@ -79,14 +109,84 @@ async def test_only_this_computer_and_this_page(config: Path) -> None:
         before = (await nexus.get(URL)).json()
         assert await statuses(nexus, {"Origin": "http://evil.example"}) == {403}
         assert await statuses(nexus, {"Sec-Fetch-Site": "cross-site"}) == {403}
-        assert await statuses(nexus, {"Origin": "http://localhost:8000"}) == {200, 409}
+        assert await statuses(nexus, {"Origin": "http://localhost:8000"}) == {200, 409, 422}
         text = {"Content-Type": "text/plain"}
-        for method, url in (("PATCH", URL), ("POST", f"{URL}/reload")):
+        for method, url in (
+            ("PATCH", URL),
+            ("POST", f"{URL}/reload"),
+            ("POST", f"{URL}/voice-preview"),
+        ):
             assert (await nexus.request(method, url, content="{}", headers=text)).status_code == 415
         too_long = {"file": "", "changes": {END: "x" * 20_000}}
         assert (await nexus.patch(URL, json=too_long)).status_code == 413
         assert (await nexus.patch(URL, json={"file": "", "changes": {}})).status_code == 422
         assert (await nexus.get(URL)).json() == before
+
+
+async def test_a_voice_can_be_heard_before_its_volume_is_saved(
+    voices: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    speech, used = ScriptedSpeech(), []
+
+    def create(_: NexusRuntime, settings: Settings, voice: ReferenceVoiceConfig) -> ScriptedSpeech:
+        used.append((voice.reference_audio.stem, voice.volume_db))
+        return speech
+
+    monkeypatch.setattr(NexusRuntime, "create_synthesizer", create)
+    async with client(voices) as nexus:
+        url = f"{URL}/voice-preview"
+        before = (await nexus.get(URL)).json()
+        heard = await nexus.post(url, json={"language": "it", "volume_db": 9})
+        assert heard.headers["content-type"] == "audio/wav"
+        assert heard.headers["cache-control"] == "no-store"
+        with wave.open(io.BytesIO(heard.content)) as reader:
+            assert reader.getframerate() == 24_000
+            assert reader.readframes(reader.getnframes()) == b"".join(speech.pieces)
+        # The voice for all others speaks a language that has none of its own.
+        await nexus.post(url, json={"volume_db": -3})
+        await nexus.post(url, json={"volume_db": 0, "reference_voice": "two"})
+        assert used == [("italian", 9), ("one", -3), ("two", 0)]
+        assert [language for _, language in speech.requested] == ["it", "en", "en"]
+
+        for body in (
+            {"language": "es", "volume_db": 0},
+            {"volume_db": 0, "reference_voice": "../secret"},
+            {"volume_db": 13},
+        ):
+            assert (await nexus.post(url, json=body)).status_code == 422
+        speech.error = "gain_unsupported"
+        old = await nexus.post(url, json={"volume_db": 3})
+        assert old.status_code == 409
+        assert "does not support this volume" in old.json()["detail"]
+        speech.error = "busy"
+        failed = await nexus.post(url, json={"volume_db": 0})
+        assert (failed.status_code, failed.json()) == (
+            503,
+            {"detail": "Speech synthesis failed: busy"},
+        )
+        assert (await nexus.get(URL)).json() == before
+
+
+async def test_only_one_voice_is_tried_at_a_time(
+    voices: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Others would make the answers of a Donkey wait."""
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def speak(*_: object) -> Speech:
+        started.set()
+        await finish.wait()
+        return Speech(b"\0\0", AudioFormat(24_000, 2, 1))
+
+    monkeypatch.setattr(administration, "collect_speech", speak)
+    async with client(voices) as nexus:
+        url, body = f"{URL}/voice-preview", {"volume_db": 0}
+        first = asyncio.create_task(nexus.post(url, json=body))
+        await started.wait()
+        assert (await nexus.post(url, json=body)).status_code == 503
+        finish.set()
+        assert (await first).status_code == 200
+        assert (await nexus.post(url, json=body)).status_code == 200
 
 
 async def test_without_a_file_nothing_can_be_shown() -> None:

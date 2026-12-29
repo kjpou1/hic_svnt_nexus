@@ -1,7 +1,9 @@
 """The Settings page, with a real backend and a real file."""
 
 import asyncio
+import io
 import re
+import wave
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +38,14 @@ reference_audio = "assets/one.wav"
 reference_text = "assets/one.txt"
 """
 END = "End of a request"
+
+
+def recording() -> bytes:
+    file = io.BytesIO()
+    with wave.open(file, "wb") as writer:
+        writer.setparams((1, 2, 24_000, 0, "NONE", ""))
+        writer.writeframes(bytes(4800))
+    return file.getvalue()
 
 
 @dataclass
@@ -327,6 +337,42 @@ async def test_diagnostics_are_turned_on_and_cleared(view: SettingsPage) -> None
     await expect(state).to_contain_text("Off")
     await view.page.get_by_role("link", name="Activity").click()
     await expect(view.page.locator("#voice-stored")).to_be_hidden()
+
+
+async def test_volume_is_heard_before_it_is_saved(view: SettingsPage) -> None:
+    """The browser asks for the number in the field. The sound itself is not checked."""
+    asked: list[dict[str, object]] = []
+
+    async def preview(route: Route) -> None:
+        asked.append(route.request.post_data_json)
+        if len(asked) == 3:
+            await route.fulfill(status=503, json={"detail": "Speech synthesis failed: busy"})
+            return
+        await route.fulfill(body=recording(), content_type="audio/wav")
+
+    await view.page.route("**/api/settings/voice-preview", preview)
+    view.replace(
+        'reference_text = "assets/one.txt"\n',
+        'reference_text = "assets/one.txt"\n[voice.tts.language_voices.it]\n'
+        'reference_audio = "assets/two.wav"\nreference_text = "assets/two.txt"\n',
+    )
+    italian = view.row("voice.tts.language_voices.it.volume_db")
+    others = view.row("voice.tts.volume_db")
+    await expect(view.row("voice.tts.language_voices.it.reference_voice")).to_contain_text("two")
+    await view.page.get_by_label("Volume for Italian", exact=True).fill("6")
+    play = view.button("Play: Volume for Italian")
+    await play.click()
+    await expect(play).to_have_text("Play")
+    await view.button("Play: Volume for all other languages").click()
+    await expect(view.button("Play: Volume for all other languages")).to_have_text("Play")
+    assert asked == [{"language": "it", "volume_db": 6}, {"language": None, "volume_db": 0}]
+    await expect(italian.locator(".error")).to_be_empty()
+    await expect(others.locator(".error")).to_be_empty()
+    await play.click()
+    await expect(italian.locator(".error")).to_have_text("Speech synthesis failed: busy")
+    # Nothing was saved until now.
+    assert "volume_db" not in view.config.read_text()
+    await expect(view.status).to_have_text("1 unsaved change")
 
 
 async def test_narrow_screen(view: SettingsPage) -> None:

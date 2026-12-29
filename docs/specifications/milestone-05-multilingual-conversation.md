@@ -98,4 +98,22 @@ reference_text = "assets/voice-references/it-IT-fabiola.txt"
 
 **Measured** with the real service: changing the voice between answers costs no time. Each of the three needed 0.6 to 0.8 s for a short answer, whatever was spoken before.
 
-**Not included:** choosing voices on the Settings page, several voices for one language, random choice, a catalogue of voices, and a voice chosen by a skill or a user.
+### Volume
+
+Requested by Kenneth on 2026-12-29, because the Italian voice was much quieter than the others. `volume_db` (-20 to 12, 0 if left out) becomes `output_gain_db` in the request, and the speech service applies it to the synthesized audio. Nexus processes no audio for it, and the recording stays as it is.
+
+A first version, which made the recording louder before the synthesis, was replaced before it was released: the effect was only approximate (12 dB gave about 10), and could change how a sentence is spoken.
+
+| | |
+|---|---|
+| **Where** | `[voice.tts]` and each `[voice.tts.language_voices.<language>]` |
+| **Limit** | For positive gain, the service limits samples above -3 dBFS to at most -1 dBFS. That distorts what it limits, and true peaks between the samples may be higher |
+| **Support** | Nexus looks for `output_gain_db` and its range among the parameters in `GET /capabilities` when it starts, and keeps it until the next start. If the service did not answer, it asks again before the first use of a volume |
+| **Older service** | Voices with a volume of 0 work as before. For others, Nexus logs an error at the start, and their answers fail with `gain_unsupported` before anything is synthesized |
+| **Settings page** | One number for each voice; needs a restart like all of `[voice.tts]` |
+| **Play** | `POST /api/settings/voice-preview` speaks a fixed sentence with the number in the field, saved or not, and returns a WAV file. For the voice of all other languages, also with the one that is selected but not saved. Nothing is saved, stored or logged. It always asks for the capabilities again. Only this computer and Nexus' own page may use it |
+| **While the Donkey answers** | Both use the same service, so one waits for the other. Only one Play at a time |
+
+**Measured** with three sentences for each voice, as integrated loudness (LUFS, ITU-R BS.1770, with `ebur128` of FFmpeg): en-donkey -25.7, it-IT-fabiola -32.9, es-ES-monica -17.9. So +7 dB and -8 dB bring the last two close to the first one. Whether they sound equally loud on the Donkey awaits the listening of Kenneth and Irene.
+
+**Not included:** choosing voices for a language on the Settings page, several voices for one language, random choice, a catalogue of voices, and a voice chosen by a skill or a user.
