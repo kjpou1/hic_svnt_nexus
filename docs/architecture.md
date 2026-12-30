@@ -1,6 +1,6 @@
 # Architecture
 
-How a request travels through Nexus, and which part owns what. It describes what is built; proposals are marked as such. Details are in the [specifications](specifications/) and [decision records](adr/). For a walkthrough of the source code, step by step, see [Nexus execution flow](learning/nexus-execution-flow.md). Why voice was integrated this way is in [ADR 0009](adr/0009-voice-integration.md).
+How a request travels through Nexus, and which part owns what. It describes what is built; proposals are marked as such. Details are in the [specifications](specifications/) and [decision records](adr/). For a walkthrough of the source code, step by step, see [Nexus execution flow](learning/nexus-execution-flow.md). For the side of the Donkey, and the messages between both, see [Wyoming and the voice execution flow](learning/donkey-wyoming-voice-flow.md). Why voice was integrated this way is in [ADR 0009](adr/0009-voice-integration.md).
 
 ## Two pipelines, one harness
 

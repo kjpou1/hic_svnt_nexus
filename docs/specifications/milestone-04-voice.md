@@ -35,6 +35,8 @@ WyomingSession <────playback──────────┘
 
 ### The device [source]
 
+The source files behind this, and all messages, are in [Wyoming and the voice execution flow](../learning/donkey-wyoming-voice-flow.md).
+
 | Behaviour | Consequence |
 |---|---|
 | A request is `run-pipeline` and then `audio-chunk`s, without an end | Nexus decides when speech has ended |

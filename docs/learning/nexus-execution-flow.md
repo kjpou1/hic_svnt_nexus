@@ -1390,6 +1390,7 @@ Decided by Kenneth on 2026-12-29, who accepted these findings.
 ## See also
 
 - [Architecture](../architecture.md)
+- [Donkey: Wyoming and the voice execution flow](donkey-wyoming-voice-flow.md), for the device and its messages
 - [Teachable Moment 01: the async harness](Nexus-Teachable-Moment-01-Async-Harness.md)
 - [Teachable Moment 06: from model to browser](Nexus-Teachable-Moment-06-From-Model-to-Browser.md)
 - [Milestone 04.3: the conversation](../specifications/milestone-04-conversation.md)
