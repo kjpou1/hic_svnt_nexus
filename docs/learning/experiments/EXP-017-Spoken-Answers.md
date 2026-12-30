@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-29
 - **Milestone:** [05](../../specifications/milestone-05-multilingual-conversation.md), step 3
-- **Status:** generated and checked by a machine. **Nobody has judged the sound yet**
+- **Status:** generated and checked by a machine. **Nobody has judged these recordings.** Kenneth accepted the wording on 2026-12-30, after a [test of the implementation](../../specifications/milestone-05-spoken-datetime.md#8-physical-acceptance)
 - **Evidence:** [this script](EXP-017/speak_datetime.py). The audio stays in `assets/voice-experiments/`, outside Git
 
 ## Question

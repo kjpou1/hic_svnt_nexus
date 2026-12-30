@@ -218,7 +218,7 @@ The page is `#settings` in the navigation, with modules in `frontend/js/settings
 - [x] Automated: *Save* activates nothing. *Save and Reload* with a failing activation reports saved and not activated.
 - [x] Automated: a draft survives a change of the file by an editor, and *Discard* shows the saved values.
 - [x] Automated: a draft that is based on an older file replaces nothing unnoticed: the first save is refused, also after a *Reload*. Found by the review of `dc97f8f`.
-- [ ] On the Donkey: Kenneth does the same with *Save and Reload* only, and changes the voice with a restart.
+- [ ] On the Donkey: Kenneth does the same with *Save and Reload* only, and changes the voice with a restart. **Partly shown on 2026-12-30:** Kenneth confirmed *Save and Reload* for voices and volumes, which need no restart any more. The trial with the end silence is not recorded; see [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 
 ADR 0003 has an addition for the snapshot.
 

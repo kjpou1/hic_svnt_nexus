@@ -1,6 +1,6 @@
 # Milestone 05: multilingual conversation and assistant experience
 
-**Status:** initial plan, 2026-12-29, **proposed** for Kenneth's review. The direction and step 1 are approved by Kenneth; everything else needs its own approval before it is built.
+**Status:** all implemented functionality **accepted by Kenneth on 2026-12-30,** see [section 9](#9-acceptance-and-closure). The final regression passed. The independent review is done and accepted. The closure waits for the merge. What was postponed is in section 9 too.
 **Code baseline:** `cd7f3dd`, branch `feature/multilingual-conversation`.
 
 ## 1. Goal
@@ -13,14 +13,14 @@ Nexus sounds natural in each language it speaks, and further languages and voice
 
 | # | Step | Result | State |
 |---|---|---|---|
-| 1 | Reference voices from macOS | `scripts/macos_voice_reference.py` | Implemented, awaits review |
-| 2 | Experiments with reference voices for Qwen3-TTS | [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md): assessments by Kenneth and Irene | Audio generated; the listening is open |
-| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md); wording [accepted by Kenneth](milestone-05-spoken-datetime.md#8-physical-acceptance) on 2026-12-30 |
-| 4 | Validated voices and spoken languages in the configuration | Specification, then code | Planned; needs 2 |
-| 5 | A default voice for each language | [Section 7](#7-step-5-a-voice-for-each-language) | Smallest version implemented, for the physical acceptance of step 3; which voices are good is open |
-| 6 | Policies of language and voice for skills | [Section 8](#8-step-6-how-each-skill-answers) | Implemented; [tested by Kenneth](#acceptance-on-the-donkey) on 2026-12-30, who said that it works great |
-| 7 | Adding a spoken language | A documented procedure, tried with one more language | Planned; needs 4 |
-| 8 | Multilingual evaluation, and the postponed physical validation | Evaluation set; trials of [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) | Planned |
+| 1 | Reference voices from macOS | `scripts/macos_voice_reference.py` | **Accepted** |
+| 2 | Experiments with reference voices for Qwen3-TTS | [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md) | First impression by Kenneth: poor, but good enough for now. Scores for single voices do not exist; better voices are [D20](../roadmap/deferred-work.md#d20-better-voices) |
+| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | **Accepted:** [implementation](milestone-05-spoken-datetime.md), and wording [accepted by Kenneth](milestone-05-spoken-datetime.md#8-physical-acceptance) on 2026-12-30 |
+| 4 | Voices and spoken languages in the configuration | [Section 7](#7-step-5-a-voice-for-each-language) and its [panel](#the-panel-of-languages-and-voices) | **Accepted,** as built with step 5. No list of validated voices, see step 2 |
+| 5 | A default voice for each language | [Section 7](#7-step-5-a-voice-for-each-language) | **Accepted,** with volumes and Play |
+| 6 | Policies of language and voice for skills | [Section 8](#8-step-6-how-each-skill-answers) | **Accepted,** with the skill selector and the reset |
+| 7 | Adding a spoken language | A documented procedure, tried with one more language | **Deferred** by Kenneth on 2026-12-30 as [D19](../roadmap/deferred-work.md#d19-a-fourth-language) |
+| 8 | Multilingual evaluation, and the postponed physical validation | Evaluation set; trials of [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) | **Deferred.** Evaluations begin with the proposed [translation skill](../roadmap/deferred-work.md#d21-translation-skill); D18 stays open |
 
 ## 3. Questions for the experiments
 
@@ -29,11 +29,11 @@ Nexus sounds natural in each language it speaks, and further languages and voice
 - Does a voice stay the same from answer to answer? This was the problem of [EXP-013](../learning/experiments/EXP-013-Steady-Voice.md).
 - Are times better spoken from digits, such as `14:35`, or from words?
 
-## 4. What a language needs today
+## 4. What a language needed before this milestone
 
-Read in the code at the baseline, as a starting point for steps 4 to 7. No change is proposed yet.
+Read in the code at the baseline, as a starting point for steps 4 to 7. Kept as the state before; sections 7 and 8 have the changes.
 
-| Part | Today |
+| Part | At the baseline |
 |---|---|
 | Languages that are accepted | `voice.languages`; only `en`, `it` and `es` have the fixed texts that Nexus needs |
 | Voice | One reference for all languages, in `[voice.tts]` |
@@ -180,7 +180,7 @@ Discussed with Kenneth on 2026-12-30, before the first commit.
 | **Now** | `SkillCall.language` is the language of the matched phrase. The engine resolves policy, then phrase, then the language that the client knows, into `RunContext.response_language`. It neither reads nor changes the arguments |
 | **Runs at the same time** | Each has its own context, which is immutable. Nothing about a run is kept in the skill |
 
-**Deferred:** a property of a skill with the languages that it supports. Until then, a policy can name a turned-on language that a skill does not have, and its answers would fail or have another language. `datetime` has all three. The test with a fourth language, or another skill, will show whether it is needed.
+**Deferred** as [D19](../roadmap/deferred-work.md#d19-a-fourth-language): a property of a skill with the languages that it supports. Until then, a policy can name a turned-on language that a skill does not have, and its answers would fail or have another language. `datetime` has all three. The test with a fourth language, or another skill, will show whether it is needed.
 
 ### Refused
 
@@ -203,7 +203,7 @@ The gain is what Nexus asked the speech service for. The Activity page shows all
 
 ### Acceptance on the Donkey
 
-**Kenneth tested the policies on 2026-12-30 and said that they work great.** Results for the single rows below, and an assessment by Irene, were not recorded.
+**Kenneth tested the policies on 2026-12-30, said that they work great, and accepted them.** Results for the single rows below, and an assessment by Irene, were not recorded. The rows stay as a guide for later tests.
 
 For Kenneth and Irene. Restart Nexus once first, because the code is new. All three languages have to be on. Set each policy under *Skill Response Policies*, press *Save and Reload*, and look at the turn under *Activity*.
 
@@ -226,3 +226,44 @@ Also:
 - [ ] Are the random voices about equally loud? Those that are no default voice speak at 0 dB.
 
 With chance, a few answers in a row may be the same. Six in a row happen in about 3 of 100 tries with two choices.
+
+## 9. Acceptance and closure
+
+**Kenneth accepted all implemented functionality on 2026-12-30.** An acceptance is Kenneth's judgment after use. It does not say that each criterion was tried on its own.
+
+| Accepted | Evidence |
+|---|---|
+| Times and dates in natural words, spoken and written | Kenneth's test, [recorded](milestone-05-spoken-datetime.md#8-physical-acceptance) |
+| A voice for each language, chosen by the language of the answer | Kenneth's tests through the Donkey |
+| A volume for each voice, applied by the speech server, and *Play* | Kenneth's [test through the Donkey](#volume) with all three voices |
+| The panel *Languages and Voices*; *Save*, *Reload* and *Save and Reload* without a restart | Kenneth's confirmation |
+| Policies of language and voice for each skill | Kenneth's test with the final code |
+| The skill selector and *Reset to defaults* | Kenneth's acceptance; browser tests |
+
+**Not recorded:** results for the single rows of the [checklist](#acceptance-on-the-donkey), an assessment by Irene, and scores for single voices.
+
+### Conditions for the closure
+
+| Condition | State |
+|---|---|
+| Functionality accepted by Kenneth | **Done,** 2026-12-30 |
+| Final regression on `96bfe2c`: static checks, the main suite, and the browser tests in Chromium, Firefox and WebKit | **Passed,** 2026-12-30: 2198 and 480 tests, none failed; no findings of the static checks |
+| Independent review | **Done, and accepted by Kenneth,** 2026-12-30 |
+| Merge into `main`, approved by Kenneth | **Pending** |
+
+**No condition:** publishing the changes of the speech server. Kenneth does that separately. Without them, voices work at a volume of 0 only; see [volume](#volume).
+
+### Postponed by agreement
+
+Confirmed by Kenneth on 2026-12-30.
+
+| What | Where |
+|---|---|
+| A fourth language, and with it the property for the languages that a skill supports | [D19](../roadmap/deferred-work.md#d19-a-fourth-language) |
+| Remaining physical validation, compared with the evidence of this milestone | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
+| Better voices | [D20](../roadmap/deferred-work.md#d20-better-voices) |
+| Model evaluations, together with the proposed translation skill | [D21](../roadmap/deferred-work.md#d21-translation-skill), [D3](../roadmap/deferred-work.md#d3-evaluation-harness) |
+
+**Milestone 03 stays open.** D2 and D3 stay mandatory for it.
+
+The [handoff](../handoffs/milestone05.md) has the state for whoever continues.
