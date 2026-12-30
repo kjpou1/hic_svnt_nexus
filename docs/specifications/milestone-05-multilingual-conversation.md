@@ -1,6 +1,6 @@
 # Milestone 05: multilingual conversation and assistant experience
 
-**Status:** all implemented functionality **accepted by Kenneth on 2026-12-30,** see [section 9](#9-acceptance-and-closure). The final regression passed. The independent review is done and accepted. The closure waits for the merge. What was postponed is in section 9 too.
+**Status:** all implemented functionality **accepted by Kenneth on 2026-12-30,** see [section 9](#9-acceptance-and-closure). The final regression passed. The independent review is done and accepted. **The milestone is closed,** with the merge into `main` as `1d8c9c5`. What was postponed is in section 9 too.
 **Code baseline:** `cd7f3dd`, branch `feature/multilingual-conversation`.
 
 ## 1. Goal
@@ -249,7 +249,7 @@ With chance, a few answers in a row may be the same. Six in a row happen in abou
 | Functionality accepted by Kenneth | **Done,** 2026-12-30 |
 | Final regression on `96bfe2c`: static checks, the main suite, and the browser tests in Chromium, Firefox and WebKit | **Passed,** 2026-12-30: 2198 and 480 tests, none failed; no findings of the static checks |
 | Independent review | **Done, and accepted by Kenneth,** 2026-12-30 |
-| Merge into `main`, approved by Kenneth | **Pending** |
+| Merge into `main`, approved by Kenneth | **Done,** 2026-12-30, as `1d8c9c5` |
 
 **No condition:** publishing the changes of the speech server. Kenneth does that separately. Without them, voices work at a volume of 0 only; see [volume](#volume).
 

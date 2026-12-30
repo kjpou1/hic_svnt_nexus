@@ -7,7 +7,7 @@ Written 2026-12-30 for whoever continues, person or coding agent. Read `AGENTS.m
 | **Functionality** | Complete, and **accepted by Kenneth** |
 | **Final regression** | **Passed** on `96bfe2c`; see [section 4](#4-tests-and-review) |
 | **Independent review** | **Done, and accepted by Kenneth** on 2026-12-30 |
-| **Merge into `main`** | **Pending,** needs Kenneth's approval. Branch `feature/multilingual-conversation`, from `cd7f3dd` |
+| **Closure** | **Closed on 2026-12-30:** merged into `main` as `1d8c9c5`, with Kenneth's approval |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | The [translation skill](../roadmap/deferred-work.md#d21-translation-skill) is proposed, with model evaluations. It needs a specification first |
 
@@ -91,6 +91,6 @@ The [register](../roadmap/deferred-work.md) is the authority.
 | Translation skill, with model evaluations | [D21](../roadmap/deferred-work.md#d21-translation-skill) |
 | Evaluation set for Milestone 03 | [D3](../roadmap/deferred-work.md#d3-evaluation-harness) |
 
-## 7. To finish the milestone
+## 7. Closure
 
-Merge with Kenneth's approval, and enter the merge commit here and in the [conditions](../specifications/milestone-05-multilingual-conversation.md#conditions-for-the-closure).
+All [conditions](../specifications/milestone-05-multilingual-conversation.md#conditions-for-the-closure) are met. The next work needs a new branch from `main`, and a specification.
