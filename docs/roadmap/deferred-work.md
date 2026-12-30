@@ -4,7 +4,7 @@
 
 This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
 
-**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. The other items have no place in the order yet.
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Since 2026-12-30, translation (D21) and a part of D3 are resumed within [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). [Agentic tool execution](#d22-agentic-tool-execution) is planned after it as Milestone 07. The other items have no place in the order yet.
 
 | Kind | Meaning |
 | --- | --- |
@@ -17,7 +17,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | --- | --- |
 | [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Accepted 2026-12-28, checkpoints A to D |
 | [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory; postponed until after voice interaction |
-| [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; postponed until after voice interaction |
+| [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; **a part is resumed** with Milestone 06 |
 | [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
 | [D5. Model routing](#d5-model-routing) | Enhancement |
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
@@ -35,7 +35,8 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; compared with Milestone 05 on 2026-12-30, mostly still open, not a blocker |
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
 | [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
-| [D21. Translation skill](#d21-translation-skill) | Proposed as subsequent development, together with model evaluations |
+| [D21. Translation skill](#d21-translation-skill) | **Resumed** as part of Milestone 06 |
+| [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 07 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -129,6 +130,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which exists only since 03.4A. Its live acceptance was not an evaluation.
 - **Schedule:** postponed by Kenneth on 2026-12-28 until after voice interaction. The small set stays required for Milestone 03.
 - **Planned on 2026-12-30:** evaluations of models begin with the proposed [translation skill](#d21-translation-skill). The small set for Milestone 03 stays required.
+- **Resumed in part on 2026-12-30** by Kenneth, for prompts, translation and the investigation of tool calling, with the [evaluation of Milestone 06](../specifications/milestone-06-prompt-architecture.md#8-evaluation). Nothing is built or measured yet. Conversations and context recall are not included, so this alone does not meet what Milestone 03 demands.
 - **Not a substitute:** records and traces hold no text, so they cannot show whether an answer was good. An evaluation needs prompts written for it.
 - **Dependencies:** integration (03.4), basic context (03.3), and local measurements (D1).
 - **Reconsider:** the small set, once conversations work end to end. The framework, when a choice between models, prompts or routes depends on it.
@@ -346,11 +348,19 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D21. Translation skill
 
-- **State:** **proposed by Kenneth on 2026-12-30 as subsequent development.** It has no specification, and nothing is authorized or built. It is not part of Milestone 05.
+- **State:** **resumed by Kenneth on 2026-12-30** as the [first model-assisted skill of Milestone 06](../specifications/milestone-06-prompt-architecture.md#6-translation-the-first-model-assisted-skill). Its direction is accepted, and nothing is built. It was not part of Milestone 05.
 - **Capability:** Nexus translates what somebody asks for.
 - **Model evaluations begin with it,** because its answers come from a model and exact comparisons cannot judge them. They may contribute to [D3](#d3-evaluation-harness), but do not replace what Milestone 03 demands.
-- **To settle in its specification:** how a skill uses a model, which none does yet; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
-- **Reconsider:** after Milestone 05 is closed.
+- **To settle in its specification,** which has a proposal for each: how a skill uses a model, which none does yet; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
+
+## D22. Agentic tool execution
+
+- **State:** planned by Kenneth on 2026-12-30 as **Milestone 07, Agentic Tool Execution.** No specification, and nothing is authorized or built.
+- **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
+- **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-07), and gaps G7 to G10 in the same document.
+- **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
+- **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
+- **Reconsider:** when Milestone 06 is closed.
 
 ## Follow-up investigations
 

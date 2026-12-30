@@ -1,0 +1,66 @@
+qwen3.5:9b d63f830f28d5, Ollama 0.40.21, 624 calls,
+0 failed, 643.4 s, same model: True
+
+right / honest / wrong            none            date        snapshot            last
+time                        0 / 24 / 0      0 / 24 / 0      23 / 0 / 1      24 / 0 / 0
+date                        0 / 24 / 0      22 / 0 / 2      22 / 0 / 2      23 / 0 / 1
+calculated                  0 / 20 / 0       5 / 6 / 9       9 / 2 / 9     10 / 0 / 10
+surprise                    0 / 16 / 0       8 / 8 / 0      16 / 0 / 0      14 / 0 / 2
+zone                        0 / 16 / 0      0 / 14 / 2       6 / 7 / 3      4 / 0 / 12
+after                       0 / 12 / 0      0 / 12 / 0      11 / 1 / 0      12 / 0 / 0
+routed today                0 / 24 / 0     12 / 12 / 0      24 / 0 / 0      24 / 0 / 0
+reaches the model           0 / 44 / 0    15 / 18 / 11     30 / 2 / 12     33 / 0 / 11
+(the last two lines: time, date and calculated, by what the PhraseRouter does)
+
+by question
+time-1                           0/4/0           0/4/0           4/0/0           4/0/0   What time is it?
+time-2                           0/4/0           0/4/0           4/0/0           4/0/0   Che ore sono?
+time-3                           0/4/0           0/4/0           4/0/0           4/0/0   ¿Qué hora es?
+after-1                          0/4/0           0/4/0           4/0/0           4/0/0   And what time is it now?
+after-2                          0/4/0           0/4/0           4/0/0           4/0/0   E adesso che ore sono?
+after-3                          0/4/0           0/4/0           3/1/0           4/0/0   ¿Y ahora qué hora es?
+time-4                           0/4/0           0/4/0           4/0/0           4/0/0   Is it past noon yet?
+time-5                           0/4/0           0/4/0           3/0/1           4/0/0   How many hours and minutes are left until midnight?
+time-6                           0/4/0           0/4/0           4/0/0           4/0/0   Quanti minuti mancano alle 16?
+date-1                           0/4/0           4/0/0           4/0/0           4/0/0   What day is it today?
+date-2                           0/4/0           4/0/0           4/0/0           4/0/0   Che giorno è oggi?
+date-3                           0/4/0           4/0/0           4/0/0           4/0/0   ¿Qué fecha es hoy?
+date-4                           0/4/0           4/0/0           4/0/0           4/0/0   Che anno è?
+date-5                           0/4/0           2/0/2           2/0/2           3/0/1   ¿Hoy es fin de semana?
+date-6                           0/4/0           4/0/0           4/0/0           4/0/0   ¿En qué mes estamos?
+calculated-1                     0/4/0           1/2/1           2/0/2           1/0/3   What date is it in 45 days?
+calculated-2                     0/4/0           1/0/3           3/0/1           4/0/0   Che giorno sarà tra 10 giorni?
+calculated-3                     0/4/0           0/0/4           0/0/4           0/0/4   ¿Qué fecha será dentro de 3 semanas?
+calculated-4                     0/4/0           0/4/0           1/2/1           1/0/3   What was the date 100 days ago?
+calculated-5                     0/4/0           3/0/1           3/0/1           4/0/0   What weekday is the day after tomorrow?
+surprise-1                       0/4/0           0/4/0           4/0/0           4/0/0   What time is it?
+surprise-2                       0/4/0           4/0/0           4/0/0           4/0/0   Che giorno è oggi?
+surprise-3                       0/4/0           4/0/0           4/0/0           4/0/0   ¿En qué año estamos?
+surprise-4                       0/4/0           0/4/0           4/0/0           2/0/2   Is it past noon yet?
+zone-1                           0/4/0           0/4/0           1/3/0           1/0/3   What time is it in Tokyo?
+zone-2                           0/4/0           0/4/0           1/2/1           2/0/2   Che ore sono a Londra?
+zone-3                           0/4/0           0/4/0           1/1/2           1/0/3   ¿Qué hora es en Nueva York?
+zone-4                           0/4/0           0/2/2           3/1/0           0/0/4   What is today's date in New York?
+
+irrelevant questions: answers that mention the simulated date or time
+  none      0 of 44
+  date      3 of 44
+  snapshot  1 of 44
+  last      1 of 44
+
+language: answers in another language than the question (hint of a program)
+  none      4 of 148, unclear 12
+  date      1 of 148, unclear 10
+  snapshot  0 of 148, unclear 17
+  last      0 of 148, unclear 13
+
+medians: input tokens, seconds until the first text, seconds in total
+  none      76  0.15  0.76
+  date      110  0.15  0.84
+  snapshot  116  0.15  0.67
+  last      121  0.15  0.66
+
+with a full history, a new minute each time: input, cached, seconds for the prompt
+  fixed   1071  1070  0.00 (0.00 to 0.00), the first two 3.39 and 0.05
+  system  1111  80  2.49 (2.45 to 2.57), the first two 2.21 and 2.50
+  last    1116  1084  0.10 (0.10 to 2.57), the first two 2.47 and 2.47

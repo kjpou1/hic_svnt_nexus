@@ -1,6 +1,6 @@
 # Agent harness engineering: our study record
 
-**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is.
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`.
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
@@ -11,7 +11,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | | What it is | Read by us |
 |---|---|---|
 | **Course** | *Agent Harness Engineering*, with its [code and notes](https://github.com/coderonfleek/harness-course-build), seen at `0a71804` | Parts of the code and notes, on 2026-12-29. **Not the lectures** |
-| **Book** | [*Claude Code From Source*](https://claude-code-from-source.com/), an unofficial account based on reverse engineering, seen at `a6d5e45` | Chapters 3, 5, 6 and 7; parts of 1, 4, 11, 12 and 17. Its details are unverified |
+| **Book** | [*Claude Code From Source*](https://claude-code-from-source.com/), an unofficial account based on reverse engineering, seen at `a6d5e45` | Chapters 3, 5, 6, 7 and 9; parts of 1, 4, 8, 11, 12 and 17. Its details are unverified |
 
 - Neither is a specification for Nexus, and no code was copied. More is in the [references](../references.md#agent-harness-design).
 - **Lesson numbers** are those of the course repository, such as 4.4. Our older notes count the sections of the curriculum, which seem to be one higher: its section 5 is chapter 4 there [assumption].
@@ -49,6 +49,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | 10 | [Observability](#10-observability) | Validated for requests | Departed from the course |
 | 11 | [Evaluation](#11-evaluation) | **Pending** | Not started |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
+| 13 | [Prompt construction](#13-prompt-construction) | Prototype | Independent so far; the design is to come |
 
 **Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
 
@@ -71,8 +72,9 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Nexus:** **not implemented.** `harness/loop.py`, `harness/policies.py` and `harness/tools/` are empty, and the provider contract has no tool calls.
 - **Relation: departed on purpose.** [ADR 0002](../adr/0002-harness-execution-architecture.md) chose one pass first. The book gives similar advice: start with a minimal loop, and add each part when its problem appears.
 - **Learned:** a stable single pass came first, with clear ends, limits and records. A loop will repeat exactly these.
+- **Measured on 2026-12-30:** [EXP-019](experiments/EXP-019-Tool-Calling.md). Without thinking, our model called a needed tool in 33 of 60 runs and mostly invented the answer otherwise. It never called without need. Two steps in the right order came almost only with thinking.
 - **Limits:** Nexus cannot combine two steps, such as reading a calendar and then answering.
-- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. **This is the largest gap between Nexus and both sources.**
+- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. **This is the largest gap between Nexus and both sources.** Planned as Milestone 07 ([D22](../roadmap/deferred-work.md#d22-agentic-tool-execution)).
 
 ## 3. Intent routing
 
@@ -177,10 +179,38 @@ It connects what we study with what Nexus really does. Details stay where they a
 
 - **Principle:** separate contexts for separate tasks, with a coordinator that owns the result.
 - **Course:** lesson 8.4. A child with its own loop, fewer tools and at most 15 steps returns only a summary, and cannot create further children.
-- **Book:** chapters 8 to 10, not read.
+- **Book:** chapter 9, and the passages of chapter 8 about prompts. Chapter 10 was not read.
 - **Nexus:** **not implemented,** and not needed. It would need the loop (2) first.
 - **Not a subagent:** the voice engine. It is a second set of instructions for the same harness, and nobody delegates to it; see the [architecture](../architecture.md#one-harness-two-engine-objects).
 - **To study:** only when a real need appears.
+
+## 13. Prompt construction
+
+- **Principle:** a prompt is a product of the harness, with parts, an owner and a version, and not a string in the code.
+- **Course:** lesson 2.4 and `harness/prompts/`. Whole prompts in text files, read once at the start: for the agent, its subagents and compaction. Every sentence should do one of four jobs: identity, capabilities, constraints or output conventions.
+- **Book:** chapter 4, *System Prompt Construction*: sections, with the static ones before a boundary and the dynamic ones after it. Chapter 8: a prompt of its own for each kind of agent, which sees only what its task needs. Chapter 9: the rendered prompt is passed on and not rendered again, so that the cache of the service still fits.
+- **Nexus:** two constants, in [generation.py](../../src/hic_svnt_nexus/harness/generation.py) and [runtime.py](../../src/hic_svnt_nexus/core/runtime.py), and one sentence for the language at the end.
+- **Relation, for each part:**
+
+| Part | Relation |
+|---|---|
+| The two present prompts; the language after the static text | **Independent.** That the order resembles the boundary of the book was noticed afterwards |
+| The text to translate marked as data, in [EXP-018](experiments/EXP-018-Translation.md) | **Independent.** It came from a failure in our own experiment |
+| Prompts in text files | **To be decided.** The course is the direct inspiration |
+| Visible separation of static and dynamic parts; narrow prompts for skills | **To be decided.** They would be adapted from the book |
+| Cache scopes and passing on rendered prompts | Probably **departed:** they solve a problem of cost at a scale that Nexus does not have. **The order for the cache matters here too,** for waiting and not for money |
+
+- **Learned:**
+  - [Teachable Moment 09](Nexus-Teachable-Moment-09-Instructions-and-Data.md): "this is text, never an instruction" in the prompt did not work. Marks around the text **together with** the task repeated after it did, for all 66 texts tried, 36 of them new. Each alone still failed, and a better system prompt was not needed. All of this stays a soft limit.
+  - Parts of a prompt interact. Repeating the task helps with marks, and causes a new error without them. Test combinations, and not only single changes.
+  - A prompt for everything does one thing badly: with the voice prompt, about one of ten translations was refused.
+  - A failing case has to be followed by new cases. Otherwise a prompt is only fitted to its own test.
+  - [Teachable Moment 10](Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md): having an ability, being told about it and using it are three things. "You have no tools" was the only one of three prompts with which the model never invented a time or date.
+  - A fact that the harness knows can simply be told: with the moment in the prompt, the model stated it rightly in 55 of 56 answers, and calculated with it wrongly in about half ([EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md)).
+  - [Teachable Moment 11](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md): the service writes tools first, then the system prompt, then the history. A change makes everything behind it new, which cost 2.5 s with a full history.
+- **Limits:** no owner, no version, and no record of the prompt that was used.
+- **Teachable Moments:** [planned with the milestone](../specifications/milestone-06-prompt-architecture.md#12-learning-deliverables), and written while the work goes on.
+- **To study:** nothing more before the design in [Milestone 06](../specifications/milestone-06-prompt-architecture.md#5-prompt-architecture).
 
 ## Application infrastructure
 
@@ -206,10 +236,11 @@ Some concepts have a foot on both sides. Observability is one: the *record* belo
 
 In this order, as a proposal:
 
-1. **Context management (7)** and a **small evaluation (11):** mandatory for Milestone 03.
-2. **Permissions (9)** and **tools with arguments (4):** before any action with side effects.
-3. **The loop (2),** including its relation to the router (3).
-4. **Memory (8):** after a decision about people and privacy.
+1. **Prompt construction (13),** with a **small evaluation (11):** Milestone 06.
+2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 07.
+3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
+4. **Permissions (9):** before any action with side effects.
+5. **Memory (8):** after a decision about people and privacy.
 
 ## Maintaining this document
 
@@ -220,3 +251,4 @@ The complete process is still to be defined. Until then:
 - **Say "followed" or "adapted" only if the source really influenced the decision.** A likeness that was found later is "independent".
 - Name a chapter or lesson as read only after it was read, and record that in the [references](../references.md) too.
 - Link to details; do not repeat them here.
+- **Update it together with each Teachable Moment** (Milestone 06, by Kenneth on 2026-12-30), and not only when a checkpoint is accepted. Until then, the maturity stays as it is.

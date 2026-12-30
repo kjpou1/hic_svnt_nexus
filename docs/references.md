@@ -15,6 +15,7 @@ Consulted for [Milestone 02](specifications/milestone-02-agent-harness.md).
 - **What it is:** a third-party, reverse-engineered account of Claude Code. It is not Anthropic documentation, and its code blocks are illustrative pseudocode, so treat its details as unverified.
 - **Read so far:** chapters on [state](https://claude-code-from-source.com/ch03-state/), the [agent loop](https://claude-code-from-source.com/ch05-agent-loop/), [tools](https://claude-code-from-source.com/ch06-tools/) and [concurrency](https://claude-code-from-source.com/ch07-concurrency/). Not read: chapters 1, 2, 4, and 8 onward. Their titles and one-line summaries were checked in the public table of contents on 2026-12-28, for the [study progress](learning/agent-harness-engineering.md).
 - **Read on 2026-12-29,** at `a6d5e45`, in parts: chapters 1, 4, 11, 12 and 17, and chapter 5 again. How each compares with Nexus is in the [study record](learning/agent-harness-engineering.md).
+- **Read on 2026-12-30,** at the same commit, for [Milestone 06](specifications/milestone-06-prompt-architecture.md#5-prompt-architecture): chapter 4 from *System Prompt Construction* to the end, chapter 9, and of chapter 8 only the passages about prompts, found by searching.
 - **License:** GitHub detects none. Use it for ideas; do not copy its text or code.
 
 How its description compares with Nexus:
@@ -37,6 +38,7 @@ Async generators were already proposed in `AGENTS.md`; the book supported that c
 - **Used for the learning notes:** the course curriculum. [Teachable Moment 01](learning/Nexus-Teachable-Moment-01-Async-Harness.md) names sections 2, 3, 5 and 10. [Teachable Moment 02](learning/Nexus-Teachable-Moment-02-Raw-Inference.md) relates to section 3, lessons 15, 17 and 18. Those lessons were identified from the curriculum that Kenneth supplied; the full lectures were not independently inspected for the note.
 - **Checked on 2026-12-28:** the README and the names of the files, for the [study progress](learning/agent-harness-engineering.md). The repository has no list of lessons. Its README speaks of nine chapters, while the notes name a section 10, so its numbers may not be those of the curriculum.
 - **Read on 2026-12-29,** at `0a71804`, in parts: the loop, configuration, tools, compaction, memory, subagents and sandbox in `harness/`, and the notes of lessons 2.4 and 9.4. The lectures were not seen. Its numbers of lessons seem to be one lower than the sections of the curriculum [assumption]. See the [study record](learning/agent-harness-engineering.md).
+- **Read on 2026-12-30,** at the same commit, for Milestone 06: the note of lesson 2.4 again, the prompts `system.txt`, `subagent.txt` and `compaction.txt`, and how `agent.py`, `subagents.py` and `compactor.py` load them.
 - **License:** GitHub detects none. Do not copy its code.
 
 ## Model inference
@@ -99,6 +101,14 @@ Cited in [Teachable Moment 08](learning/Nexus-Teachable-Moment-08-Borrowing-and-
 |---|---|
 | [Gray and Cheriton: Leases, SOSP 1989](https://dblp1.uni-trier.de/rec/conf/sosp/GrayC89.html) | The lease as access with a time limit |
 | [Kleppmann: How to do distributed locking, 2016](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) | A paused client whose lease has expired, and fencing |
+
+## Prompts
+
+Read on 2026-12-30 for [Milestone 06](specifications/milestone-06-prompt-architecture.md). No code was copied.
+
+| Source | Read | Used for | License |
+|---|---|---|---|
+| [Ollama, renderer for `qwen3.5`](https://github.com/ollama/ollama/blob/v0.40.21/model/renderers/qwen35.go), tag `v0.40.21` | `Render`, and how `renderer.go` selects it | The order of tools and system prompt, in [Teachable Moment 11](learning/Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md) | MIT |
 
 ## Background reading
 
