@@ -114,6 +114,7 @@ async def test_all_groups_are_shown(view: SettingsPage) -> None:
         [
             "General",
             "Devices",
+            "Languages and Voices",
             "Voice",
             "Voice Diagnostics",
             "Speech Services",
@@ -156,17 +157,14 @@ async def test_save_then_reload(view: SettingsPage) -> None:
 
 async def test_save_and_reload_several(view: SettingsPage) -> None:
     await view.end.fill("0.5")
-    await view.page.get_by_label("Spanish").check()
-    await view.page.get_by_label("English").uncheck()
+    await view.page.get_by_label("Spanish", exact=True).check()
+    await view.page.get_by_label("English", exact=True).uncheck()
     await view.page.get_by_label("Detector strictness (WebRTC mode)").fill("3")
-    await view.page.get_by_label("Speaking voice").select_option("two")
+    await view.page.get_by_label("Default voice", exact=True).select_option("two")
     await expect(view.status).to_have_text("4 unsaved changes")
     await view.button("Save and Reload").click()
-    await expect(view.result).to_have_text(
-        "Saved. Active from the next voice turn, as revision 2. Some settings need a restart."
-    )
-    await expect(view.status).to_have_text("Restart required")
-    await expect(view.page.locator("#settings-restart")).to_contain_text("Speaking voice.")
+    await expect(view.result).to_have_text("Saved. Active from the next voice turn, as revision 2.")
+    await expect(view.status).to_have_text("Saved and active")
     await view.expect_enabled()
     tuning = view.runtime.tuning
     assert (tuning.languages, tuning.values["webrtc_mode"]) == ({"it", "es"}, 3)
@@ -242,9 +240,9 @@ async def test_refused_values(view: SettingsPage) -> None:
     await expect(view.result).to_contain_text("loopback")
     await view.button("Discard").click()
     for box in ("English", "Italian"):
-        await view.page.get_by_label(box).uncheck()
+        await view.page.get_by_label(box, exact=True).uncheck()
     await view.button("Save").click()
-    await expect(view.row("voice.languages").locator(".error")).to_have_text(
+    await expect(view.page.locator(".voices > .setting-notes .error")).to_have_text(
         "at least one is needed"
     )
     await expect(view.status).to_have_text("1 unsaved change")
@@ -356,23 +354,53 @@ async def test_volume_is_heard_before_it_is_saved(view: SettingsPage) -> None:
         'reference_text = "assets/one.txt"\n[voice.tts.language_voices.it]\n'
         'reference_audio = "assets/two.wav"\nreference_text = "assets/two.txt"\n',
     )
-    italian = view.row("voice.tts.language_voices.it.volume_db")
-    others = view.row("voice.tts.volume_db")
-    await expect(view.row("voice.tts.language_voices.it.reference_voice")).to_contain_text("two")
+    await expect(view.page.get_by_label("Voice for Italian", exact=True)).to_have_value("two")
     await view.page.get_by_label("Volume for Italian", exact=True).fill("6")
-    play = view.button("Play: Volume for Italian")
+    play = view.button("Play: Italian")
+    failure = view.page.locator(".voice-row", has=play).locator(".error").last
     await play.click()
     await expect(play).to_have_text("Play")
-    await view.button("Play: Volume for all other languages").click()
-    await expect(view.button("Play: Volume for all other languages")).to_have_text("Play")
-    assert asked == [{"language": "it", "volume_db": 6}, {"language": None, "volume_db": 0}]
-    await expect(italian.locator(".error")).to_be_empty()
-    await expect(others.locator(".error")).to_be_empty()
+    await view.button("Play: English").click()
+    await expect(view.button("Play: English")).to_have_text("Play")
+    assert asked == [
+        {"language": "it", "volume_db": 6},
+        {"language": "en", "volume_db": 0, "use_default": True},
+    ]
+    await expect(failure).to_be_empty()
     await play.click()
-    await expect(italian.locator(".error")).to_have_text("Speech synthesis failed: busy")
+    await expect(failure).to_have_text("Speech synthesis failed: busy")
     # Nothing was saved until now.
     assert "volume_db" not in view.config.read_text()
     await expect(view.status).to_have_text("1 unsaved change")
+
+
+async def test_a_voice_for_a_language(view: SettingsPage) -> None:
+    voice = view.page.get_by_label("Voice for Spanish", exact=True)
+    volume = view.page.get_by_label("Volume for Spanish", exact=True)
+    await expect(voice.locator("option:checked")).to_have_text("Default voice (one)")
+    await expect(volume).to_be_hidden()
+    await view.page.get_by_label("Spanish", exact=True).check()
+    await voice.select_option("two")
+    await volume.fill("5")
+    await expect(view.status).to_have_text("3 unsaved changes")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    assert 'languages = ["en", "it", "es"]' in view.config.read_text()
+    assert "[voice.tts.language_voices.es]" in view.config.read_text()
+
+    # Another voice starts at its own loudness, and the saved one gets its volume back.
+    await voice.select_option("one")
+    await expect(volume).to_have_value("0")
+    await expect(voice).to_have_value("one")
+    await voice.select_option("two")
+    await expect(volume).to_have_value("5")
+    await expect(view.button("Save")).to_be_disabled()
+    await voice.select_option("")
+    await expect(volume).to_be_hidden()
+    # Also if nothing but a voice has changed.
+    await view.button("Save and Reload").click()
+    await expect(view.result).to_have_text("Saved. Active now.")
+    assert "language_voices" not in view.config.read_text()
 
 
 async def test_narrow_screen(view: SettingsPage) -> None:

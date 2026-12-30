@@ -1,8 +1,11 @@
 /** What the page calls the settings. Limits and defaults come from the backend. */
 
+import { languageName } from "../shared/languages.js";
+
 export const GROUPS = [
   ["general", "General"],
   ["devices", "Devices"],
+  ["voices", "Languages and Voices"],
   ["voice", "Voice"],
   ["diagnostics", "Voice Diagnostics"],
   ["speech", "Speech Services"],
@@ -11,18 +14,13 @@ export const GROUPS = [
   ["advanced", "Advanced"],
 ];
 
-const LANGUAGES = { en: "English", it: "Italian", es: "Spanish" };
-
-const VOLUME =
-  "0 leaves the voice as it is, and 6 is clearly louder. A voice that is loud already sounds distorted if it gets much louder. Play uses this number before it is saved. The Donkey follows after a restart.";
-
 /** The label, an explanation and the unit of what can be edited, and of what needs one. */
 const SETTINGS = {
   "voice.enabled": [
     "Voice conversations",
     "Allows speech after a wake word to reach the speech services. For your privacy, it can be changed only in the configuration file.",
   ],
-  "voice.languages": ["Languages", "The Donkey stays quiet for requests in any other language."],
+  "voice.languages": ["Languages"],
   "voice.min_language_probability": [
     "Recognition confidence",
     "The Donkey stays quiet below this, because speech recognition invents words for sounds. Lower it if real requests are ignored.",
@@ -65,11 +63,8 @@ const SETTINGS = {
   "voice.stt.timeout": ["Speech recognition: time limit", "For a whole request.", "s"],
   "voice.tts.base_url": ["Speech synthesis: address", "Must be on this computer."],
   "voice.tts.timeout": ["Speech synthesis: time limit", "For a whole reply.", "s"],
-  "voice.tts.reference_voice": [
-    "Speaking voice",
-    "Speaks all languages that have no voice of their own. Recordings in the assets folder that have a text file of the same name.",
-  ],
-  "voice.tts.volume_db": ["Volume for all other languages", VOLUME, "dB"],
+  "voice.tts.reference_voice": ["Default voice"],
+  "voice.tts.volume_db": ["Volume of the default voice", "", "dB"],
   "voice.tts.seed": [
     "Seed",
     "The same text then always sounds the same. Empty leaves it to chance.",
@@ -86,10 +81,8 @@ export const languageVoice = (path) => path.match(/^voice\.tts\.language_voices\
 
 function describe(path) {
   const [language, name] = languageVoice(path) ?? [];
-  if (name === "volume_db") return [`Volume for ${languageOf(language)}`, VOLUME, "dB"];
-  if (name === "reference_voice") {
-    return [`Voice for ${languageOf(language)}`, "For now, it is changed in the configuration file."];
-  }
+  if (name === "volume_db") return [`Volume for ${languageOf(language)}`, "", "dB"];
+  if (name === "reference_voice") return [`Voice for ${languageOf(language)}`];
   return SETTINGS[path];
 }
 
@@ -98,7 +91,7 @@ export const explanationOf = (path) => describe(path)?.[1] ?? "";
 // The configuration gives all durations in seconds.
 const DURATION = /(timeout|delay|interval|capture_limit)$/;
 export const unitOf = (path) => describe(path)?.[2] ?? (DURATION.test(path) ? "s" : "");
-export const languageOf = (code) => LANGUAGES[code] ?? code;
+export const languageOf = languageName;
 
 /** The heading of a setting within its group; "" for those that need none. */
 export function sectionOf(path, valueOf) {
@@ -116,7 +109,9 @@ export function nameOf(path, valueOf) {
 }
 
 export function describeValue(path, value) {
-  if (value === null || value === undefined) return "Not set";
+  if (value === null || value === undefined) {
+    return languageVoice(path)?.[1] === "reference_voice" ? "default voice" : "Not set";
+  }
   if (typeof value === "boolean") return value ? "On" : "Off";
   if (path === "voice.languages") return value.map(languageOf).join(", ") || "None";
   if (Array.isArray(value)) return value.join(", ") || "None";

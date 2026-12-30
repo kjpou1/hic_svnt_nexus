@@ -1,8 +1,8 @@
 """Reading, saving and reloading the configuration while Nexus runs.
 
 The file stays the only place where settings are kept. Only a few settings of voice can
-be activated without a restart: by replacing ``NexusRuntime.tuning``, and the policy of the
-voice diagnostics.
+be activated without a restart: by replacing ``NexusRuntime.tuning``, the voices of speech
+synthesis, and the policy of the voice diagnostics.
 """
 
 import asyncio
@@ -10,10 +10,11 @@ import hashlib
 import json
 import logging
 import os
+import re
 import stat
 import tempfile
 import tomllib
-from collections.abc import Coroutine, Generator, Iterator, Mapping
+from collections.abc import Callable, Coroutine, Generator, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,16 +48,18 @@ from hic_svnt_nexus.core.runtime import (
 from hic_svnt_nexus.core.speech import VoiceActivationError, create_tuning
 from hic_svnt_nexus.voice.speech import Speech, SpeechError, TextToSpeech, collect_speech
 from hic_svnt_nexus.voice.texts import PREVIEWS
+from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 _LOGGER = logging.getLogger(__name__)
 
 # Voices are offered by name from here, relative to where Nexus is started.
-VOICES = Path("assets")
+VOICES = (Path("assets"), Path("assets/voice-references"))
 CUSTOM = "custom"
 _REFERENCE_VOICE = "voice.tts.reference_voice"
-# Voices are shown by name only. Except for their volume, they are changed in the file for now.
 _LANGUAGE_VOICES = "voice.tts.language_voices."
-_REFERENCE_FILES = ("voice.tts.reference_audio", "voice.tts.reference_text")
+_LANGUAGE_SETTING = re.compile(
+    r"voice\.tts\.language_voices\.[a-z]{2,3}\.(reference_voice|volume_db)"
+)
 
 type Group = Literal[
     "general", "devices", "voice", "diagnostics", "speech", "inference", "observability", "advanced"
@@ -75,8 +78,8 @@ _GROUPS: dict[str, Group] = {
     "backend": "advanced",
 }
 
-# Used only through ``VoiceTuning`` or ``DiagnosticsPolicy``. They own nothing and do not
-# decide where data is sent.
+# Used only through ``VoiceTuning``, ``prepare_voices`` or ``DiagnosticsPolicy``. They own nothing and
+# do not decide where data is sent. The voices themselves can be reloaded too.
 RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.languages": (VoiceConfig, "languages"),
     "voice.min_language_probability": (VoiceConfig, "min_language_probability"),
@@ -84,6 +87,7 @@ RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.listening.lead_in": (ListeningConfig, "lead_in"),
     "voice.listening.lead_in_pause": (ListeningConfig, "lead_in_pause"),
     "voice.vad.webrtc.mode": (WebRtcConfig, "mode"),
+    "voice.tts.volume_db": (TextToSpeechConfig, "volume_db"),
     "voice.diagnostics.enabled": (VoiceDiagnosticsConfig, "enabled"),
     "voice.diagnostics.retention_hours": (VoiceDiagnosticsConfig, "retention_hours"),
     "voice.diagnostics.max_megabytes": (VoiceDiagnosticsConfig, "max_megabytes"),
@@ -94,10 +98,12 @@ EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.tts.base_url": (TextToSpeechConfig, "base_url"),
     "voice.tts.timeout": (TextToSpeechConfig, "timeout"),
     "voice.tts.seed": (TextToSpeechConfig, "seed"),
-    "voice.tts.volume_db": (TextToSpeechConfig, "volume_db"),
 }
 # These are left out while they are not configured, so all others below them are too.
 _OPTIONAL_SECTIONS = {"voice.vad", "voice.stt", "voice.tts"}
+_LANGUAGE_SECTION = re.compile(r"voice\.tts\.language_voices\.[a-z]{2,3}")
+# Those that Nexus can answer in.
+LANGUAGES: tuple[str, ...] = tuple(PREVIEWS)
 # What they contain is described, because a path may say something about its owner.
 _PATHS = {"backend.frontend_dir", "observability.jsonl.path"}
 
@@ -204,12 +210,17 @@ class SettingsAdministration:
         return await self._alone(self._change(file, changes, reload))
 
     async def preview(
-        self, language: str | None, volume_db: float, name: str | None = None
+        self,
+        language: str | None,
+        volume_db: float,
+        name: str | None = None,
+        *,
+        use_default: bool = False,
     ) -> Speech:
-        """Speak with a voice of the file at another volume. Saves and activates nothing.
+        """Speak with a voice at a volume that may not be saved. Saves and activates nothing.
 
-        Without ``language``, it is the voice of all languages that have none of their own,
-        or the one called ``name``.
+        It is the voice called ``name``, or else that of ``language`` in the file. The default
+        voice speaks without a ``language``, for one that has no voice, and if ``use_default``.
         Raises ``SettingsRefusedError`` or ``SpeechError``.
         """
 
@@ -218,17 +229,16 @@ class SettingsAdministration:
             tts = settings.voice.tts
             if tts is None:
                 raise SettingsRefusedError(("", "speech synthesis is not configured"))
-            config: TextToSpeechConfig | ReferenceVoiceConfig | None = tts
-            if language is not None:
-                config = tts.language_voices.get(language)
-            if config is None:
-                raise SettingsRefusedError(("", "this language has no voice of its own"))
+            config: TextToSpeechConfig | ReferenceVoiceConfig = tts
+            if language is not None and not use_default:
+                config = tts.language_voices.get(language, tts)
             update: dict[str, object] = {"volume_db": volume_db}
-            if language is None and name is not None:
-                if name not in list_voices():
-                    raise SettingsRefusedError((_REFERENCE_VOICE, "unknown voice"))
-                update["reference_audio"] = VOICES / f"{name}.wav"
-                update["reference_text"] = VOICES / f"{name}.txt"
+            if name is not None:
+                recording = _find_voices().get(name)
+                if recording is None:
+                    raise SettingsRefusedError(("", "unknown voice"))
+                update["reference_audio"] = recording
+                update["reference_text"] = recording.with_suffix(".txt")
             speaks = language or next(
                 (code for code in settings.voice.languages if code not in tts.language_voices),
                 settings.voice.languages[0],
@@ -265,7 +275,7 @@ class SettingsAdministration:
         return await asyncio.shield(asyncio.create_task(locked()))
 
     async def _change(self, file: str, changes: Mapping[str, Json], reload: bool) -> ChangeResult:
-        names = ", ".join(sorted(n for n in changes if _find_model(n) or n == _REFERENCE_VOICE))
+        names = ", ".join(sorted(n for n in changes if _find_model(n) or _is_voice(n)))
         try:
             saved = await asyncio.to_thread(self._save, file, changes)
         except SettingsConflictError:
@@ -288,7 +298,7 @@ class SettingsAdministration:
     async def _reload(self, file: str) -> ChangeResult:
         active, previous = self._active, self._runtime.tuning
 
-        def prepare() -> tuple[Settings, Any]:
+        def prepare() -> tuple[Settings, VoiceTuning, Callable[[], None] | None]:
             if _identify(_read(self._source.config_file)) != file:
                 raise SettingsConflictError
             pending = self._load()
@@ -296,11 +306,16 @@ class SettingsAdministration:
                 raise SettingsConflictError  # It may have been read half changed.
             merged = _with_reloadable(active, pending)
             tuning = create_tuning(merged, previous.revision + 1)
-            # A revision says how voice behaves, which diagnostics do not change.
-            return merged, previous if tuning.values == previous.values else tuning
+            # Read here, so that a recording that cannot be used changes nothing.
+            use_voices = None
+            if merged.voice.tts != active.voice.tts:
+                use_voices = self._runtime.prepare_voices(merged)
+            # A revision says how voice listens, which neither voices nor diagnostics change.
+            same = tuning.values == previous.values
+            return merged, previous if same else tuning, use_voices
 
         try:
-            merged, tuning = await asyncio.to_thread(prepare)
+            merged, tuning, use_voices = await asyncio.to_thread(prepare)
         except SettingsConflictError:
             _LOGGER.warning("Settings were not reloaded: the file has changed meanwhile")
             raise
@@ -313,6 +328,9 @@ class SettingsAdministration:
         # From here on, nothing waits: all new turns see the new values, and no turn a mixture.
         self._active = merged
         self._runtime.tuning = tuning
+        if use_voices is not None:
+            use_voices()
+            _LOGGER.info("The voices of speech synthesis or their volumes were replaced")
         diagnostics = create_diagnostics_policy(merged)
         self._runtime.diagnostics.configure(diagnostics)
         changed = [name for name, value in tuning.values.items() if previous.values[name] != value]
@@ -385,7 +403,14 @@ class SettingsAdministration:
             variables = read_variables(self._source.env_file)
         except ConfigurationError:
             variables = {}
-        for path in [*now, *(path for path in later if path not in now)]:
+        # Every language can get a voice, so those without one are listed too.
+        possible = {
+            f"{_LANGUAGE_VOICES}{code}.{name}"
+            for code in LANGUAGES
+            for name in ("reference_audio", "volume_db")
+            if "voice.tts.base_url" in later
+        }
+        for path in dict.fromkeys([*now, *later, *sorted(possible)]):
             section, _, last = path.rpartition(".")
             if last == "reference_text":
                 continue  # Shown together with the first one.
@@ -397,17 +422,17 @@ class SettingsAdministration:
             name = f"{section}.reference_voice" if is_voice else path
             model = _find_model(path)
             # Without its section, a setting has nothing to belong to.
-            exists = path in later and pending is not None
-            applies = (
-                "reload" if path in RELOADABLE and path in now and path in later else "restart"
-            )
+            exists = (path in later or path in possible) and pending is not None
+            reloads = path in RELOADABLE and path in now and path in later
+            if _is_voice(name) or _LANGUAGE_SETTING.fullmatch(name):
+                # A language may get or lose its voice, but synthesis must exist.
+                reloads = "voice.tts.base_url" in now and "voice.tts.base_url" in later
+            applies = "reload" if reloads else "restart"
             yield Setting(
                 name,
                 _group(path),
                 applies,
-                editable=exists
-                and override is None
-                and (model is not None or name == _REFERENCE_VOICE),
+                editable=exists and override is None and (model is not None or _is_voice(name)),
                 saved=None if pending is None else self._show(name, values),
                 active=self._show(name, now),
                 differs=differs,
@@ -419,11 +444,8 @@ class SettingsAdministration:
             )
 
     def _show(self, name: str, values: Mapping[str, Json]) -> Json:
-        if name == _REFERENCE_VOICE:
-            return _name_voice(*(values.get(path) for path in _REFERENCE_FILES))
-        if name.startswith(_LANGUAGE_VOICES) and name.endswith(".reference_voice"):
-            audio = values.get(name.removesuffix("voice") + "audio")
-            return None if audio is None else Path(str(audio)).stem
+        if _is_voice(name):
+            return _name_voice(*(values.get(path) for path in _reference_files(name)))
         value = values.get(name)
         if value is None:
             return None
@@ -496,35 +518,69 @@ class SettingsAdministration:
 
 def list_voices() -> list[str]:
     """Return the names of the recordings that have a text beside them."""
-    return sorted(
-        file.stem
-        for file in VOICES.glob("*.wav")
+    return sorted(_find_voices())
+
+
+def _find_voices() -> dict[str, Path]:
+    """Return the recordings by name. Of two with the same name, the first folder wins."""
+    return {
+        file.stem: file
+        for folder in reversed(VOICES)
+        for file in folder.glob("*.wav")
         if file.is_file() and file.with_suffix(".txt").is_file()
+    }
+
+
+def _is_voice(name: str) -> bool:
+    """Whether a setting is a voice by its name, which stands for two files."""
+    return name == _REFERENCE_VOICE or (
+        name.endswith(".reference_voice") and _LANGUAGE_SETTING.fullmatch(name) is not None
     )
+
+
+def _reference_files(name: str) -> tuple[str, str]:
+    section = name.removesuffix("voice")
+    return f"{section}audio", f"{section}text"
 
 
 def _name_voice(audio: Json, text: Json) -> str | None:
     if audio is None or text is None:
         return None
     recording, words = Path(str(audio)), Path(str(text))
+    folders = [folder.resolve() for folder in VOICES]
     managed = (
-        recording.parent.resolve() == VOICES.resolve()
+        recording.parent.resolve() in folders
         and recording.suffix == ".wav"
         and words == recording.with_suffix(".txt")
     )
-    return recording.stem if managed else CUSTOM
+    # Its name may belong to a recording in another folder.
+    known = _find_voices().get(recording.stem) if managed else None
+    if not managed or (known is not None and known.resolve() != recording.resolve()):
+        return CUSTOM
+    return recording.stem
 
 
 def _resolve_voice(changes: Mapping[str, Json]) -> dict[str, Json]:
-    """Replace the name of a voice by its two files."""
+    """Replace the name of a voice by its two files.
+
+    Without a name, a language loses its section, and so uses the default voice.
+    """
     result = dict(changes)
-    if _REFERENCE_VOICE in result:
-        name = result.pop(_REFERENCE_VOICE)
+    voices = _find_voices()
+    for setting in filter(_is_voice, changes):
+        name = result.pop(setting)
+        if name is None:
+            section = setting.removesuffix(".reference_voice")
+            result.pop(f"{section}.volume_db", None)
+            result[section] = None
+            continue
         # Only a known name becomes a path.
-        if name not in list_voices():
-            raise SettingsRefusedError((_REFERENCE_VOICE, "unknown voice"))
-        for path, suffix in zip(_REFERENCE_FILES, (".wav", ".txt"), strict=True):
-            result[path] = (VOICES / f"{name}{suffix}").as_posix()
+        recording = voices.get(str(name))
+        if recording is None:
+            raise SettingsRefusedError((setting, "unknown voice"))
+        audio, text = _reference_files(setting)
+        result[audio] = recording.as_posix()
+        result[text] = recording.with_suffix(".txt").as_posix()
     return result
 
 
@@ -579,12 +635,16 @@ def _with_reloadable(active: Settings, pending: Settings) -> Settings:
     # A detector cannot appear or disappear without a restart.
     if active.voice.vad is not None and pending.voice.vad is not None:
         update["vad"] = active.voice.vad.model_copy(update={"webrtc": pending.voice.vad.webrtc})
+    if active.voice.tts is not None and pending.voice.tts is not None:
+        names = ("reference_audio", "reference_text", "volume_db", "language_voices")
+        voices = {name: getattr(pending.voice.tts, name) for name in names}
+        update["tts"] = active.voice.tts.model_copy(update=voices)
     return active.model_copy(update={"voice": active.voice.model_copy(update=update)})
 
 
 def _find_model(path: str) -> tuple[type[BaseModel], str] | None:
     """Return where an editable setting is defined."""
-    if path.startswith(_LANGUAGE_VOICES) and path.endswith(".volume_db"):
+    if path.endswith(".volume_db") and _LANGUAGE_SETTING.fullmatch(path):
         return ReferenceVoiceConfig, "volume_db"
     return EDITABLE.get(path)
 
@@ -667,6 +727,17 @@ def _edit(original: bytes, changes: Mapping[str, Json]) -> str:
     try:
         text = original.decode()
         expected = tomllib.loads(text)
+        changes = dict(changes)
+        for section in [path for path in changes if _LANGUAGE_SECTION.fullmatch(path)]:
+            del changes[section]
+            text = _remove_section(text, section)
+            _set(expected, section, None, dict)
+        voices = expected.get("voice", {}).get("tts", {})
+        if (
+            not voices.get("language_voices", True)
+            and "language_voices" not in (tomllib.loads(text)["voice"]["tts"])
+        ):
+            del voices["language_voices"]  # The last one had the only header.
         document = tomlkit.parse(text)
         for path, value in changes.items():
             _set(expected, path, value, dict)
@@ -678,6 +749,26 @@ def _edit(original: bytes, changes: Mapping[str, Json]) -> str:
     except (ValueError, TOMLKitError, KeyError, TypeError, AttributeError):
         pass  # Their messages may quote the file.
     raise SettingsRefusedError(("", "the file cannot be changed safely; edit it by hand"))
+
+
+def _remove_section(text: str, section: str) -> str:
+    """Remove the lines of a section, but no comments that follow its last setting.
+
+    They may belong to the next section, and the library would remove them too.
+    """
+    lines = text.splitlines(keepends=True)
+    header = re.compile(rf"\s*\[{re.escape(section)}\]\s*(#.*)?")
+    start = next((i for i, line in enumerate(lines) if header.fullmatch(line.rstrip())), None)
+    if start is None:
+        return text
+    end = start + 1
+    for position in range(start + 1, len(lines)):
+        line = lines[position].strip()
+        if line.startswith("["):
+            break
+        if line and not line.startswith("#"):
+            end = position + 1
+    return "".join(lines[:start] + lines[end:])
 
 
 def _set(document: Any, path: str, value: Json, create_table: Any) -> None:

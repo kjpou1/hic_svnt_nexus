@@ -50,11 +50,13 @@ class _Change(_Reload):
 class _Preview(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    # Without one, the voice of all languages that have none of their own.
+    # Without one, the default voice speaks.
     language: str | None = Field(None, max_length=3)
     volume_db: VolumeDb
-    # Instead of the saved one; only without a language.
+    # Instead of the saved one.
     reference_voice: str | None = Field(None, max_length=200)
+    # The default voice, although the language may have one of its own in the file.
+    use_default: bool = False
 
 
 def _get_administration(request: Request) -> SettingsAdministration:
@@ -98,7 +100,9 @@ async def preview_voice(request: Request, administration: Administration) -> Res
     """Return a sentence, spoken at the given volume. Nothing is saved."""
     body = await read_json_body(request, _Preview)
     try:
-        speech = await administration.preview(body.language, body.volume_db, body.reference_voice)
+        speech = await administration.preview(
+            body.language, body.volume_db, body.reference_voice, use_default=body.use_default
+        )
     except SettingsRefusedError as err:
         raise HTTPException(422, str(err)) from err
     except SpeechError as err:

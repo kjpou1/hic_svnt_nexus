@@ -1,6 +1,7 @@
 """Activation of what voice needs, for the runtime and for scripts."""
 
 import platform
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -56,6 +57,20 @@ def create_synthesizer(
     Reads the files of the voice, so call it in a thread.
     """
     return create_speech_services(client, settings, Voices(read_voice(voice, "voice.tts")))[1]
+
+
+def prepare_voices(synthesizer: TextToSpeech | None, settings: Settings) -> Callable[[], None]:
+    """Read the voices of ``settings``, and return what makes ``synthesizer`` use them.
+
+    Call this in a thread, and the result on the event loop.
+    """
+    voices = check_voice(settings)
+
+    def use() -> None:
+        if isinstance(synthesizer, QwenSynthesizer) and voices is not None:
+            synthesizer.use(voices)
+
+    return use
 
 
 def create_detector_factory(settings: Settings) -> DetectorFactory | None:

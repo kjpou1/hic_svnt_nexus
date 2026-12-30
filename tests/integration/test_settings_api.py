@@ -145,11 +145,17 @@ async def test_a_voice_can_be_heard_before_its_volume_is_saved(
         # The voice for all others speaks a language that has none of its own.
         await nexus.post(url, json={"volume_db": -3})
         await nexus.post(url, json={"volume_db": 0, "reference_voice": "two"})
-        assert used == [("italian", 9), ("one", -3), ("two", 0)]
-        assert [language for _, language in speech.requested] == ["it", "en", "en"]
+        # Drafts: another voice, and none of its own.
+        await nexus.post(url, json={"language": "it", "volume_db": 1, "reference_voice": "two"})
+        await nexus.post(url, json={"language": "it", "volume_db": 2, "use_default": True})
+        await nexus.post(url, json={"language": "es", "volume_db": 3})
+        assert used == [("italian", 9), ("one", -3), ("two", 0), ("two", 1), ("one", 2), ("one", 3)]
+        assert [language for _, language in speech.requested] == [
+            "it", "en", "en", "it", "it", "es",
+        ]  # fmt: skip
 
         for body in (
-            {"language": "es", "volume_db": 0},
+            {"language": "fr", "volume_db": 0},
             {"volume_db": 0, "reference_voice": "../secret"},
             {"volume_db": 13},
         ):

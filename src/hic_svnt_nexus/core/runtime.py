@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -26,6 +27,7 @@ from hic_svnt_nexus.core.speech import (
     create_speech_services,
     create_synthesizer,
     create_tuning,
+    prepare_voices,
 )
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
@@ -83,6 +85,7 @@ class NexusRuntime:
         # One adapter for the whole process, so that all users share its single place.
         self.speech_to_text: SpeechToText | None = None
         self.text_to_speech: TextToSpeech | None = None
+        self._voices_changed = asyncio.Event()
         profile = _check_inference(settings) if settings.inference.enabled else None
         voices = check_voice(settings)
         # The only settings that may change later. Replaced as a whole; see ``VoiceTuning``.
@@ -160,6 +163,16 @@ class NexusRuntime:
         client = self._inference_client
         return None if client is None else create_synthesizer(client, settings, voice)
 
+    def prepare_voices(self, settings: Settings) -> Callable[[], None]:
+        """Return what replaces the voices, from the next reply on. See ``core/speech.py``."""
+        use = prepare_voices(self.text_to_speech, settings)
+
+        def replace() -> None:
+            use()
+            self._voices_changed.set()
+
+        return replace
+
     async def start(self) -> None:
         """Start all components; does not wait for devices to connect."""
         if self._started_at is not None:
@@ -229,7 +242,13 @@ class NexusRuntime:
             log_voice_turn(record)
 
     async def _prepare_synthesis(self) -> None:
-        """Ask the service for its capabilities, and say early if a volume cannot work."""
+        """Say early if a volume cannot work: at the start, and whenever the voices change."""
+        while True:
+            self._voices_changed.clear()
+            await self._check_synthesis()
+            await self._voices_changed.wait()
+
+    async def _check_synthesis(self) -> None:
         assert self.text_to_speech is not None
         try:
             await self.text_to_speech.prepare()
@@ -246,7 +265,6 @@ class NexusRuntime:
                     "before it uses a volume",
                     err.code,
                 )
-        await asyncio.Event().wait()  # Supervised tasks do not return.
 
     async def _keep_events(self) -> None:
         with self.events.subscribe() as queue:
@@ -279,7 +297,6 @@ def _describe_start(settings: Settings) -> dict[str, object]:
         "stt_timeout": voice.stt.timeout if voice.stt else None,
         "tts_timeout": voice.tts.timeout if voice.tts else None,
         "tts_seed": voice.tts.seed if voice.tts else None,
-        "reference_voice": voice.tts.reference_audio.stem if voice.tts else None,
         "model": profile.model if profile else None,
     }
 

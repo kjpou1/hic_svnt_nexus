@@ -94,7 +94,7 @@ reference_text = "assets/voice-references/it-IT-fabiola.txt"
 | **Another language** | Another section. No code |
 | **Files** | Read and checked at startup. Nexus refuses to start with one that is missing, and names the setting but not the path |
 | **Diagnostics** | `reply_language` and `reply_voice` in the record of the turn, in the log and on the Activity page. The name is that of the audio file. The adapter that selects the voice reports it |
-| **Settings page** | Shows the names only. *Speaking voice* there is the one for all other languages |
+| **Settings page** | Chooses the voice of each language and the default voice; see [below](#the-panel-of-languages-and-voices) |
 
 **Measured** with the real service: changing the voice between answers costs no time. Each of the three needed 0.6 to 0.8 s for a short answer, whatever was spoken before.
 
@@ -108,12 +108,24 @@ A first version, which made the recording louder before the synthesis, was repla
 |---|---|
 | **Where** | `[voice.tts]` and each `[voice.tts.language_voices.<language>]` |
 | **Limit** | For positive gain, the service limits samples above -3 dBFS to at most -1 dBFS. That distorts what it limits, and true peaks between the samples may be higher |
-| **Support** | Nexus looks for `output_gain_db` and its range among the parameters in `GET /capabilities` when it starts, and keeps it until the next start. If the service did not answer, it asks again before the first use of a volume |
+| **Support** | Nexus looks for `output_gain_db` and its range among the parameters in `GET /capabilities` when it starts and when voices are reloaded, and keeps it until then. If the service did not answer, it asks again before the first use of a volume |
 | **Older service** | Voices with a volume of 0 work as before. For others, Nexus logs an error at the start, and their answers fail with `gain_unsupported` before anything is synthesized |
-| **Settings page** | One number for each voice; needs a restart like all of `[voice.tts]` |
-| **Play** | `POST /api/settings/voice-preview` speaks a fixed sentence with the number in the field, saved or not, and returns a WAV file. For the voice of all other languages, also with the one that is selected but not saved. Nothing is saved, stored or logged. It always asks for the capabilities again. Only this computer and Nexus' own page may use it |
+| **Settings page** | One number for each voice, in the [panel of languages and voices](#the-panel-of-languages-and-voices); can be reloaded |
+| **Play** | `POST /api/settings/voice-preview` speaks a fixed sentence with the number in the field, saved or not, and returns a WAV file. Also with a voice that is selected but not saved. Nothing is saved, stored or logged. It always asks for the capabilities again. Only this computer and Nexus' own page may use it |
 | **While the Donkey answers** | Both use the same service, so one waits for the other. Only one Play at a time |
 
 **Measured** with three sentences for each voice, as integrated loudness (LUFS, ITU-R BS.1770, with `ebur128` of FFmpeg): en-donkey -25.7, it-IT-fabiola -32.9, es-ES-monica -17.9. So +7 dB and -8 dB bring the last two close to the first one. Whether they sound equally loud on the Donkey awaits the listening of Kenneth and Irene.
 
-**Not included:** choosing voices for a language on the Settings page, several voices for one language, random choice, a catalogue of voices, and a voice chosen by a skill or a user.
+### The panel of languages and voices
+
+Requested by Kenneth on 2026-12-30: with one row for each voice and each volume, spread over two panels, the page was hard to use, and the voice of a language could be changed only in the file. *Languages and Voices* now has one line for each language: whether it is on, its voice, its volume, and Play. The last line is the default voice, for every language without one of its own.
+
+| | |
+|---|---|
+| **Another voice** | Chosen from a list, with the recordings of that language first. Its volume starts at 0, because a volume belongs to a recording. Going back to the saved voice also brings back its volume |
+| **No voice of its own** | *Default voice* removes the section of the language from the file, but no comments after it |
+| **A new recording** | `name.wav` with `name.txt` in `assets/voice-references` or `assets` appears by itself. Of two with the same name, the one in `assets` is offered. The name should begin with the language, such as `it-IT-anna` |
+| **Another language** | Turned on with its box. The list has those that Nexus can answer in, now English, Italian and Spanish. A further one, such as French, needs its fixed replies, its sentence for Play and its wording of dates and times in the code first; its line then appears by itself |
+| **When it applies** | All of it after *Save and Reload*, from the next answer on; see [how voices are reloaded](settings-page.md#4-what-can-be-reloaded) |
+
+**Not included:** uploading a recording on the page, several voices for one language, random choice, a catalogue of voices, and a voice chosen by a skill or a user.

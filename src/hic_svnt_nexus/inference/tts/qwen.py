@@ -42,6 +42,8 @@ class ReferenceVoice:
     name: str = "unnamed"
     # In decibels. The service applies it to what it has synthesized, not to ``audio``.
     gain_db: float = 0.0
+    # As the service wants it. Encoded once, by whoever reads the recording.
+    encoded: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not 0 < len(self.audio) <= MAX_REFERENCE_AUDIO_BYTES:
@@ -50,6 +52,7 @@ class ReferenceVoice:
             raise ValueError(
                 f"reference_text needs 1 to {MAX_REFERENCE_TEXT_CHARACTERS} characters"
             )
+        object.__setattr__(self, "encoded", base64.b64encode(self.audio).decode("ascii"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,11 +88,6 @@ class QwenSynthesizer:
         # The gains that the service supports, once that is known.
         self._gains: tuple[float, float] | None = None
         self._is_known = False
-        # Encoded once, by the identity of a voice.
-        self._references = {
-            id(voice): base64.b64encode(voice.audio).decode("ascii")
-            for voice in (voices.default, *voices.by_language.values())
-        }
         self._settings: dict[str, object] = {"streaming_interval": _STREAMING_INTERVAL}
         if seed is not None:
             if not 1 <= seed <= 1000:  # Others are refused by the service.
@@ -103,8 +101,16 @@ class QwenSynthesizer:
     def voice_for(self, language: str) -> str:
         return self._voices.get(language).name
 
+    def use(self, voices: Voices) -> None:
+        """Speak with ``voices`` from the next reply on. One that has begun keeps its voice.
+
+        The adapter stays the same, so there is still only one request at a time.
+        """
+        self._voices = voices
+        self._is_known = False  # The service may have been updated meanwhile.
+
     async def prepare(self) -> None:
-        """Ask for the capabilities; see ``TextToSpeech``. They are kept until a restart."""
+        """Ask for the capabilities; see ``TextToSpeech``. Kept until the voices change."""
         await self._discover_once()
         for voice in (self._voices.default, *self._voices.by_language.values()):
             self._check_gain(voice)
@@ -163,7 +169,7 @@ class QwenSynthesizer:
             content: dict[str, object] = {
                 "text": text,
                 "language": language,
-                "audio_base64": self._references[id(voice)],
+                "audio_base64": voice.encoded,
                 # Its presence selects the way of cloning that was measured.
                 "reference_text": voice.text,
             }

@@ -384,3 +384,19 @@ async def test_unreachable_service_has_unknown_capabilities() -> None:
     tts = QwenSynthesizer(client, "http://localhost:1", 5, VOICES)
     with pytest.raises(SpeechError, match="unavailable"):
         await tts.prepare()
+
+
+async def test_voices_are_replaced_between_replies() -> None:
+    service = GainService(SUPPORTED)
+    new = ReferenceVoice(b"new", "Nuove parole.", "three", gain_db=2)
+    reply = service.tts.synthesize(REPLY, "it")
+    first = await anext(reply)
+    service.tts.use(Voices(VOICE, {"it": new}))
+    # The reply that has begun goes on, and still takes the only place.
+    with pytest.raises(SpeechError, match="busy"):
+        await service.speak("it")
+    assert first + b"".join([piece async for piece in reply])
+    assert await service.speak("it")
+    assert [content["output_gain_db"] for content in service.sent] == [7, 2]
+    assert base64.b64decode(str(service.sent[1]["audio_base64"])) == b"new"
+    assert service.tts.voice_for("it") == "three"
