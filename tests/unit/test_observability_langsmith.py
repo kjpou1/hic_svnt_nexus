@@ -75,6 +75,11 @@ def metadata(run: dict[str, Any]) -> dict[str, Any]:
 # Traces
 
 
+def period(run: dict[str, Any]) -> tuple[float, float]:
+    start, end = (datetime.fromisoformat(run[f"{edge}_time"]) for edge in ("start", "end"))
+    return (start - NOW).total_seconds(), (end - NOW).total_seconds()
+
+
 def test_request_becomes_one_trace(service: LangSmithServer) -> None:
     send(RECORD)
     assert service.paths == ["/runs/multipart"]
@@ -92,10 +97,6 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
         assert metadata(run)["thread_id"] == THREAD
         assert "hic-svnt-nexus" in json.dumps(run["address"])
         assert not run.get("error")
-
-    def period(run: dict[str, Any]) -> tuple[float, float]:
-        start, end = (datetime.fromisoformat(run[f"{edge}_time"]) for edge in ("start", "end"))
-        return (start - NOW).total_seconds(), (end - NOW).total_seconds()
 
     assert period(root) == (0, 2.5)
     assert period(route) == (0, 0.1)
@@ -116,8 +117,32 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
     assert metadata(root)["outcome"] == "completed"
     assert metadata(route)["outcome"] == "uncertain"
     assert metadata(route)["attempts"] == [
-        {"router": "phrases", "outcome": "uncertain", "seconds": 0.1, "then": "chain_ended"}
+        {
+            "router": "phrases",
+            "outcome": "uncertain",
+            "seconds": 0.1,
+            "then": "chain_ended",
+            "model_call": None,
+        }
     ]
+
+
+def test_model_call_of_a_router_is_a_part_of_routing(service: LangSmithServer) -> None:
+    asked = replace(CALL, offset_seconds=0.0, seconds=0.4, model="small", first_text_seconds=0.3)
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.1, "continued_no_match"),
+        RouteAttempt("small", "no_match", 0.4, "chain_ended", asked),
+    )
+    send(replace(RECORD, route=StepRecord("route", 0.2, 0.5), route_attempts=attempts))
+    [route] = service.named("route")
+    [root] = service.named("request")
+    [routing] = [run for run in service.named("small") if run["parent_run_id"] == route["id"]]
+    [answer] = [run for run in service.named("small") if run["parent_run_id"] == root["id"]]
+    assert routing["id"] != answer["id"]
+    assert routing["dotted_order"].startswith(route["dotted_order"] + ".")
+    # After the phrases, which came first.
+    start, end = period(routing)
+    assert (round(start, 3), round(end, 3)) == (0.3, 0.7)
 
 
 def test_unverified_usage_is_not_counted(service: LangSmithServer) -> None:

@@ -12,6 +12,7 @@ type FixedReply = FailureCode | Literal["unsupported"]
 
 FIXED_REPLIES: Mapping[str, Mapping[FixedReply, str]] = {
     "en": {
+        "routing_failed": "I could not decide how to handle that. Try again in a moment.",
         "skill_failed": "Something went wrong while handling your request.",
         "timeout": "Your request took too long.",
         "internal_error": "Something went wrong inside Nexus.",
@@ -22,6 +23,7 @@ FIXED_REPLIES: Mapping[str, Mapping[FixedReply, str]] = {
         "unsupported": "Sorry, I can't help with that yet.",
     },
     "it": {
+        "routing_failed": "Non ho capito come gestire la richiesta. Riprova tra un momento.",
         "skill_failed": "Qualcosa è andato storto con la tua richiesta.",
         "timeout": "La tua richiesta ha richiesto troppo tempo.",
         "internal_error": "Qualcosa è andato storto in Nexus.",
@@ -32,6 +34,7 @@ FIXED_REPLIES: Mapping[str, Mapping[FixedReply, str]] = {
         "unsupported": "Mi dispiace, non posso ancora aiutarti con questo.",
     },
     "es": {
+        "routing_failed": "No supe cómo tratar la petición. Inténtalo de nuevo en un momento.",
         "skill_failed": "Algo salió mal con tu petición.",
         "timeout": "Tu petición tardó demasiado.",
         "internal_error": "Algo salió mal en Nexus.",

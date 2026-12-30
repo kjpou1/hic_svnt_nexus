@@ -11,6 +11,7 @@ from hic_svnt_nexus.harness.context import ConversationId, Outcome, RunId
 from hic_svnt_nexus.harness.policies import LanguageMode
 
 FailureCode = Literal[
+    "routing_failed",
     "skill_failed",
     "timeout",
     "internal_error",

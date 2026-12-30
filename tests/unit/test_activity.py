@@ -362,6 +362,7 @@ def test_route_is_passed_on_in_order(path: Path, outcome: Any, attempts: list[An
         "outcome": outcome,
         "attempts": [
             dict(zip(("router", "outcome", "seconds", "then"), attempt, strict=True))
+            | {"model_call": None}
             for attempt in attempts
         ],
     }
@@ -377,6 +378,31 @@ def test_older_records_say_nothing_about_attempts(path: Path) -> None:
     route = route_of(summarize(reading, "all", None, None, NOW))
     # Not an empty list, which would mean that nobody was asked.
     assert route == {"offset_seconds": 0.0, "seconds": 0.1, "outcome": None, "attempts": None}
+
+
+def test_model_call_of_a_router_is_shown_and_in_no_total(path: Path) -> None:
+    usage = InferenceFinished("stop", TokenUsage(600, 14, 580))
+    attempt = RouteAttempt(
+        "small", "no_match", 0.4, "chain_ended", replace(CALL, reported=usage, seconds=0.4)
+    )
+    result = evaluate(path, run(1, route_outcome="no_match", route_attempts=(attempt,)))
+    [kept] = route_of(result)["attempts"]
+    report = kept["model_call"]["reported_by_service"]
+    assert report["verified_usage"]["input_tokens"] == 600
+    assert result.summary is not None
+    assert result.summary.input.tokens == 30
+
+
+def test_attempts_from_before_routers_asked_models_are_read(path: Path) -> None:
+    attempt = RouteAttempt("phrases", "no_match", 0.1, "chain_ended")
+    stored: Any = to_json(run(1, route_outcome="no_match", route_attempts=(attempt,)), NAMES, NOW)
+    del stored["measured_by_nexus"]["route"]["attempts"][0]["model_call"]
+    del stored["model_call"]["prompt"]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    [kept] = route_of(summarize(reading, "all", None, None, NOW))["attempts"]
+    assert (kept["router"], kept["model_call"]) == ("phrases", None)
 
 
 def test_nothing_else_in_an_attempt_is_passed_on(path: Path) -> None:

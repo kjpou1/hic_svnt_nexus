@@ -82,7 +82,7 @@ The [Experiment Lab](../src/hic_svnt_nexus/lab/README.md) is not a third pipelin
 
 ## How a skill is found
 
-The engine asks one `Router`. It gets a skill call, or a reason why there is none: `no_match`, `unsupported`, `uncertain`, `ambiguous` or `failed`. The runtime provides a `CompositeRouter`, which asks several routers in order and is a `Router` itself. **At present it has one member, the phrases.** The rules are in [ADR 0010](adr/0010-composable-routing.md).
+The engine asks one `Router`. It gets a skill call, or a reason why there is none: `no_match`, `unsupported`, `uncertain`, `ambiguous` or `failed`. The runtime provides a `CompositeRouter`, which asks several routers in order and is a `Router` itself. **Phrases come first.** If `routing.llm` is turned on, which it is not by default, a model is asked next. It chooses among the skills that declare their arguments, and code checks its answer. The rules are in [ADR 0010](adr/0010-composable-routing.md) and [ADR 0012](adr/0012-model-assisted-routing.md).
 
 ## How this is enforced
 

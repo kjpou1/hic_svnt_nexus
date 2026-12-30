@@ -600,6 +600,11 @@
   text-align: end;
 }
 
+.stages .router-call {
+  grid-column: 1 / -1;
+  text-align: start;
+}
+
 .stages .value {
   text-align: end;
   font-variant-numeric: tabular-nums;

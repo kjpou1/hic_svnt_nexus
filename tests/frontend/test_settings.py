@@ -41,6 +41,16 @@ reference_audio = "assets/one.wav"
 reference_text = "assets/one.txt"
 """
 END = "End of a request"
+INFERENCE = """\
+[inference]
+enabled = true
+active_profile = "home"
+[inference.profiles.home]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://127.0.0.1:11434"
+model = "small"
+"""
 
 
 def recording() -> bytes:
@@ -157,6 +167,28 @@ async def test_save_then_reload(view: SettingsPage) -> None:
     await expect(view.result).to_contain_text("as revision 2")
     await expect(view.status).to_have_text("Saved and active")
     assert view.runtime.tuning.limits.end_silence == 600
+
+
+async def test_routing_by_a_model_is_turned_on(view: SettingsPage) -> None:
+    box = view.page.get_by_label("Let the model choose skills")
+    await expect(box).to_be_visible()
+    await expect(box).not_to_be_checked()
+    await box.check()
+    await view.button("Save").click()
+    # Without a model, nothing could be asked.
+    await expect(view.result).to_contain_text("inference")
+    assert view.config.read_text() == CONFIG
+
+    with view.config.open("a") as file:
+        file.write(INFERENCE)
+    await view.page.reload()
+    await box.check()
+    await view.page.get_by_label("Time limit for choosing").fill("8")
+    await view.button("Save").click()
+    await expect(view.result).to_contain_text("Saved.")
+    await expect(view.status).to_contain_text("Restart")
+    saved = tomllib.loads(view.config.read_text())["routing"]
+    assert saved == {"llm": {"enabled": True, "timeout": 8}}
 
 
 async def test_save_and_reload_several(view: SettingsPage) -> None:

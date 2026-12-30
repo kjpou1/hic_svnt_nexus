@@ -69,35 +69,6 @@ class Step(_Stored):
     seconds: Seconds | None
 
 
-class RouteAttempt(_Stored):
-    """What one router found, and why the chain stopped there or went on."""
-
-    router: Name | None
-    outcome: Word | None
-    seconds: Seconds | None
-    then: Word | None
-
-
-class RouteStep(Step):
-    outcome: Word | None = None
-    """Null if routing ended without a decision, or if ``attempts`` is null."""
-    attempts: list[RouteAttempt] | None = None
-    """In the order of execution. Null in records from before Milestone 06, which do not have
-    it; empty if no attempt was recorded."""
-
-
-class SkillStep(Step):
-    name: Name | None
-
-
-class RunMeasurements(_Stored):
-    """Measured by Nexus."""
-
-    seconds: Seconds | None
-    route: RouteStep | None
-    skill: SkillStep | None
-
-
 class ModelMeasurements(_Stored):
     """Measured by Nexus. ``first_text_seconds`` counts from the start of the call."""
 
@@ -146,6 +117,37 @@ class ModelCall(_Stored):
     model: Name | None
     measured_by_nexus: ModelMeasurements
     reported_by_service: ServiceReport | None
+
+
+class RouteAttempt(_Stored):
+    """What one router found, and why the chain stopped there or went on."""
+
+    router: Name | None
+    outcome: Word | None
+    seconds: Seconds | None
+    then: Word | None
+    model_call: ModelCall | None = None
+    """Of the router, whose offset counts from the start of the attempt. In no total."""
+
+
+class RouteStep(Step):
+    outcome: Word | None = None
+    """Null if routing ended without a decision, or if ``attempts`` is null."""
+    attempts: list[RouteAttempt] | None = None
+    """In the order of execution. Null in records from before Milestone 06, which do not have
+    it; empty if no attempt was recorded."""
+
+
+class SkillStep(Step):
+    name: Name | None
+
+
+class RunMeasurements(_Stored):
+    """Measured by Nexus."""
+
+    seconds: Seconds | None
+    route: RouteStep | None
+    skill: SkillStep | None
 
 
 class StoredRun(_Stored):

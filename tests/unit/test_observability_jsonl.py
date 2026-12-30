@@ -30,7 +30,7 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
-from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord
+from hic_svnt_nexus.harness.records import PromptIdentity, RefusedRequest, StepRecord
 from hic_svnt_nexus.harness.router import PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
@@ -98,6 +98,7 @@ async def test_stored_run(tmp_path: Path) -> None:
                         "outcome": "no_match",
                         "seconds": 0.1,
                         "then": "chain_ended",
+                        "model_call": None,
                     }
                 ],
             },
@@ -107,6 +108,7 @@ async def test_stored_run(tmp_path: Path) -> None:
             "outcome": "completed",
             "provider": "local",
             "model": "small",
+            "prompt": None,
             "measured_by_nexus": {
                 "offset_seconds": 0.1,
                 "seconds": 2.0,
@@ -137,6 +139,23 @@ async def test_stored_run(tmp_path: Path) -> None:
         },
     }
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_model_call_of_a_router_is_stored_with_its_attempt() -> None:
+    call = replace(CALL, prompt=PromptIdentity.of("routing", "private words"))
+    attempt = RouteAttempt("phrases", "no_match", 0.1, "chain_ended", call)
+    stored: Any = to_json(replace(STORED, route_attempts=(attempt,), model_call=None), NAMES, NOW)
+    assert stored["model_call"] is None
+    [kept] = stored["measured_by_nexus"]["route"]["attempts"]
+    assert kept["model_call"]["reported_by_service"]["verified_usage"]["input_tokens"] == 30
+    prompt = kept["model_call"]["prompt"]
+    assert prompt["name"] == "routing"
+    assert len(prompt["fingerprint"]) == 12
+    assert "private" not in json.dumps(stored)
+
+    odd = replace(CALL, prompt=PromptIdentity("Private words", "private words"))
+    stored = to_json(replace(STORED, model_call=odd), NAMES, NOW)
+    assert set(stored["model_call"]["prompt"].values()) == {"unrecognized"}
 
 
 def test_unverified_usage_has_a_name_of_its_own() -> None:

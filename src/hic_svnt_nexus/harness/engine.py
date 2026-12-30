@@ -32,7 +32,7 @@ from hic_svnt_nexus.harness.events import (
     SkillFinished,
     SkillStarted,
 )
-from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall
+from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall, build_request
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
 from hic_svnt_nexus.harness.policies import (
     Choose,
@@ -65,6 +65,7 @@ _LOGGER = logging.getLogger(__name__)
 UNSUPPORTED_TEXT = "Sorry, I can't help with that yet."
 
 _FAILURE_MESSAGES: dict[FailureCode, str] = {
+    "routing_failed": "Nexus could not decide how to handle your request. Try again in a moment.",
     "skill_failed": "Something went wrong while handling your request.",
     "timeout": "Your request took too long.",
     "internal_error": "Something went wrong inside Nexus.",
@@ -244,7 +245,13 @@ class AgentEngine:
                 if not _may_converse(call) or self._provider is None:
                     response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
                 else:
-                    model_call = ModelCall(self._provider, context, self._generation, clock)
+                    model_call = ModelCall(
+                        self._provider,
+                        build_request(context, self._generation),
+                        run_id,
+                        clock,
+                        history_turns=len(context.history),
+                    )
                     try:
                         async with aclosing(model_call.events()) as events:
                             async for event in events:
@@ -329,7 +336,7 @@ def _may_converse(reason: Unrouted) -> bool:
         case "unsupported":
             return False
         case "failed":
-            raise RunFailure("internal_error")
+            raise RunFailure("routing_failed")
         case _:
             assert_never(reason)
 

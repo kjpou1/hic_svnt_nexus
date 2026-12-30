@@ -45,6 +45,14 @@ def test_unspecified_options_are_left_out() -> None:
     }
 
 
+def test_schema_and_penalty_are_sent() -> None:
+    schema = {"type": "object", "properties": {"label": {"enum": ["a", None]}}}
+    options = GenerationOptions(max_output_tokens=1, presence_penalty=0)
+    payload = _build_payload("m", InferenceRequest(HELLO, options, schema), OllamaOptions())
+    assert payload["format"] == schema
+    assert payload["options"] == {"num_predict": 1, "presence_penalty": 0}
+
+
 def test_zero_and_false_are_sent() -> None:
     request = InferenceRequest(HELLO, GenerationOptions(max_output_tokens=1, temperature=0, seed=0))
     payload = _build_payload("m", request, OllamaOptions(think=False))

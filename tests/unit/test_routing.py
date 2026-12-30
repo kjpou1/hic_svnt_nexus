@@ -315,7 +315,7 @@ async def test_failed_routing_fails_the_run(model: bool) -> None:
     harness = Harness(RouteStep("a", Scripted("failed")), model=model)
     failed = await harness.ask()
     assert isinstance(failed, RunFailed)
-    assert failed.code == "internal_error"
+    assert failed.code == "routing_failed"
     assert harness.provider.requests == []
     assert harness.lamp.arguments == []
     assert harness.history() == ()

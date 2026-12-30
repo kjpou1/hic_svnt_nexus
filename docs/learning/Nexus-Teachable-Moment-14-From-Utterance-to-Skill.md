@@ -3,9 +3,9 @@
 **Date:** 2026-12-30  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
 **Checkpoint:** begun before 06.3. To be extended in 06.5, when translation needs its first slots  
-**Status:** Living learning document. **[Section 10](#10-the-accepted-design) is open.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
+**Status:** Living learning document. **[A model as a router](#a-model-that-fills-in-a-form) is built and was tried live with four requests.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
 
-**Kind of evidence:** our router, run without a model on the questions of [EXP-019](experiments/EXP-019-Tool-Calling.md) and [EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md), and the results of both. **Semantic routing was read about, and never tried in Nexus.**
+**Kind of evidence:** our router, run without a model on the questions of [EXP-019](experiments/EXP-019-Tool-Calling.md) and [EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md), and the results of both. And the records of four live requests. **Semantic routing with embeddings was read about, and never tried in Nexus.**
 
 > **Earlier discussions.** Kenneth discussed semantic routing in ChatGPT, with two references: [Routed](https://github.com/bshea-1/Routed) and [semantic-router](https://www.aurelio.ai/semantic-router). They are not recorded in our repository, and this note does not retell them. **The research now has its own project, `decision-routing-lab`,** see [section 6](#6-semantic-routing).
 
@@ -236,6 +236,38 @@ It has no router before the model. We looked for the same *structure*, and found
 
 One more type, one class, and a policy that somebody must think about. In return, a chain can be explained: *phrases had no opinion, the classifier was sure.* **The chain does not make a weak router better.** Whether several layers beat the best single one is a question of measurement, and the lab has not answered it yet.
 
+### A model that fills in a form
+
+*Built on 2026-12-30 and off by default: [design](../specifications/milestone-06-llm-router-design.md), [ADR 0012](../adr/0012-model-assisted-routing.md), [llm_router.py](../../src/hic_svnt_nexus/harness/llm_router.py). **Tried live by Kenneth with four requests, and not evaluated.** The numbers in the next paragraph are development data of the separate `decision-routing-lab`.*
+
+The same model called the clock in 33 of 60 runs when it was free to do so, and chose the right tool in 48 of 54 when it had to pick one label from a list. **Those were different questions, so this is no fair race.** But the tasks differ: *Do you need help?* invites the answer *no*. *Which of these is it?* does not.
+
+So the model gets a form, and has to fill it in:
+
+```json
+{"intent": "translation", "language": "en",
+ "arguments": {"text": "Good morning", "target_language": "it"}}
+```
+
+**Who writes the form?** My first design had a list of finished calls: *time*, *date*, *weekday*. It was simple, and right for the one skill that we have. Kenneth rejected it with one question: what happens with translation? Its text is different each time, so no list can hold it. **A design for the only example that exists is a design for that example.** Now each skill declares its arguments, and the router makes the form from them. A test proves it with a translation skill that exists only there.
+
+**Four lessons:**
+
+1. **A constrained answer is not a checked answer.** The schema shapes what the model writes. It does not make it finished or right.
+2. **Doubt needs no number.** Our model gives no confidence, and a number that it writes would be one more invention. But a missing argument is visible doubt. So is a text that does not stand in the request.
+3. **Check what can be checked.** Models in the lab filled gaps with inventions. For copied text, a single comparison finds this. For a value from a list nothing does, because each looks equally possible. Whoever writes the skill has to know the difference.
+4. **Two things with the same name need two places.** *Translate Good morning into Italian* is an English request about Italian. If both languages were called `language`, Nexus would sooner or later answer in the wrong one.
+
+**What four live requests taught.** Kenneth spoke to the Donkey, and the [records](../specifications/milestone-06-llm-router-design.md#13-live-verification) show the price of each decision:
+
+- **The fixed beginning of a prompt pays off.** The first two decisions read all of their 300 tokens. The next two reused 280 of them, and reading took 0.1 s instead of 0.55 s.
+- **And it costs somebody else.** The conversation that followed reused nothing, although it had three earlier turns. The likely reason: router and conversation share one place in the memory of the model, and each pushes the other out. A measurement of the router alone would never have shown this. **Measure a new part together with its neighbours.**
+- **Loading the model took 4.5 s of the first 5.8 s.** A limit for a decision that looks generous at 0.6 s has to survive this case too.
+
+**It works** is what four requests can show. **How often it is wrong** needs many, with an expected answer for each.
+
+**Relation to the sources:** that one declaration both informs the model and checks its answer is the rule of chapter 6, **adapted.** There, the model chooses freely among tools, in a loop. A form for one decision comes from the lab, and is **independent** of course and book. So is the check against the words of the user.
+
 ### Where the time goes
 
 Five voice turns of one day took 6 to 9 s until the answer. The records name the time of each stage: recognition 1.5 to 2.9 s, synthesis 3.9 to 6.8 s, **routing and skill together at most 0.01 s.** So nobody has to guess whether the new chain slowed Nexus down. It did not, and the speech is [investigated on its own](../roadmap/deferred-work.md#d23-distorted-and-slower-speech). A router with a model will change this number, and then the duration of each attempt shows by how much.
@@ -286,6 +318,7 @@ Five voice turns of one day took 6 to 9 s until the answer. The records name the
 7. Which part of the design is Composite, and which is Chain of Responsibility?
 8. Why does the chain not catch exceptions?
 9. Two requests ended as `uncertain`, one with `stopped_by_policy` and one with `chain_ended`. What do you learn from the difference?
+10. The model answers with a valid form and a `target_language` that the user never named. Why does our check not find it, and why would it find an invented text?
 
 <details>
 <summary>Answers</summary>
@@ -299,5 +332,6 @@ Five voice turns of one day took 6 to 9 s until the answer. The records name the
 7. Asking in order until one decides is the chain. That the whole is again a `Router` is the composite.
 8. An expected failure is already a result. What is left are defects and cancellations, and hiding either would be wrong.
 9. In the first case another router may exist and was not allowed to help. In the second there was none, so one more might help.
+10. The text can be compared with the request. A value from a list is allowed in any case, and nothing shows whether the user meant it.
 
 </details>

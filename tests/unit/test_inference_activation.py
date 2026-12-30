@@ -13,9 +13,15 @@ from hic_svnt_nexus.core.config import (
     BackendConfig,
     InferenceConfig,
     InferenceProfile,
+    LlmRoutingConfig,
+    RoutingConfig,
     Settings,
 )
-from hic_svnt_nexus.core.runtime import InferenceActivationError, NexusRuntime
+from hic_svnt_nexus.core.runtime import (
+    InferenceActivationError,
+    NexusRuntime,
+    check_activation,
+)
 
 CLOUD = InferenceProfile.model_validate(
     {
@@ -96,6 +102,31 @@ def test_configured_but_disabled_inference_is_accepted(
     settings = enabled(CLOUD, host="0.0.0.0")
     disabled = settings.inference.model_copy(update={"enabled": False})
     build(settings.model_copy(update={"inference": disabled}))
+
+
+def with_routing(settings: Settings, timeout: float = 10.0) -> Settings:
+    llm = LlmRoutingConfig(enabled=True, timeout=timeout)
+    return settings.model_copy(update={"routing": RoutingConfig(llm=llm)})
+
+
+@pytest.mark.parametrize("build", [NexusRuntime, create_app, check_activation])
+@pytest.mark.parametrize(
+    ("settings", "reason"),
+    [
+        (with_routing(Settings()), "needs a model"),
+        (with_routing(enabled(), timeout=30.0), "shorter than assistant.step_timeout"),
+    ],
+)
+def test_routing_with_a_model_is_refused_if_it_cannot_work(
+    build: Callable[[Settings], object], settings: Settings, reason: str
+) -> None:
+    with pytest.raises(InferenceActivationError, match=reason):
+        build(settings)
+
+
+def test_routing_with_a_model_is_off_unless_chosen() -> None:
+    assert not Settings().routing.llm.enabled
+    NexusRuntime(with_routing(enabled()))
 
 
 async def status(settings: Settings, host: str) -> int:

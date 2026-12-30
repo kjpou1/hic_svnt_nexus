@@ -121,7 +121,7 @@ This is one `match` over reasons, and never over routers or skills. Pyright repo
 
 **General conversation must not become another way to an action.** Today it cannot: a model call has no tools, and only a router can choose a skill. Milestone 07 will give tools to a model, and then has to keep them from requests whose outcome was `uncertain` or `ambiguous`.
 
-**Only the first two can happen after this change,** because the phrase router returns nothing else. The others are tested with invented routers. Two texts have to be reviewed when a real router first returns them: Activity explains *unsupported* as *"no skill matched, and no model is configured"*, and `failed` may deserve a reason of its own instead of `internal_error`.
+**Only the first two can happen after this change,** because the phrase router returns nothing else. The others are tested with invented routers. Two texts have to be reviewed when a real router first returns them: Activity explains *unsupported* as *"no skill matched, and no model is configured"*, and `failed` may deserve a reason of its own instead of `internal_error`. *Both were done with [`LLMRouter`](milestone-06-llm-router-design.md): the reason is `routing_failed`.*
 
 ## 6. Composition and records
 

@@ -11,6 +11,7 @@ import {
 import { describe } from "../shared/dom.js";
 
 const FAILURES = {
+  routing_failed: "Routing failed",
   skill_failed: "The skill failed",
   timeout: "A step took too long",
   internal_error: "Internal error",
@@ -132,9 +133,20 @@ function stages(record) {
 /** Words for a value of the backend. One that is not known here is shown as it is. */
 const words = (texts, value) => (value === null ? UNKNOWN : (texts[value] ?? value.replaceAll("_", " ")));
 
+/** The model call of a router, which is in no total of the page. */
+function routerCall(call) {
+  const report = call.reported_by_service;
+  const usage = report?.verified ? report.verified_usage : null;
+  const tokens = usage
+    ? `${integer(usage.input_tokens)} input and ${integer(usage.output_tokens)} output tokens`
+    : "tokens not known";
+  const failure = call.outcome === "completed" ? "" : ` · ${words({}, call.outcome)}`;
+  return create("span", "note router-call", `Asked ${call.model ?? "a model"} · ${tokens}${failure}`);
+}
+
 function attempts(route) {
   const list = create("ol", "stages");
-  for (const [index, { router, outcome, seconds, then }] of route.attempts.entries()) {
+  for (const [index, { router, outcome, seconds, then, model_call: call }] of route.attempts.entries()) {
     const row = create("li");
     const found = create("span", "outcome", words(ROUTES, outcome));
     found.dataset.outcome = outcome;
@@ -144,6 +156,7 @@ function attempts(route) {
       found,
       create("span", "note", words(CHAIN, then)),
     );
+    if (call) row.append(routerCall(call));
     list.append(row);
   }
   return list;
@@ -234,6 +247,7 @@ export function renderDetail(body, record) {
     return;
   }
   const call = record.model_call;
+  const routed = record.measured_by_nexus.route?.attempts?.some((attempt) => attempt.model_call);
   const measured = [
     ["Total duration", duration(record.measured_by_nexus.seconds)],
     ...(call ? [["First visible text", duration(firstTextSeconds(record))]] : []),
@@ -250,6 +264,6 @@ export function renderDetail(body, record) {
     ...routingSection(record),
     ...(call
       ? [providerSection(call), historySection(call)]
-      : [create("p", "note", "No model was called.")]),
+      : [create("p", "note", routed ? "No model was called for the answer." : "No model was called.")]),
   );
 }

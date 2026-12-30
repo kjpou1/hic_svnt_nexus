@@ -70,6 +70,15 @@ const SETTINGS = {
     "Seed",
     "The same text then always sounds the same. Empty leaves it to chance.",
   ],
+  "routing.llm.enabled": [
+    "Let the model choose skills",
+    "If no phrase matches, the model first decides whether a skill can help. This needs inference, and one more request to the model for each such message.",
+  ],
+  "routing.llm.timeout": [
+    "Time limit for choosing",
+    "If the model has not decided by then, the request fails. Must be shorter than the step timeout under General.",
+    "s",
+  ],
 };
 
 /** The names of the modes in the policy of a skill, and what is chosen in each. */
@@ -118,6 +127,7 @@ export function sectionOf(path, valueOf) {
   if (parts[0] === "devices") return valueOf(`devices.${parts[1]}.name`) ?? "Removed device";
   if (parts[0] === "voice") return "";
   if (parts[0] === "skills") return skillName(parts[1]);
+  if (parts[0] === "routing") return "Routing";
   if (parts[1] === "profiles") return `Profile ${parts[2]}`;
   return parts.length > 2 ? readable(parts[1]) : "";
 }

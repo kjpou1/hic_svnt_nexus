@@ -137,6 +137,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 | **Voice** | `voice.enabled` (read), confidence, `listening`, `vad` | **Edit, and reload** |
 | **Speech Services** | `voice.stt`, `voice.tts`: timeouts, loopback addresses, seed | **Edit, then restart** |
 | Inference | `inference` | Read |
+| **Inference: Routing** | Since Milestone 06: `routing.llm`, [whether the model may choose skills](milestone-06-llm-router-design.md#9-the-setting), and its time limit | **Edit, then restart** |
 | Observability | `observability` | Read |
 | Advanced | `backend` | Read |
 

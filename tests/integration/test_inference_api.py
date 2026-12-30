@@ -30,7 +30,9 @@ from hic_svnt_nexus.core.config import (
     DeviceConfig,
     JsonlConfig,
     LangSmithConfig,
+    LlmRoutingConfig,
     ObservabilityConfig,
+    RoutingConfig,
     Settings,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
@@ -110,6 +112,7 @@ async def running_nexus(
     devices: tuple[DeviceConfig, ...] = (),
     records: Path | None = None,
     export: bool = False,
+    routing: bool = False,
     **limits: object,
 ) -> AsyncGenerator[Nexus]:
     async with ollama_serving(ollama):
@@ -117,6 +120,7 @@ async def running_nexus(
             backend=BackendConfig(send_timeout=send_timeout),
             devices=devices,
             inference=ollama.settings(**limits),
+            routing=RoutingConfig(llm=LlmRoutingConfig(enabled=routing)),
             observability=ObservabilityConfig(
                 jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig(),
                 langsmith=LangSmithConfig(enabled=export),
@@ -349,7 +353,12 @@ async def test_each_request_is_stored_once(tmp_path: Path) -> None:
         route = record["measured_by_nexus"]["route"]
         [attempt] = route["attempts"]
         assert 0 <= attempt.pop("seconds") <= route["seconds"]
-        assert attempt == {"router": "phrases", "outcome": outcome, "then": then}
+        assert attempt == {
+            "router": "phrases",
+            "outcome": outcome,
+            "then": then,
+            "model_call": None,
+        }
         assert route["outcome"] == outcome
     assert (truncated["outcome"], truncated["failure"]) == ("failed", "answer_truncated")
     assert truncated["model_call"]["measured_by_nexus"]["history_turns_sent"] == 2
@@ -358,6 +367,39 @@ async def test_each_request_is_stored_once(tmp_path: Path) -> None:
     assert "unrecognized" not in text
     for private in ("Hello", "joke", "What time", "cut off", "private-words"):
         assert private not in text
+
+
+async def test_model_routes_only_if_it_is_turned_on(tmp_path: Path) -> None:
+    path = tmp_path / "requests.jsonl"
+    ollama = OllamaServer('{"intent":"datetime","language":"it","arguments":{"query":"time"}}')
+    async with running_nexus(ollama, records=path, routing=True) as nexus:
+        events = await nexus.ask(await nexus.create(), "Che ora sono?")
+        assert types(events) == ["run_started", "skill_started", "skill_finished", "run_completed"]
+        assert events[-1]["response"]["text"].startswith("Sono le")
+        [sent] = ollama.requests
+        assert sent["messages"][-1] == {"role": "user", "content": "Che ora sono?"}
+        assert sent["format"]["anyOf"]
+        assert (sent["options"]["temperature"], sent["options"]["presence_penalty"]) == (0, 0)
+        activity = (await nexus.client.get("/api/activity")).json()
+        # Without an answer of the model, the totals have none of its tokens.
+        assert activity["summary"]["input"]["tokens"] is None
+    [line] = path.read_text(encoding="utf-8").splitlines()
+    stored = json.loads(line)
+    assert stored["model_call"] is None
+    phrases, asked = stored["measured_by_nexus"]["route"]["attempts"]
+    assert phrases["model_call"] is None
+    assert (asked["router"], asked["outcome"]) == ("llm", "selected")
+    assert asked["model_call"]["model"] == "scripted"
+    assert asked["model_call"]["prompt"]["name"] == "routing"
+    assert "Che ora" not in line
+    assert "unrecognized" not in line
+
+    ollama = OllamaServer("Hello")
+    async with running_nexus(ollama) as nexus:
+        await nexus.ask(await nexus.create(), "Che ora sono?")
+        [sent] = ollama.requests
+        assert "format" not in sent
+        assert "presence_penalty" not in sent["options"]
 
 
 async def test_nexus_works_without_a_usable_disk(

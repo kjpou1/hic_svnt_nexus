@@ -15,6 +15,7 @@ from hic_svnt_nexus.core import administration as module
 from hic_svnt_nexus.core.administration import (
     EDITABLE,
     RELOADABLE,
+    Json,
     Setting,
     SettingsAdministration,
     SettingsConflictError,
@@ -63,6 +64,17 @@ provider = "cloud"
 adapter = "openai_compatible"
 base_url = "https://example.com/v1"
 api_key_env = "CLOUD_KEY"
+"""
+
+INFERENCE = """\
+[inference]
+enabled = true
+active_profile = "home"
+[inference.profiles.home]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://127.0.0.1:11434"
+model = "small"
 """
 
 
@@ -401,6 +413,35 @@ async def test_new_sections_and_removed_settings(files: Files) -> None:
     assert (saved["listening"], saved["stt"]["timeout"]) == ({"end_silence": 0.6}, 5)
     await administration.change(await identity(administration), {END: None}, False)
     assert find(await administration.state(), END).saved == 0.8
+
+
+async def test_routing_by_a_model_waits_for_a_restart(files: Files) -> None:
+    # Without a section in the file.
+    files.replace("[inference.profiles.cloud]", INFERENCE + "[inference.profiles.cloud]")
+    administration = files.start()
+    changes: dict[str, Json] = {"routing.llm.enabled": True, "routing.llm.timeout": 8}
+    result = await administration.change(await identity(administration), changes, True)
+    assert result.saved
+    saved = tomllib.loads(files.config.read_text())["routing"]
+    assert saved == {"llm": {"enabled": True, "timeout": 8}}
+    enabled = find(await administration.state(), "routing.llm.enabled")
+    assert (enabled.group, enabled.applies) == ("inference", "restart")
+    assert (enabled.saved, enabled.active, enabled.differs) == (True, False, True)
+
+
+async def test_routing_by_a_model_needs_inference_and_time(files: Files) -> None:
+    administration = files.start()
+    before = files.config.read_text()
+    with pytest.raises(SettingsRefusedError, match="inference"):
+        changes: dict[str, Json] = {"routing.llm.enabled": True}
+        await administration.change(await identity(administration), changes, False)
+    assert files.config.read_text() == before
+    files.replace("[inference.profiles.cloud]", INFERENCE + "[inference.profiles.cloud]")
+    before = files.config.read_text()
+    with pytest.raises(SettingsRefusedError, match="step_timeout"):
+        changes = {"routing.llm.enabled": True, "routing.llm.timeout": 60}
+        await administration.change(await identity(administration), changes, False)
+    assert files.config.read_text() == before
 
 
 async def test_a_voice_is_chosen_by_name(files: Files) -> None:

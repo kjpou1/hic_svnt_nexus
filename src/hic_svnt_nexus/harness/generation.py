@@ -7,7 +7,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import get_args
 
-from hic_svnt_nexus.harness.context import RunContext, Turn
+from hic_svnt_nexus.harness.context import RunContext, RunId, Turn
 from hic_svnt_nexus.harness.events import AnswerDelta, FailureCode, ModelStarted, RunFailure
 from hic_svnt_nexus.harness.inference import (
     CompletionReason,
@@ -22,7 +22,12 @@ from hic_svnt_nexus.harness.inference import (
     Message,
     TextDelta,
 )
-from hic_svnt_nexus.harness.records import ModelCallRecord, ModelOutcome, RunClock
+from hic_svnt_nexus.harness.records import (
+    ModelCallRecord,
+    ModelOutcome,
+    PromptIdentity,
+    RunClock,
+)
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are Nexus, a personal assistant. Answer concisely, in the language of the user. "
@@ -93,15 +98,20 @@ class ModelCall:
     def __init__(
         self,
         provider: InferenceProvider,
-        context: RunContext,
-        policy: GenerationPolicy,
+        request: InferenceRequest,
+        run_id: RunId,
         clock: RunClock,
+        *,
+        history_turns: int = 0,
+        prompt: PromptIdentity | None = None,
     ) -> None:
+        """``history_turns`` are those of the conversation, sent or not. For the record."""
         self._provider = provider
-        self._run_id = context.run_id
-        self._history_turns = len(context.history)
+        self._request = request
+        self._run_id = run_id
         self._clock = clock
-        self._request = build_request(context, policy)
+        self._history_turns = history_turns
+        self._prompt = prompt
         self._pieces: list[str] = []
         self._started: InferenceStarted | None = None
         self._finished: InferenceFinished | None = None
@@ -209,4 +219,5 @@ class ModelCall:
             reported=self._finished,
             # A report may be followed by an error, or the call cancelled before its end.
             report_verified=outcome == "completed",
+            prompt=self._prompt,
         )

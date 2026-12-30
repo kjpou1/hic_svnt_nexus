@@ -51,6 +51,8 @@ _MODEL_OUTCOMES = (
     "defect",
 )
 _GENERATED_ID = re.compile(r"[0-9a-f]{32}")
+_PROMPT_NAME = re.compile(r"[a-z][a-z0-9_.]{0,63}")
+_FINGERPRINT = re.compile(r"[0-9a-f]{12}")
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Larger integers are no counts, and not every reader of JSON can represent them.
 MAX_NUMBER = 2**53
@@ -102,6 +104,8 @@ def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
                 "outcome": _known(attempt.outcome, get_args(RouteOutcome)),
                 "seconds": _number(attempt.seconds),
                 "then": _known(attempt.then, get_args(ChainStep)),
+                # Of the router. The one of the answer is ``model_call`` of the run.
+                "model_call": attempt.model_call and _model_call(attempt.model_call, names),
             }
             for attempt in run.route_attempts
         ],
@@ -117,6 +121,11 @@ def _model_call(call: ModelCallRecord, names: Collection[str]) -> dict[str, obje
         "outcome": _known(call.outcome, _MODEL_OUTCOMES),
         "provider": _known(call.provider, names),
         "model": _known(call.model, names),
+        "prompt": call.prompt
+        and {
+            "name": _matching(call.prompt.name, _PROMPT_NAME),
+            "fingerprint": _matching(call.prompt.fingerprint, _FINGERPRINT),
+        },
         "measured_by_nexus": {
             "offset_seconds": _number(call.offset_seconds),
             "seconds": _number(call.seconds),

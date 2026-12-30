@@ -312,6 +312,7 @@ def _build_payload(
         "num_predict": generation.max_output_tokens,
         "temperature": generation.temperature,
         "seed": generation.seed,
+        "presence_penalty": generation.presence_penalty,
         "num_ctx": options.num_ctx,
     }
     payload: dict[str, object] = {
@@ -325,4 +326,6 @@ def _build_payload(
     # Not one of the model options: Ollama expects it at the top level.
     if options.think is not None:
         payload["think"] = options.think
+    if request.answer_schema is not None:
+        payload["format"] = request.answer_schema
     return payload

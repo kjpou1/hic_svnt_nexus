@@ -22,6 +22,7 @@ from hic_svnt_nexus.core.config import (
     resolve_api_key,
 )
 from hic_svnt_nexus.core.events import EventBus
+from hic_svnt_nexus.core.prompts import ROUTING
 from hic_svnt_nexus.core.speech import (
     check_voice,
     create_speech_services,
@@ -34,9 +35,12 @@ from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
+from hic_svnt_nexus.harness.inference import InferenceProvider
+from hic_svnt_nexus.harness.llm_router import LLMRouter
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
+from hic_svnt_nexus.harness.skill import DescribedSkill
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -94,6 +98,7 @@ class NexusRuntime:
         self.skills = SkillRegistry([DateTimeSkill(assistant.timezone)])
         check_skills(settings, self.skills)
         profile = _check_inference(settings) if settings.inference.enabled else None
+        _check_routing(settings)
         voices = check_voice(settings)
         # Settings that may change later. Replaced as a whole; see ``VoiceTuning``.
         self.tuning = create_tuning(settings)
@@ -115,6 +120,10 @@ class NexusRuntime:
         )
         # In this order. A new way of routing is added here, and nowhere in the harness.
         routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
+        if settings.routing.llm.enabled:
+            assert provider is not None  # Checked above.
+            # The provider of the conversation, so that both share its limit.
+            routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
         names = [skill.name for skill in self.skills] + [step.name for step in routes]
         self._record_writers = _create_record_writers(settings, names, env_file)
         self.activity = ActivityLog(settings.observability.jsonl)
@@ -324,6 +333,7 @@ def check_activation(settings: Settings) -> None:
     """
     if settings.inference.enabled:
         _check_profile(_check_inference(settings))
+    _check_routing(settings)
     check_voice(settings)
 
 
@@ -376,6 +386,32 @@ def _check_inference(settings: Settings) -> InferenceProfile:
             "listen on loopback, without --lan, or set inference.enabled to false"
         )
     return profile
+
+
+def _check_routing(settings: Settings) -> None:
+    llm = settings.routing.llm
+    if not llm.enabled:
+        return
+    if not settings.inference.enabled:
+        raise InferenceActivationError(
+            "routing.llm needs a model; set inference.enabled to true, "
+            "or routing.llm.enabled to false"
+        )
+    if llm.timeout >= settings.assistant.step_timeout:
+        # Otherwise, a slow model would end the run before the router can say so.
+        raise InferenceActivationError(
+            "routing.llm.timeout must be shorter than assistant.step_timeout"
+        )
+
+
+def _create_llm_router(
+    settings: Settings, provider: InferenceProvider, skills: SkillRegistry
+) -> LLMRouter:
+    return LLMRouter(
+        provider,
+        [skill for skill in skills if isinstance(skill, DescribedSkill)],
+        replace(ROUTING, timeout=settings.routing.llm.timeout),
+    )
 
 
 def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> OllamaProvider:

@@ -4,13 +4,18 @@ import re
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.skill import SkillCall
 
+if TYPE_CHECKING:
+    # Records are made of attempts, so they import this module.
+    from hic_svnt_nexus.harness.records import ModelCallRecord
+
 Inconclusive = Literal["uncertain", "ambiguous", "failed"]
-"""``uncertain``: something may fit, but the router does not trust its choice.
+"""``uncertain``: something may fit, but the router does not trust its choice, or the request
+lacks something that is needed.
 ``ambiguous``: several skills fit about equally.
 ``failed``: something that the router needs does not work, such as a service."""
 
@@ -42,6 +47,8 @@ class RouteAttempt:
     outcome: RouteOutcome
     seconds: float
     then: ChainStep
+    # Of the router, and never of the answer. Its offset counts from the start of the attempt.
+    model_call: "ModelCallRecord | None" = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +58,8 @@ class RouteDecision:
     result: SkillCall | Unrouted
     # Of a chain: the routers that were asked, in order.
     attempts: tuple[RouteAttempt, ...] = ()
+    # Of a single router that asked a model.
+    model_call: "ModelCallRecord | None" = None
 
     @property
     def outcome(self) -> RouteOutcome:
@@ -143,7 +152,9 @@ class CompositeRouter:
                 undecided = result
             else:
                 then = "stopped_by_policy"
-            attempts.append(RouteAttempt(step.name, decision.outcome, seconds, then))
+            attempts.append(
+                RouteAttempt(step.name, decision.outcome, seconds, then, decision.model_call)
+            )
             if then in ("stopped_selected", "stopped_unsupported", "stopped_by_policy"):
                 return RouteDecision(result, tuple(attempts))
         return RouteDecision(undecided, tuple(attempts))

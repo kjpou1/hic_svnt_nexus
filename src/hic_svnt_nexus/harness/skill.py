@@ -1,8 +1,8 @@
 """Skill execution contract, independent of how a skill is chosen."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from hic_svnt_nexus.harness.context import RunContext
 
@@ -52,6 +52,31 @@ class Skill(Protocol):
         cancelled inside the skill. Cancellation of the run must propagate.
         """
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class Argument:
+    """What a skill needs to know, described for a model that has to find it in a request."""
+
+    name: str
+    description: str
+    # The possible values with their descriptions. Without them, the argument is a text that
+    # is copied from the request.
+    choices: Mapping[str, str] | None = None
+    # A request that does not give it cannot be executed.
+    required: bool = True
+
+
+@runtime_checkable
+class DescribedSkill(Skill, Protocol):
+    """A skill that a model may choose, by its ``description`` and ``arguments``.
+
+    To be registered is not enough: a skill that declares no arguments, not even an empty
+    sequence, is never offered to a model.
+    """
+
+    @property
+    def arguments(self) -> Sequence[Argument]: ...
 
 
 class SkillLookup(Protocol):

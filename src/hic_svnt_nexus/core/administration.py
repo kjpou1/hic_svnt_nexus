@@ -27,6 +27,7 @@ from tomlkit.exceptions import TOMLKitError
 from hic_svnt_nexus.core.config import (
     ConfigurationError,
     ListeningConfig,
+    LlmRoutingConfig,
     ReferenceVoiceConfig,
     Settings,
     SettingsSource,
@@ -84,6 +85,7 @@ _GROUPS: dict[str, Group] = {
     "voice.stt": "speech",
     "voice.tts": "speech",
     "inference": "inference",
+    "routing": "inference",
     "observability": "observability",
     "backend": "advanced",
 }
@@ -109,6 +111,8 @@ EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.tts.base_url": (TextToSpeechConfig, "base_url"),
     "voice.tts.timeout": (TextToSpeechConfig, "timeout"),
     "voice.tts.seed": (TextToSpeechConfig, "seed"),
+    "routing.llm.enabled": (LlmRoutingConfig, "enabled"),
+    "routing.llm.timeout": (LlmRoutingConfig, "timeout"),
 }
 # These are left out while they are not configured, so all others below them are too.
 _OPTIONAL_SECTIONS = {"voice.vad", "voice.stt", "voice.tts"}

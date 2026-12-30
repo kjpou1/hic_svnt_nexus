@@ -291,6 +291,21 @@ class InferenceConfig(_ConfigModel):
         return self
 
 
+class LlmRoutingConfig(_ConfigModel):
+    """Lets the model of the active profile choose a skill if no phrase matches."""
+
+    # Off until its choices have been evaluated.
+    enabled: bool = False
+    # For one decision, including the time that the service needs to load the model.
+    timeout: Seconds = 10.0
+
+
+class RoutingConfig(_ConfigModel):
+    """How a skill is chosen. Phrases always come first."""
+
+    llm: LlmRoutingConfig = LlmRoutingConfig()
+
+
 class SpeechToTextConfig(_ConfigModel):
     """The Whisper service. It decides itself which model it uses."""
 
@@ -482,6 +497,7 @@ class Settings(BaseSettings):
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()
+    routing: RoutingConfig = RoutingConfig()
     voice: VoiceConfig = VoiceConfig()
     # By the name of the skill. One without a section answers like the question.
     skills: dict[SkillName, SkillConfig] = {}

@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, tzinfo
 
 from hic_svnt_nexus.harness.context import RunContext
-from hic_svnt_nexus.harness.skill import SkillResult
+from hic_svnt_nexus.harness.skill import Argument, SkillResult
 from hic_svnt_nexus.skills.datetime.clock import LocalClock
 from hic_svnt_nexus.skills.datetime.spoken import spoken
 from hic_svnt_nexus.skills.datetime.written import WRITTEN
@@ -23,7 +23,21 @@ class DateTimeSkill:
     """
 
     name = NAME
-    description = "Tells the current local time, date or day of the week."
+    description = (
+        "Tells the current local time, today's date or today's day of the week. Not for other "
+        "places, other days, opening hours or calculations with dates."
+    )
+    arguments = (
+        Argument(
+            "query",
+            "What is asked for?",
+            {
+                "time": "The current time of day",
+                "date": "Today's date",
+                "weekday": "Today's day of the week",
+            },
+        ),
+    )
 
     def __init__(self, timezone: tzinfo, now: Callable[[], datetime] | None = None) -> None:
         self._clock = LocalClock(timezone, now) if now else LocalClock(timezone)

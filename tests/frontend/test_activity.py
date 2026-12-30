@@ -349,6 +349,32 @@ async def test_details_of_routing_without_a_skill(
     await expect(routing.get_by_role("listitem")).to_contain_text(re.compile(expected))
 
 
+async def test_model_call_of_a_router_is_shown_apart(open_activity: Opener) -> None:
+    usage = InferenceFinished("stop", TokenUsage(600, 14, 580))
+    asked = replace(CALL, seconds=0.4, model="large", reported=usage)
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.001, "continued_no_match"),
+        RouteAttempt("small", "selected", 0.4, "stopped_selected", asked),
+    )
+    skill = StepRecord("datetime", 0.5, 0.02)
+    activity = await open_activity([routed("selected", *attempts, skill=skill, model_call=None)])
+    phrases, model = await (await routing_of(activity)).get_by_role("listitem").all()
+    await expect(phrases).not_to_contain_text("Asked")
+    await expect(model).to_contain_text("Asked large · 600 input and 14 output tokens")
+    await expect(activity.detail).to_contain_text("No model was called for the answer.")
+
+
+async def test_failed_model_call_of_a_router(open_activity: Opener) -> None:
+    asked = replace(CALL, outcome="timeout", reported=None, report_verified=False)
+    attempt = RouteAttempt("small", "failed", 10.0, "stopped_by_policy", asked)
+    failure: dict[str, Any] = {"outcome": "failed", "failure": "routing_failed"}
+    record = routed("failed", attempt, model_call=None)
+    activity = await open_activity([replace(record, **failure)])
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("Asked small · tokens not known · timeout")
+    await expect(activity.detail).to_contain_text("Routing failed")
+
+
 async def test_routing_that_is_not_known(open_activity: Opener) -> None:
     timeout: dict[str, Any] = {"outcome": "failed", "failure": "timeout", "model_call": None}
     activity = await open_activity([routed(None, **timeout)])

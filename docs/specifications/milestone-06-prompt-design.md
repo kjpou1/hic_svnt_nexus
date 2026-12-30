@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30  
 **Checkpoint:** 06.3, **for discussion with Kenneth**  
-**Status:** **Proposal. Nothing here is approved or implemented.** Names and signatures are sketches. After approval, the decisions go into ADR 0011.
+**Status:** **Decisions [A and D](#12-decisions-for-kenneth) approved by Kenneth on 2026-12-30,** and used first by [`LLMRouter`](milestone-06-llm-router-design.md). **The rest is a proposal and not implemented.** Names and signatures are sketches. After approval, the decisions go into ADR 0011.
 
 It answers the [questions of the specification](milestone-06-prompt-architecture.md#questions-for-the-design). What was fixed before stays fixed: the model access is a bounded capability in the `RunContext`, an explicit target is never overridden, and tools belong to Milestone 07.
 

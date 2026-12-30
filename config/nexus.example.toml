@@ -144,3 +144,9 @@ api_key_env = "OPENROUTER_API_KEY"  # variable that holds the key; not NEXUS_*
 # Other providers follow the same pattern:
 # OpenAI:    "openai_compatible", https://api.openai.com/v1, OPENAI_API_KEY
 # Anthropic: "anthropic_native", https://api.anthropic.com/v1, ANTHROPIC_API_KEY
+
+# If no phrase matches, the model chooses a skill or none before anything is answered. That
+# is one more request to the model for each such message. Needs inference. Not evaluated yet.
+[routing.llm]
+enabled = false
+timeout = 10.0                  # seconds for one decision; must be below step_timeout

@@ -85,7 +85,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** exact phrases are safe but brittle. "Che ora sono?" is understandable to a person, but matches no phrase; see [finding 5](milestone-04-engineering-findings.md#5-the-language-is-sometimes-wrong).
 - **Measured on 2026-12-30,** with our own questions: 6 of 12 requests for the clock caught, and none of 32 others wrongly. [Teachable Moment 14](Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md) explains intent, slots and layers.
 - **Limits:** one skill, no arguments. Accuracy with real requests was never measured. Semantic routing was never tried here. It is researched in a separate project, `decision-routing-lab`.
-- **Since 2026-12-30:** a [chain of routers](../adr/0010-composable-routing.md) behind the same interface, with named reasons instead of `None`, and a record of each attempt. Phrases are its only member. The Activity page shows the attempts of each request. Accepted after a test with the Donkey. The nearest relative in the book is not its loop but its chain for permissions, in chapter 6.
+- **Since 2026-12-30:** a [chain of routers](../adr/0010-composable-routing.md) behind the same interface, with named reasons instead of `None`, and a record of each attempt. Phrases are its only member. The Activity page shows the attempts of each request. Accepted after a test with the Donkey. The nearest relative in the book is not its loop but its chain for permissions, in chapter 6. **Second member, off by default:** a [model that chooses a skill with its arguments](../adr/0012-model-assisted-routing.md), from what the skills declare about themselves. [Tried live](../specifications/milestone-06-llm-router-design.md#13-live-verification) with four requests, not evaluated.
 - **To study:** how tool selection by a model and a deterministic router can live together. This decides how the loop (2) begins.
 
 ## 4. Skills and tools
@@ -97,7 +97,8 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Relation: adapted.** A registry and a contract, but it is created by the runtime and passed to the engine, not global. No model can call it.
 - **A trap in the words:** a *skill* in chapter 12 is a text that teaches the model something. **A skill in Nexus is code, and closer to what both sources call a tool.**
 - **Learned:** the same skill serves text and voice without a change, because it knows neither.
-- **Limits:** no schema for a model, no skill with arguments or side effects.
+- **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
+- **Limits:** two kinds of arguments, no skill with side effects.
 - **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3.
 
 ## 5. Model inference
