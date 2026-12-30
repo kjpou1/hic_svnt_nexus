@@ -38,4 +38,5 @@ def test_default_folders_are_temporary(tmp_path: Path) -> None:
 
 def test_shared_files_can_be_read(private_accesses: list[str]) -> None:
     assert (PROJECT / "config/nexus.example.toml").read_text()
+    assert (PROJECT / "data/.gitignore").read_text()
     assert not private_accesses

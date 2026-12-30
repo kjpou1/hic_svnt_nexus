@@ -14,6 +14,8 @@ import pytest
 
 _PROJECT = Path(__file__).resolve().parents[1]
 _PRIVATE_FILES = tuple(str(_PROJECT / name) for name in ("data", ".env", "config/nexus.toml"))
+# In data/, but a part of the project.
+_SHARED_FILE = str(_PROJECT / "data/.gitignore")
 _FILE_EVENTS = {
     "open",
     "os.listdir",
@@ -47,7 +49,7 @@ def _guard_private_files(event: str, args: tuple[object, ...]) -> None:
         if not isinstance(name, str | os.PathLike):
             continue
         path = os.path.abspath(os.fspath(name))
-        if not any(
+        if path == _SHARED_FILE or not any(
             path == private or path.startswith(private + os.sep) for private in _PRIVATE_FILES
         ):
             continue
