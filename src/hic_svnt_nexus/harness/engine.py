@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable
 from contextlib import aclosing, asynccontextmanager
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -33,6 +33,13 @@ from hic_svnt_nexus.harness.events import (
 )
 from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
+from hic_svnt_nexus.harness.policies import (
+    Choose,
+    LanguageMode,
+    LanguagePolicies,
+    answer_like_the_question,
+    choose_randomly,
+)
 from hic_svnt_nexus.harness.records import (
     ModelCallRecord,
     RefusalReason,
@@ -79,6 +86,8 @@ class _Recording:
     route: StepRecord | None = None
     skill: StepRecord | None = None
     model_call: ModelCallRecord | None = None
+    language_policy: LanguageMode | None = None
+    response_language: str | None = None
 
     def conversation_released(self) -> None:
         if self.released_after is None:
@@ -103,6 +112,9 @@ class _Recording:
             route=self.route,
             skill=self.skill,
             model_call=self.model_call,
+            request_language=self.request.language,
+            language_policy=self.language_policy,
+            response_language=self.response_language,
         )
 
 
@@ -114,6 +126,8 @@ class AgentEngine:
 
     The engine creates no tasks. A run executes in the task that consumes its
     events, and cancelling that task cancels the run.
+
+    ``language_policies`` are asked once for each execution of a skill, before it begins.
 
     ``observer`` receives one record for each request, after everything it used was released.
     """
@@ -129,6 +143,8 @@ class AgentEngine:
         provider: InferenceProvider | None = None,
         generation: GenerationPolicy | None = None,
         observer: RunObserver | None = None,
+        language_policies: LanguagePolicies = answer_like_the_question,
+        choose: Choose = choose_randomly,
     ) -> None:
         self._router = router
         self._skills = skills
@@ -138,6 +154,8 @@ class AgentEngine:
         self._provider = provider
         self._generation = generation or GenerationPolicy()
         self._observer = observer
+        self._language_policies = language_policies
+        self._choose = choose
 
     @asynccontextmanager
     async def open_run(self, request: RunRequest) -> AsyncGenerator[AsyncGenerator[RunEvent]]:
@@ -220,7 +238,13 @@ class AgentEngine:
                     # The provider has released its resources by now.
                     response = AssistantResponse(model_call.answer, "answered")
             else:
-                yield SkillStarted(run_id, call.skill)
+                policy = self._language_policies(call.skill)
+                # The matched phrase is surer of its language than speech recognition.
+                language = policy.resolve(self._choose) or call.language or context.language
+                context = replace(context, response_language=language)
+                recording.language_policy = policy.mode
+                recording.response_language = language
+                yield SkillStarted(run_id, call.skill, policy.mode, language)
                 began = clock.elapsed()
                 try:
                     result = await self._execute_skill(call, context)

@@ -64,6 +64,9 @@ class RunContext:
     """Turns completed before this run, oldest first."""
     language: str | None = None
     """The language of the message, if the client knows it."""
+    response_language: str | None = None
+    """The language that a skill has to answer in. Resolved once, just before the skill is
+    executed, and ``None`` until then or if nothing decides it."""
 
 
 class ConversationLease(Protocol):

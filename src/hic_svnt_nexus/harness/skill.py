@@ -16,6 +16,9 @@ class SkillCall:
 
     skill: str
     arguments: Mapping[str, object] = field(default_factory=dict[str, object])
+    # The language that the request was recognized in, such as "it", if the router knows it.
+    # No argument: those belong to the skill, and the harness does not read or change them.
+    language: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +46,8 @@ class Skill(Protocol):
     async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:
         """Perform the skill.
 
-        Arguments come from a router and must be validated here. Any exception
+        Arguments come from a router and must be validated here. The answer has to be in
+        ``context.response_language``, unless that is ``None``. Any exception
         fails the run, including a ``CancelledError`` from an operation that was
         cancelled inside the skill. Cancellation of the run must propagate.
         """

@@ -61,13 +61,22 @@ class Voices:
 
     default: ReferenceVoice
     by_language: Mapping[str, ReferenceVoice] = field(default_factory=dict[str, ReferenceVoice])
+    # Further ones that may be asked for, by language and name.
+    approved: Mapping[tuple[str, str], ReferenceVoice] = field(
+        default_factory=dict[tuple[str, str], ReferenceVoice]
+    )
 
-    def get(self, language: str) -> ReferenceVoice:
+    def get(self, language: str, name: str | None = None) -> ReferenceVoice:
+        if name is not None:
+            return self.approved[language, name]  # Never another one instead.
         return self.by_language.get(language, self.default)
+
+    def all(self) -> tuple[ReferenceVoice, ...]:
+        return (self.default, *self.by_language.values(), *self.approved.values())
 
 
 class QwenSynthesizer:
-    """A ``TextToSpeech`` that chooses its voice by the language of the reply.
+    """A ``TextToSpeech`` that knows a default voice for each language of a reply.
 
     With ``seed``, the same text gives the same audio. See ``SpeechService`` about
     ``client`` and ``timeout``.
@@ -98,8 +107,11 @@ class QwenSynthesizer:
     def audio_format(self) -> AudioFormat:
         return _FORMAT
 
-    def voice_for(self, language: str) -> str:
-        return self._voices.get(language).name
+    def voice_for(self, language: str, voice: str | None = None) -> str:
+        return self._voices.get(language, voice).name
+
+    def gain_for(self, language: str, voice: str | None = None) -> float:
+        return self._voices.get(language, voice).gain_db
 
     def use(self, voices: Voices) -> None:
         """Speak with ``voices`` from the next reply on. One that has begun keeps its voice.
@@ -112,7 +124,7 @@ class QwenSynthesizer:
     async def prepare(self) -> None:
         """Ask for the capabilities; see ``TextToSpeech``. Kept until the voices change."""
         await self._discover_once()
-        for voice in (self._voices.default, *self._voices.by_language.values()):
+        for voice in self._voices.all():
             self._check_gain(voice)
 
     async def _discover_once(self) -> None:
@@ -157,24 +169,26 @@ class QwenSynthesizer:
             failure = "invalid_response"
         raise SpeechError(failure)
 
-    async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
+    async def synthesize(
+        self, text: str, language: str, voice: str | None = None
+    ) -> AsyncGenerator[bytes]:
         """Yield the reply as it arrives; see ``TextToSpeech``."""
         check_reply(text, language)
-        voice = self._voices.get(language)
-        if voice.gain_db != 0:
+        reference = self._voices.get(language, voice)
+        if reference.gain_db != 0:
             await self._discover_once()  # The service may not have answered at the start.
-            self._check_gain(voice)
+            self._check_gain(reference)
 
         def prepare() -> Mapping[str, object]:
             content: dict[str, object] = {
                 "text": text,
                 "language": language,
-                "audio_base64": voice.encoded,
+                "audio_base64": reference.encoded,
                 # Its presence selects the way of cloning that was measured.
-                "reference_text": voice.text,
+                "reference_text": reference.text,
             }
-            if voice.gain_db != 0:  # Services without this parameter refuse it.
-                content[_GAIN] = voice.gain_db
+            if reference.gain_db != 0:  # Services without this parameter refuse it.
+                content[_GAIN] = reference.gain_db
             return {"json": self._settings | content}
 
         rest = b""

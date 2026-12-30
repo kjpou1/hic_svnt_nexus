@@ -22,9 +22,15 @@ from hic_svnt_nexus.skills.registry import SkillRegistry
 LUXEMBOURG = ZoneInfo("Europe/Luxembourg")
 
 
-def context(text: str = "") -> RunContext:
+def context(text: str = "", response_language: str | None = None) -> RunContext:
     return RunContext(
-        RunId("run"), ConversationId("conversation"), ClientId("test"), LOCAL_USER, text, ()
+        RunId("run"),
+        ConversationId("conversation"),
+        ClientId("test"),
+        LOCAL_USER,
+        text,
+        (),
+        response_language=response_language,
     )
 
 
@@ -55,7 +61,7 @@ async def test_answers_in_the_configured_timezone(
 
 
 async def ask(language: str, query: str, *utc: int) -> str:
-    result = await skill_at(*utc).execute({"query": query, "language": language}, context())
+    result = await skill_at(*utc).execute({"query": query}, context("", language))
     assert result.language == language
     return result.text
 
@@ -154,10 +160,7 @@ async def test_rejects_unknown_query() -> None:
 async def test_routes_supported_phrases(text: str, query: str) -> None:
     call = await PhraseRouter(PHRASES).route(context(text))
     assert call is not None
-    assert (call.skill, call.arguments) == (
-        "datetime",
-        {"query": query, "language": "en"},
-    )
+    assert (call.skill, call.arguments, call.language) == ("datetime", {"query": query}, "en")
 
 
 @pytest.mark.parametrize(
@@ -187,7 +190,7 @@ async def test_routes_supported_phrases(text: str, query: str) -> None:
 async def test_routes_other_languages(text: str, language: str, query: str) -> None:
     call = await PhraseRouter(PHRASES).route(context(text))
     assert call is not None
-    assert call.arguments == {"query": query, "language": language}
+    assert (call.arguments, call.language) == ({"query": query}, language)
 
 
 @pytest.mark.parametrize(

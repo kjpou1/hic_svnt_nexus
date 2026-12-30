@@ -1070,9 +1070,9 @@ try:
 | --- | --- | --- | --- |
 | 1 | `normalize()` makes it `what time is it` | [`harness/router.py:46-49`](../../src/hic_svnt_nexus/harness/router.py#L46-L49) | Harness |
 | 2 | The English rule for `time` matches the **whole** text | [`harness/router.py:38-43`](../../src/hic_svnt_nexus/harness/router.py#L38-L43), [`skills/datetime/phrases.py:53-54`](../../src/hic_svnt_nexus/skills/datetime/phrases.py#L53-L54) | Harness, with phrases of the skill |
-| 3 | The result is `SkillCall("datetime", {"query": "time", "language": "en"})` | [`skills/datetime/phrases.py:22-24`](../../src/hic_svnt_nexus/skills/datetime/phrases.py#L22-L24) | Skill |
+| 3 | The result is `SkillCall("datetime", {"query": "time"}, "en")` | [`skills/datetime/phrases.py:22-24`](../../src/hic_svnt_nexus/skills/datetime/phrases.py#L22-L24) | Skill |
 | 4 | `SkillStarted` | [`harness/engine.py:223`](../../src/hic_svnt_nexus/harness/engine.py#L223) | Harness |
-| 5 | The registry finds the skill, which gets a copy of the arguments | [`harness/engine.py:255-261`](../../src/hic_svnt_nexus/harness/engine.py#L255-L261) | Harness |
+| 5 | The registry finds the skill, which gets a copy of the arguments, and a context with the response language | [`harness/engine.py:255-261`](../../src/hic_svnt_nexus/harness/engine.py#L255-L261) | Harness |
 | 6 | `DateTimeSkill.execute()` returns `SkillResult("It is 14:05.", "en")` | [`skills/datetime/skill.py:116-125`](../../src/hic_svnt_nexus/skills/datetime/skill.py#L116-L125) | Skill |
 | 7 | `SkillFinished`, then the shared end | [`harness/engine.py:229-230`](../../src/hic_svnt_nexus/harness/engine.py#L229-L230) | Harness |
 
@@ -1373,7 +1373,7 @@ Decided by Kenneth on 2026-12-29, who accepted these findings.
 
 | Plan | State in the code |
 | --- | --- |
-| Several steps in one run, with tools chosen by the model | `harness/loop.py` and `harness/policies.py` are empty, `harness/tools/` has no content. A run executes one skill **or** one model call |
+| Several steps in one run, with tools chosen by the model | `harness/loop.py` is empty (`harness/policies.py` has the languages of skills since Milestone 05), `harness/tools/` has no content. A run executes one skill **or** one model call |
 | Queue and priorities for models | `inference/gateway.py`, `registry.py` and `scheduler.py` are empty. A second request is refused |
 | Memory that survives a restart | `memory/store.py` and `context_builder.py` are empty |
 | More skills | `skills/timers/` and `skills/weather/` are empty packages |

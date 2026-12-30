@@ -16,8 +16,8 @@ _SPOKEN = spoken()
 class DateTimeSkill:
     """Answers from the system clock in one configured timezone.
 
-    The ``query`` argument is ``time``, ``date`` or ``weekday``. The optional
-    ``language`` is ``en``, ``it`` or ``es``.
+    The ``query`` argument is ``time``, ``date`` or ``weekday``. The response language is
+    ``en``, ``it`` or ``es``, and English if nothing decides it.
 
     Every answer has a wording for reading and one for listening, both of the same moment.
     """
@@ -29,11 +29,11 @@ class DateTimeSkill:
         self._clock = LocalClock(timezone, now) if now else LocalClock(timezone)
 
     async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:
-        query, language = arguments.get("query"), arguments.get("language", "en")
+        query, language = arguments.get("query"), context.response_language or "en"
         # Read once, so that both wordings are about the same moment.
         moment = self._clock.read()
         return SkillResult(
             WRITTEN.answer(query, language, moment),
-            str(language),
+            language,
             _SPOKEN.answer(query, language, moment),
         )

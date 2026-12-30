@@ -47,6 +47,8 @@ Nexus has two input and output pipelines. Both feed one agent harness, and the h
 | Listening, speech recognition, acceptance of what was recognized, speech synthesis | Voice pipeline | `voice/`, adapters in `inference/stt`, `inference/tts` |
 | Execution of a run, its limits and cancellation | Harness | `harness/engine.py` |
 | Routing | Harness | `harness/router.py` |
+| The language in which a skill answers | Harness, with the policy from the runtime | `harness/policies.py` |
+| The voice that speaks an answer | Voice pipeline, with the policy from the runtime | `voice/policies.py` |
 | Skills | Harness contract | `harness/skill.py`, implemented in `skills/` |
 | Model calls | Harness contract | `harness/inference.py`, implemented in `inference/llm/` |
 | Conversation history | Harness contract | `harness/context.py`, implemented in `memory/` |
@@ -64,7 +66,7 @@ Nexus has two input and output pipelines. Both feed one agent harness, and the h
 | Router, skills, model provider, conversation store | One object each | The same objects |
 | `GenerationPolicy` | Longer answers, `inference.system_prompt` | One or two short spoken sentences, at most 80 tokens, an instruction for each language |
 
-An engine keeps no state between requests. The policy applies only when the model is asked; skills give both pipelines the same answer. The alternatives are compared in [section 5 of Milestone 04](specifications/milestone-04-voice.md#5-decision-a-second-agentengine).
+An engine keeps no state between requests. The policy applies only when the model is asked; skills give both pipelines the same answer, in the language that the [policy of the skill](specifications/milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers) decides for both. The alternatives are compared in [section 5 of Milestone 04](specifications/milestone-04-voice.md#5-decision-a-second-agentengine).
 
 **The model is shared too.** If both pipelines need it and the configured limit of generations is reached, the later request fails at once as busy, and does not wait. Skills are not affected. This is a [known limitation](roadmap/deferred-work.md#d15-shared-access-to-the-model).
 

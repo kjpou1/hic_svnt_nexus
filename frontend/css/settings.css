@@ -161,6 +161,73 @@ h3 + .setting {
   visibility: hidden;
 }
 
+.policy-choice {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.policy-choice > select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+}
+
+.setting[data-draft] .policy-choice > select {
+  border-color: var(--accent);
+}
+
+.policy-options {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.policy-choice > [hidden] {
+  display: none;
+}
+
+.policy-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.policy-options input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+}
+
+.skill-policies .note {
+  margin: 0.5rem;
+}
+
+.skill-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.skill-selector select {
+  flex: 0 1 17rem;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+}
+
 .setting-value > input[type="checkbox"] {
   width: 1.1rem;
   height: 1.1rem;

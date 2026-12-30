@@ -1,7 +1,7 @@
 """Activation of what voice needs, for the runtime and for scripts."""
 
 import platform
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
@@ -22,9 +22,13 @@ from hic_svnt_nexus.inference.tts.qwen import (
     Voices,
 )
 from hic_svnt_nexus.voice.endpointing import ListeningLimits
+from hic_svnt_nexus.voice.policies import VoicePolicy
 from hic_svnt_nexus.voice.speech import SpeechToText, TextToSpeech
 from hic_svnt_nexus.voice.tuning import VoiceTuning
 from hic_svnt_nexus.voice.vad import DetectorFactory, VoiceActivityDetector
+
+# Voices are offered by name from here, relative to where Nexus is started.
+VOICES = (Path("assets"), Path("assets/voice-references"))
 
 
 class VoiceActivationError(RuntimeError):
@@ -168,17 +172,101 @@ def check_voice(settings: Settings) -> Voices | None:
                 "for now, speech is refused while Nexus is reachable from the network; "
                 f"listen on loopback, without --lan, or remove [{name}]"
             )
-    return None if settings.voice.tts is None else _read_voices(settings.voice.tts)
+    policies = create_voice_policies(settings)
+    if settings.voice.tts is None:
+        return None
+    return _read_voices(settings.voice.tts, tuple(policies.values()))
 
 
-def _read_voices(config: TextToSpeechConfig) -> Voices:
+def find_voices() -> dict[str, Path]:
+    """Return the recordings by name. Of two with the same name, the first folder wins."""
+    return {
+        file.stem: file
+        for folder in reversed(VOICES)
+        for file in folder.glob("*.wav")
+        if file.is_file() and file.with_suffix(".txt").is_file()
+    }
+
+
+def create_voice_policies(settings: Settings) -> dict[str, VoicePolicy]:
+    """Return the approved voices of each skill that has any.
+
+    Raises ``VoiceActivationError`` unless each of them fits, and each language that the
+    skill may answer in has one. Does not read the recordings.
+    """
+    policies: dict[str, VoicePolicy] = {}
+    known = find_voices()
+    for skill, config in settings.skills.items():
+        if config.voice_mode == "default":
+            continue
+        setting = f"skills.{skill}.voices"
+        tts = settings.voice.tts
+        if tts is None:
+            raise VoiceActivationError(f"{setting} needs [voice.tts]")
+        if not known.keys() >= set(config.voices):
+            raise VoiceActivationError(f"{setting} has a name without a recording")
+        voices = {
+            language: tuple(v for v in config.voices if _speaks(v, known[v], language, tts))
+            for language in config.languages or settings.voice.languages
+        }
+        if missing := [language for language, names in voices.items() if not names]:
+            raise VoiceActivationError(f"{setting} has no voice for: {', '.join(missing)}")
+        if {name for names in voices.values() for name in names} != set(config.voices):
+            raise VoiceActivationError(
+                f"{setting} has a voice for a language that the skill does not answer in"
+            )
+        policies[skill] = VoicePolicy(config.voice_mode, voices)
+    return policies
+
+
+def _speaks(name: str, recording: Path, language: str, tts: TextToSpeechConfig) -> bool:
+    """Whether a voice fits: by its name, such as "it-IT-anna", or because it is the default."""
+    default = tts.language_voices.get(language, tts)
+    return name.lower().split("-")[0] == language or _is_same(default, recording)
+
+
+def _is_same(voice: TextToSpeechConfig | ReferenceVoiceConfig, recording: Path) -> bool:
+    return voice.reference_audio.resolve() == recording.resolve()
+
+
+def _read_voices(config: TextToSpeechConfig, policies: Sequence[VoicePolicy]) -> Voices:
+    known = find_voices()
+    approved = {
+        (language, name): _read_approved(known[name], language, config)
+        for policy in policies
+        for language, names in policy.voices.items()
+        for name in names
+    }
     return Voices(
         read_voice(config, "voice.tts"),
         {
             language: read_voice(voice, f"voice.tts.language_voices.{language}")
             for language, voice in config.language_voices.items()
         },
+        approved,
     )
+
+
+def _read_approved(recording: Path, language: str, config: TextToSpeechConfig) -> ReferenceVoice:
+    """Read a voice of a skill, with the volume that it has where it is a default voice.
+
+    One that is nowhere a default voice has no volume, and so is left as it is.
+    """
+    defaults = (config.language_voices.get(language, config), config)
+    volume = next(
+        (
+            voice.volume_db
+            for voice in (*defaults, *config.language_voices.values())
+            if _is_same(voice, recording)
+        ),
+        0,
+    )
+    voice = ReferenceVoiceConfig(
+        reference_audio=recording,
+        reference_text=recording.with_suffix(".txt"),
+        volume_db=volume,
+    )
+    return read_voice(voice, "a voice of [skills]:")
 
 
 def read_voice(config: TextToSpeechConfig | ReferenceVoiceConfig, section: str) -> ReferenceVoice:

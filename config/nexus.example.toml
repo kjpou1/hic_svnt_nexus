@@ -96,6 +96,14 @@ enabled = false
 # reference_text = "assets/voice-references/it-IT-alice.txt"
 # volume_db = 6                 # in decibels, -20 to 12; 0 changes nothing. Also for [voice.tts]
 
+# Optional: how a skill answers. Without a section, in the language of the question and with
+# the voice of that language. The language also applies to the chat.
+# [skills.datetime]
+# language_mode = "fixed"       # "automatic", "fixed" or "random"
+# languages = ["it"]            # one for "fixed", at least one for "random"; from voice.languages
+# voice_mode = "random"         # "default", "random", or "fixed" with a fixed language
+# voices = ["it-IT-alice", "it-IT-fabiola"]  # names of recordings; each language needs one
+
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
 # Nexus itself use a loopback address.

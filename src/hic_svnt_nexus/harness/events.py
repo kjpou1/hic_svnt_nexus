@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from hic_svnt_nexus.harness.context import ConversationId, Outcome, RunId
+from hic_svnt_nexus.harness.policies import LanguageMode
 
 FailureCode = Literal[
     "skill_failed",
@@ -52,6 +53,9 @@ class RunStarted:
 class SkillStarted:
     run_id: RunId
     skill: str
+    language_policy: LanguageMode = "automatic"
+    # The language to answer in, if it is known.
+    language: str | None = None
     type: Literal["skill_started"] = field(default="skill_started", init=False)
 
 

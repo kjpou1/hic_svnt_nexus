@@ -128,13 +128,13 @@ DateTimeSkill ─> SkillResult ─> AssistantResponse ─┬─> text ───�
 |---|---|
 | Language of the interface | English |
 | Language of the question | Speech recognition: `RunRequest.language`, `RunContext.language` |
-| **Language of the response** | The matched phrase, as the argument `language` of the skill; reported in the result |
+| **Language of the response** | The matched phrase, or the [policy of the skill](milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers): `RunContext.response_language`; reported in the result |
 | Locale, such as `es-ES` | `LOCALES`, one for each language |
 | Speaking convention | `Convention` |
 | Representation, written or spoken | The pipeline that uses the response |
 | Voice | Configuration |
 
-A user who chooses the language of the response, whatever the language of the question, is possible later: only the argument would come from somewhere else. **Policies for that, and controls in the frontend, are deferred to Stage C.**
+A user who chooses the language of the response, whatever the language of the question, can do so for each skill since 2026-12-30. See [how each skill answers](milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers).
 
 ### Later
 

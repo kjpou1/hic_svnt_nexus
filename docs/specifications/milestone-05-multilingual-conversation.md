@@ -18,7 +18,7 @@ Nexus sounds natural in each language it speaks, and further languages and voice
 | 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md); wording [accepted by Kenneth](milestone-05-spoken-datetime.md#8-physical-acceptance) on 2026-12-30 |
 | 4 | Validated voices and spoken languages in the configuration | Specification, then code | Planned; needs 2 |
 | 5 | A default voice for each language | [Section 7](#7-step-5-a-voice-for-each-language) | Smallest version implemented, for the physical acceptance of step 3; which voices are good is open |
-| 6 | Policies of language and voice for skills | Specification | Planned; needs 4 and 5 |
+| 6 | Policies of language and voice for skills | [Section 8](#8-step-6-how-each-skill-answers) | Implemented; [tested by Kenneth](#acceptance-on-the-donkey) on 2026-12-30, who said that it works great |
 | 7 | Adding a spoken language | A documented procedure, tried with one more language | Planned; needs 4 |
 | 8 | Multilingual evaluation, and the postponed physical validation | Evaluation set; trials of [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) | Planned |
 
@@ -130,4 +130,99 @@ Requested by Kenneth on 2026-12-30: with one row for each voice and each volume,
 | **Another language** | Turned on with its box. The list has those that Nexus can answer in, now English, Italian and Spanish. A further one, such as French, needs its fixed replies, its sentence for Play and its wording of dates and times in the code first; its line then appears by itself |
 | **When it applies** | All of it after *Save and Reload*, from the next answer on; see [how voices are reloaded](settings-page.md#4-what-can-be-reloaded) |
 
-**Not included:** uploading a recording on the page, several voices for one language, random choice, a catalogue of voices, and a voice chosen by a skill or a user.
+**Not included:** uploading a recording on the page, a catalogue of voices, and a voice chosen by a user. Several voices for one language and random choice came with [step 6](#8-step-6-how-each-skill-answers).
+
+## 8. Step 6: how each skill answers
+
+Requested by Kenneth on 2026-12-30. Each skill has a policy for the language of its answers and one for the voice that speaks them. Without a section, everything is as before.
+
+```toml
+[skills.datetime]
+language_mode = "random"            # "automatic" (default), "fixed" or "random"
+languages = ["it", "es"]            # one for "fixed", at least one for "random"
+voice_mode = "random"               # "default" (default), "fixed" or "random"
+voices = ["it-IT-fabiola", "it-IT-alice", "es-ES-monica"]
+```
+
+| Language | Voice | |
+|---|---|---|
+| Automatic | Default, random | The question decides the language |
+| Fixed | Default, fixed, random | A fixed voice needs a fixed language |
+| Random | Default, random | A new choice for each answer |
+
+| | |
+|---|---|
+| **Automatic** | As before: the matched **phrase** decides, and not what Whisper detected, because Whisper may take a short Italian question for Spanish |
+| **Where the language is decided** | In `AgentEngine`, once, before the skill is executed. The skill finds it in `RunContext.response_language`, and gives both wordings in it. So it applies to the Donkey **and to the chat** |
+| **Where the voice is decided** | In the voice pipeline, by the language of the answer. The harness and the skills know nothing about voices, and the chat is not affected |
+| **Which voices fit a language** | Those whose name begins with it, such as `it-IT-anna`, and the default voice of that language, whatever its name |
+| **Volume** | That of [section 7](#volume), if the recording is a default voice there. **Any other approved voice speaks at 0 dB,** because a volume belongs to a language there, and not to each recording |
+| **Failures and the model** | Not affected. A fixed reply about a failure stays in the language of the question, with its default voice |
+| **A phrase in a language that is turned off** | Is still answered in it, as before. No voice is approved for it, so its default voice speaks |
+| **Another skill** | Appears on the Settings page as soon as it is registered in the runtime. It has to answer in `context.response_language` |
+| **A tool that the model can call, later** | Uses the same skill and the same policy, if it is executed by `AgentEngine`. The model gives only the arguments of the skill, and the language is none of them. Nothing was built for it. **Open:** in the chat, no phrase was matched then and no language was detected, so *Automatic* knows none |
+
+### Decisions about the harness
+
+Discussed with Kenneth on 2026-12-30, before the first commit.
+
+**Policies stay outside the `SkillRegistry`.** `AgentEngine` asks a function for the policy of a skill by its name, and gets an immutable value.
+
+- The registry says what Nexus can do, and is filled at the start. A policy says how it should behave, and changes with a reload. So no setting ever changes the registry or a shared skill.
+- The runtime replaces the policies of language and voice together. Those of voice cannot be in a registry of the harness, which knows no voices.
+- Rejected: a policy as an attribute of the skill, which would be configuration in a shared object; and in the registry, which would save one parameter, but separate the two.
+
+**The response language is part of the execution, and no argument.** In the first version, the engine wrote it into the argument `language` of the skill.
+
+| | |
+|---|---|
+| **Problem** | The arguments belong to the skill. For a translation, `language` could be the language to translate to, and the policy would have replaced it. A skill without this argument might have refused it, or ignored the policy unnoticed. A model that calls the skill would have been offered a choice that it does not have |
+| **Now** | `SkillCall.language` is the language of the matched phrase. The engine resolves policy, then phrase, then the language that the client knows, into `RunContext.response_language`. It neither reads nor changes the arguments |
+| **Runs at the same time** | Each has its own context, which is immutable. Nothing about a run is kept in the skill |
+
+**Deferred:** a property of a skill with the languages that it supports. Until then, a policy can name a turned-on language that a skill does not have, and its answers would fail or have another language. `datetime` has all three. The test with a fourth language, or another skill, will show whether it is needed.
+
+### Refused
+
+By the page before saving, and by Nexus when it saves, reloads and starts: a language that is turned off, no language or voice where one is needed, a voice without a recording, a voice that fits no language of the skill, **a language of the skill without an approved voice**, a fixed voice without a fixed language, and a section for a skill that does not exist. So a language that a skill needs cannot be turned off first.
+
+### Settings page
+
+*Skill Response Policies* has a list of the registered skills, and shows the policy of the selected one. Selecting another one keeps all drafts, and the list marks each skill that has any. *Reset to defaults* removes the policy of the selected skill, and of no other, as a draft: it applies after a save and a reload, and *Discard* takes it back. The page offers only languages that are turned on and voices that fit. Another choice of languages removes voices that no longer fit, and adds the default voice of a language that would have none. Everything applies with *Save and Reload*, from the next answer on. An answer that is already being prepared may still get its language from the old policy and its voice from the new one, but never a voice that does not fit.
+
+### Diagnostics
+
+| | Voice turn (log, live trace, stored diagnostics) | Run (log) |
+|---|---|---|
+| Skill | `skill` | `skill` |
+| Language of the request | `language` | `request_language`; unknown for the chat |
+| Policy and result | `language_policy`, `reply_language` | `language_policy`, `response_language` |
+| Voice | `voice_policy`, `reply_voice`, `reply_gain_db` | |
+
+The gain is what Nexus asked the speech service for. The Activity page shows all of it in the stages of a voice turn. The HTTP API for conversations, the file of request records and the export to LangSmith are unchanged.
+
+### Acceptance on the Donkey
+
+**Kenneth tested the policies on 2026-12-30 and said that they work great.** Results for the single rows below, and an assessment by Irene, were not recorded.
+
+For Kenneth and Irene. Restart Nexus once first, because the code is new. All three languages have to be on. Set each policy under *Skill Response Policies*, press *Save and Reload*, and look at the turn under *Activity*.
+
+| # | Language | Voice | Ask | Expected | Result |
+|---|---|---|---|---|---|
+| 1 | Same as the question | Default | The time in English, Italian and Spanish | As before the change | |
+| 2 | Same as the question | Random, two voices for each language | Four times in Italian | Always Italian, and both voices are heard sooner or later | |
+| 3 | Always Italian | Default | In English and in Spanish | Italian, with the Italian default voice | |
+| 4 | Always Italian | Always one that is not the default | In English | Italian, with that voice | |
+| 5 | Always Italian | Random, two voices | Four times in English | Italian, and only these two voices | |
+| 6 | Random: Italian, Spanish | Default | Six times in English | Never English. Each language with its default voice | |
+| 7 | Random: Italian, Spanish | Random, two voices for each | Six times in English | Never a voice of the other language | |
+
+Also:
+
+- [ ] Change a policy and press only *Save*: the next answer is as before. After *Reload*, it is not.
+- [ ] With "always Italian", ask in the chat: the answer is Italian, and written with digits.
+- [ ] In a turn on *Activity*, the policies, the voice and its volume are what was set and heard.
+- [ ] Ask something that no skill answers, with "always Italian", in English: the answer is English, as before.
+- [ ] Are the random voices about equally loud? Those that are no default voice speak at 0 dB.
+
+With chance, a few answers in a row may be the same. Six in a row happen in about 3 of 100 tries with two choices.

@@ -121,7 +121,7 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
     assert (state.problem, state.revision, differing(state)) == (None, 1, set())
     assert not state.voice_still_active
     assert {setting.group for setting in state.settings} == {
-        "general", "devices", "voice", "diagnostics", "speech", "inference", "observability", "advanced",
+        "general", "devices", "voice", "skills", "diagnostics", "speech", "inference", "observability", "advanced",
     }  # fmt: skip
     assert find(state, "voice.tts.timeout").group == "speech"
     voices = {
@@ -133,9 +133,13 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
             for name in ("reference_voice", "volume_db")
         ),
     }
+    policies = {
+        f"skills.datetime.{name}" for name in ("language_mode", "languages", "voice_mode", "voices")
+    }
+    assert [skill.name for skill in state.skills] == ["datetime"]
     reloadable = {s.path for s in state.settings if s.applies == "reload"}
-    assert reloadable == {*RELOADABLE, *voices}
-    assert {s.path for s in state.settings if s.editable} == {*EDITABLE, *voices}
+    assert reloadable == {*RELOADABLE, *voices, *policies}
+    assert {s.path for s in state.settings if s.editable} == {*EDITABLE, *voices, *policies}
     assert set(module.LANGUAGES) == set(VoiceConfig.model_fields["languages"].default)
 
 

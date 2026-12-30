@@ -3,6 +3,7 @@ import { setStatus, setText } from "../shared/dom.js";
 import { diagnosticsPanel, refreshDiagnostics } from "./diagnostics.js";
 import {
   GROUPS,
+  MODES,
   describeReason,
   describeValue,
   explanationOf,
@@ -11,6 +12,8 @@ import {
   languageVoice,
   nameOf,
   sectionOf,
+  skillName,
+  skillPolicy,
   unitOf,
 } from "./labels.js";
 
@@ -50,8 +53,8 @@ let busy = false;
 let actions = 0;
 /** The parts of each setting that change, by path. */
 let rows = new Map();
-/** What depends on several settings in the panel of voices, as functions. */
-let voiceUpdates = [];
+/** What depends on several settings in the panels of voices and of skills, as functions. */
+let updates = [];
 let shape = "";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -303,7 +306,7 @@ function createVoiceRow(language, languages) {
     row.append(createPlayButton(language, error));
   }
   row.append(notes);
-  voiceUpdates.push(() => {
+  updates.push(() => {
     if (!language) return;
     box.checked = Boolean(current(LANGUAGES)?.includes(language));
     row.toggleAttribute("data-off", !box.checked);
@@ -342,12 +345,256 @@ function createVoices() {
   return root;
 }
 
+// Policies of skills
+
+/** The one whose policy is shown. The drafts of all others are kept. */
+let selectedSkill = null;
+/** What is on the page. After a reset, a draft removes the setting, so its default counts. */
+const chosenIn = (path) => current(path) ?? find(path).default;
+const policyPaths = (skill) => ({
+  languageMode: `skills.${skill}.language_mode`,
+  languages: `skills.${skill}.languages`,
+  voiceMode: `skills.${skill}.voice_mode`,
+  voices: `skills.${skill}.voices`,
+});
+const defaultVoiceOf = (language) => current(voicePaths(language).voice) ?? current(DEFAULT.voice);
+/** The same rule as in the backend, which has the last word. */
+const speaks = (voice, language) =>
+  voice.toLowerCase().split("-")[0] === language || voice === defaultVoiceOf(language);
+/** The languages that a skill may answer in, as far as its policy says. */
+const answersIn = (paths) =>
+  (chosenIn(paths.languageMode) === "automatic" ? current(LANGUAGES) : chosenIn(paths.languages)) ?? [];
+/** As in the file, and then as listed, so that turning one off and on again is no change. */
+const inOrder = (path, chosen, all) =>
+  [...new Set([...(find(path).saved ?? []), ...all])].filter((value) => chosen.includes(value));
+
+/** Keep the voices that fit the languages, and give each language one that has none. */
+function fitVoices(paths) {
+  const mode = chosenIn(paths.voiceMode);
+  const languages = answersIn(paths);
+  let chosen = [];
+  if (mode !== "default") {
+    chosen = chosenIn(paths.voices).filter((voice) => languages.some((code) => speaks(voice, code)));
+    for (const code of languages) {
+      if (chosen.some((voice) => speaks(voice, code))) continue;
+      const usual = defaultVoiceOf(code);
+      const voice = voices.includes(usual) ? usual : voices.find((name) => speaks(name, code));
+      if (voice) chosen.push(voice);
+    }
+    if (mode === "fixed") chosen = chosen.slice(0, 1);
+  }
+  edit(paths.voices, inOrder(paths.voices, chosen, voices));
+}
+
+function chooseLanguageMode(paths, mode) {
+  const enabled = current(LANGUAGES);
+  const before = chosenIn(paths.languages).filter((code) => enabled.includes(code));
+  const chosen = { automatic: [], fixed: (before.length ? before : enabled).slice(0, 1), random: enabled }[mode];
+  edit(paths.languages, inOrder(paths.languages, chosen, enabled));
+  edit(paths.languageMode, mode);
+  // One voice cannot speak for several languages.
+  if (mode !== "fixed" && chosenIn(paths.voiceMode) === "fixed") edit(paths.voiceMode, "default");
+  fitVoices(paths);
+}
+
+/** One line of a policy: its mode, and what may be chosen in it. */
+function createPolicyRow(skill, paths, { mode, values, options, labelOfOption, choose, change, problemOf }) {
+  const name = `${skillName(skill)}: ${labelOf(mode).toLowerCase()}`;
+  const root = make("div", "setting");
+  root.dataset.path = mode;
+  const value = make("div", "policy-choice");
+  const notes = make("div", "setting-notes");
+  const problem = make("p", "error policy-problem");
+  problem.setAttribute("role", "alert");
+  notes.append(problem);
+  for (const [path, title] of [[mode, "Choice"], [values, labelOf(values)]]) {
+    const states = make("p", "setting-state");
+    const error = make("p", "error");
+    error.setAttribute("role", "alert");
+    notes.append(states, error);
+    rows.set(path, { root: make("div", ""), show: () => {}, states, error, title });
+  }
+  rows.get(mode).root = root;
+  root.append(make("span", "setting-label", labelOf(mode)), value, notes);
+  if (!find(mode).editable || !find(values).editable) {
+    // Set by a variable.
+    updates.push(() => setText(value, [mode, values].map((path) => describeValue(path, find(path).active)).join(": ")));
+    return root;
+  }
+  const names = MODES[mode.split(".").at(-1)];
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", name);
+  select.append(...find(mode).limits.choices.map((key) => new Option(names[key] ?? key, key)));
+  select.addEventListener("change", () => choose(select.value));
+  const single = document.createElement("select");
+  single.setAttribute("aria-label", `${name}, choice`);
+  single.addEventListener("change", () => change([single.value]));
+  const several = make("div", "policy-options");
+  several.setAttribute("role", "group");
+  several.setAttribute("aria-label", `${name}, choices`);
+  value.append(select, single, several);
+
+  let offered = "";
+  updates.push(() => {
+    const chosen = chosenIn(values) ?? [];
+    // What is chosen stays visible, even if it is no longer possible.
+    const all = [...new Set([...options(), ...chosen])];
+    const isRandom = chosenIn(mode) === "random";
+    const wanted = JSON.stringify([isRandom, all]);
+    if (wanted !== offered) {
+      offered = wanted;
+      single.replaceChildren(...all.map((key) => new Option(labelOfOption(key), key)));
+      several.replaceChildren(
+        ...(isRandom ? all : []).map((key) => {
+          const label = document.createElement("label");
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.value = key;
+          box.addEventListener("change", () => {
+            const now = new Set(chosenIn(values));
+            if (box.checked) now.add(key);
+            else now.delete(key);
+            change([...now]);
+          });
+          label.append(box, labelOfOption(key));
+          return label;
+        }),
+      );
+    }
+    select.value = chosenIn(mode);
+    single.hidden = chosenIn(mode) !== "fixed";
+    single.value = chosen[0] ?? "";
+    several.hidden = !isRandom;
+    for (const box of several.querySelectorAll("input")) box.checked = chosen.includes(box.value);
+    if (mode === paths.voiceMode) {
+      select.querySelector('[value="fixed"]').disabled = chosenIn(paths.languageMode) !== "fixed";
+      select.disabled = !find(DEFAULT.voice) && select.value === "default";
+    }
+    const text = problemOf();
+    // The browser then refuses to save, and points to it.
+    select.setCustomValidity(text);
+    setText(problem, text);
+  });
+  return root;
+}
+
+function createPolicy({ name: skill, description }) {
+  const paths = policyPaths(skill);
+  const root = make("div", "skill-policy");
+  root.dataset.skill = skill;
+  updates.push(() => (root.hidden = skill !== selectedSkill));
+  root.append(
+    make("p", "note", description),
+    createPolicyRow(skill, paths, {
+      mode: paths.languageMode,
+      values: paths.languages,
+      options: () => current(LANGUAGES),
+      labelOfOption: languageOf,
+      choose: (mode) => chooseLanguageMode(paths, mode),
+      change: (chosen) => {
+        edit(paths.languages, inOrder(paths.languages, chosen, current(LANGUAGES)));
+        fitVoices(paths);
+      },
+      problemOf: () => {
+        if (chosenIn(paths.languageMode) === "automatic") return "";
+        const chosen = chosenIn(paths.languages);
+        if (!chosen.length) return "Choose at least one language.";
+        const off = chosen.filter((code) => !current(LANGUAGES).includes(code));
+        return off.length ? `${off.map(languageOf).join(", ")} is turned off above. Turn it on, or choose another one.` : "";
+      },
+    }),
+    createPolicyRow(skill, paths, {
+      mode: paths.voiceMode,
+      values: paths.voices,
+      options: () => voices.filter((voice) => answersIn(paths).some((code) => speaks(voice, code))),
+      labelOfOption: (voice) => voice,
+      choose: (mode) => {
+        edit(paths.voiceMode, mode);
+        fitVoices(paths);
+      },
+      change: (chosen) => edit(paths.voices, inOrder(paths.voices, chosen, voices)),
+      problemOf: () => {
+        if (chosenIn(paths.voiceMode) === "default") return "";
+        const chosen = chosenIn(paths.voices);
+        const languages = answersIn(paths);
+        const without = languages.filter((code) => !chosen.some((voice) => speaks(voice, code)));
+        if (without.length) return `Choose at least one voice for ${without.map(languageOf).join(", ")}.`;
+        const wrong = chosen.filter((voice) => !languages.some((code) => speaks(voice, code)));
+        return wrong.length ? `${wrong.join(", ")} does not fit the response language.` : "";
+      },
+    }),
+  );
+  return root;
+}
+
+const settingsOf = (skill) => state.settings.filter(({ path }) => skillPolicy(path)?.[0] === skill);
+
+/** Remove what the policy sets, as a draft like any other edit. */
+function resetPolicy(skill) {
+  for (const { path, saved, editable, default: normal } of settingsOf(skill)) {
+    // What is saved as the default already is no change.
+    if (editable) edit(path, same(saved, normal) ? saved : null);
+  }
+}
+
+/** Beside the policy: which skill it belongs to, and the way back to the defaults. */
+function createSkillSelector() {
+  const root = make("div", "skill-selector");
+  const label = make("label", "setting-label", "Skill");
+  const select = document.createElement("select");
+  select.id = "settings-skill";
+  label.htmlFor = select.id;
+  select.append(...state.skills.map(({ name }) => new Option(skillName(name), name)));
+  select.addEventListener("change", () => {
+    selectedSkill = select.value;
+    render();
+  });
+  const reset = make("button", "quiet-button", "Reset to defaults");
+  reset.type = "button";
+  reset.insertAdjacentHTML("afterbegin", '<svg aria-hidden="true"><use href="#icon-reset"/></svg>');
+  reset.addEventListener("click", () => resetPolicy(selectedSkill));
+  root.append(label, select, reset);
+  updates.push(() => {
+    select.value = selectedSkill;
+    for (const option of select.options) {
+      const edited = settingsOf(option.value).some(({ path }) => drafts.has(path));
+      setText(option, `${skillName(option.value)}${edited ? " (unsaved)" : ""}`);
+    }
+    reset.disabled = !settingsOf(selectedSkill).some(
+      ({ path, editable, default: normal }) => editable && !same(chosenIn(path), normal),
+    );
+  });
+  return root;
+}
+
+/** The browser can point to a problem only if it is shown. */
+function showInvalidPolicy() {
+  const policies = [...form.querySelectorAll(".skill-policy")];
+  const isInvalid = (policy) => policy.querySelector("select:invalid") !== null;
+  const wanted = policies.filter(isInvalid);
+  if (!wanted.length || wanted.some(({ hidden }) => !hidden)) return;
+  selectedSkill = wanted[0].dataset.skill;
+  render();
+}
+
+function createPolicies() {
+  if (!state.skills.some(({ name }) => name === selectedSkill)) selectedSkill = state.skills[0].name;
+  const root = make("div", "skill-policies");
+  root.append(
+    make("p", "note", "How each skill answers. The response language applies to the Donkey and to the chat, and the voice only to the Donkey. Random chooses again for each answer, and only among what is ticked."),
+    createSkillSelector(),
+    ...state.skills.map(createPolicy),
+    make("p", "note", "A voice keeps the volume it has under Languages and Voices. One that is not selected there speaks at 0 dB."),
+  );
+  return root;
+}
+
 const isInVoices = (path) =>
   path === LANGUAGES || Object.values(DEFAULT).includes(path) || Boolean(languageVoice(path));
 
 function build() {
   rows = new Map();
-  voiceUpdates = [];
+  updates = [];
   form.replaceChildren(
     ...GROUPS.map(([group, title]) => {
       const settings = state.settings.filter((setting) =>
@@ -379,6 +626,10 @@ function build() {
       }
       if (group === "voices") {
         content.append(createVoices());
+        return section;
+      }
+      if (group === "skills") {
+        content.append(createPolicies());
         return section;
       }
       let part = "";
@@ -438,7 +689,7 @@ function renderRows() {
     row.root.toggleAttribute("data-draft", drafts.has(setting.path));
     row.root.toggleAttribute("data-differs", setting.differs);
   }
-  for (const update of voiceUpdates) update();
+  for (const update of updates) update();
 }
 
 function listDifferences(id, applies, text) {
@@ -604,7 +855,10 @@ function describeResult({ saved, activated, problem, state: next }, before) {
 /** `sent` are the drafts that are being saved. */
 async function act(work, sent = null) {
   if (busy) return;
-  if (sent && !form.reportValidity()) return;
+  if (sent) {
+    showInvalidPolicy();
+    if (!form.reportValidity()) return;
+  }
   busy = true;
   actions += 1;
   for (const { error } of rows.values()) error.textContent = "";

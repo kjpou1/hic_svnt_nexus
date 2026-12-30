@@ -269,8 +269,11 @@ def test_weekdays() -> None:
 
 
 async def execute(skill: DateTimeSkill, query: str, language: str) -> SkillResult:
-    run = RunContext(RunId("r"), ConversationId("c"), ClientId("t"), LOCAL_USER, "", ())
-    return await skill.execute({"query": query, "language": language}, run)
+    run = RunContext(
+        *(RunId("r"), ConversationId("c"), ClientId("t"), LOCAL_USER, "", ()),
+        response_language=language,
+    )
+    return await skill.execute({"query": query}, run)
 
 
 @pytest.mark.parametrize(
@@ -328,9 +331,11 @@ async def test_both_wordings_use_the_language_of_the_response() -> None:
     now = datetime(2026, 12, 29, 14, 35, tzinfo=UTC)
     question = "What time is it?"
     run = RunContext(
-        RunId("r"), ConversationId("c"), ClientId("t"), LOCAL_USER, question, (), language="en"
+        *(RunId("r"), ConversationId("c"), ClientId("t"), LOCAL_USER, question, ()),
+        language="en",
+        response_language="it",
     )
-    result = await DateTimeSkill(UTC, lambda: now).execute({"query": "time", "language": "it"}, run)
+    result = await DateTimeSkill(UTC, lambda: now).execute({"query": "time"}, run)
     assert result == SkillResult("Sono le 14:35.", "it", "Sono le tre meno venticinque.")
 
 

@@ -13,6 +13,7 @@ from typing import Literal, Self
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, Outcome, RunId
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinished, TokenUsage
+from hic_svnt_nexus.harness.policies import LanguageMode
 
 RunOutcome = Literal["completed", "failed", "cancelled"]
 ModelOutcome = (
@@ -105,6 +106,11 @@ class RunRecord:
     route: StepRecord | None
     skill: StepRecord | None
     model_call: ModelCallRecord | None
+    # Of the message, if the client knows it.
+    request_language: str | None = None
+    # How the language of the answer was decided, and which it is. Only for skills.
+    language_policy: LanguageMode | None = None
+    response_language: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

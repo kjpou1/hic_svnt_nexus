@@ -6,6 +6,7 @@ export const GROUPS = [
   ["general", "General"],
   ["devices", "Devices"],
   ["voices", "Languages and Voices"],
+  ["skills", "Skill Response Policies"],
   ["voice", "Voice"],
   ["diagnostics", "Voice Diagnostics"],
   ["speech", "Speech Services"],
@@ -71,6 +72,18 @@ const SETTINGS = {
   ],
 };
 
+/** The names of the modes in the policy of a skill, and what is chosen in each. */
+export const MODES = {
+  language_mode: { automatic: "Same as the question", fixed: "Always the same", random: "Random" },
+  voice_mode: { default: "Default voice", fixed: "Always the same", random: "Random" },
+};
+const POLICY = {
+  language_mode: "Response language",
+  languages: "Languages to answer in",
+  voice_mode: "Voice",
+  voices: "Approved voices",
+};
+
 const readable = (name) => {
   const text = name.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -79,7 +92,13 @@ const readable = (name) => {
 /** The language and the last part, for a setting of a voice for one language. */
 export const languageVoice = (path) => path.match(/^voice\.tts\.language_voices\.([^.]+)\.([^.]+)$/)?.slice(1);
 
+/** The skill and the last part, for a setting of its policy. */
+export const skillPolicy = (path) => path.match(/^skills\.([^.]+)\.([^.]+)$/)?.slice(1);
+export const skillName = readable;
+
 function describe(path) {
+  const policy = skillPolicy(path);
+  if (policy) return [POLICY[policy[1]] ?? readable(policy[1])];
   const [language, name] = languageVoice(path) ?? [];
   if (name === "volume_db") return [`Volume for ${languageOf(language)}`, "", "dB"];
   if (name === "reference_voice") return [`Voice for ${languageOf(language)}`];
@@ -98,6 +117,7 @@ export function sectionOf(path, valueOf) {
   const parts = path.split(".");
   if (parts[0] === "devices") return valueOf(`devices.${parts[1]}.name`) ?? "Removed device";
   if (parts[0] === "voice") return "";
+  if (parts[0] === "skills") return skillName(parts[1]);
   if (parts[1] === "profiles") return `Profile ${parts[2]}`;
   return parts.length > 2 ? readable(parts[1]) : "";
 }
@@ -113,7 +133,9 @@ export function describeValue(path, value) {
     return languageVoice(path)?.[1] === "reference_voice" ? "default voice" : "Not set";
   }
   if (typeof value === "boolean") return value ? "On" : "Off";
-  if (path === "voice.languages") return value.map(languageOf).join(", ") || "None";
+  const policy = skillPolicy(path)?.[1];
+  if (MODES[policy]) return MODES[policy][value] ?? value;
+  if (path === "voice.languages" || policy === "languages") return value.map(languageOf).join(", ") || "None";
   if (Array.isArray(value)) return value.join(", ") || "None";
   return `${value} ${unitOf(path)}`.trim();
 }

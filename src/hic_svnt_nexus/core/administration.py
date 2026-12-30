@@ -14,7 +14,7 @@ import re
 import stat
 import tempfile
 import tomllib
-from collections.abc import Callable, Coroutine, Generator, Iterator, Mapping
+from collections.abc import Callable, Coroutine, Generator, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +30,7 @@ from hic_svnt_nexus.core.config import (
     ReferenceVoiceConfig,
     Settings,
     SettingsSource,
+    SkillConfig,
     SpeechToTextConfig,
     TextToSpeechConfig,
     VoiceConfig,
@@ -43,26 +44,34 @@ from hic_svnt_nexus.core.runtime import (
     InferenceActivationError,
     NexusRuntime,
     check_activation,
+    check_skills,
     create_diagnostics_policy,
 )
-from hic_svnt_nexus.core.speech import VoiceActivationError, create_tuning
+from hic_svnt_nexus.core.speech import VOICES, VoiceActivationError, create_tuning, find_voices
 from hic_svnt_nexus.voice.speech import Speech, SpeechError, TextToSpeech, collect_speech
 from hic_svnt_nexus.voice.texts import PREVIEWS
 from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 _LOGGER = logging.getLogger(__name__)
 
-# Voices are offered by name from here, relative to where Nexus is started.
-VOICES = (Path("assets"), Path("assets/voice-references"))
 CUSTOM = "custom"
 _REFERENCE_VOICE = "voice.tts.reference_voice"
 _LANGUAGE_VOICES = "voice.tts.language_voices."
 _LANGUAGE_SETTING = re.compile(
     r"voice\.tts\.language_voices\.[a-z]{2,3}\.(reference_voice|volume_db)"
 )
+_SKILL_SETTING = re.compile(r"skills\.[a-z][a-z0-9_]*\.([a-z_]+)")
 
 type Group = Literal[
-    "general", "devices", "voice", "diagnostics", "speech", "inference", "observability", "advanced"
+    "general",
+    "devices",
+    "voice",
+    "skills",
+    "diagnostics",
+    "speech",
+    "inference",
+    "observability",
+    "advanced",
 ]
 _GROUPS: dict[str, Group] = {
     "app_name": "general",
@@ -70,6 +79,7 @@ _GROUPS: dict[str, Group] = {
     "assistant": "general",
     "devices": "devices",
     "voice": "voice",
+    "skills": "skills",
     "voice.diagnostics": "diagnostics",
     "voice.stt": "speech",
     "voice.tts": "speech",
@@ -78,8 +88,9 @@ _GROUPS: dict[str, Group] = {
     "backend": "advanced",
 }
 
-# Used only through ``VoiceTuning``, ``prepare_voices`` or ``DiagnosticsPolicy``. They own nothing and
-# do not decide where data is sent. The voices themselves can be reloaded too.
+# Used only through ``VoiceTuning``, ``prepare_answers`` or ``DiagnosticsPolicy``. They own
+# nothing and do not decide where data is sent. The voices themselves and the policies of
+# the skills can be reloaded too.
 RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.languages": (VoiceConfig, "languages"),
     "voice.min_language_probability": (VoiceConfig, "min_language_probability"),
@@ -158,6 +169,12 @@ class Setting:
 
 
 @dataclass(frozen=True, slots=True)
+class SkillDescription:
+    name: str
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
 class SettingsState:
     # Identifies the content of the file. None if it cannot be read.
     file: str | None
@@ -167,6 +184,8 @@ class SettingsState:
     settings: tuple[Setting, ...]
     # The file turns voice off, but only a restart does so.
     voice_still_active: bool
+    # All that are registered. Each has its settings, also without a section in the file.
+    skills: tuple[SkillDescription, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,7 +253,7 @@ class SettingsAdministration:
                 config = tts.language_voices.get(language, tts)
             update: dict[str, object] = {"volume_db": volume_db}
             if name is not None:
-                recording = _find_voices().get(name)
+                recording = find_voices().get(name)
                 if recording is None:
                     raise SettingsRefusedError(("", "unknown voice"))
                 update["reference_audio"] = recording
@@ -307,15 +326,17 @@ class SettingsAdministration:
             merged = _with_reloadable(active, pending)
             tuning = create_tuning(merged, previous.revision + 1)
             # Read here, so that a recording that cannot be used changes nothing.
-            use_voices = None
-            if merged.voice.tts != active.voice.tts:
-                use_voices = self._runtime.prepare_voices(merged)
+            use_answers = None
+            if (merged.voice.tts, merged.skills) != (active.voice.tts, active.skills) or (
+                merged.voice.languages != active.voice.languages
+            ):
+                use_answers = self._runtime.prepare_answers(merged)
             # A revision says how voice listens, which neither voices nor diagnostics change.
             same = tuning.values == previous.values
-            return merged, previous if same else tuning, use_voices
+            return merged, previous if same else tuning, use_answers
 
         try:
-            merged, tuning, use_voices = await asyncio.to_thread(prepare)
+            merged, tuning, use_answers = await asyncio.to_thread(prepare)
         except SettingsConflictError:
             _LOGGER.warning("Settings were not reloaded: the file has changed meanwhile")
             raise
@@ -328,9 +349,9 @@ class SettingsAdministration:
         # From here on, nothing waits: all new turns see the new values, and no turn a mixture.
         self._active = merged
         self._runtime.tuning = tuning
-        if use_voices is not None:
-            use_voices()
-            _LOGGER.info("The voices of speech synthesis or their volumes were replaced")
+        if use_answers is not None:
+            use_answers()
+            _LOGGER.info("The voices, their volumes and the policies of the skills were replaced")
         diagnostics = create_diagnostics_policy(merged)
         self._runtime.diagnostics.configure(diagnostics)
         changed = [name for name, value in tuning.values.items() if previous.values[name] != value]
@@ -358,9 +379,13 @@ class SettingsAdministration:
         except FileNotFoundError:
             pass  # Raised below, without the path.
         else:
-            check_activation(settings)
+            self._check(settings)
             return settings
         raise ConfigurationError("the configuration file is missing")
+
+    def _check(self, settings: Settings) -> None:
+        check_skills(settings, self._runtime.skills)
+        check_activation(settings)
 
     # Showing
 
@@ -378,8 +403,8 @@ class SettingsAdministration:
             problem = str(err)
         if pending is not None:
             try:
-                check_activation(pending)
-            except (InferenceActivationError, VoiceActivationError) as err:
+                self._check(pending)
+            except (ConfigurationError, InferenceActivationError, VoiceActivationError) as err:
                 problem = str(err)
             # Without the variables, the file alone may be incomplete.
             with suppress(ConfigurationError, FileNotFoundError):
@@ -390,15 +415,17 @@ class SettingsAdministration:
             problem,
             tuple(self._list(active, pending, saved)),
             voice_still_active=bool(pending and active.voice.enabled and not pending.voice.enabled),
+            skills=tuple(SkillDescription(s.name, s.description) for s in self._runtime.skills),
         )
 
     def _list(
         self, active: Settings, pending: Settings | None, saved: Settings | None
     ) -> Iterator[Setting]:
-        now = _flatten(active)
+        skills = [skill.name for skill in self._runtime.skills]
+        now = _flatten(active, skills)
         # An unknown file differs in nothing that could be named.
-        later = now if pending is None else _flatten(pending)
-        in_file = None if saved is None else _flatten(saved)
+        later = now if pending is None else _flatten(pending, skills)
+        in_file = None if saved is None else _flatten(saved, skills)
         try:
             variables = read_variables(self._source.env_file)
         except ConfigurationError:
@@ -423,7 +450,11 @@ class SettingsAdministration:
             model = _find_model(path)
             # Without its section, a setting has nothing to belong to.
             exists = (path in later or path in possible) and pending is not None
-            reloads = path in RELOADABLE and path in now and path in later
+            reloads = (
+                (path in RELOADABLE or model is not None and model[0] is SkillConfig)
+                and path in now
+                and path in later
+            )
             if _is_voice(name) or _LANGUAGE_SETTING.fullmatch(name):
                 # A language may get or lose its voice, but synthesis must exist.
                 reloads = "voice.tts.base_url" in now and "voice.tts.base_url" in later
@@ -518,17 +549,7 @@ class SettingsAdministration:
 
 def list_voices() -> list[str]:
     """Return the names of the recordings that have a text beside them."""
-    return sorted(_find_voices())
-
-
-def _find_voices() -> dict[str, Path]:
-    """Return the recordings by name. Of two with the same name, the first folder wins."""
-    return {
-        file.stem: file
-        for folder in reversed(VOICES)
-        for file in folder.glob("*.wav")
-        if file.is_file() and file.with_suffix(".txt").is_file()
-    }
+    return sorted(find_voices())
 
 
 def _is_voice(name: str) -> bool:
@@ -554,7 +575,7 @@ def _name_voice(audio: Json, text: Json) -> str | None:
         and words == recording.with_suffix(".txt")
     )
     # Its name may belong to a recording in another folder.
-    known = _find_voices().get(recording.stem) if managed else None
+    known = find_voices().get(recording.stem) if managed else None
     if not managed or (known is not None and known.resolve() != recording.resolve()):
         return CUSTOM
     return recording.stem
@@ -566,7 +587,7 @@ def _resolve_voice(changes: Mapping[str, Json]) -> dict[str, Json]:
     Without a name, a language loses its section, and so uses the default voice.
     """
     result = dict(changes)
-    voices = _find_voices()
+    voices = find_voices()
     for setting in filter(_is_voice, changes):
         name = result.pop(setting)
         if name is None:
@@ -587,9 +608,16 @@ def _resolve_voice(changes: Mapping[str, Json]) -> dict[str, Json]:
 # Settings and models
 
 
-def _flatten(settings: Settings) -> dict[str, Json]:
-    """Return all settings by their path; those in a list have its position."""
-    return dict(_leaves("", settings.model_dump(mode="json")))
+def _flatten(settings: Settings, skills: Iterable[str] = ()) -> dict[str, Json]:
+    """Return all settings by their path; those in a list have its position.
+
+    Each of ``skills`` has its defaults if there is no section for it. A section for any other
+    skill is left out: the file cannot be used then, and its problem says why.
+    """
+    content = settings.model_dump(mode="json")
+    defaults = SkillConfig().model_dump(mode="json")
+    content["skills"] = {name: content["skills"].get(name, defaults) for name in skills}
+    return dict(_leaves("", content))
 
 
 def _leaves(path: str, value: Any) -> Iterator[tuple[str, Json]]:
@@ -639,13 +667,16 @@ def _with_reloadable(active: Settings, pending: Settings) -> Settings:
         names = ("reference_audio", "reference_text", "volume_db", "language_voices")
         voices = {name: getattr(pending.voice.tts, name) for name in names}
         update["tts"] = active.voice.tts.model_copy(update=voices)
-    return active.model_copy(update={"voice": active.voice.model_copy(update=update)})
+    voice = active.voice.model_copy(update=update)
+    return active.model_copy(update={"voice": voice, "skills": pending.skills})
 
 
 def _find_model(path: str) -> tuple[type[BaseModel], str] | None:
     """Return where an editable setting is defined."""
     if path.endswith(".volume_db") and _LANGUAGE_SETTING.fullmatch(path):
         return ReferenceVoiceConfig, "volume_db"
+    if (match := _SKILL_SETTING.fullmatch(path)) and match[1] in SkillConfig.model_fields:
+        return SkillConfig, match[1]
     return EDITABLE.get(path)
 
 
@@ -668,8 +699,10 @@ def _limits(model: type[BaseModel], name: str) -> dict[str, object]:
         "maximum": "maximum",
     }
     limits: dict[str, object] = {ours: schema[key] for key, ours in names.items() if key in schema}
-    if "items" in schema:
-        limits["choices"] = schema["items"].get("enum") or [schema["items"]["const"]]
+    # Of the setting, or of each entry in a list. Names of voices have none.
+    for values in (schema, schema.get("items", {})):
+        if "enum" in values:
+            limits["choices"] = values["enum"]
     return limits
 
 

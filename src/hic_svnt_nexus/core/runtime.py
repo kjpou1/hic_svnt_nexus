@@ -27,12 +27,14 @@ from hic_svnt_nexus.core.speech import (
     create_speech_services,
     create_synthesizer,
     create_tuning,
+    create_voice_policies,
     prepare_voices,
 )
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
+from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import PhraseRouter
 from hic_svnt_nexus.inference.client import create_inference_client
@@ -48,6 +50,7 @@ from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import VoicePipeline
+from hic_svnt_nexus.voice.policies import VoicePolicy
 from hic_svnt_nexus.voice.speech import SpeechError, SpeechToText, TextToSpeech
 from hic_svnt_nexus.voice.trace import VoiceTrace
 
@@ -86,10 +89,16 @@ class NexusRuntime:
         self.speech_to_text: SpeechToText | None = None
         self.text_to_speech: TextToSpeech | None = None
         self._voices_changed = asyncio.Event()
+        assistant = settings.assistant
+        # Shared by both engines, and shown on the Settings page.
+        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone)])
+        check_skills(settings, self.skills)
         profile = _check_inference(settings) if settings.inference.enabled else None
         voices = check_voice(settings)
-        # The only settings that may change later. Replaced as a whole; see ``VoiceTuning``.
+        # Settings that may change later. Replaced as a whole; see ``VoiceTuning``.
         self.tuning = create_tuning(settings)
+        self._language_policies = _create_language_policies(settings)
+        self._voice_policies = create_voice_policies(settings)
         if profile is not None or settings.voice.stt or settings.voice.tts:
             # Shared by all exchanges, so it is closed only when the runtime stops.
             self._inference_client = create_inference_client()
@@ -101,25 +110,24 @@ class NexusRuntime:
         self.settings = settings
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
-        assistant = settings.assistant
         self.conversations = InMemoryConversationStore(
             max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
         )
-        skills = [DateTimeSkill(assistant.timezone)]
         self._record_writers = _create_record_writers(
-            settings, [skill.name for skill in skills], env_file
+            settings, [skill.name for skill in self.skills], env_file
         )
         self.activity = ActivityLog(settings.observability.jsonl)
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(
             AgentEngine,
             PhraseRouter(PHRASES),
-            SkillRegistry(skills),
+            self.skills,
             self.conversations,
             step_timeout=assistant.step_timeout,
             max_text_length=assistant.max_message_length,
             provider=provider,
             observer=self._observe,
+            language_policies=lambda skill: self._language_policies.get(skill, LanguagePolicy()),
         )
         self.text_engine = create_engine(generation=_generation_policy(settings.inference))
         self.device_history = DeviceHistory(device.id for device in settings.devices)
@@ -142,6 +150,7 @@ class NexusRuntime:
                 self._observe_voice_turn,
                 # The only places that get what was said.
                 (self.voice_trace, self.diagnostics),
+                lambda skill: self._voice_policies.get(skill, VoicePolicy()),
             )
         self.devices = DeviceManager(
             settings.devices,
@@ -163,12 +172,17 @@ class NexusRuntime:
         client = self._inference_client
         return None if client is None else create_synthesizer(client, settings, voice)
 
-    def prepare_voices(self, settings: Settings) -> Callable[[], None]:
-        """Return what replaces the voices, from the next reply on. See ``core/speech.py``."""
+    def prepare_answers(self, settings: Settings) -> Callable[[], None]:
+        """Return what replaces the voices and the policies of the skills, all at once.
+
+        They apply from the next answer on. See ``core/speech.py``.
+        """
         use = prepare_voices(self.text_to_speech, settings)
+        languages, voices = _create_language_policies(settings), create_voice_policies(settings)
 
         def replace() -> None:
             use()
+            self._language_policies, self._voice_policies = languages, voices
             self._voices_changed.set()
 
         return replace
@@ -310,6 +324,19 @@ def check_activation(settings: Settings) -> None:
     if settings.inference.enabled:
         _check_profile(_check_inference(settings))
     check_voice(settings)
+
+
+def check_skills(settings: Settings, skills: SkillRegistry) -> None:
+    """Raise ``ConfigurationError``, without the name, if a policy belongs to no skill."""
+    if any(skills.get(name) is None for name in settings.skills):
+        raise ConfigurationError("[skills] has a section for a skill that does not exist")
+
+
+def _create_language_policies(settings: Settings) -> dict[str, LanguagePolicy]:
+    return {
+        name: LanguagePolicy(skill.language_mode, skill.languages)
+        for name, skill in settings.skills.items()
+    }
 
 
 def _check_profile(profile: InferenceProfile) -> None:

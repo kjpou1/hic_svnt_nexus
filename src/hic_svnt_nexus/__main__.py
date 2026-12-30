@@ -54,7 +54,7 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
     )
     try:
         app = create_app(settings, DEFAULT_ENV_FILE, source)
-    except (InferenceActivationError, VoiceActivationError) as err:
+    except (ConfigurationError, InferenceActivationError, VoiceActivationError) as err:
         parser.error(str(err))
     # One process owns the runtime, so that each device has a single connection.
     # Access logs are off because the frontend polls continuously.

@@ -5,7 +5,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
+from hic_svnt_nexus.harness.policies import LanguageMode
 from hic_svnt_nexus.voice.endpointing import EndReason
+from hic_svnt_nexus.voice.policies import VoiceMode
 from hic_svnt_nexus.voice.speech import LanguageProbabilities
 
 # The last one is the sound for a failure, instead of a reply.
@@ -79,6 +81,8 @@ class VoiceTurnRecord:
     min_language_probability: float | None = None
     # What answered, or was asked. None of both if nothing could.
     skill: str | None = None
+    # How the language of the skill's answer was decided; see ``reply_language``.
+    language_policy: LanguageMode | None = None
     provider: str | None = None
     model: str | None = None
     stages: tuple[StageRecord, ...] = ()
@@ -95,8 +99,11 @@ class VoiceTurnRecord:
     speech_share: float | None = None
     # What the synthesis was asked for, whatever the language of the request.
     reply_language: str | None = None
-    # The name of the reference, if the reply was sent to be synthesized.
+    # The name of the reference, if the reply was sent to be synthesized, and its gain.
     reply_voice: str | None = None
+    reply_gain_db: float | None = None
+    # How the voice was decided. None for a reply that is no answer of a skill.
+    voice_policy: VoiceMode | None = None
     reply_seconds: float | None = None
     reply_characters: int | None = None
     playback: Playback = "none"

@@ -26,6 +26,7 @@ class ScriptedSpeech:
         self.pause: Pause | None = None
         self.recordings: list[bytes] = []
         self.requested: list[tuple[str, str]] = []
+        self.voices: list[str | None] = []
         self.active = 0
 
     async def _work(self) -> None:
@@ -53,14 +54,20 @@ class ScriptedSpeech:
     def audio_format(self) -> AudioFormat:
         return AudioFormat(rate=24_000, width=2, channels=1)
 
-    def voice_for(self, language: str) -> str:
-        return f"voice-{language}"
+    def voice_for(self, language: str, voice: str | None = None) -> str:
+        return voice or f"voice-{language}"
+
+    def gain_for(self, language: str, voice: str | None = None) -> float:
+        return 0 if voice is None else 3
 
     async def prepare(self) -> None:
         """There is nothing to find out."""
 
-    async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
+    async def synthesize(
+        self, text: str, language: str, voice: str | None = None
+    ) -> AsyncGenerator[bytes]:
         self.requested.append((text, language))
+        self.voices.append(voice)
         self.active += 1
         try:
             for piece in self.pieces:

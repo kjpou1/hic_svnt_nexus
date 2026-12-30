@@ -35,10 +35,15 @@ class ScriptedTts:
 
     async def prepare(self) -> None: ...
 
-    def voice_for(self, language: str) -> str:
+    def voice_for(self, language: str, voice: str | None = None) -> str:
         return "test"
 
-    async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
+    def gain_for(self, language: str, voice: str | None = None) -> float:
+        return 0
+
+    async def synthesize(
+        self, text: str, language: str, voice: str | None = None
+    ) -> AsyncGenerator[bytes]:
         self.taken = True
         try:
             for piece in self._pieces:

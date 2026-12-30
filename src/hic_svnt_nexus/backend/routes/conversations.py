@@ -19,7 +19,7 @@ from hic_svnt_nexus.harness.context import (
     InvalidRequestError,
     RunRequest,
 )
-from hic_svnt_nexus.harness.events import RunCompleted, RunEvent
+from hic_svnt_nexus.harness.events import RunCompleted, RunEvent, SkillStarted
 from hic_svnt_nexus.memory.conversations import ConversationLimitError
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -95,4 +95,7 @@ async def _encode(events: AsyncGenerator[RunEvent]) -> AsyncGenerator[str]:
         if isinstance(event, RunCompleted):
             # Nothing here speaks, so the wording for listening is no part of this API.
             del content["response"]["spoken_text"]
+        elif isinstance(event, SkillStarted):
+            # For diagnostics. The response names its language itself.
+            del content["language_policy"], content["language"]
         yield json.dumps(content) + "\n"
