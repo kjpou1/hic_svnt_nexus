@@ -15,7 +15,7 @@ Nexus sounds natural in each language it speaks, and further languages and voice
 |---|---|---|---|
 | 1 | Reference voices from macOS | `scripts/macos_voice_reference.py` | Implemented, awaits review |
 | 2 | Experiments with reference voices for Qwen3-TTS | [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md): assessments by Kenneth and Irene | Audio generated; the listening is open |
-| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md); physical acceptance is open, with a voice for each language |
+| 3 | Natural answers about time and date in each language | Wording of the `datetime` skill; [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md) about libraries, with the decision for our own rules; [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md) with audio | [Implemented](milestone-05-spoken-datetime.md); wording [accepted by Kenneth](milestone-05-spoken-datetime.md#8-physical-acceptance) on 2026-12-30 |
 | 4 | Validated voices and spoken languages in the configuration | Specification, then code | Planned; needs 2 |
 | 5 | A default voice for each language | [Section 7](#7-step-5-a-voice-for-each-language) | Smallest version implemented, for the physical acceptance of step 3; which voices are good is open |
 | 6 | Policies of language and voice for skills | Specification | Planned; needs 4 and 5 |
@@ -114,7 +114,9 @@ A first version, which made the recording louder before the synthesis, was repla
 | **Play** | `POST /api/settings/voice-preview` speaks a fixed sentence with the number in the field, saved or not, and returns a WAV file. Also with a voice that is selected but not saved. Nothing is saved, stored or logged. It always asks for the capabilities again. Only this computer and Nexus' own page may use it |
 | **While the Donkey answers** | Both use the same service, so one waits for the other. Only one Play at a time |
 
-**Measured** with three sentences for each voice, as integrated loudness (LUFS, ITU-R BS.1770, with `ebur128` of FFmpeg): en-donkey -25.7, it-IT-fabiola -32.9, es-ES-monica -17.9. So +7 dB and -8 dB bring the last two close to the first one. Whether they sound equally loud on the Donkey awaits the listening of Kenneth and Irene.
+**Measured** with three sentences for each voice, as integrated loudness (LUFS, ITU-R BS.1770, with `ebur128` of FFmpeg): en-donkey -25.7, it-IT-fabiola -32.9, es-ES-monica -17.9. So +7 dB and -8 dB bring the last two close to the first one.
+
+**Chosen by listening:** Kenneth tested the volume through the Donkey on 2026-12-29, with all three voices, and chose +5 dB for en-donkey, +12 dB for it-IT-fabiola (the highest value allowed) and +7 dB for es-ES-monica. These replace the starting values of 0, +7 and -8 dB. They are Kenneth's choice by ear, not an equal measured loudness: calculated from the measurements above, English and Italian come to about -21 LUFS, and Spanish to at most -11 LUFS, because the limiter takes away some of it. The values are in the local configuration file, which is not in Git. This settles the volume only; the wording of dates and times was [accepted separately](milestone-05-spoken-datetime.md#8-physical-acceptance).
 
 ### The panel of languages and voices
 

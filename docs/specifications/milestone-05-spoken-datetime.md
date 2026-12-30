@@ -1,6 +1,6 @@
 # Milestone 05, step 3: natural answers about time and date
 
-**Status:** implemented on 2026-12-29, not committed. The wording is a set of **proposed defaults** until Kenneth and Irene have [heard it](#8-physical-acceptance).
+**Status:** implemented on 2026-12-29. Kenneth [accepted the wording](#8-physical-acceptance), spoken and written, on 2026-12-30.
 **Belongs to:** [Milestone 05](milestone-05-multilingual-conversation.md). **Evidence and the decision against a library:** [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md). **Audio:** [EXP-017](../learning/experiments/EXP-017-Spoken-Answers.md).
 
 ## 1. Goal
@@ -74,7 +74,7 @@ The weekday alone stays as it is: "Oggi è martedì."
 
 ## 4. Questions for Kenneth and Irene
 
-The column *Proposed* is implemented. Row 1 and 3 can be switched together with `Convention(count_back=False)`; the others are changes in the module of the language.
+The column *Proposed* is implemented, and stays: Kenneth accepted the wording as a whole on 2026-12-30, without a separate answer for each row. Row 1 and 3 can be switched together with `Convention(count_back=False)`; the others are changes in the module of the language.
 
 | # | Question | Proposed | Alternative |
 |---|---|---|---|
@@ -160,7 +160,9 @@ A user who chooses the language of the response, whatever the language of the qu
 
 ## 8. Physical acceptance
 
-For Kenneth and Irene, about 10 minutes. **Not done yet.** It needs a [voice for each language](milestone-05-multilingual-conversation.md#7-step-5-a-voice-for-each-language), which the local configuration of this worktree has.
+**Accepted by Kenneth on 2026-12-30:** the wording of dates and times was good, both spoken and as text. The assessment covers the wording, not the quality of the voices, and no separate assessment by Irene is recorded.
+
+The steps, about 10 minutes. The test needs a [voice for each language](milestone-05-multilingual-conversation.md#7-step-5-a-voice-for-each-language), which the local configuration of this worktree has.
 
 1. Stop the running Nexus with Ctrl+C, because only one may use the Donkey.
 2. Start this version in the folder of the worktree: `uv run nexus serve`
