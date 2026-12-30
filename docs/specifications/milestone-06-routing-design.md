@@ -1,7 +1,7 @@
 # Milestone 06 — Composable routing
 
 **Date:** 2026-12-30  
-**Status:** **design accepted by Kenneth on 2026-12-30** with a refinement of [R-C](#12-decisions), and implemented. **The implementation awaits review and is not committed yet,** so the code and tests named here follow with a later commit. The reasons are in [ADR 0010](../adr/0010-composable-routing.md). Sections 1 and 2 describe the state before.
+**Status:** **design accepted by Kenneth on 2026-12-30** with a refinement of [R-C](#12-decisions), and implemented. **Checkpoint accepted by Kenneth on the same day,** after a [test with the Donkey](#results-on-2026-12-30). The reasons are in [ADR 0010](../adr/0010-composable-routing.md). Sections 1 and 2 describe the state before.
 
 **Goal:** `decision = await router.route(context)`, whatever stands behind it. The design does not depend on the model that wins in the separate `decision-routing-lab`.
 
@@ -152,7 +152,9 @@ A chain with one element is not needed for its decision. It gives the step its n
 
 - **No text, no arguments, no choice of skill in an attempt.** The skill is recorded already.
 - **No confidence.** Numbers of different models do not mean the same, and the first lesson of the lab is that confidence is not the ability to refuse. Each router turns its own number into a result.
-- The fields are additional. Old records stay readable, and `schema_version` stays 1. They also reach the optional export to LangSmith. The pages stay as they are.
+- The fields are additional. Old records stay readable, and `schema_version` stays 1. They also reach the optional export to LangSmith.
+- **The details of a request on the Activity page** have a section *Routing*: the outcome, the skill if one was selected, and each router in order with its outcome, its duration and why the chain went on or stopped. Added by Kenneth at the review. The API first dropped the new fields, because it passes on only what it names.
+- **Three kinds of not knowing stay apart.** `attempts` is `null` in the API for a record from before this change, and the page says so. It is empty if no attempt was recorded. `outcome` is `null` if routing ended without a decision.
 - *Limitation:* if routing exceeds 30 s, is cancelled or has a defect, there is no decision and no attempts, only the time as today.
 
 ## 7. The catalogue of capabilities
@@ -202,15 +204,16 @@ A decision model needs to know what it may choose from. **The source will be the
 | **2** | `CompositeRouter`, and the chain in the runtime | Order; stop at a call; each reason stopped and passed on; end of the chain; empty chain and equal names refused; a defect and a cancellation pass through and ask no further router; runs at the same time do not mix |
 | **3** | Records, log, file, export | Attempts in order, unknown names removed, old records readable, no text of a request |
 
-**Changes to the public API: none.** Events, routes and settings stay the same.
+**Changes to the public API:** `GET /api/activity` has `outcome` and `attempts` in `route`. Events, other routes and settings stay the same.
 
 ### Results on 2026-12-30
 
 | Check | Result |
 |---|---|
 | Affected tests before the change | 484 passed |
-| The same, with the new ones and two further files that use records | 530 passed |
-| Chat and Activity in Chromium, with the adapted test router | 70 passed |
+| Affected tests of the final state: harness, routing, policies, voice pipeline, records, log, export, Activity and conversation API | **540 passed** |
+| Chat and Activity in Chromium, final state | **76 passed** |
+| Full Python suite, on the routing **before** the section on the Activity page was added | 2235 passed |
 | Every text in four test files and in the questions of EXP-019 and EXP-020, 855 in all, routed before and after | Same result for all, 33 of them with a skill |
 | Eight defects put in on purpose, such as *unsupported falls through* | All found by the tests |
 | Ruff, format, Pyright | No error |
@@ -219,7 +222,16 @@ A decision model needs to know what it may choose from. **The source will be the
 
 **Found while reviewing it:** a router that returns something else than a `RouteDecision` first made the record of the run fail as well. It now fails only its own run, and has a test.
 
-**Not run:** the full suite, Firefox and WebKit, by our rule for a push. **No model was used, and nothing was tried with the Donkey.**
+**Pending until the acceptance of Milestone 06,** by Kenneth's decision: the full Python suite on the final state, and all browser tests in Chromium, WebKit and Firefox. Two such runs were stopped before they ended.
+
+**With the Donkey, by Kenneth on 2026-12-30: both passed.** The Activity page showed the outcome, the end of the chain, and the selected skill or the model call correctly.
+
+| Request | Router `phrases` | Answered by |
+|---|---|---|
+| *What time is it?* | Skill selected, chain stopped | `datetime`, without a model |
+| *What is the capital of Portugal?* | No match, chain ended | General conversation, with the model |
+
+**Known and not caused by this change:** Pyright reports one error in `tests/frontend/test_settings.py`, since `b8a352b`. On the Activity page, many voice turns leave no height for the table of requests in a window of 900 pixels.
 
 ## 11. Acceptance criteria
 

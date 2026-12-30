@@ -27,7 +27,7 @@ from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.log import log_record
@@ -180,8 +180,8 @@ class _Router:
     def __init__(self, language: str | None = None) -> None:
         self.call = SkillCall("recorder", {"language": "la", "query": "x"}, language)
 
-    async def route(self, context: RunContext) -> SkillCall:
-        return self.call
+    async def route(self, context: RunContext) -> RouteDecision:
+        return RouteDecision(self.call)
 
 
 async def test_text_uses_the_same_policy_and_keeps_both_wordings_together(

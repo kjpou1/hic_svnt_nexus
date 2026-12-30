@@ -13,7 +13,8 @@ from hic_svnt_nexus.harness.context import (
 )
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
+from hic_svnt_nexus.harness.skill import SkillCall
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
@@ -158,8 +159,8 @@ async def test_rejects_unknown_query() -> None:
     ],
 )
 async def test_routes_supported_phrases(text: str, query: str) -> None:
-    call = await PhraseRouter(PHRASES).route(context(text))
-    assert call is not None
+    call = (await PhraseRouter(PHRASES).route(context(text))).result
+    assert isinstance(call, SkillCall)
     assert (call.skill, call.arguments, call.language) == ("datetime", {"query": query}, "en")
 
 
@@ -188,8 +189,8 @@ async def test_routes_supported_phrases(text: str, query: str) -> None:
     ],
 )
 async def test_routes_other_languages(text: str, language: str, query: str) -> None:
-    call = await PhraseRouter(PHRASES).route(context(text))
-    assert call is not None
+    call = (await PhraseRouter(PHRASES).route(context(text))).result
+    assert isinstance(call, SkillCall)
     assert (call.arguments, call.language) == ({"query": query}, language)
 
 
@@ -215,7 +216,7 @@ async def test_routes_other_languages(text: str, language: str, query: str) -> N
     ],
 )
 async def test_does_not_answer_a_different_question(text: str) -> None:
-    assert await PhraseRouter(PHRASES).route(context(text)) is None
+    assert await PhraseRouter(PHRASES).route(context(text)) == RouteDecision("no_match")
 
 
 async def test_time_request_through_the_real_harness() -> None:

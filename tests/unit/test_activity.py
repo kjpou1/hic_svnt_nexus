@@ -16,6 +16,7 @@ from hic_svnt_nexus.core.config import JsonlConfig
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord
+from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability import activity
 from hic_svnt_nexus.observability.activity import (
     Activity,
@@ -28,7 +29,7 @@ from hic_svnt_nexus.observability.activity import (
 )
 from hic_svnt_nexus.observability.jsonl import BoundedFile, to_json
 
-NAMES = {"local", "small", "other"}
+NAMES = {"local", "small", "other", "phrases"}
 CONVERSATION = "b" * 32
 
 
@@ -321,6 +322,72 @@ def test_conversation_is_not_passed_on(path: Path) -> None:
     text = evaluate(path, run(1)).model_dump_json()
     assert CONVERSATION not in text
     assert "conversation_id" not in text
+
+
+# Routing
+
+
+def route_of(result: Activity) -> dict[str, Any]:
+    [request] = result.requests
+    return request.model_dump(mode="json")["record"]["measured_by_nexus"]["route"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "attempts"),
+    [
+        ("selected", [("phrases", "selected", 0.001, "stopped_selected")]),
+        (
+            "selected",
+            [
+                ("phrases", "no_match", 0.001, "continued_no_match"),
+                ("small", "uncertain", 0.2, "continued_by_policy"),
+                ("other", "selected", 0.5, "stopped_selected"),
+            ],
+        ),
+        ("uncertain", [("small", "uncertain", 0.2, "chain_ended")]),
+        ("ambiguous", [("small", "ambiguous", 0.2, "stopped_by_policy")]),
+        ("unsupported", [("small", "unsupported", 0.2, "stopped_unsupported")]),
+        ("failed", [("small", "failed", 0.2, "stopped_by_policy")]),
+        # A router without a chain, and routing that exceeded its time limit.
+        ("no_match", []),
+        (None, []),
+    ],
+)
+def test_route_is_passed_on_in_order(path: Path, outcome: Any, attempts: list[Any]) -> None:
+    tried = tuple(RouteAttempt(*attempt) for attempt in attempts)
+    route = route_of(evaluate(path, run(1, route_outcome=outcome, route_attempts=tried)))
+    assert route == {
+        "offset_seconds": 0.0,
+        "seconds": 0.1,
+        "outcome": outcome,
+        "attempts": [
+            dict(zip(("router", "outcome", "seconds", "then"), attempt, strict=True))
+            for attempt in attempts
+        ],
+    }
+
+
+def test_older_records_say_nothing_about_attempts(path: Path) -> None:
+    stored: Any = to_json(run(1), NAMES, NOW)
+    route = stored["measured_by_nexus"]["route"]
+    del route["outcome"], route["attempts"]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    route = route_of(summarize(reading, "all", None, None, NOW))
+    # Not an empty list, which would mean that nobody was asked.
+    assert route == {"offset_seconds": 0.0, "seconds": 0.1, "outcome": None, "attempts": None}
+
+
+def test_nothing_else_in_an_attempt_is_passed_on(path: Path) -> None:
+    tried = (RouteAttempt("phrases", "selected", 0.1, "stopped_selected"),)
+    stored: Any = to_json(run(1, route_outcome="selected", route_attempts=tried), NAMES, NOW)
+    route = stored["measured_by_nexus"]["route"]
+    route["text"] = route["attempts"][0]["arguments"] = "private words"
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    result = summarize(read_records(path, 4), "all", None, None, NOW)
+    assert route_of(result)["attempts"][0]["router"] == "phrases"
+    assert "private" not in result.model_dump_json()
 
 
 # Coverage: what was asked for, and what the answer is based on

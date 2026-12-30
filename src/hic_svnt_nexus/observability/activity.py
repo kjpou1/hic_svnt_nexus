@@ -69,6 +69,23 @@ class Step(_Stored):
     seconds: Seconds | None
 
 
+class RouteAttempt(_Stored):
+    """What one router found, and why the chain stopped there or went on."""
+
+    router: Name | None
+    outcome: Word | None
+    seconds: Seconds | None
+    then: Word | None
+
+
+class RouteStep(Step):
+    outcome: Word | None = None
+    """Null if routing ended without a decision, or if ``attempts`` is null."""
+    attempts: list[RouteAttempt] | None = None
+    """In the order of execution. Null in records from before Milestone 06, which do not have
+    it; empty if no attempt was recorded."""
+
+
 class SkillStep(Step):
     name: Name | None
 
@@ -77,7 +94,7 @@ class RunMeasurements(_Stored):
     """Measured by Nexus."""
 
     seconds: Seconds | None
-    route: Step | None
+    route: RouteStep | None
     skill: SkillStep | None
 
 

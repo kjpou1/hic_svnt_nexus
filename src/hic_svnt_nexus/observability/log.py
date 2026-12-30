@@ -24,6 +24,16 @@ def log_record(record: RequestRecord) -> None:
     if isinstance(record, RefusedRequest):
         _LOGGER.info("Request refused: %s", record.reason)
         return
+    if record.route_outcome is not None:
+        _LOGGER.info(
+            "Route of run %s: outcome=%s%s",
+            record.run_id,
+            record.route_outcome,
+            "".join(
+                f" {attempt.router}={attempt.outcome},{attempt.then},{attempt.seconds:.3f}s"
+                for attempt in record.route_attempts
+            ),
+        )
     if record.skill is not None and record.language_policy is not None:
         _LOGGER.info(
             "Skill of run %s: skill=%s request_language=%s language_policy=%s response_language=%s",

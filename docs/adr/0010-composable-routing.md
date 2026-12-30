@@ -1,6 +1,6 @@
 # ADR 0010: composable routing
 
-Status: decisions accepted by Kenneth Pouncey, 2026-12-30. Implemented in Milestone 06. **The implementation awaits review and follows with a later commit.** It extends [ADR 0002](0002-harness-execution-architecture.md), whose `Router` returned a skill call or `None`.
+Status: decisions accepted by Kenneth Pouncey, 2026-12-30. Implemented in Milestone 06, and accepted by Kenneth on the same day after a test with the Donkey. It extends [ADR 0002](0002-harness-execution-architecture.md), whose `Router` returned a skill call or `None`.
 
 ## Context
 
@@ -51,7 +51,7 @@ For each router asked: name, outcome, duration, and why the chain stopped or wen
 
 - A new way of routing is a class with one method, and one line in the runtime.
 - Every router has to know the difference between *no opinion* and *surely not*. A router that says `unsupported` too easily takes requests away from all others and from the model.
-- The file and the export to LangSmith have more fields. `schema_version` stays 1.
+- The file, the export to LangSmith and the Activity API have more fields. `schema_version` stays 1. The details of a request on the Activity page show them, and say so if a record is older.
 - One line more for each run in the log.
 
 ## Limitations

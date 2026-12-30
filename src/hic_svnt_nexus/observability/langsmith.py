@@ -106,7 +106,7 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
         runs.append(child)
 
     if route := measured["route"]:
-        add("route", "chain", route, {})
+        add("route", "chain", route, {name: route[name] for name in ("outcome", "attempts")})
     if skill := measured["skill"]:
         add(skill["name"], "tool", skill, {})
     if call:

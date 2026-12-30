@@ -25,11 +25,12 @@ from hic_svnt_nexus.core.config import (
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability.jsonl import to_json
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-NAMES = {"local", "small", "large", "datetime"}
+NAMES = {"local", "small", "large", "datetime", "phrases"}
 REPORT = InferenceFinished("stop", TokenUsage(1200, 40, 900), InferenceTimings(2.2, 0.25, 0.1, 1.6))
 
 
@@ -283,6 +284,86 @@ async def test_details_of_a_skill_and_of_a_refused_request(open_activity: Opener
     await activity.row("Refused").click()
     await expect(activity.detail).to_contain_text("The conversation was busy")
     await expect(activity.detail).to_contain_text("nothing was measured")
+
+
+def routed(route: Any, *attempts: RouteAttempt, **changes: Any) -> RequestRecord:
+    start = datetime.now(UTC) - timedelta(minutes=1)
+    return run("dddd0000", start, 2, route_outcome=route, route_attempts=attempts, **changes)
+
+
+async def routing_of(activity: ActivityPage) -> Locator:
+    await activity.row("dddd0000").click()
+    heading = activity.page.get_by_role("heading", name="Routing", exact=True)
+    return activity.detail.locator("section").filter(has=heading)
+
+
+async def test_details_of_one_router(open_activity: Opener) -> None:
+    attempt = RouteAttempt("phrases", "selected", 0.0004, "stopped_selected")
+    skill = StepRecord("datetime", 0.1, 0.02)
+    activity = await open_activity([routed("selected", attempt, skill=skill, model_call=None)])
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text(re.compile(r"Outcome\s*Skill selected"))
+    await expect(routing).to_contain_text(re.compile(r"Skill\s*datetime"))
+    await expect(routing.get_by_role("listitem")).to_have_count(1)
+    await expect(routing.get_by_role("listitem")).to_contain_text(
+        re.compile(r"1\. phrases\s*< 1 ms\s*Skill selected\s*Stopped: a skill was selected")
+    )
+
+
+async def test_details_of_several_routers_in_their_order(open_activity: Opener) -> None:
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.001, "continued_no_match"),
+        RouteAttempt("small", "failed", 0.25, "continued_by_policy"),
+        RouteAttempt("large", "uncertain", 1.5, "chain_ended"),
+    )
+    routing = await routing_of(await open_activity([routed("uncertain", *attempts)], width=390))
+    await expect(routing).to_contain_text(re.compile(r"Outcome\s*Uncertain"))
+    await expect(routing.get_by_text("Skill", exact=True)).to_have_count(0)
+    await expect(routing.get_by_role("listitem")).to_contain_text(
+        [
+            re.compile(r"1\. phrases\s*1 ms\s*No match\s*Continued: no opinion"),
+            re.compile(r"2\. small\s*250 ms\s*Failed\s*Continued: this outcome is passed on"),
+            re.compile(r"3\. large\s*1\.50 s\s*Uncertain\s*Ended: no further router"),
+        ]
+    )
+    assert await routing.evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "then", "expected"),
+    [
+        ("failed", "stopped_by_policy", r"Failed\s*Stopped: this outcome is not passed on"),
+        ("ambiguous", "stopped_by_policy", r"Ambiguous\s*Stopped: this outcome is not passed"),
+        ("unsupported", "stopped_unsupported", r"Not supported\s*Stopped: no skill can do this"),
+    ],
+)
+async def test_details_of_routing_without_a_skill(
+    open_activity: Opener, outcome: Any, then: Any, expected: str
+) -> None:
+    failure: dict[str, Any] = {"outcome": "failed", "failure": "internal_error"}
+    changes = failure if outcome == "failed" else {}
+    attempt = RouteAttempt("small", outcome, 0.2, then)
+    routing = await routing_of(
+        await open_activity([routed(outcome, attempt, model_call=None, **changes)])
+    )
+    await expect(routing.get_by_role("listitem")).to_contain_text(re.compile(expected))
+
+
+async def test_routing_that_is_not_known(open_activity: Opener) -> None:
+    timeout: dict[str, Any] = {"outcome": "failed", "failure": "timeout", "model_call": None}
+    activity = await open_activity([routed(None, **timeout)])
+    await expect(await routing_of(activity)).to_contain_text("ended without a decision")
+
+    # As it was stored before routing had outcomes.
+    stored: Any = to_json(routed("no_match"), NAMES, datetime.now(UTC))
+    route = stored["measured_by_nexus"]["route"]
+    del route["outcome"], route["attempts"]
+    activity.file.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    await activity.refresh()
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("before Nexus kept how a request was routed")
+    await expect(routing.get_by_role("listitem")).to_have_count(0)
+    await expect(activity.detail).to_contain_text(re.compile(r"Model call\s*1\.90 s"))
 
 
 async def test_timeline_shows_overlap_and_follows_the_selection(open_activity: Opener) -> None:

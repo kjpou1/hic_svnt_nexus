@@ -36,7 +36,7 @@ from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -113,14 +113,15 @@ class NexusRuntime:
         self.conversations = InMemoryConversationStore(
             max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
         )
-        self._record_writers = _create_record_writers(
-            settings, [skill.name for skill in self.skills], env_file
-        )
+        # In this order. A new way of routing is added here, and nowhere in the harness.
+        routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
+        names = [skill.name for skill in self.skills] + [step.name for step in routes]
+        self._record_writers = _create_record_writers(settings, names, env_file)
         self.activity = ActivityLog(settings.observability.jsonl)
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(
             AgentEngine,
-            PhraseRouter(PHRASES),
+            CompositeRouter(routes),
             self.skills,
             self.conversations,
             step_timeout=assistant.step_timeout,
@@ -386,9 +387,9 @@ def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> Ol
 
 
 def _create_record_writers(
-    settings: Settings, skills: list[str], env_file: Path | None
+    settings: Settings, parts: list[str], env_file: Path | None
 ) -> list[JsonlWriter]:
-    names = set(skills)
+    names = set(parts)
     profile = settings.inference.profiles.get(settings.inference.active_profile or "")
     if profile is not None:
         names |= {profile.provider, profile.model or profile.provider}

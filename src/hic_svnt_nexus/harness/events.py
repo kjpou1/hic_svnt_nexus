@@ -71,7 +71,7 @@ class SkillFinished:
 
 @dataclass(frozen=True, slots=True)
 class ModelStarted:
-    """No skill matched, so a model was asked. Names what is configured."""
+    """No skill was chosen, so a model was asked. Names what is configured."""
 
     run_id: RunId
     provider: str

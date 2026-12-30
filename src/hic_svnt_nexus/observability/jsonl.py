@@ -32,6 +32,7 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
 )
+from hic_svnt_nexus.harness.router import ChainStep, RouteOutcome
 from hic_svnt_nexus.observability.background import (
     QUEUE_SIZE,
     STOP_TIMEOUT,
@@ -87,8 +88,23 @@ def _run_measurements(run: RunRecord, names: Collection[str]) -> dict[str, objec
         "seconds": _number(run.seconds),
         "conversation_held_seconds": _number(run.conversation_held_seconds),
         "terminal_event_consumed": run.terminal_event_consumed is True,
-        "route": run.route and _step(run.route),
+        "route": run.route and _step(run.route) | _routing(run, names),
         "skill": run.skill and {"name": _known(run.skill.name, names)} | _step(run.skill),
+    }
+
+
+def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
+    return {
+        "outcome": _known(run.route_outcome, get_args(RouteOutcome)),
+        "attempts": [
+            {
+                "router": _known(attempt.router, names),
+                "outcome": _known(attempt.outcome, get_args(RouteOutcome)),
+                "seconds": _number(attempt.seconds),
+                "then": _known(attempt.then, get_args(ChainStep)),
+            }
+            for attempt in run.route_attempts
+        ],
     }
 
 

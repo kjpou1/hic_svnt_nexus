@@ -24,7 +24,7 @@ Nexus has two input and output pipelines. Both feed one agent harness, and the h
  │   claim the conversation             │
  │   route: does a skill match?         │
  │     yes → run the skill              │
- │     no  → ask the model              │
+ │     no  → ask the model, or say no   │
  │   store the completed turn           │
  └──────────────────────────────────────┘
                   RunEvent                  started, text, completed or failed
@@ -46,7 +46,7 @@ Nexus has two input and output pipelines. Both feed one agent harness, and the h
 | Wyoming, microphone, speaker | Voice pipeline | `devices/`, `voice/` |
 | Listening, speech recognition, acceptance of what was recognized, speech synthesis | Voice pipeline | `voice/`, adapters in `inference/stt`, `inference/tts` |
 | Execution of a run, its limits and cancellation | Harness | `harness/engine.py` |
-| Routing | Harness | `harness/router.py` |
+| Routing: choosing a skill, or saying why there is none | Harness, with the chain of routers from the runtime | `harness/router.py` |
 | The language in which a skill answers | Harness, with the policy from the runtime | `harness/policies.py` |
 | The voice that speaks an answer | Voice pipeline, with the policy from the runtime | `voice/policies.py` |
 | Skills | Harness contract | `harness/skill.py`, implemented in `skills/` |
@@ -80,10 +80,15 @@ Each conversation has its own ID, so the Donkey and a browser chat do not see ea
 
 The [Experiment Lab](../src/hic_svnt_nexus/lab/README.md) is not a third pipeline. It tests single parts, such as listening or speech synthesis, and never uses the harness.
 
+## How a skill is found
+
+The engine asks one `Router`. It gets a skill call, or a reason why there is none: `no_match`, `unsupported`, `uncertain`, `ambiguous` or `failed`. The runtime provides a `CompositeRouter`, which asks several routers in order and is a `Router` itself. **At present it has one member, the phrases.** The rules are in [ADR 0010](adr/0010-composable-routing.md).
+
 ## How this is enforced
 
 `tests/unit/test_boundaries.py` fails if
 
 - the harness imports anything but itself and the standard library;
 - a pipeline imports a skill, a model provider, or the parts of the harness that route and call them;
+- the engine knows any particular router, or anything but the runtime chooses the routers;
 - anything but the runtime and the voice pipeline imports the engine. The runtime creates it; the voice pipeline is given one.

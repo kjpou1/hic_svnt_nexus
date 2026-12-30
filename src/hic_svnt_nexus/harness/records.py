@@ -14,6 +14,7 @@ from hic_svnt_nexus.harness.context import ClientId, ConversationId, Outcome, Ru
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.policies import LanguageMode
+from hic_svnt_nexus.harness.router import RouteAttempt, RouteOutcome
 
 RunOutcome = Literal["completed", "failed", "cancelled"]
 ModelOutcome = (
@@ -111,6 +112,10 @@ class RunRecord:
     # How the language of the answer was decided, and which it is. Only for skills.
     language_policy: LanguageMode | None = None
     response_language: str | None = None
+    # As the router decided, whatever was done then: a request may be answered by the model
+    # although its outcome is "uncertain". Unknown if routing did not end normally.
+    route_outcome: RouteOutcome | None = None
+    route_attempts: tuple[RouteAttempt, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

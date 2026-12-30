@@ -37,6 +37,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
 | [D21. Translation skill](#d21-translation-skill) | **Resumed** as part of Milestone 06 |
 | [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 07 |
+| [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -361,6 +362,25 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
 - **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
 - **Reconsider:** when Milestone 06 is closed.
+
+## D23. Distorted and slower speech
+
+- **State:** reported by Kenneth on 2026-12-30, and **deferred as an investigation.** Until then, no further workarounds for speech synthesis.
+- **Reported:** the voice sometimes sounds distorted, and answers seem to take longer than before. **Neither is reproduced or explained.** When the distortion occurs, and with which voice and volume, is not recorded yet.
+- **What the stored voice turns of 2026-12-30 show,** five date or time answers of 18 to 33 characters:
+
+| Turn | Recognition | Routing and skill | **Synthesis** | From the end of speech to the answer |
+|---|---:|---:|---:|---:|
+| 08:53 | 2.85 s | 0.01 s | 4.03 s | 7.7 s |
+| 08:53 | 1.65 s | 0.00 s | 4.17 s | 6.6 s |
+| 08:54 | 1.52 s | 0.00 s | 3.86 s | 6.2 s |
+| 08:54 | 1.60 s | 0.00 s | 5.00 s | 7.4 s |
+| 15:06, with composable routing | 1.63 s | 0.00 s | **6.83 s** | 9.2 s |
+
+- **Compared with before:** in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md#waiting-time), a skill answered after 2.1 s. **So the waiting is real for these five, and almost all of it is recognition and synthesis.** The harness took at most 0.01 s, so composable routing is not the cause.
+- **Not a fair comparison:** model experiments used the same GPU on this day, the voices have changed since EXP-014, and five turns are few.
+- **To investigate:** the same sentences with an idle and with a busy computer; each voice, with and without its volume, which [limits loud samples](../specifications/milestone-05-multilingual-conversation.md); the first request after a pause; the sound as the service returns it against the sound that the Donkey plays.
+- **Reconsider:** before the acceptance of Milestone 06, or when it disturbs daily use.
 
 ## Follow-up investigations
 

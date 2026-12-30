@@ -28,13 +28,20 @@ from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability import langsmith
 from hic_svnt_nexus.observability.jsonl import JsonlWriter, to_json
 from hic_svnt_nexus.observability.langsmith import LangSmithExporter
 
 TRACE, THREAD = "a" * 32, "b" * 32
-RECORD = replace(RUN, run_id=RunId(TRACE), conversation_id=ConversationId(THREAD))
-NAMES = {"local", "small", "datetime"}
+RECORD = replace(
+    RUN,
+    run_id=RunId(TRACE),
+    conversation_id=ConversationId(THREAD),
+    route_outcome="uncertain",
+    route_attempts=(RouteAttempt("phrases", "uncertain", 0.1, "chain_ended"),),
+)
+NAMES = {"local", "small", "datetime", "phrases"}
 # Its overloads hide that it is cached.
 _READ_VARIABLE: Any = get_env_var
 
@@ -107,6 +114,10 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
     assert details["measured_by_nexus"]["seconds"] == 2.0
     assert details["reported_by_service"]["timings"]["total_seconds"] == 1.5
     assert metadata(root)["outcome"] == "completed"
+    assert metadata(route)["outcome"] == "uncertain"
+    assert metadata(route)["attempts"] == [
+        {"router": "phrases", "outcome": "uncertain", "seconds": 0.1, "then": "chain_ended"}
+    ]
 
 
 def test_unverified_usage_is_not_counted(service: LangSmithServer) -> None:

@@ -21,6 +21,7 @@ from hic_svnt_nexus.core.config import AssistantConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ConversationBusyError, ConversationId, RunContext, Turn
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.router import RouteDecision
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.skills.registry import SkillRegistry
 
@@ -65,8 +66,8 @@ class GatedSkill:
             raise
         return SkillResult(f"reply to {context.text}")
 
-    async def route(self, context: RunContext) -> SkillCall:
-        return SkillCall(self.name)
+    async def route(self, context: RunContext) -> RouteDecision:
+        return RouteDecision(SkillCall(self.name))
 
 
 def use_gated_skill(runtime: NexusRuntime) -> GatedSkill:

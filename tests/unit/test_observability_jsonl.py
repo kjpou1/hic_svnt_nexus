@@ -31,14 +31,20 @@ from hic_svnt_nexus.harness.inference import (
     TokenUsage,
 )
 from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
 from hic_svnt_nexus.skills.registry import SkillRegistry
 
 SECRET = "private words"
-NAMES = {"local", "small", "datetime"}
-STORED = replace(RUN, run_id=RunId("a" * 32), conversation_id=ConversationId("b" * 32))
+NAMES = {"local", "small", "datetime", "phrases"}
+STORED = replace(
+    RUN,
+    run_id=RunId("a" * 32),
+    conversation_id=ConversationId("b" * 32),
+    route_outcome="no_match",
+    route_attempts=(RouteAttempt("phrases", "no_match", 0.1, "chain_ended"),),
+)
 
 
 def bounded(path: Path, max_bytes: int = 100_000, max_files: int = 3) -> BoundedFile:
@@ -82,7 +88,19 @@ async def test_stored_run(tmp_path: Path) -> None:
             "seconds": 2.5,
             "conversation_held_seconds": 2.4,
             "terminal_event_consumed": True,
-            "route": {"offset_seconds": 0.0, "seconds": 0.1},
+            "route": {
+                "offset_seconds": 0.0,
+                "seconds": 0.1,
+                "outcome": "no_match",
+                "attempts": [
+                    {
+                        "router": "phrases",
+                        "outcome": "no_match",
+                        "seconds": 0.1,
+                        "then": "chain_ended",
+                    }
+                ],
+            },
             "skill": None,
         },
         "model_call": {
@@ -128,6 +146,13 @@ def test_unverified_usage_has_a_name_of_its_own() -> None:
     assert report["verified"] is False
     assert report["verified_usage"] is None
     assert report["unverified_usage"]["output_tokens"] == 9
+
+
+def test_route_without_a_decision_claims_none() -> None:
+    run = replace(STORED, outcome="failed", failure="timeout", route_outcome=None)
+    stored: Any = to_json(replace(run, route_attempts=()), NAMES, NOW)
+    route = stored["measured_by_nexus"]["route"]
+    assert route == {"offset_seconds": 0.0, "seconds": 0.1, "outcome": None, "attempts": []}
 
 
 def test_other_requests() -> None:
@@ -210,6 +235,8 @@ def test_every_other_text_is_checked_too() -> None:
         terminal_event_consumed=odd,
         skill=StepRecord(odd, odd, odd),
         model_call=call,
+        route_outcome=odd,
+        route_attempts=(RouteAttempt(odd, odd, odd, odd),),
     )
     for record in (run, RefusedRequest(odd, NOW, odd)):
         stored = to_json(record, NAMES, NOW)

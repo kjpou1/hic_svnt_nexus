@@ -1,4 +1,5 @@
 import {
+  UNKNOWN,
   dateTime,
   duration,
   firstTextSeconds,
@@ -20,6 +21,26 @@ const FAILURES = {
   invalid_request: "The message was not acceptable",
   conversation_not_found: "The conversation was unknown",
   conversation_busy: "The conversation was busy",
+};
+
+// What a router, or all of them together, found.
+const ROUTES = {
+  selected: "Skill selected",
+  no_match: "No match",
+  unsupported: "Not supported",
+  uncertain: "Uncertain",
+  ambiguous: "Ambiguous",
+  failed: "Failed",
+};
+
+// Why no further router was asked, or why one was.
+const CHAIN = {
+  stopped_selected: "Stopped: a skill was selected",
+  stopped_unsupported: "Stopped: no skill can do this",
+  stopped_by_policy: "Stopped: this outcome is not passed on here",
+  continued_no_match: "Continued: no opinion",
+  continued_by_policy: "Continued: this outcome is passed on here",
+  chain_ended: "Ended: no further router",
 };
 
 // The stages of a request, in order. Each has an offset and a duration measured by Nexus.
@@ -106,6 +127,36 @@ function stages(record) {
     list.append(row);
   }
   return list;
+}
+
+/** Words for a value of the backend. One that is not known here is shown as it is. */
+const words = (texts, value) => (value === null ? UNKNOWN : (texts[value] ?? value.replaceAll("_", " ")));
+
+function attempts(route) {
+  const list = create("ol", "stages");
+  for (const [index, { router, outcome, seconds, then }] of route.attempts.entries()) {
+    const row = create("li");
+    const found = create("span", "outcome", words(ROUTES, outcome));
+    found.dataset.outcome = outcome;
+    row.append(
+      create("span", "", `${index + 1}. ${router ?? "Not known"}`),
+      create("span", "value", duration(seconds)),
+      found,
+      create("span", "note", words(CHAIN, then)),
+    );
+    list.append(row);
+  }
+  return list;
+}
+
+function routingSection({ measured_by_nexus: { route, skill } }) {
+  if (!route) return [];
+  const note = (text) => [section("Routing", create("p", "note", text))];
+  if (!route.attempts) return note("This record is from before Nexus kept how a request was routed.");
+  if (route.outcome === null) return note("Routing ended without a decision.");
+  const entries = [["Outcome", words(ROUTES, route.outcome)]];
+  if (route.outcome === "selected") entries.push(["Skill", skill?.name ?? "Not known"]);
+  return [section("Routing", facts(entries), ...(route.attempts.length ? [attempts(route)] : []))];
 }
 
 function usageEntries(usage) {
@@ -196,6 +247,7 @@ export function renderDetail(body, record) {
       ...(call ? [["Provider", call.provider ?? "Not known"], ["Model", call.model ?? "Not known"]] : []),
     ]),
     section("Measured by Nexus", stages(record), facts(measured)),
+    ...routingSection(record),
     ...(call
       ? [providerSection(call), historySection(call)]
       : [create("p", "note", "No model was called.")]),

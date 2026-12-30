@@ -7,6 +7,7 @@ from contextlib import aclosing, asynccontextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from typing import assert_never
 from uuid import uuid4
 
 from hic_svnt_nexus.harness.context import (
@@ -50,7 +51,13 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
 )
-from hic_svnt_nexus.harness.router import Router
+from hic_svnt_nexus.harness.router import (
+    RouteAttempt,
+    RouteDecision,
+    RouteOutcome,
+    Router,
+    Unrouted,
+)
 from hic_svnt_nexus.harness.skill import SkillCall, SkillLookup, SkillResult
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +91,8 @@ class _Recording:
     terminal: RunCompleted | RunFailed | None = None
     terminal_event_consumed: bool = False
     route: StepRecord | None = None
+    route_outcome: RouteOutcome | None = None
+    route_attempts: tuple[RouteAttempt, ...] = ()
     skill: StepRecord | None = None
     model_call: ModelCallRecord | None = None
     language_policy: LanguageMode | None = None
@@ -110,6 +119,8 @@ class _Recording:
             response=terminal.response.outcome if completed else None,
             terminal_event_consumed=self.terminal_event_consumed,
             route=self.route,
+            route_outcome=self.route_outcome,
+            route_attempts=self.route_attempts,
             skill=self.skill,
             model_call=self.model_call,
             request_language=self.request.language,
@@ -121,8 +132,10 @@ class _Recording:
 class AgentEngine:
     """Runs requests: route, then execute one skill or ask the model, and respond.
 
-    The model is asked only if no skill matches. A router or skill that fails does not
-    lead to it. Without a provider, such requests are answered as unsupported.
+    The router alone chooses the skill. If it chooses none, its reason decides whether the
+    model is asked, which can only answer with text and never execute anything. A router or
+    skill that fails does not lead to it, and neither does a request that the router knows to
+    be unsupported. Without a provider, requests for the model are answered as unsupported.
 
     The engine creates no tasks. A run executes in the task that consumes its
     events, and cancelling that task cancels the run.
@@ -221,11 +234,14 @@ class AgentEngine:
         try:
             began = clock.elapsed()
             try:
-                call = await self._route(context)
+                decision = await self._route(context)
             finally:
                 recording.route = clock.step("route", began)
-            if call is None:
-                if self._provider is None:
+            recording.route_outcome = decision.outcome
+            recording.route_attempts = decision.attempts
+            call = decision.result
+            if not isinstance(call, SkillCall):
+                if not _may_converse(call) or self._provider is None:
                     response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
                 else:
                     model_call = ModelCall(self._provider, context, self._generation, clock)
@@ -275,7 +291,7 @@ class AgentEngine:
         yield terminal
         recording.terminal_event_consumed = True
 
-    async def _route(self, context: RunContext) -> SkillCall | None:
+    async def _route(self, context: RunContext) -> RouteDecision:
         return await self._limit(self._router.route(context), "internal_error")
 
     async def _execute_skill(self, call: SkillCall, context: RunContext) -> SkillResult:
@@ -302,6 +318,20 @@ class AgentEngine:
         except Exception as err:
             # A step may also raise a TimeoutError of its own.
             raise RunFailure("timeout" if limit.expired() else failure) from err
+
+
+def _may_converse(reason: Unrouted) -> bool:
+    """Return whether a request without a skill may be answered as general conversation."""
+    match reason:
+        case "no_match" | "uncertain" | "ambiguous":
+            # For the last two until Nexus can ask what was meant.
+            return True
+        case "unsupported":
+            return False
+        case "failed":
+            raise RunFailure("internal_error")
+        case _:
+            assert_never(reason)
 
 
 def _describe_refusal(

@@ -342,6 +342,15 @@ async def test_each_request_is_stored_once(tmp_path: Path) -> None:
     assert (answer["outcome"], answer["model_call"]["model"]) == ("completed", "scripted")
     assert answer["model_call"]["measured_by_nexus"]["history_turns_sent"] == 0
     assert skill["measured_by_nexus"]["skill"]["name"] == "datetime"
+    for record, outcome, then in (
+        (answer, "no_match", "chain_ended"),
+        (skill, "selected", "stopped_selected"),
+    ):
+        route = record["measured_by_nexus"]["route"]
+        [attempt] = route["attempts"]
+        assert 0 <= attempt.pop("seconds") <= route["seconds"]
+        assert attempt == {"router": "phrases", "outcome": outcome, "then": then}
+        assert route["outcome"] == outcome
     assert (truncated["outcome"], truncated["failure"]) == ("failed", "answer_truncated")
     assert truncated["model_call"]["measured_by_nexus"]["history_turns_sent"] == 2
     assert truncated["model_call"]["reported_by_service"]["reason"] == "length"

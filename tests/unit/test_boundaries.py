@@ -164,6 +164,32 @@ def test_only_the_runtime_provides_engines() -> None:
     assert users == {"core/runtime.py", "voice/pipeline.py"}
 
 
+def test_engine_knows_no_kind_of_router() -> None:
+    tree = ast.parse((PACKAGE / "harness/engine.py").read_text(encoding="utf-8"))
+    imported = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "hic_svnt_nexus.harness.router"
+        for alias in node.names
+    }
+    assert imported == {
+        "RouteAttempt",
+        "RouteDecision",
+        "RouteOutcome",
+        "Router",
+        "Unrouted",
+    }
+
+
+def test_only_the_runtime_chooses_routers() -> None:
+    users = {
+        str(file.relative_to(PACKAGE))
+        for file in PACKAGE.rglob("*.py")
+        if "CompositeRouter" in file.read_text(encoding="utf-8")
+    }
+    assert users == {"core/runtime.py", "harness/router.py"}
+
+
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
     for file in ("harness/skill.py", "skills/registry.py", "skills/datetime/skill.py"):
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)

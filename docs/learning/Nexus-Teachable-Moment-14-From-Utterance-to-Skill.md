@@ -159,7 +159,7 @@ Each layer takes only what it is sure about, and hands on the rest. The order is
 
 ## 9. A chain of routers
 
-The layers of section 8 need a form in code. Four known ideas give it. *Accepted and built on 2026-12-30, awaiting review: [design](../specifications/milestone-06-routing-design.md), [ADR 0010](../adr/0010-composable-routing.md), [router.py](../../src/hic_svnt_nexus/harness/router.py). Phrases are the only member so far, so everything about other members was tested with invented routers.*
+The layers of section 8 need a form in code. Four known ideas give it. *Accepted and built on 2026-12-30: [design](../specifications/milestone-06-routing-design.md), [ADR 0010](../adr/0010-composable-routing.md), [router.py](../../src/hic_svnt_nexus/harness/router.py). Phrases are the only member so far, so everything about other members was tested with invented routers. With the Donkey, Kenneth checked both ways that exist: a skill for the time, and no match, then the model, for the capital of Portugal.*
 
 ### Four ideas
 
@@ -206,6 +206,8 @@ So each attempt has a name, an outcome, a duration, and **why the chain went on 
 
 And the record keeps what the router said, not what was done about it. When the model answers an `uncertain` request well, the record still says `uncertain`. Otherwise each good fallback would hide a weakness of the router.
 
+**A record that nobody can see is only half of it.** The attempts were in the file from the beginning, and Kenneth did not find them on the Activity page. The API between passes on only the fields that it names, which protects privacy, and it silently dropped the new ones. All tests were green, because each looked at its own part. Follow a new field from where it arises to where a person reads it.
+
 ### What the code taught us
 
 - **The chain needs no `try`.** Because expected failures are results, there is nothing to catch, and cancelling a run works without a line of code for it.
@@ -233,6 +235,10 @@ It has no router before the model. We looked for the same *structure*, and found
 ### What it costs
 
 One more type, one class, and a policy that somebody must think about. In return, a chain can be explained: *phrases had no opinion, the classifier was sure.* **The chain does not make a weak router better.** Whether several layers beat the best single one is a question of measurement, and the lab has not answered it yet.
+
+### Where the time goes
+
+Five voice turns of one day took 6 to 9 s until the answer. The records name the time of each stage: recognition 1.5 to 2.9 s, synthesis 3.9 to 6.8 s, **routing and skill together at most 0.01 s.** So nobody has to guess whether the new chain slowed Nexus down. It did not, and the speech is [investigated on its own](../roadmap/deferred-work.md#d23-distorted-and-slower-speech). A router with a model will change this number, and then the duration of each attempt shows by how much.
 
 ## 10. The accepted design
 

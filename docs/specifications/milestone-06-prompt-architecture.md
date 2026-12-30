@@ -1,6 +1,6 @@
 # Milestone 06: Prompt Architecture and Model-Assisted Skills
 
-**Status:** scope and order **set by Kenneth on 2026-12-30.** [EXP-018](../learning/experiments/EXP-018-Translation.md) with its follow-up and [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md) have run; the judgments of Kenneth and Irene on EXP-018 are open. **The only application code so far is [composable routing](milestone-06-routing-design.md),** which awaits review. The prompt architecture and the model access for skills need a design that Kenneth approves before anything is implemented.
+**Status:** scope and order **set by Kenneth on 2026-12-30.** [EXP-018](../learning/experiments/EXP-018-Translation.md) with its follow-up and [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md) have run; the judgments of Kenneth and Irene on EXP-018 are open. **The only application code so far is [composable routing](milestone-06-routing-design.md).** The prompt architecture and the model access for skills need a design that Kenneth approves before anything is implemented.
 **Until 2026-12-30** this was *Tool Calling, Translation and Harness Evaluation*. Permanent tool execution moved to [Milestone 07](#11-moved-to-milestone-07).
 **Code baseline:** `3eb2c01` (`main`), branch `feature/prompt-architecture`.
 
@@ -334,7 +334,7 @@ By Kenneth, 2026-12-30:
 | **06.1** | Complete the evaluation of EXP-018 | Measured, with the follow-up. **Judgments open** |
 | **06.2** | Complete the investigation EXP-019 | **Done, and accepted by Kenneth as an experimental result on 2026-12-30.** The criterion for needed calls is missed. Followed by EXP-020, accepted on the same day |
 | **06.3** | Investigate and design the prompt architecture, with the model access for skills. ADR | **Proposed:** [design](milestone-06-prompt-design.md). Needs approval before 06.4 |
-| **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **accepted, implemented, awaits review.** [ADR 0010](../adr/0010-composable-routing.md) |
+| **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **implemented and accepted on 2026-12-30.** The full regression suite is pending until the milestone is accepted. [ADR 0010](../adr/0010-composable-routing.md) |
 | **06.4** | Integrate it into chat and voice | |
 | **06.5** | Translation as the first model-assisted skill | |
 | **06.6** | Evaluation, regression, test with the Donkey, review, closure | |
@@ -363,7 +363,7 @@ By Kenneth, 2026-12-30:
 | 14 | Routing | Composable infrastructure, without changing behaviour. No decision model, no live inference, no hosted dependency. The lab's results are not awaited. Accepted with the [decisions R-A to R-E](milestone-06-routing-design.md#12-decisions) |
 | 15 | Learning | Significant concepts and decisions become Teachable Moments, **while the work goes on** and not at the end. See [section 12](#12-learning-deliverables) |
 
-**Next approval:** the [design for prompts](milestone-06-prompt-design.md) of checkpoint 06.3, and the review of the routing. Nothing of the prompt architecture is implemented before it.
+**Next approval:** the [design for prompts](milestone-06-prompt-design.md) of checkpoint 06.3. Nothing of the prompt architecture is implemented before it.
 
 Decisions 2 and 3 go into the ADR of that design.
 
