@@ -110,7 +110,7 @@ TTS <─ response.language, or else the detected one <────────�
 |---|---|---|
 | `RunRequest`, and with it `RunContext` | `language: str \| None = None`, the language of the message if the client knows it | Generation, and any skill that needs it |
 | `GenerationPolicy` | `language_instructions: Mapping[str, str]`, empty by default. `build_request` adds the one for the language of the run to the system prompt | The voice engine |
-| `SkillResult` | `language: str \| None = None`, the language of its text | The engine |
+| `SkillResult` | `language: str \| None = None`, the language of its text. Since [Milestone 05](milestone-05-spoken-datetime.md#one-response-two-representations) also `spoken_text` | The engine |
 | `AssistantResponse` | `language: str \| None = None`, taken from the skill | The pipeline |
 
 - **Nothing here is about voice.** A messenger or a browser with a language setting could use the same fields. The browser chat sends none; the end of its stream gets one more field, which it ignores.

@@ -30,7 +30,7 @@ from hic_svnt_nexus.inference.client import (
 )
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
-from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer, ReferenceVoice
+from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer, ReferenceVoice, Voices
 from hic_svnt_nexus.voice.speech import SpeechError, collect_speech
 
 ANSWERED = "answ3red mark"
@@ -59,8 +59,8 @@ def use(
     if name == "stt":
         return WhisperTranscriber(client, url, 10).transcribe(RECORDING * (160 if large else 1))
     if name == "tts":
-        voice = ReferenceVoice(VOICE.audio * (10_000 if large else 1), VOICE.text)
-        return collect_speech(QwenSynthesizer(client, url, 10, voice), REPLY, "en")
+        voices = Voices(ReferenceVoice(VOICE.audio * (10_000 if large else 1), VOICE.text))
+        return collect_speech(QwenSynthesizer(client, url, 10, voices), REPLY, "en")
     profile = PROFILE.model_copy(update={"base_url": HttpUrl(url)})
 
     async def ask() -> list[object]:

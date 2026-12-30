@@ -1,8 +1,12 @@
 /** What the page calls the settings. Limits and defaults come from the backend. */
 
+import { languageName } from "../shared/languages.js";
+
 export const GROUPS = [
   ["general", "General"],
   ["devices", "Devices"],
+  ["voices", "Languages and Voices"],
+  ["skills", "Skill Response Policies"],
   ["voice", "Voice"],
   ["diagnostics", "Voice Diagnostics"],
   ["speech", "Speech Services"],
@@ -11,15 +15,13 @@ export const GROUPS = [
   ["advanced", "Advanced"],
 ];
 
-const LANGUAGES = { en: "English", it: "Italian", es: "Spanish" };
-
 /** The label, an explanation and the unit of what can be edited, and of what needs one. */
 const SETTINGS = {
   "voice.enabled": [
     "Voice conversations",
     "Allows speech after a wake word to reach the speech services. For your privacy, it can be changed only in the configuration file.",
   ],
-  "voice.languages": ["Languages", "The Donkey stays quiet for requests in any other language."],
+  "voice.languages": ["Languages"],
   "voice.min_language_probability": [
     "Recognition confidence",
     "The Donkey stays quiet below this, because speech recognition invents words for sounds. Lower it if real requests are ignored.",
@@ -62,14 +64,24 @@ const SETTINGS = {
   "voice.stt.timeout": ["Speech recognition: time limit", "For a whole request.", "s"],
   "voice.tts.base_url": ["Speech synthesis: address", "Must be on this computer."],
   "voice.tts.timeout": ["Speech synthesis: time limit", "For a whole reply.", "s"],
-  "voice.tts.reference_voice": [
-    "Speaking voice",
-    "Recordings in the assets folder that have a text file of the same name.",
-  ],
+  "voice.tts.reference_voice": ["Default voice"],
+  "voice.tts.volume_db": ["Volume of the default voice", "", "dB"],
   "voice.tts.seed": [
     "Seed",
     "The same text then always sounds the same. Empty leaves it to chance.",
   ],
+};
+
+/** The names of the modes in the policy of a skill, and what is chosen in each. */
+export const MODES = {
+  language_mode: { automatic: "Same as the question", fixed: "Always the same", random: "Random" },
+  voice_mode: { default: "Default voice", fixed: "Always the same", random: "Random" },
+};
+const POLICY = {
+  language_mode: "Response language",
+  languages: "Languages to answer in",
+  voice_mode: "Voice",
+  voices: "Approved voices",
 };
 
 const readable = (name) => {
@@ -77,18 +89,35 @@ const readable = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-export const labelOf = (path) => SETTINGS[path]?.[0] ?? readable(path.split(".").at(-1));
-export const explanationOf = (path) => SETTINGS[path]?.[1] ?? "";
+/** The language and the last part, for a setting of a voice for one language. */
+export const languageVoice = (path) => path.match(/^voice\.tts\.language_voices\.([^.]+)\.([^.]+)$/)?.slice(1);
+
+/** The skill and the last part, for a setting of its policy. */
+export const skillPolicy = (path) => path.match(/^skills\.([^.]+)\.([^.]+)$/)?.slice(1);
+export const skillName = readable;
+
+function describe(path) {
+  const policy = skillPolicy(path);
+  if (policy) return [POLICY[policy[1]] ?? readable(policy[1])];
+  const [language, name] = languageVoice(path) ?? [];
+  if (name === "volume_db") return [`Volume for ${languageOf(language)}`, "", "dB"];
+  if (name === "reference_voice") return [`Voice for ${languageOf(language)}`];
+  return SETTINGS[path];
+}
+
+export const labelOf = (path) => describe(path)?.[0] ?? readable(path.split(".").at(-1));
+export const explanationOf = (path) => describe(path)?.[1] ?? "";
 // The configuration gives all durations in seconds.
 const DURATION = /(timeout|delay|interval|capture_limit)$/;
-export const unitOf = (path) => SETTINGS[path]?.[2] ?? (DURATION.test(path) ? "s" : "");
-export const languageOf = (code) => LANGUAGES[code] ?? code;
+export const unitOf = (path) => describe(path)?.[2] ?? (DURATION.test(path) ? "s" : "");
+export const languageOf = languageName;
 
 /** The heading of a setting within its group; "" for those that need none. */
 export function sectionOf(path, valueOf) {
   const parts = path.split(".");
   if (parts[0] === "devices") return valueOf(`devices.${parts[1]}.name`) ?? "Removed device";
   if (parts[0] === "voice") return "";
+  if (parts[0] === "skills") return skillName(parts[1]);
   if (parts[1] === "profiles") return `Profile ${parts[2]}`;
   return parts.length > 2 ? readable(parts[1]) : "";
 }
@@ -100,9 +129,13 @@ export function nameOf(path, valueOf) {
 }
 
 export function describeValue(path, value) {
-  if (value === null || value === undefined) return "Not set";
+  if (value === null || value === undefined) {
+    return languageVoice(path)?.[1] === "reference_voice" ? "default voice" : "Not set";
+  }
   if (typeof value === "boolean") return value ? "On" : "Off";
-  if (path === "voice.languages") return value.map(languageOf).join(", ") || "None";
+  const policy = skillPolicy(path)?.[1];
+  if (MODES[policy]) return MODES[policy][value] ?? value;
+  if (path === "voice.languages" || policy === "languages") return value.map(languageOf).join(", ") || "None";
   if (Array.isArray(value)) return value.join(", ") || "None";
   return `${value} ${unitOf(path)}`.trim();
 }

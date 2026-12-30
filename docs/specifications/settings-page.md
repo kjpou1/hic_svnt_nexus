@@ -63,6 +63,8 @@ Determined from the code, and not assumed:
 
 **Added on 2026-12-28:** `voice.diagnostics.*` can be reloaded too. The runtime owns the store all the time, and a reload replaces only its immutable policy. See [Persistent Voice Diagnostics](voice-diagnostics.md#6-settings).
 
+**Added on 2026-12-30:** the voices of speech synthesis and their volumes can be reloaded too, because a restart for every voice that one tries is a nuisance. **The adapter is not replaced:** it keeps its connection and its count of requests, and only gets other voices. A reply takes its voice when its synthesis begins, and keeps it. All recordings are read before anything is replaced, so one that cannot be used leaves the active voices as they are. This does not change the revision, which says how voice listens; the record of each turn names the voice that was used. The address, the time limit and the seed still need a restart. The [policies of the skills](milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers), `skills.*`, are replaced together with the voices, in the same step. Kenneth confirmed on 2026-12-30 that *Save and Reload* works for the voices and volumes.
+
 So **six settings of voice** can be reloaded at first: languages, confidence, end silence, both lead-in times and the detector's mode. None owns a connection, a task or a file, and none decides where data is sent. They are one fixed list in the code. A test demands that every setting has a boundary, so a new one cannot be forgotten.
 
 **`voice.enabled = false` in the file does not stop voice until the restart.** Because this concerns privacy, the page never shows the saved value alone. It says "Voice is still active. Restart Nexus to turn it off", at the top and until that has happened. Every other setting that needs a restart shows its active value beside the saved one.
@@ -130,22 +132,25 @@ A problem in 1 to 3 leaves the active configuration untouched.
 |---|---|---|
 | General | `app_name`, `assistant` | Read |
 | Devices | `devices` | Read |
-| **Voice** | `voice.enabled` (read), languages, confidence, `listening`, `vad` | **Edit, and reload** |
-| **Speech Services** | `voice.stt`, `voice.tts`: timeouts, loopback addresses, seed, reference voice | **Edit, then restart** |
+| **Languages and Voices** | Since Milestone 05: `voice.languages`, and the voice and volume [for each language](milestone-05-multilingual-conversation.md#the-panel-of-languages-and-voices) | **Edit, and reload** |
+| **Skill Response Policies** | Since Milestone 05: `skills.<name>`, for [each registered skill](milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers), also without a section in the file | **Edit, and reload** |
+| **Voice** | `voice.enabled` (read), confidence, `listening`, `vad` | **Edit, and reload** |
+| **Speech Services** | `voice.stt`, `voice.tts`: timeouts, loopback addresses, seed | **Edit, then restart** |
 | Inference | `inference` | Read |
 | Observability | `observability` | Read |
 | Advanced | `backend` | Read |
 
 - **`voice.enabled` is not editable.** It belongs to the [privacy gate](milestone-04-voice.md#privacy), and stays a deliberate change of the file.
-- **A reference voice is chosen as a pair, by name:** each `name.wav` in `assets/` with a `name.txt` beside it. The browser neither gets nor sends a path, the recording or its words. A voice elsewhere is shown as "custom".
+- **A reference voice is chosen as a pair, by name:** each `name.wav` in `assets/` or `assets/voice-references/` with a `name.txt` beside it. The browser neither gets nor sends a path, the recording or its words. A voice elsewhere is shown as "custom".
 - Read-only groups become editable group by group, each with its own decision about protection.
 
 ## 8. API
 
 | Route | |
 |---|---|
-| `GET /api/settings` | The hash of the file, the active revision, the state, and for each setting: group, saved, active, default, limits, boundary, source of an override, editable |
+| `GET /api/settings` | The hash of the file, the active revision, the state, and for each setting: group, saved, active, default, limits, boundary, source of an override, editable. Also the name and description of each registered skill |
 | `GET /api/settings/voices` | Names of the reference voices |
+| `POST /api/settings/voice-preview` | Added in [Milestone 05](milestone-05-multilingual-conversation.md#volume): `{"language": "it", "volume_db": 6}`. Returns a spoken sentence as WAV, and saves nothing |
 | `PATCH /api/settings` | `{"file": "<hash>", "changes": {"voice.listening.end_silence": 0.7}, "reload": false}`. `null` removes a setting, so that the default applies |
 | `POST /api/settings/reload` | `{"file": "<hash>"}` |
 
@@ -213,7 +218,7 @@ The page is `#settings` in the navigation, with modules in `frontend/js/settings
 - [x] Automated: *Save* activates nothing. *Save and Reload* with a failing activation reports saved and not activated.
 - [x] Automated: a draft survives a change of the file by an editor, and *Discard* shows the saved values.
 - [x] Automated: a draft that is based on an older file replaces nothing unnoticed: the first save is refused, also after a *Reload*. Found by the review of `dc97f8f`.
-- [ ] On the Donkey: Kenneth does the same with *Save and Reload* only, and changes the voice with a restart.
+- [ ] On the Donkey: Kenneth does the same with *Save and Reload* only, and changes the voice with a restart. **Partly shown on 2026-12-30:** Kenneth confirmed *Save and Reload* for voices and volumes, which need no restart any more. The trial with the end silence is not recorded; see [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
 
 ADR 0003 has an addition for the snapshot.
 

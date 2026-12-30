@@ -35,6 +35,8 @@ WyomingSession <────playback──────────┘
 
 ### The device [source]
 
+The source files behind this, and all messages, are in [Wyoming and the voice execution flow](../learning/donkey-wyoming-voice-flow.md).
+
 | Behaviour | Consequence |
 |---|---|
 | A request is `run-pipeline` and then `audio-chunk`s, without an end | Nexus decides when speech has ended |
@@ -476,7 +478,7 @@ The reply is collected and checked completely before `audio-start`. If any check
 
 `[voice]` is off by default, and then nothing changes. It holds the limits of section 6, the languages, and `[voice.stt]` and `[voice.tts]` with their addresses and time limits. As for inference, activation requires loopback addresses for both services. Voice works without inference; Nexus then answers only what a skill recognizes.
 
-**The reference voice stays outside Git,** as Kenneth decided. `/assets/` is ignored; the logos of the frontend are elsewhere and not affected. Each worktree and each installation needs its own copy:
+**The reference voice stays outside Git,** as Kenneth decided. `/assets/` is ignored; the logos of the frontend are elsewhere and not affected. Each worktree and each installation needs its own copy. **Changed on 2026-12-29:** the later voice `donkey-reference-steady-1` is in the repository as `assets/en-donkey`; see [Milestone 05](milestone-05-multilingual-conversation.md#5-boundaries). The files below stay outside:
 
 | File | Content | SHA-256, first 16 digits |
 |---|---|---|

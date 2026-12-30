@@ -136,6 +136,7 @@ const SPEECH_ERRORS = {
   unavailable: "The service cannot be reached. Is it running?",
   invalid_response: "The service sent something that Nexus cannot use.",
   service_error: "The service reported an error.",
+  gain_unsupported: "The service does not support the volume of this voice. Update it, or set the volume to 0.",
   sample_missing: "This sample does not exist or cannot be used. Create it with scripts/speech_samples.py.",
 };
 

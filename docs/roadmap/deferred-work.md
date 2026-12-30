@@ -32,7 +32,10 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D15. Shared access to the model](#d15-shared-access-to-the-model) | Known limitation; future investigation |
 | [D16. Voice turns in the standard records](#d16-voice-turns-in-the-standard-records) | Enhancement; was step D of the voice diagnostics |
 | [D17. Recognition and choice of language](#d17-recognition-and-choice-of-language) | Known limitation; future investigation |
-| [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; deferred to the next development phase, not a blocker |
+| [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; compared with Milestone 05 on 2026-12-30, mostly still open, not a blocker |
+| [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
+| [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
+| [D21. Translation skill](#d21-translation-skill) | Proposed as subsequent development, together with model evaluations |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
 
@@ -125,6 +128,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** the small reproducible evaluation set with documented results, before Milestone 03 is accepted. A general framework and automated scoring are enhancements.
 - **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which exists only since 03.4A. Its live acceptance was not an evaluation.
 - **Schedule:** postponed by Kenneth on 2026-12-28 until after voice interaction. The small set stays required for Milestone 03.
+- **Planned on 2026-12-30:** evaluations of models begin with the proposed [translation skill](#d21-translation-skill). The small set for Milestone 03 stays required.
 - **Not a substitute:** records and traces hold no text, so they cannot show whether an answer was good. An evaluation needs prompts written for it.
 - **Dependencies:** integration (03.4), basic context (03.3), and local measurements (D1).
 - **Reconsider:** the small set, once conversations work end to end. The framework, when a choice between models, prompts or routes depends on it.
@@ -305,11 +309,48 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 ## D18. Remaining physical validation
 
 - **Reference:** the [session with the Donkey](../specifications/milestone-04-validation.md#6-the-session-with-the-donkey), nine steps of about 25 minutes [estimate].
-- **Not shown on the real Donkey in a conversation:** interrupting an answer; each stopped service; Nexus killed during an answer; ten wake words without a request at the limit of 0.60; a follow-up across languages; a search for spoken words outside the diagnostic store; recorded trials of *Reload* and *Save and Reload*.
-- **Not recorded with the real speech services,** from [04.2](../specifications/milestone-04-speech-services.md#with-the-real-services-synthetic-speech-only), and without a Donkey: the Lab experiments `recognition` and `synthesis` from the terminal in all three languages; each service stopped, so that its experiment ends with `unavailable` while the other one still passes. The nine steps do not contain these two. The second fits steps 6 and 7, which stop the services.
-- **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline. The two trials of 04.2 were added on the same day, with the acceptance of the milestone. **Nothing in this entry is passed.**
+- **Compared on 2026-12-30** with what Milestone 05 has recorded. Kenneth used the Donkey for it repeatedly, but only the first row was the subject of a recorded result:
+
+| Trial, on the real Donkey in a conversation | Evidence since Milestone 04 | State |
+| --- | --- | --- |
+| *Reload* and *Save and Reload* | Kenneth confirmed on 2026-12-30 that they work for voices and volumes, and accepted them for the policies of skills. The [specified trials](../specifications/settings-page.md#11-order-and-acceptance) with the end silence and the revision were not recorded. Changing a voice needs no restart any more, so that part has no object | **Partly shown** |
+| Interrupting an answer | None | Open |
+| Each stopped service | None. Automated tests only | Open |
+| Nexus killed during an answer | None | Open |
+| Ten wake words without a request, at the limit of 0.60 | None | Open |
+| A follow-up across languages | None. Policies change the language of an answer, which is not the same | Open |
+| A search for spoken words outside the diagnostic store | None after real use. Automated tests only | Open |
+
+- **Not recorded with the real speech services,** from [04.2](../specifications/milestone-04-speech-services.md#with-the-real-services-synthetic-speech-only), and without a Donkey: the Lab experiments `recognition` and `synthesis` from the terminal in all three languages; each service stopped, so that its experiment ends with `unavailable` while the other one still passes. The nine steps do not contain these two. The second fits steps 6 and 7, which stop the services. **Both are still open.**
+- **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline. The two trials of 04.2 were added on the same day, with the acceptance of the milestone.
+- **Decided by Kenneth on 2026-12-30:** no condition for closing Milestone 05 either. **No open row counts as passed.**
 - **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
 - **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
+
+## D19. A fourth language
+
+- **Reference:** step 7 of [Milestone 05](../specifications/milestone-05-multilingual-conversation.md#2-steps); what a language needs is listed for [skills](../specifications/milestone-05-spoken-datetime.md#later) and for the [panel](../specifications/milestone-05-multilingual-conversation.md#the-panel-of-languages-and-voices).
+- **Capability:** one more spoken language, as the test that Nexus can be extended without a redesign.
+- **Included:** a property of each skill with the languages that it supports. Today, a policy may name any language that is turned on. `datetime` has all three, so nothing is wrong yet.
+- **Decided by Kenneth on 2026-12-30:** both deferred. The property waits until this test or another concrete requirement shows that it is needed.
+- **Known:** Portuguese of Portugal was examined in [EXP-016](../learning/experiments/EXP-016-Spoken-Dates-and-Times.md#portuguese). It needs a speaker from Portugal. The language is not decided.
+- **Reconsider:** when a further language is wanted, or with the first skill that does not have all languages.
+
+## D20. Better voices
+
+- **Reference:** [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md); [boundaries of Milestone 05](../specifications/milestone-05-multilingual-conversation.md#5-boundaries).
+- **Decided by Kenneth on 2026-12-29:** the voices made with macOS are poor, but good enough for now. Better ones are needed later.
+- **Must be done before the repository is made public or shared:** replace `en-donkey`, which is derived from a film character and for which nobody gave permission.
+- **Known limitation, not decided:** a volume belongs to a language and not to each recording. In a random choice, a voice that is nowhere a default voice speaks at 0 dB, and so may be quieter or louder than the others.
+- **Reconsider:** when a source with a licence or consent is found, or when the differences in volume disturb.
+
+## D21. Translation skill
+
+- **State:** **proposed by Kenneth on 2026-12-30 as subsequent development.** It has no specification, and nothing is authorized or built. It is not part of Milestone 05.
+- **Capability:** Nexus translates what somebody asks for.
+- **Model evaluations begin with it,** because its answers come from a model and exact comparisons cannot judge them. They may contribute to [D3](#d3-evaluation-harness), but do not replace what Milestone 03 demands.
+- **To settle in its specification:** how a skill uses a model, which none does yet; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
+- **Reconsider:** after Milestone 05 is closed.
 
 ## Follow-up investigations
 

@@ -30,6 +30,7 @@ from hic_svnt_nexus.harness.events import (
     RunStarted,
     SkillStarted,
 )
+from hic_svnt_nexus.harness.policies import Choose, LanguageMode, choose_randomly
 from hic_svnt_nexus.voice.content import ContentSink, TextName, TurnContent, TurnProgress
 from hic_svnt_nexus.voice.listening import Heard, listen
 from hic_svnt_nexus.voice.models import (
@@ -40,6 +41,11 @@ from hic_svnt_nexus.voice.models import (
     TurnOutcome,
     VoiceTurnObserver,
     VoiceTurnRecord,
+)
+from hic_svnt_nexus.voice.policies import (
+    VoiceMode,
+    VoicePolicies,
+    speak_with_default_voices,
 )
 from hic_svnt_nexus.voice.speech import (
     LanguageProbabilities,
@@ -133,7 +139,11 @@ class _Turn:
         self.reply_seconds: float | None = None
         self.reply_characters: int | None = None
         self.reply_language: str | None = None
+        self.reply_voice: str | None = None
+        self.reply_gain_db: float | None = None
+        self.voice_policy: VoiceMode | None = None
         self.skill: str | None = None
+        self.language_policy: LanguageMode | None = None
         self.provider: str | None = None
         self.model: str | None = None
         self.playback: Playback = "none"
@@ -223,6 +233,7 @@ class _Turn:
                 self.tuning.min_language_probability if self.tuning else None
             ),
             skill=self.skill,
+            language_policy=self.language_policy,
             provider=self.provider,
             model=self.model,
             stages=tuple(self._stages),
@@ -236,6 +247,9 @@ class _Turn:
             ),
             speech_share=heard.speech_share if heard else None,
             reply_language=self.reply_language,
+            reply_voice=self.reply_voice,
+            reply_gain_db=self.reply_gain_db,
+            voice_policy=self.voice_policy,
             reply_seconds=seconds,
             reply_characters=characters,
             playback=self.playback,
@@ -282,6 +296,8 @@ class VoicePipeline:
         create_conversation: Callable[[], ConversationId],
         observer: VoiceTurnObserver,
         sinks: Sequence[ContentSink] = (),
+        voice_policies: VoicePolicies = speak_with_default_voices,
+        choose: Choose = choose_randomly,
     ) -> None:
         self._devices = {device_id: _Device() for device_id in device_ids}
         self._current_tuning = current_tuning
@@ -291,6 +307,8 @@ class VoicePipeline:
         self._create_conversation = create_conversation
         self._observer = observer
         self._sinks = sinks
+        self._voice_policies = voice_policies
+        self._choose = choose
         self._stopping = False
 
     # Requests
@@ -517,7 +535,12 @@ class VoicePipeline:
                 if no_answer is not None:
                     turn.mark("failed" if isinstance(result, RunFailed) else "rejected")
                 with turn.stage("tts"):
-                    speech = await collect_speech(self._tts, text, language)
+                    # Nothing awaits before the synthesis has taken its voice, so a reload
+                    # cannot come between.
+                    voice = self._select_voice(turn, result, language)
+                    turn.reply_voice = self._tts.voice_for(language, voice)
+                    turn.reply_gain_db = self._tts.gain_for(language, voice)
+                    speech = await collect_speech(self._tts, text, language, voice)
         except TimeoutError as err:
             if limit.expired():
                 raise _TurnFailure("deadline") from err
@@ -534,6 +557,19 @@ class VoicePipeline:
         if played is PlaybackResult.UNCONFIRMED and turn.failure is None:
             turn.failure, turn.failed_stage = "not_acknowledged", "playback"
         turn.outcome = "answered" if no_answer is None else "failure_spoken"
+
+    def _select_voice(
+        self, turn: _Turn, result: RunCompleted | RunFailed, language: str
+    ) -> str | None:
+        """Return the voice for an answer of a skill, or ``None`` for the default voice.
+
+        A fixed reply about a failure is no answer of the skill.
+        """
+        if isinstance(result, RunFailed) or result.response.skill is None:
+            return None
+        policy = self._voice_policies(result.response.skill)
+        turn.voice_policy = policy.mode
+        return policy.select(language, self._choose)
 
     async def _ask(
         self, device: _Device, turn: _Turn, transcript: Transcript
@@ -566,7 +602,7 @@ class VoicePipeline:
                 if isinstance(event, RunStarted):
                     turn.run_id = event.run_id
                 elif isinstance(event, SkillStarted):
-                    turn.skill = event.skill
+                    turn.skill, turn.language_policy = event.skill, event.language_policy
                 elif isinstance(event, ModelStarted):
                     turn.provider, turn.model = event.provider, event.model
                 elif isinstance(event, RunCompleted | RunFailed):
@@ -608,4 +644,4 @@ def _reply(result: RunCompleted | RunFailed, detected: str) -> tuple[str, str]:
     if response.outcome == "unsupported":
         return FIXED_REPLIES[detected]["unsupported"], detected
     # A skill answers in the language of the phrase, which may have been detected wrongly.
-    return response.text, response.language or detected
+    return response.spoken_text or response.text, response.language or detected

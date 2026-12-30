@@ -10,13 +10,14 @@ import httpx
 from fixtures.ollama import Body, Step
 
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
-from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer, ReferenceVoice
+from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer, ReferenceVoice, Voices
 
 # Each may appear in a request or an answer, and nowhere else.
 RECORDING = b"rec-0rd1ng-mark" * 400
 TRANSCRIPT = "tr4nscript mark"
 REPLY = "r3ply mark"
 VOICE = ReferenceVoice(b"v0ice-aud1o-mark" * 40, "v0ice w0rds mark")
+VOICES = Voices(VOICE)
 TTS_HEADERS = {"X-Audio-Format": "pcm_f32le", "X-Sample-Rate": "24000", "X-Audio-Channels": "1"}
 
 type Transport = Callable[[httpx.Request], httpx.Response]
@@ -54,7 +55,7 @@ KINDS = [STT, TTS]
 class Adapter:
     def __init__(self, kind: Kind, client: httpx.AsyncClient, timeout: float) -> None:
         self.stt = WhisperTranscriber(client, "http://localhost:1", timeout)
-        self.tts = QwenSynthesizer(client, "http://localhost:1", timeout, VOICE)
+        self.tts = QwenSynthesizer(client, "http://localhost:1", timeout, VOICES)
         self._kind = kind
 
     async def use(self) -> object:

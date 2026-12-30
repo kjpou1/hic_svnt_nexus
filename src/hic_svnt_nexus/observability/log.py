@@ -24,6 +24,15 @@ def log_record(record: RequestRecord) -> None:
     if isinstance(record, RefusedRequest):
         _LOGGER.info("Request refused: %s", record.reason)
         return
+    if record.skill is not None and record.language_policy is not None:
+        _LOGGER.info(
+            "Skill of run %s: skill=%s request_language=%s language_policy=%s response_language=%s",
+            record.run_id,
+            record.skill.name,
+            _describe(record.request_language),
+            record.language_policy,
+            _describe(record.response_language),
+        )
     if record.model_call is not None:
         measurements = _measurements(record.model_call)
         _LOGGER.info(
@@ -46,11 +55,16 @@ def log_voice_turn(record: VoiceTurnRecord) -> None:
         "language_probability": record.language_probability,
         "min_language_probability": record.min_language_probability,
         "skill": record.skill,
+        "language_policy": record.language_policy,
         "model": record.model,
         "listening_ended": record.listening_ended,
         "only_lead_in": record.only_lead_in or None,
         "speech_s": record.speech_seconds,
         **{f"{stage.name}_s": stage.seconds for stage in record.stages},
+        "reply_language": record.reply_language,
+        "voice_policy": record.voice_policy,
+        "reply_voice": record.reply_voice,
+        "reply_gain_db": record.reply_gain_db,
         "reply_characters": record.reply_characters,
         "reply_s": record.reply_seconds,
         "response_s": record.response_seconds,

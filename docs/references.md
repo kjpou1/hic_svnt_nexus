@@ -84,7 +84,7 @@ The experiments are recorded in [Teachable Moment 03](learning/Nexus-Teachable-M
 
 ## Voice terminal
 
-Consulted for [Milestone 01](specifications/milestone-01-validation.md).
+Consulted for [Milestone 01](specifications/milestone-01-validation.md). How both work together, from the firmware's source files to Nexus, is in [Wyoming and the voice execution flow](learning/donkey-wyoming-voice-flow.md).
 
 | Source | Used for | License |
 |---|---|---|

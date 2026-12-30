@@ -8,7 +8,9 @@ from typing import Literal, Protocol, get_args
 
 from hic_svnt_nexus.core.audio import MAX_REPLY_SECONDS, SPEECH_FORMAT, AudioFormat
 
-SpeechErrorCode = Literal["busy", "timeout", "unavailable", "invalid_response", "service_error"]
+SpeechErrorCode = Literal[
+    "busy", "timeout", "unavailable", "invalid_response", "service_error", "gain_unsupported"
+]
 
 MAX_RECORDING_SECONDS = 30.0
 MAX_REPLY_CHARACTERS = 1000
@@ -114,8 +116,29 @@ class TextToSpeech(Protocol):
         """The format of all pieces, which is 16 bits wide."""
         ...
 
-    def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
+    def voice_for(self, language: str, voice: str | None = None) -> str:
+        """The name of the voice that ``synthesize`` would use, for diagnostics."""
+        ...
+
+    def gain_for(self, language: str, voice: str | None = None) -> float:
+        """The gain in decibels that ``synthesize`` would ask for, for diagnostics."""
+        ...
+
+    async def prepare(self) -> None:
+        """Ask the service what it supports, and remember that.
+
+        Raises ``SpeechError``: ``gain_unsupported`` if a voice cannot be used as
+        configured. Optional, because ``synthesize`` does the same when it has to know.
+        """
+        ...
+
+    def synthesize(
+        self, text: str, language: str, voice: str | None = None
+    ) -> AsyncGenerator[bytes]:
         """Yield whole samples, in pieces of any size, as they arrive.
+
+        ``voice`` names one that is approved for ``language``. Any other one is a
+        ``LookupError``. Without it, the default voice of the language speaks.
 
         Raises like ``transcribe``, with the first step at the earliest. The consumer
         closes the generator, with ``aclosing``. While it holds a piece, no time limit
@@ -125,7 +148,9 @@ class TextToSpeech(Protocol):
         ...
 
 
-async def collect_speech(tts: TextToSpeech, text: str, language: str) -> Speech:
+async def collect_speech(
+    tts: TextToSpeech, text: str, language: str, voice: str | None = None
+) -> Speech:
     """Synthesize the whole reply, and return it only if it may be played.
 
     The service is free again when this returns, whoever waits for the result.
@@ -133,7 +158,7 @@ async def collect_speech(tts: TextToSpeech, text: str, language: str) -> Speech:
     audio_format = tts.audio_format
     max_bytes = int(MAX_REPLY_SECONDS * audio_format.bytes_per_second)
     pcm = bytearray()
-    async with aclosing(tts.synthesize(text, language)) as pieces:
+    async with aclosing(tts.synthesize(text, language, voice)) as pieces:
         async for piece in pieces:
             if len(pcm) + len(piece) > max_bytes:
                 raise SpeechError("invalid_response")

@@ -1,8 +1,11 @@
 """The Settings page, with a real backend and a real file."""
 
 import asyncio
+import io
 import re
-from collections.abc import AsyncGenerator
+import tomllib
+import wave
+from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +18,8 @@ from playwright.async_api import Browser, Locator, Page, Route, expect
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import SettingsSource
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import RunContext
+from hic_svnt_nexus.harness.skill import SkillResult
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -36,6 +41,14 @@ reference_audio = "assets/one.wav"
 reference_text = "assets/one.txt"
 """
 END = "End of a request"
+
+
+def recording() -> bytes:
+    file = io.BytesIO()
+    with wave.open(file, "wb") as writer:
+        writer.setparams((1, 2, 24_000, 0, "NONE", ""))
+        writer.writeframes(bytes(4800))
+    return file.getvalue()
 
 
 @dataclass
@@ -104,6 +117,8 @@ async def test_all_groups_are_shown(view: SettingsPage) -> None:
         [
             "General",
             "Devices",
+            "Languages and Voices",
+            "Skill Response Policies",
             "Voice",
             "Voice Diagnostics",
             "Speech Services",
@@ -146,17 +161,14 @@ async def test_save_then_reload(view: SettingsPage) -> None:
 
 async def test_save_and_reload_several(view: SettingsPage) -> None:
     await view.end.fill("0.5")
-    await view.page.get_by_label("Spanish").check()
-    await view.page.get_by_label("English").uncheck()
+    await view.page.get_by_label("Spanish", exact=True).check()
+    await view.page.get_by_label("English", exact=True).uncheck()
     await view.page.get_by_label("Detector strictness (WebRTC mode)").fill("3")
-    await view.page.get_by_label("Speaking voice").select_option("two")
+    await view.page.get_by_label("Default voice", exact=True).select_option("two")
     await expect(view.status).to_have_text("4 unsaved changes")
     await view.button("Save and Reload").click()
-    await expect(view.result).to_have_text(
-        "Saved. Active from the next voice turn, as revision 2. Some settings need a restart."
-    )
-    await expect(view.status).to_have_text("Restart required")
-    await expect(view.page.locator("#settings-restart")).to_contain_text("Speaking voice.")
+    await expect(view.result).to_have_text("Saved. Active from the next voice turn, as revision 2.")
+    await expect(view.status).to_have_text("Saved and active")
     await view.expect_enabled()
     tuning = view.runtime.tuning
     assert (tuning.languages, tuning.values["webrtc_mode"]) == ({"it", "es"}, 3)
@@ -232,9 +244,9 @@ async def test_refused_values(view: SettingsPage) -> None:
     await expect(view.result).to_contain_text("loopback")
     await view.button("Discard").click()
     for box in ("English", "Italian"):
-        await view.page.get_by_label(box).uncheck()
+        await view.page.get_by_label(box, exact=True).uncheck()
     await view.button("Save").click()
-    await expect(view.row("voice.languages").locator(".error")).to_have_text(
+    await expect(view.page.locator(".voices > .setting-notes .error")).to_have_text(
         "at least one is needed"
     )
     await expect(view.status).to_have_text("1 unsaved change")
@@ -327,6 +339,205 @@ async def test_diagnostics_are_turned_on_and_cleared(view: SettingsPage) -> None
     await expect(state).to_contain_text("Off")
     await view.page.get_by_role("link", name="Activity").click()
     await expect(view.page.locator("#voice-stored")).to_be_hidden()
+
+
+async def test_volume_is_heard_before_it_is_saved(view: SettingsPage) -> None:
+    """The browser asks for the number in the field. The sound itself is not checked."""
+    asked: list[dict[str, object]] = []
+
+    async def preview(route: Route) -> None:
+        asked.append(route.request.post_data_json)
+        if len(asked) == 3:
+            await route.fulfill(status=503, json={"detail": "Speech synthesis failed: busy"})
+            return
+        await route.fulfill(body=recording(), content_type="audio/wav")
+
+    await view.page.route("**/api/settings/voice-preview", preview)
+    view.replace(
+        'reference_text = "assets/one.txt"\n',
+        'reference_text = "assets/one.txt"\n[voice.tts.language_voices.it]\n'
+        'reference_audio = "assets/two.wav"\nreference_text = "assets/two.txt"\n',
+    )
+    await expect(view.page.get_by_label("Voice for Italian", exact=True)).to_have_value("two")
+    await view.page.get_by_label("Volume for Italian", exact=True).fill("6")
+    play = view.button("Play: Italian")
+    failure = view.page.locator(".voice-row", has=play).locator(".error").last
+    await play.click()
+    await expect(play).to_have_text("Play")
+    await view.button("Play: English").click()
+    await expect(view.button("Play: English")).to_have_text("Play")
+    assert asked == [
+        {"language": "it", "volume_db": 6},
+        {"language": "en", "volume_db": 0, "use_default": True},
+    ]
+    await expect(failure).to_be_empty()
+    await play.click()
+    await expect(failure).to_have_text("Speech synthesis failed: busy")
+    # Nothing was saved until now.
+    assert "volume_db" not in view.config.read_text()
+    await expect(view.status).to_have_text("1 unsaved change")
+
+
+async def test_a_voice_for_a_language(view: SettingsPage) -> None:
+    voice = view.page.get_by_label("Voice for Spanish", exact=True)
+    volume = view.page.get_by_label("Volume for Spanish", exact=True)
+    await expect(voice.locator("option:checked")).to_have_text("Default voice (one)")
+    await expect(volume).to_be_hidden()
+    await view.page.get_by_label("Spanish", exact=True).check()
+    await voice.select_option("two")
+    await volume.fill("5")
+    await expect(view.status).to_have_text("3 unsaved changes")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    assert 'languages = ["en", "it", "es"]' in view.config.read_text()
+    assert "[voice.tts.language_voices.es]" in view.config.read_text()
+
+    # Another voice starts at its own loudness, and the saved one gets its volume back.
+    await voice.select_option("one")
+    await expect(volume).to_have_value("0")
+    await expect(voice).to_have_value("one")
+    await voice.select_option("two")
+    await expect(volume).to_have_value("5")
+    await expect(view.button("Save")).to_be_disabled()
+    await voice.select_option("")
+    await expect(volume).to_be_hidden()
+    # Also if nothing but a voice has changed.
+    await view.button("Save and Reload").click()
+    await expect(view.result).to_have_text("Saved. Active now.")
+    assert "language_voices" not in view.config.read_text()
+
+
+async def test_policy_of_a_skill(view: SettingsPage) -> None:
+    """The page offers only what fits, and refuses to save an empty choice."""
+    for name in ("it-IT-anna", "it-IT-bea", "es-ES-carla"):
+        for ending in ("wav", "txt"):
+            (view.config.parent / f"assets/{name}.{ending}").write_text("words")
+    language = view.page.get_by_label("Datetime: response language", exact=True)
+    voice = view.page.get_by_label("Datetime: voice", exact=True)
+    voices = view.page.get_by_role("group", name="Datetime: voice, choices")
+    problem = view.row("skills.datetime.voice_mode").locator(".policy-problem")
+    await expect(language).to_have_value("automatic")
+    await expect(voice).to_have_value("default")
+    await expect(voice.locator('[value="fixed"]')).to_be_disabled()
+    await expect(voices).to_be_hidden()
+    await view.expect_enabled()
+    await expect(
+        view.page.get_by_label("Default voice", exact=True).locator("option")
+    ).to_have_count(5)
+
+    await language.select_option("fixed")
+    one = view.page.get_by_label("Datetime: response language, choice", exact=True)
+    # Spanish is turned off.
+    await expect(one.locator("option")).to_have_text(["English", "Italian"])
+    await one.select_option("it")
+    await voice.select_option("random")
+    # The default voice of Italian fits too, and is the first choice.
+    await expect(voices.locator("label")).to_have_text(["it-IT-anna", "it-IT-bea", "one"])
+    await expect(voices.get_by_label("one")).to_be_checked()
+    await voices.get_by_label("one").uncheck()
+    await expect(problem).to_have_text("Choose at least one voice for Italian.")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_contain_text("unsaved")
+    assert view.config.read_text() == CONFIG
+
+    await voices.get_by_label("it-IT-anna").check()
+    await voices.get_by_label("it-IT-bea").check()
+    await expect(problem).to_be_empty()
+    await view.button("Save").click()
+    await expect(view.status).to_have_text("Reload available")
+    assert view.runtime._voice_policies == {}
+    await view.button("Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    active = view.runtime._voice_policies["datetime"]
+    assert (active.mode, active.voices) == ("random", {"it": ("it-IT-anna", "it-IT-bea")})
+
+    # A language that the skill needs cannot be turned off unnoticed.
+    await view.page.get_by_label("Italian", exact=True).first.uncheck()
+    await expect(
+        view.row("skills.datetime.language_mode").locator(".policy-problem")
+    ).to_contain_text("Italian is turned off")
+    await view.button("Discard").click()
+
+    # Other languages leave no voice behind that does not fit.
+    await language.select_option("automatic")
+    await expect(voices.get_by_label("one")).to_be_checked()
+    await voice.select_option("default")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    assert view.runtime._voice_policies == {}
+
+
+class Echo:
+    name = "echo_back"
+    description = "Repeats what it hears."
+
+    async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:
+        return SkillResult(context.text)
+
+
+async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> None:
+    skill = view.page.get_by_label("Skill", exact=True)
+    reset = view.button("Reset to defaults")
+    shown = view.page.locator(".skill-policy:visible")
+    time = view.page.get_by_label("Datetime: response language", exact=True)
+    echo = view.page.get_by_label("Echo back: response language", exact=True)
+    await expect(skill.locator("option")).to_have_text(["Datetime"])
+    await expect(shown).to_contain_text("Tells the current local time")
+    await expect(reset).to_be_disabled()
+    await time.select_option("fixed")
+
+    # It appears by itself, and the draft stays.
+    view.runtime.skills.register(Echo())
+    await expect(skill.locator("option")).to_have_text(["Datetime (unsaved)", "Echo back"])
+    await expect(time).to_have_value("fixed")
+    await skill.select_option("echo_back")
+    await expect(shown).to_have_count(1)
+    await expect(shown).to_contain_text("Repeats what it hears.")
+    await expect(time).to_be_hidden()
+    await expect(reset).to_be_disabled()
+    await echo.select_option("random")
+    await view.page.get_by_label("Echo back: voice", exact=True).select_option("random")
+    await skill.select_option("datetime")
+    await expect(time).to_have_value("fixed")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    policies = view.runtime._language_policies
+    assert (policies["datetime"].mode, policies["echo_back"].mode) == ("fixed", "random")
+
+    # A reset is a draft, which can be discarded, and concerns one skill.
+    saved = view.config.read_text()
+    await skill.select_option("echo_back")
+    await reset.click()
+    await expect(echo).to_have_value("automatic")
+    await expect(view.page.get_by_label("Echo back: voice", exact=True)).to_have_value("default")
+    await expect(reset).to_be_disabled()
+    await expect(view.status).to_have_text("4 unsaved changes")
+    assert view.config.read_text() == saved
+    await view.button("Discard").click()
+    await expect(skill).to_have_value("echo_back")
+    await expect(echo).to_have_value("random")
+    await reset.click()
+    await view.button("Save").click()
+    await expect(view.status).to_have_text("Reload available")
+    assert view.runtime._language_policies["echo_back"].mode == "random"
+    await view.button("Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    file = tomllib.loads(view.config.read_text())["skills"]
+    assert file == {
+        "datetime": {"language_mode": "fixed", "languages": ["en"]},
+        "echo_back": {},
+    }
+
+    # A reset skill can be edited at once, and a problem of a hidden one is brought up.
+    await echo.select_option("random")
+    for language in ("English", "Italian"):
+        await shown.get_by_label(language, exact=True).uncheck()
+    await skill.select_option("datetime")
+    await view.button("Save").click()
+    await expect(skill).to_have_value("echo_back")
+    await expect(shown.locator(".policy-problem").first).to_have_text(
+        "Choose at least one language."
+    )
 
 
 async def test_narrow_screen(view: SettingsPage) -> None:

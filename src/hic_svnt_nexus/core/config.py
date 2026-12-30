@@ -43,6 +43,8 @@ from pydantic_settings import (
 )
 
 from hic_svnt_nexus.harness.generation import GenerationPolicy
+from hic_svnt_nexus.harness.policies import LanguageMode
+from hic_svnt_nexus.voice.policies import VoiceMode
 
 DEFAULT_CONFIG_FILE = Path("config/nexus.toml")
 DEFAULT_ENV_FILE = Path(".env")
@@ -53,6 +55,9 @@ SETTINGS_DEBUG_VARIABLE = "PYDANTIC_SETTINGS_DEBUG"
 
 DeviceId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]*$", max_length=64)]
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# Those that Nexus has its own sentences for.
+Language = Literal["en", "it", "es"]
+SkillName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 # For one exchange with a speech service. The device itself gives up after 30 s.
@@ -295,14 +300,33 @@ class SpeechToTextConfig(_ConfigModel):
     timeout: SpeechTimeout = 10.0
 
 
+# In decibels: 6 is clearly louder, and 0 leaves the voice as it is. The speech service has
+# the same limits.
+VolumeDb = Annotated[float, Field(ge=-20, le=12)]
+
+
+class ReferenceVoiceConfig(_ConfigModel):
+    """A recording of a voice, and a text file with its exact words. Read at startup."""
+
+    reference_audio: Path
+    reference_text: Path
+    # The speech service applies it to what it has synthesized, not to the recording.
+    volume_db: VolumeDb = 0
+
+
 class TextToSpeechConfig(_ConfigModel):
-    """The Qwen3-TTS service, and the voice to speak with."""
+    """The Qwen3-TTS service, and the voices to speak with."""
 
     base_url: Annotated[HttpUrl, AfterValidator(_check_plain_url)]
     timeout: SpeechTimeout = 20.0
-    # A recording of the voice, and a text file with its exact words. Read at startup.
+    # The voice of all languages that have none of their own below.
     reference_audio: Path
     reference_text: Path
+    volume_db: VolumeDb = 0
+    # By the language of the answer, such as "it", which may differ from that of the question.
+    language_voices: dict[
+        Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}$")], ReferenceVoiceConfig
+    ] = Field(default_factory=dict[str, ReferenceVoiceConfig])
     # The same text then gives the same audio. The service accepts no other numbers.
     seed: Annotated[int, Field(ge=1, le=1000)] | None = None
 
@@ -357,7 +381,7 @@ class VoiceConfig(_ConfigModel):
     # Permits that the microphone's audio reaches the speech services. Nothing else does.
     enabled: bool = False
     # Requests in any other language are refused with the failure tone.
-    languages: Annotated[tuple[Literal["en", "it", "es"], ...], Field(min_length=1)] = (
+    languages: Annotated[tuple[Language, ...], Field(min_length=1)] = (
         "en",
         "it",
         "es",
@@ -371,6 +395,39 @@ class VoiceConfig(_ConfigModel):
     vad: VoiceActivityConfig | None = None
     stt: SpeechToTextConfig | None = None
     tts: TextToSpeechConfig | None = None
+
+
+class SkillConfig(_ConfigModel):
+    """In which language a skill answers, and which voice speaks its answers.
+
+    Whether each language has a voice is checked on activation, which knows the recordings.
+    """
+
+    # The language of the question, always the same one, or one of several by chance.
+    language_mode: LanguageMode = "automatic"
+    languages: tuple[Language, ...] = ()
+    # The voice of the language in [voice.tts], always the same one, or one of several.
+    voice_mode: VoiceMode = "default"
+    # Names of recordings, such as "it-IT-anna".
+    voices: tuple[NonEmptyStr, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_choices(self) -> Self:
+        for values, mode, name in (
+            (self.languages, self.language_mode, "languages"),
+            (self.voices, self.voice_mode, "voices"),
+        ):
+            if len(set(values)) < len(values):
+                raise _RuleError(f"{name} must not repeat an entry")
+            if mode == "fixed" and len(values) != 1:
+                raise _RuleError(f"{name} needs exactly one entry in the mode fixed")
+            if mode == "random" and not values:
+                raise _RuleError(f"{name} needs at least one entry in the mode random")
+            if mode in ("automatic", "default") and values:
+                raise _RuleError(f"{name} must be empty in the mode {mode}")
+        if self.voice_mode == "fixed" and self.language_mode != "fixed":
+            raise _RuleError("a fixed voice needs a fixed language")
+        return self
 
 
 class JsonlConfig(_ConfigModel):
@@ -426,6 +483,8 @@ class Settings(BaseSettings):
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()
     voice: VoiceConfig = VoiceConfig()
+    # By the name of the skill. One without a section answers like the question.
+    skills: dict[SkillName, SkillConfig] = {}
     observability: ObservabilityConfig = ObservabilityConfig()
 
     @model_validator(mode="after")
@@ -433,6 +492,16 @@ class Settings(BaseSettings):
         ids = [device.id for device in self.devices]
         if len(set(ids)) < len(ids):
             raise _RuleError("duplicate device ids")
+        return self
+
+    @model_validator(mode="after")
+    def _check_skill_languages(self) -> Self:
+        used = {language for skill in self.skills.values() for language in skill.languages}
+        if not used <= set(self.voice.languages):
+            raise _RuleError(
+                "a skill answers in a language that is turned off; turn it on in "
+                "voice.languages, or choose another one for the skill"
+            )
         return self
 
     @classmethod

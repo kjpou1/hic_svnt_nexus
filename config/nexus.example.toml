@@ -84,9 +84,25 @@ enabled = false
 # [voice.tts]                   # Qwen3-TTS
 # base_url = "http://127.0.0.1:7500"
 # timeout = 20.0
-# reference_audio = "assets/donkey-reference-steady-1.wav"  # relative to where Nexus is started
-# reference_text = "assets/donkey-reference-steady-1.txt"   # the exact words of the recording
+# reference_audio = "assets/en-donkey.wav"  # relative to where Nexus is started
+# reference_text = "assets/en-donkey.txt"   # the exact words of the recording
 # seed = 7                      # 1 to 1000; the same text then always sounds the same
+
+# Optional: another voice for answers in one language. Repeat the section for each. All other
+# languages use the voice of [voice.tts]. You have to create these recordings yourself, see
+# "Speech services" in README.
+# [voice.tts.language_voices.it]
+# reference_audio = "assets/voice-references/it-IT-alice.wav"
+# reference_text = "assets/voice-references/it-IT-alice.txt"
+# volume_db = 6                 # in decibels, -20 to 12; 0 changes nothing. Also for [voice.tts]
+
+# Optional: how a skill answers. Without a section, in the language of the question and with
+# the voice of that language. The language also applies to the chat.
+# [skills.datetime]
+# language_mode = "fixed"       # "automatic", "fixed" or "random"
+# languages = ["it"]            # one for "fixed", at least one for "random"; from voice.languages
+# voice_mode = "random"         # "default", "random", or "fixed" with a fixed language
+# voices = ["it-IT-alice", "it-IT-fabiola"]  # names of recordings; each language needs one
 
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and

@@ -1,6 +1,7 @@
 """Phrases that ask for the date/time skill, in English, Italian and Spanish.
 
-The phrase decides the language of the answer, whatever a client believes it to be.
+Each phrase names its language, whatever a client believes it to be. The answer has the same
+language, unless the policy of the skill decides otherwise.
 """
 
 import re
@@ -21,7 +22,7 @@ class _Language:
 
     def rule(self, query: str, *phrases: str) -> PhraseRule:
         pattern = re.compile(f"{self.before}(?:{'|'.join(phrases)}){self.after}")
-        return PhraseRule(pattern, SkillCall(NAME, {"query": query, "language": self.code}))
+        return PhraseRule(pattern, SkillCall(NAME, {"query": query}, self.code))
 
 
 _EN = _Language(

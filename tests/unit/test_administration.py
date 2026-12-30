@@ -21,7 +21,7 @@ from hic_svnt_nexus.core.administration import (
     SettingsRefusedError,
     SettingsState,
 )
-from hic_svnt_nexus.core.config import ConfigurationError, Settings, SettingsSource
+from hic_svnt_nexus.core.config import ConfigurationError, Settings, SettingsSource, VoiceConfig
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.core.speech import VoiceActivationError
 
@@ -121,14 +121,26 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
     assert (state.problem, state.revision, differing(state)) == (None, 1, set())
     assert not state.voice_still_active
     assert {setting.group for setting in state.settings} == {
-        "general", "devices", "voice", "diagnostics", "speech", "inference", "observability", "advanced",
+        "general", "devices", "voice", "skills", "diagnostics", "speech", "inference", "observability", "advanced",
     }  # fmt: skip
     assert find(state, "voice.tts.timeout").group == "speech"
-    assert {s.path for s in state.settings if s.applies == "reload"} == set(RELOADABLE)
-    assert {s.path for s in state.settings if s.editable} == {
-        *EDITABLE,
+    voices = {
         "voice.tts.reference_voice",
+        # Also without a voice, so that one can be chosen.
+        *(
+            f"voice.tts.language_voices.{code}.{name}"
+            for code in ("en", "it", "es")
+            for name in ("reference_voice", "volume_db")
+        ),
     }
+    policies = {
+        f"skills.datetime.{name}" for name in ("language_mode", "languages", "voice_mode", "voices")
+    }
+    assert [skill.name for skill in state.skills] == ["datetime"]
+    reloadable = {s.path for s in state.settings if s.applies == "reload"}
+    assert reloadable == {*RELOADABLE, *voices, *policies}
+    assert {s.path for s in state.settings if s.editable} == {*EDITABLE, *voices, *policies}
+    assert set(module.LANGUAGES) == set(VoiceConfig.model_fields["languages"].default)
 
 
 def test_new_settings_need_a_group() -> None:
@@ -355,7 +367,7 @@ async def test_the_example_keeps_its_comments(files: Files) -> None:
     text = EXAMPLE.read_text()
     start, end = text.index("# [voice]"), text.index("\n\n", text.index("# seed = 7"))
     voice = "\n".join(line.removeprefix("# ") for line in text[start:end].splitlines())
-    voice = voice.replace("assets/donkey-reference-steady-1", "assets/one")
+    voice = voice.replace("assets/en-donkey", "assets/one")
     text = text[:start] + voice + text[end:]
     files.config.write_text(text)
     administration = files.start()
@@ -402,7 +414,7 @@ async def test_a_voice_is_chosen_by_name(files: Files) -> None:
         "assets/two.txt",
     )
     setting = find(await administration.state(), voice)
-    assert (setting.saved, setting.active, setting.applies) == ("two", "one", "restart")
+    assert (setting.saved, setting.active, setting.applies) == ("two", "two", "reload")
     for name in ("alone", "../nexus", "/etc/passwd", ""):
         with pytest.raises(SettingsRefusedError):
             await administration.change(await identity(administration), {voice: name}, False)
@@ -537,3 +549,83 @@ def test_problems_name_settings_and_no_values(files: Files) -> None:
         SettingsSource(files.config).load()
     assert caught.value.problems == ((END, "float_parsing"),)
     assert SECRET not in json.dumps(caught.value.problems)
+
+
+async def test_voices_by_language_are_shown_without_their_folder_and_kept(files: Files) -> None:
+    section = (
+        "\n[voice.tts.language_voices.it]\n"
+        'reference_audio = "assets/one.wav"\nreference_text = "assets/one.txt"\n'
+    )
+    files.config.write_text(files.config.read_text() + section)
+    administration = files.start()
+    state = await administration.state()
+    shown = find(state, "voice.tts.language_voices.it.reference_voice")
+    assert (shown.active, shown.editable) == ("one", True)
+    volume = "voice.tts.language_voices.it.volume_db"
+    assert (find(state, volume).active, find(state, volume).editable) == (0, True)
+    await administration.change(state.file or "", {"voice.tts.seed": 9}, reload=False)
+    assert section in files.config.read_text()
+    with pytest.raises(SettingsRefusedError):
+        await administration.change(await identity(administration), {volume: 21}, reload=False)
+
+
+async def test_a_language_gets_changes_and_loses_its_voice(files: Files) -> None:
+    folder = files.config.parent / "assets/voice-references"
+    folder.mkdir()
+    for name in ("it-IT-anna.wav", "it-IT-anna.txt", "one.wav", "one.txt"):
+        (folder / name).write_text("words")
+    # Of two with the same name, only the first can be chosen.
+    assert module.list_voices() == ["it-IT-anna", "one", "two"]
+    administration = files.start()
+    voice, volume = (f"voice.tts.language_voices.it.{n}" for n in ("reference_voice", "volume_db"))
+
+    async def change(changes: dict[str, module.Json]) -> dict[str, object]:
+        await administration.change(await identity(administration), changes, reload=False)
+        return tomllib.loads(files.config.read_text())["voice"]["tts"].get("language_voices", {})
+
+    anna = "assets/voice-references/it-IT-anna"
+    assert await change({voice: "it-IT-anna", volume: 4}) == {
+        "it": {"reference_audio": f"{anna}.wav", "reference_text": f"{anna}.txt", "volume_db": 4}
+    }
+    setting = find(await administration.state(), voice)
+    assert (setting.saved, setting.active, setting.applies) == ("it-IT-anna", None, "reload")
+    with pytest.raises(SettingsRefusedError):
+        await change({voice: "../nexus"})
+    # A volume needs a voice.
+    with pytest.raises(SettingsRefusedError):
+        await change({"voice.tts.language_voices.es.volume_db": 3})
+
+    files.replace("[voice.tts.language_voices.it]", "[voice.tts.language_voices.it]  # mine")
+    files.replace("[inference.profiles.cloud]", "# About the models.\n[inference.profiles.cloud]")
+    assert await change({voice: None}) == {}
+    assert find(await administration.state(), voice).saved is None
+    text = files.config.read_text()
+    assert "# About the models." in text
+    assert "language_voices" not in text
+
+
+async def test_voices_are_replaced_without_a_restart(files: Files) -> None:
+    administration = files.start()
+    runtime = administration._runtime
+    tts = runtime.text_to_speech
+    assert tts is not None
+    voice, volume = (f"voice.tts.language_voices.it.{n}" for n in ("reference_voice", "volume_db"))
+    seed = "voice.tts.seed"
+    result = await administration.change(
+        await identity(administration), {voice: "two", volume: 3, seed: 9}, reload=True
+    )
+    assert (result.saved, result.activated, result.problem) == (True, True, None)
+    # The same adapter, which counts its requests, and no other setting of it.
+    assert runtime.text_to_speech is tts
+    assert (tts.voice_for("it"), tts.voice_for("en")) == ("two", "one")
+    state = await administration.state()
+    assert (differing(state), state.revision) == ({seed}, 1)
+
+    # A recording that cannot be used keeps the active voices.
+    (files.config.parent / "assets/one.txt").write_text("")
+    with pytest.raises(SettingsRefusedError):
+        await administration.change(await identity(administration), {voice: "one"}, reload=True)
+    assert tts.voice_for("it") == "two"
+    (files.config.parent / "assets/one.txt").write_text("words")
+    await administration.change(await identity(administration), {voice: None}, reload=True)
+    assert tts.voice_for("it") == "one"

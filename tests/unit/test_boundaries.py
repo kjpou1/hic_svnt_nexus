@@ -92,8 +92,10 @@ def test_listening_knows_neither_detectors_nor_devices() -> None:
 
 
 def test_pipeline_knows_contracts_and_no_adapters() -> None:
-    # The latter only for probabilities of languages, which are codes and numbers.
+    # Only for probabilities of languages, which are codes and numbers, and names of policies.
     assert nexus_modules("voice/models.py") == {
+        "hic_svnt_nexus.harness.policies",
+        "hic_svnt_nexus.voice.policies",
         "hic_svnt_nexus.voice.endpointing",
         "hic_svnt_nexus.voice.speech",
     }
@@ -129,6 +131,12 @@ def test_what_was_said_reaches_two_places_only() -> None:
             if module in imported_modules(file)
         }
         assert found == users, module
+
+
+def test_policies_of_skills_stay_outside_the_skills() -> None:
+    assert nexus_modules("harness/policies.py") == set()
+    assert nexus_modules("voice/policies.py") == {"hic_svnt_nexus.harness.policies"}
+    assert not any("policies" in module for module in nexus_modules("skills"))
 
 
 def test_pipelines_leave_all_answering_to_the_harness() -> None:

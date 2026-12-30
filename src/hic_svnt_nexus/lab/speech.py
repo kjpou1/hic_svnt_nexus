@@ -206,8 +206,19 @@ class _Observed:
     def audio_format(self) -> AudioFormat:
         return self._tts.audio_format
 
-    async def synthesize(self, text: str, language: str) -> AsyncGenerator[bytes]:
-        async with aclosing(self._tts.synthesize(text, language)) as pieces:
+    def voice_for(self, language: str, voice: str | None = None) -> str:
+        return self._tts.voice_for(language, voice)
+
+    def gain_for(self, language: str, voice: str | None = None) -> float:
+        return self._tts.gain_for(language, voice)
+
+    async def prepare(self) -> None:
+        await self._tts.prepare()
+
+    async def synthesize(
+        self, text: str, language: str, voice: str | None = None
+    ) -> AsyncGenerator[bytes]:
+        async with aclosing(self._tts.synthesize(text, language, voice)) as pieces:
             async for piece in pieces:
                 if self.first is None:
                     self.first = time.monotonic()

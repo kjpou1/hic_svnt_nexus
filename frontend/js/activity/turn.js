@@ -38,6 +38,7 @@ const SERVICE_FAILURES = {
   unavailable: "the service cannot be reached",
   invalid_response: "the service sent an unusable answer",
   service_error: "the service reported an error",
+  gain_unsupported: "the service does not support the volume of this voice; update it, or set the volume to 0",
 };
 
 const REASONS = {
@@ -149,6 +150,7 @@ function describeStage(name, { record, texts }) {
     return [
       texts.submitted === undefined ? "" : `Submitted: ${quoted(texts.submitted)}`,
       route,
+      record.language_policy ? `Response language: ${record.language_policy}` : "",
       record.run_id ? `Run ${shortId(record.run_id)}` : "",
       // Otherwise, it is shown where it was synthesized.
       texts.reply === undefined || record.stages.some((s) => s.name === "tts")
@@ -160,10 +162,19 @@ function describeStage(name, { record, texts }) {
     return [
       texts.reply === undefined ? "" : `Reply: ${quoted(texts.reply)}`,
       record.reply_language ? `In ${languageName(record.reply_language)}` : "",
+      describeVoice(record),
       record.reply_seconds === null ? "" : `${duration(record.reply_seconds)} of audio`,
     ];
   }
   return [PLAYBACK[name === "tone" ? record.failure_tone : record.playback]];
+}
+
+/** Records of earlier versions have neither a policy nor a gain. */
+function describeVoice({ reply_voice: voice, voice_policy: policy, reply_gain_db: gain }) {
+  if (!voice) return "";
+  const details = [policy ?? "", gain === null || gain === undefined ? "" : `${gain > 0 ? "+" : ""}${gain} dB`];
+  const text = details.filter(Boolean).join(", ");
+  return `Voice: ${voice}${text ? ` (${text})` : ""}`;
 }
 
 function createStage({ label, outcome, seconds, lines }) {

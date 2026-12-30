@@ -23,7 +23,7 @@ from hic_svnt_nexus.core.config import (
     load_settings,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
-from hic_svnt_nexus.core.speech import VoiceActivationError
+from hic_svnt_nexus.core.speech import VoiceActivationError, read_voice
 from hic_svnt_nexus.inference.stt.whisper import WhisperTranscriber
 from hic_svnt_nexus.inference.tts.qwen import QwenSynthesizer
 from hic_svnt_nexus.voice.detectors.webrtc import WebRtcDetector
@@ -306,3 +306,47 @@ def test_enabled_voice_names_what_is_missing(build: Build, files: tuple[Path, Pa
     complete = settings(enabled=True, vad=VAD, stt=stt(), tts=tts(files))
     assert refusal(build, complete) == "voice.enabled also needs: devices"
     build(complete.model_copy(update={"devices": (device_config(1),)}))
+
+
+# Voices by language
+
+
+def test_voices_by_language_are_read_at_startup(files: tuple[Path, Path], tmp_path: Path) -> None:
+    audio, text = tmp_path / "it-voice.wav", tmp_path / "it-voice.txt"
+    audio.write_bytes(b"italian audio")
+    text.write_text("Parole.\n", encoding="utf-8")
+    voices = {"it": {"reference_audio": audio, "reference_text": text}}
+    runtime = NexusRuntime(settings(tts=tts(files, language_voices=voices)))
+    assert runtime.text_to_speech is not None
+    assert runtime.text_to_speech.voice_for("it") == "it-voice"
+    assert runtime.text_to_speech.voice_for("en") == "voice"
+
+
+@both_ways
+def test_unusable_voice_of_a_language(build: Build, files: tuple[Path, Path]) -> None:
+    missing = {"es": {"reference_audio": files[0].with_name("no.wav"), "reference_text": files[1]}}
+    message = refusal(build, settings(tts=tts(files, language_voices=missing)))
+    assert (
+        "voice.tts.language_voices.es.reference_audio cannot be used: FileNotFoundError" in message
+    )
+
+
+@pytest.mark.parametrize("language", ["Italian", "IT", "it-IT", ""])
+def test_invalid_language_of_a_voice(files: tuple[Path, Path], language: str) -> None:
+    voice = {"reference_audio": files[0], "reference_text": files[1]}
+    with pytest.raises(ValidationError):
+        tts(files, language_voices={language: voice})
+
+
+# Volume
+
+
+def test_volume_is_left_to_the_service(files: tuple[Path, Path]) -> None:
+    voice = read_voice(tts(files, volume_db=-8), "voice.tts")
+    assert (voice.audio, voice.gain_db) == (b"marker audio", -8)
+
+
+@pytest.mark.parametrize("volume", [-20.1, 12.1, float("nan")])
+def test_invalid_volume(files: tuple[Path, Path], volume: float) -> None:
+    with pytest.raises(ValidationError):
+        tts(files, volume_db=volume)
