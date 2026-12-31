@@ -696,6 +696,51 @@ async def test_harness_failure_is_not_blamed_on_the_voice_pipeline(
         await expect(view.steps.last).not_to_contain_text("Harness")
 
 
+@pytest.mark.parametrize(
+    ("stage", "recorded", "name"),
+    [("stt", 1, "Speech recognition"), ("run", 2, "Harness"), ("tts", 3, "Speech synthesis")],
+)
+async def test_turn_that_got_stuck_says_where(
+    view: ExecutionPage, stage: Any, recorded: int, name: str
+) -> None:
+    """A stage that never ended is not among the recorded ones."""
+    stuck: dict[str, Any] = {
+        "outcome": "stopped",
+        "failed_stage": stage,
+        "failure": "nexus_stopped",
+        "cleanup_unknown": True,
+        "playback": "none",
+        "response_seconds": None,
+        "stages": STAGES[:recorded],
+    }
+    request = replace(conversation("7"), client_id=ClientId("donkey"))
+    await view.store(request, turns=[turn("7", **stuck)])
+    await view.open("7")
+    await expect(view.flow).to_contain_text("Listening")
+    await expect(view.steps.last).to_contain_text(f"The voice turn ended at {name}")
+    await expect(view.steps.last).to_contain_text("Whether its work has ended is not known")
+
+
+async def test_spoken_reason_is_the_one_of_the_harness_in_older_records(
+    view: ExecutionPage,
+) -> None:
+    """Only the voice turn says that there was no answer, because the request does not."""
+    said: dict[str, Any] = {
+        "outcome": "failure_spoken",
+        "failed_stage": "run",
+        "failure": "unsupported",
+        "stages": tuple(replace(s, outcome="rejected") if s.name == "run" else s for s in STAGES),
+    }
+    request = replace(unsupported("d"), client_id=ClientId("donkey"), response=None)
+    await view.store(request, turns=[turn("d", **said)])
+    await view.open("d")
+    await expect(view.flow).to_contain_text("Playback")
+    box = view.steps.filter(has=view.page.get_by_text("Harness", exact=True))
+    await expect(box.locator(".flow-result")).to_have_text(
+        "Request completed · no skill can do this, or no model is configured to answer"
+    )
+
+
 async def test_missing_reason_of_the_voice_pipeline_is_not_invented(view: ExecutionPage) -> None:
     donkey: dict[str, Any] = {"client_id": ClientId("donkey")}
     ended: dict[str, Any] = {"outcome": "failed", "playback": "none", "response_seconds": None}
