@@ -158,15 +158,15 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 |---|---|---|
 | **Engine** | One pass. It creates no tasks: a run lives in the task that reads its events. Nothing awaits between the commit and the last event | [engine.py](../../src/hic_svnt_nexus/harness/engine.py#L265) |
 | **Who may converse** | `no_match`, `uncertain` and `ambiguous` reach the model alike. Harmless only because it has no tools | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L431) |
-| **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L111), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L220) |
+| **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L119), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L228) |
 | **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L100), [options](../../src/hic_svnt_nexus/harness/inference.py#L78) |
 | **Ollama adapter** | The only adapter. Refused `tool_calls` as `unsupported_response`, and since 08.8 (a) only if no tools were offered, drops thinking, takes `think` from the profile | [`_read_message`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L257), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L336) |
-| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L473) |
+| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L481) |
 | **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L105) |
-| **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L77) |
+| **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L85) |
 | **History** | `Turn` holds the words of the user and the answer, nothing else | [context.py](../../src/hic_svnt_nexus/harness/context.py#L59) |
 | **Limits** | `step_timeout` for routing and skills, `overall_timeout` for one invocation, 25 s for a voice turn. **Nothing limits a run as a whole** | [`_limit`](../../src/hic_svnt_nexus/harness/engine.py#L410), [pipeline.py](../../src/hic_svnt_nexus/voice/pipeline.py#L68) |
-| **Voice** | At most 80 tokens for an answer. A fixed reply for each failure code, found by the code | [runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L89), [`_reply`](../../src/hic_svnt_nexus/voice/pipeline.py#L648) |
+| **Voice** | At most 80 tokens for an answer. A fixed reply for each failure code, found by the code | [runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L90), [`_reply`](../../src/hic_svnt_nexus/voice/pipeline.py#L648) |
 | **Records** | One `model_call` for each run, besides those of routers. No content | [`RunRecord`](../../src/hic_svnt_nexus/harness/records.py#L147) |
 | **Content** | Only in the optional local diagnostics | [inspection.py](../../src/hic_svnt_nexus/harness/inspection.py#L59), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) |
 | **Prompt** | Chat and voice share the sentence *You have no tools and no access to the internet ...* | [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md) |
@@ -180,14 +180,14 @@ New in this version, because phase 1 builds on them:
 
 | Subject | Verified | Consequence for MCP |
 |---|---|---|
-| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L140)) | Phase 1 needs no model |
+| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L148)) | Phase 1 needs no model |
 | **Saving settings** | Compares a hash, checks a temporary copy as the next start would, keeps a backup, replaces the file at once ([`_save`](../../src/hic_svnt_nexus/core/administration.py#L525)) | Reuse it. There should be one place for settings |
 | **What the page can change** | A fixed list of single settings ([`EDITABLE`](../../src/hic_svnt_nexus/core/administration.py#L119)). Sections can be added and removed only for voices of languages | **Adding a server is a new ability** |
 | **Rule for addresses** | *No address outside loopback can be saved* ([settings page](settings-page.md#9-protection-and-records)) | **Forbids a remote server today** |
 | **Access without login** | A limited exception for voice, speech services, skills and routing, on this computer only ([decision 1](settings-page.md#12-decisions)). The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) otherwise demands authentication before settings in a browser | **Needs an extension of the exception, or a login** |
 | **Protection of routes** | Loopback client, loopback `Host`, own `Origin`, `application/json` ([dependencies.py](../../src/hic_svnt_nexus/backend/dependencies.py#L34)) | Reuse for all MCP routes. It holds without inference and with `--lan` |
 | **Keys** | Settings name a variable, never the key. The page only learns *available* or *missing*. The variable is read when it is needed | Same rule. A new key needs no restart to be found |
-| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L181), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
+| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L189), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
 | **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
 | **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L168)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
@@ -715,7 +715,7 @@ sequenceDiagram
 | Subject | Rule |
 |---|---|
 | **What is tested** | The production path: configuration, connection, check, call, translation. No short cut for the Lab |
-| **Storage** | **None,** as for all experiments. *Save result* leaves out arguments and result, like the words of a person today. Copying the raw JSON is a deliberate act |
+| **Storage** | **None,** as for all experiments. *Save result* has the arguments and the complete result since 2026-12-31, by decision of Kenneth. Before, it left them out. Copying the raw JSON is a deliberate act |
 | **Log** | Server, tool, duration, size and outcome. No arguments, no result, no text of the server |
 | **Activity** | No record, because no request was answered. This is the present rule of the Lab |
 | ***Stop*, closed page** | Closes the connection. The page says: *The service may have done and counted it already* |
@@ -962,7 +962,7 @@ A provider that cannot do tools must refuse such a request, as it does for `answ
 | `RunRecord`, `jsonl.py` | The two fields. A tool call has an id, the name, begin, duration, outcome, and whether its result was cut |
 | `log.py` | One line for each call |
 | Activity, `_summary` | Counts calls and tokens of `earlier_model_calls` too. Calls of routers stay outside, as today, and the page says so |
-| [`trace.js`](../../frontend/js/activity/trace.js#L84), [`timing.js`](../../frontend/js/activity/timing.js#L51) | Several calls and tools as siblings in time. *Own time is parent minus children* stays right, as long as tools run one after another |
+| [`trace.js`](../../frontend/js/activity/trace.js#L89), [`timing.js`](../../frontend/js/activity/timing.js#L51) | Several calls and tools as siblings in time. *Own time is parent minus children* stays right, as long as tools run one after another |
 | Export | The new calls |
 | `langsmith.py` | One child for each call, with its own id. No content |
 | Diagnostics | Arguments and results **only here,** if turned on, within the present size limit |
@@ -1376,9 +1376,25 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | Translate "I would like a coffee" into Italian | `TranslationSkill` | Passed |
 
 - **It shows** that the whole way works, and that this model chose a search without being told to, once.
-- **It does not show** how reliably it does so. In [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md), with another prompt, it made 33 of 60 needed calls.
+- **It does not show** how reliably it does so. In [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md), with another prompt, it made 33 of 60 needed calls. See also [the prompt after EXP-023](#the-prompt-after-exp-023).
 - **A direct answer can be wrong without a sign of it,** as in the third test.
 - **The Activity exports of these runs are not in the repository yet.** They will hold less than what happened: Activity shows only the last model call of a run, and no tools.
+
+### The prompt after EXP-023
+
+**Changed on 2026-12-31, after the live tests, and not yet tried live.** [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) found that the missing calls of EXP-019 came mostly from the prompt.
+
+| | Now |
+|---|---|
+| **Router** | Stays, and still chooses date, time and translation |
+| **Date and time** | Two more skills calculate: `date_calculation`, such as *in 45 days*, and `time_difference`, such as *until 18:00*. Also for the voice. The model only finds the numbers |
+| **Prompt of a run with tools** | A short list with one line for each tool, instead of rules |
+| **Sampling of a run with tools** | Temperature 0.2 and no presence penalty |
+| **Long results** | Still 5,000 characters for a run. A list of pages as JSON keeps the beginning of every page, and other text its beginning |
+| **Sources** | Asked for after the result, where the model follows it |
+| **Yesterday, tomorrow, last and next month or year** | Fixed phrases, without a model |
+| **When something happened** | A label of the router, `when_question`, leads to the conversation. No skill and no tool |
+| **Writing and opening hours** | No longer refused by the router while tools are permitted |
 
 ### Permissions given before they had an effect
 
@@ -1390,8 +1406,8 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 ### What is missing
 
 - The display in Activity of several model calls and of tools, and their export to LangSmith. **So token counts are too low for runs with tools.**
-- Usage and costs, native tools such as [date and time](#order), and tools for the voice.
-- A measurement of how reliably the model uses tools (08.7, 08.10), and the ownership of data (08.6, issue #14).
+- Usage and costs, and tools for the voice. Date and time are skills and no tools, so the model cannot use them for a part of a request. The days between two dates are not calculated.
+- A measurement with real results of how reliably the model uses tools (08.10). EXP-023 used fake ones, and the ownership of data (08.6, issue #14).
 - After the first result no other tool can be called, so the model cannot search and then open a page.
 
 ## Order

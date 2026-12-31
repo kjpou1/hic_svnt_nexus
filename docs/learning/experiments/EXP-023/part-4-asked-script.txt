@@ -1,0 +1,89 @@
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+D, T, X, L = "datetime", "date_calculation", "time_difference", "translation"
+CASES = [
+ (T, "What date is is it 5 days", "+5day"), (T, "What is the next month", "+1month"), (T, "What month was last month?", "-1month"), (T, "Which month comes after this one?", "+1month"), (T, "Qual è il prossimo mese?", "+1month"), (T, "What month will it be in 3 months?", "+3month"), (T, "What year is next year?", "+1year"),
+ (T, "What day is tomorrow?", "+1day"), (T, "What day was yesterday?", "-1day"), (T, "What was the date yesterday or whatever it was?", "-1day"), (T, "Che giorno era l'altro ieri?", "-2day"), (T, "¿Qué día es pasado mañana?", "+2day"),
+ (D, "What month is it?", "."), (D, "Che mese è?", "."), (D, "¿En qué año estamos?", "."), (D, "Which year are we living in?", "."),
+ ("when", "When did martelin Luther king die", "."), ("when", "When was Martin Luther King born?", "."), ("when", "Quando è nato Martin Luther King?", "."), ("when", "When was trump born", "."), ("when", "¿Cuándo murió Cervantes?", "."), ("when", "When is Christmas?", "."), ("when", "Quando è caduto il muro di Berlino?", "."),
+ ("when", "When does summer time begin?", "."), ("when", "Quand'è Pasqua quest'anno?", "."), ("when", "¿Cuándo es la próxima final de la Champions?", "."), ("when", "How long ago did the Titanic sink?", "."), ("when", "Quando è uscito l'ultimo iPhone?", "."), ("when", "When was the last eclipse?", "."),
+ (SEARCH, "When did Carlos Alcaraz last win a tournament", "."), ("when", "When did Alvarez last win a tournament", "."), ("direct", "How old is Jordan?", "."), (SEARCH, "Who won the most recent Formula 1 race?", "."), (SEARCH, "What will the weather be in Rome tomorrow?", "."),
+]
+
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments):
+        from hic_svnt_nexus.harness.tools.contract import ToolResult
+        q = str(dict(arguments)).lower()
+        facts = {"alcaraz": "Carlos Alcaraz won his last tournament, Tokyo, on 30 September 2026 (tram).", "luxemb": "Luxembourg opens a new tram line to ZEBRA square today.", "formula": "Driver Tom ZEBRA won the latest Formula 1 race.", "f1": "Driver Tom ZEBRA won the latest Formula 1 race.", "tennis": "Il tennista italiano Luca ZEBRA ha vinto il torneo di Hong Kong.", "rom": "Rome tomorrow, 1 January 2027: storm ZEBRA brings heavy rain, 9 degrees." if "weather" in q else "Farmacia ZEBRA, Via Roma: open today until 19:30.", "strike": "The next train strike in Italy, called by the union ZEBRA, is on 9 January 2027."}
+        return ToolResult(next((v for k, v in facts.items() if k in q), "Nothing found.") + "\nURL: https://example.org/page")
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0)}"
+    return ""
+def r_unsupported(rt): return rt.last.route_outcome == "unsupported"
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        given = []
+        for skill in rt.skills:
+            def wrap(inner):
+                async def execute(arguments, context): given.append(show(arguments)); return await inner(arguments, context)
+                return execute
+            skill.execute = wrap(skill.execute)
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text, want in CASES:
+                began, got, detail = time.monotonic(), "direct", ""; given.clear()
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False)
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:400]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                good = (got == expected or expected == "when" and rt.last.route_outcome == "no_match") and (want == "." or given == [want]) and (got != SEARCH or expected == "when" or (("ZEBRA" in detail or any(x in detail for x in ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong"))) and "example.org" in detail)) and "can't help" not in detail or expected == "refuse" and r_unsupported(rt)
+                detail = f"{given} {detail}"
+                rows.append((expected, text, got if good else f"WRONG {got}"))
+                print(f"{'ok ' if good else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in (D, T, X, L, SEARCH, "direct", "refuse"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))

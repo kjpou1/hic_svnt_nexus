@@ -6,6 +6,8 @@
 - **Operator:** Claude, [authorized by Kenneth](../../specifications/milestone-06-prompt-architecture.md#10-decisions). Local Ollama only
 - **Evidence:** [EXP-019/](EXP-019/), with every request and response. All figures: [measurements.txt](EXP-019/measurements.txt)
 
+> **Later, 2026-12-31:** the figures were confirmed, but they hold **for these prompts**, and not for the model in general. See [EXP-023](EXP-023-Prompts-for-Tool-Calls.md).
+
 This is an investigation, and not the design of a tool loop. The lessons are in [Teachable Moment 10](../Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md).
 
 ## 1. Setup

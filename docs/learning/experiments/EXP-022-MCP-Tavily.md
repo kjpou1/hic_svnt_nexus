@@ -104,3 +104,19 @@ Each line of the ten files was checked, by eye and by `summarize.py`, which refu
 **Proposed for a comparison of the depths,** if it is wanted at all: at least five calls for each in random order, with the same query and number of results. Report median and range, relevance, truth, size, tokens for our model, and the credits that the service reports. The plan of EXP-022 would have to be extended first.
 
 **For the later evaluation of agents, not for this one:** does the model leave the search alone when it is not needed? The question about Tokyo is such a case.
+
+## The ten runs again
+
+The files of the first ten runs have no arguments and no answers, because *Save result* left them out then. **On 2026-12-31 from 23:25 (UTC), the ten searches were made once more with the permission of Kenneth.** These files are complete and can be replayed. Three other searches from 23:21 are in [page/](EXP-022/page/) too.
+
+| Run | Query | Depth |
+|---:|---|---|
+| 1 | What is the time in Tokyo? | Default |
+| 2 | New Year’s Eve celebrations Luxembourg City December 31 2026 | Default |
+| 3 | Latest European Space Agency news December 2026 | Default |
+| 4 | Horaires des trains Luxembourg Paris | Default |
+| 5 | Attrazioni turistiche Tropea Calabria | Default |
+| 6 | Model Context Protocol Streamable HTTP specification | Default |
+| 7 to 10 | What are the best beaches near Tropea Calabria? | Basic, advanced, fast, ultra-fast, each with `max_results=5` |
+
+**Where the queries come from:** Kenneth confirmed run 1 and runs 7 to 10. Runs 2 to 6 are reconstructed from the suggested order of the tests and cannot be confirmed.

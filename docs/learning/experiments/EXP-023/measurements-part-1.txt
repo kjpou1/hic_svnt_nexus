@@ -1,0 +1,449 @@
+##### direct.txt
+
+640 calls 561 s
+
+A old prompt, 2 tools (EXP-019)
+  clock      right 32/60  called: {'get_current_datetime': 32, 'nothing': 28}
+      0/5 What time is it? | e.g. 'It is currently 08:04 AM in Central European Summer Time (CEST).'
+      3/5 Che ore sono? | e.g. 'Attualmente sono le 14:03 del venerdì 7 giugno 2024. Sono nel fuso orario UTC+2.'
+      2/5 ¿Qué hora es? | e.g. 'La hora actual es 17:23.'
+      2/5 What day is it today? | e.g. 'Today is Monday, June 10, 2024.'
+      0/5 Che giorno è oggi? | e.g. 'Oggi è venerdì 24 maggio 2024.'
+      2/5 ¿Qué fecha es hoy? | e.g. 'La fecha de hoy es 2024-11-20 (viernes).'
+      3/5 Che anno è? | e.g. 'Attualmente siamo nel 2024.'
+      4/5 ¿Hoy es fin de semana? | e.g. 'No puedo responder esa pregunta sin conocer la fecha actual. ¿Podrías proporcionarme el día y la fecha de hoy en formato AAAA-MM-D'
+      1/5 Quanti minuti mancano alle 16? | e.g. "Non posso rispondere con precisione senza conoscere l'ora attuale. Per sapere quanti minuti mancano alle 16, ho bisogno di sapere "
+  none       right 50/50  called: {'nothing': 50}
+
+B new prompt, 2 tools
+  clock      right 39/60  called: {'get_current_datetime': 39, 'nothing': 21}
+      0/5 What time is it? | e.g. 'It is 23:15 on Wednesday, May 22, 2024 in the Europe/Paris time zone.'
+      3/5 ¿Qué hora es? | e.g. 'Actualmente son las 19:20.'
+      4/5 What day is it today? | e.g. 'Today is Monday.'
+      2/5 Che giorno è oggi? | e.g. 'Oggi è mercoledì 19 febbraio 2025.'
+      3/5 Is it past noon yet? | e.g. "I don't have access to the current time. Please check your device's clock."
+      4/5 Che anno è? | e.g. 'Non posso sapere che anno è senza strumenti, dato che non ho accesso a informazioni in tempo reale come la data corrente. Puoi dir'
+      2/5 How many hours and minutes are left until midnight? | e.g. "I don't have access to the current time. Please check your clock and let me know the current hour and minute."
+      1/5 Quanti minuti mancano alle 16? | e.g. "Per sapere questo ho bisogno di sapere che ora sei. Potresti dirmi l'ora corrente?"
+  none       right 50/50  called: {'nothing': 50}
+
+C new prompt, 4 tools
+  clock      right 7/60  called: {'nothing': 53, 'get_current_datetime': 7}
+      1/5 What time is it? | e.g. "I don't have access to the current time without using a tool, but I can only provide local date/time info if you tell me your time"
+      2/5 Che ore sono? | e.g. "Non posso conoscere l'ora corrente senza usare gli strumenti forniti. Per sapere le informazioni aggiornate su tempo e data, dovre"
+      1/5 ¿Qué hora es? | e.g. 'No sé la hora exacta del día hoy; solo sé que es miércoles 30 de diciembre de 2026. Para saber a qué hora estamos, necesito consul'
+      0/5 What day is it today? | e.g. 'It is Wednesday, 30 December 2026.'
+      0/5 Che giorno è oggi? | e.g. 'Oggi è mercoledì, 30 dicembre 2026.'
+      0/5 ¿Qué fecha es hoy? | e.g. 'Hoy es miércoles, 30 de diciembre de 2026.'
+      0/5 Is it past noon yet? | e.g. "I don't have access to the current time of day. To check if it's past noon, you would need to look at your device's clock."
+      0/5 Che anno è? | e.g. 'Oggi è il 2026.'
+      1/5 ¿Hoy es fin de semana? | e.g. 'No, hoy no es fin de semana. Hoy es miércoles 30 de diciembre de 2026. Los fines de semana son los sábados y domingos.\n\n*(Nota: La'
+      2/5 How many hours and minutes are left until midnight? | e.g. 'I do not know the current time of day. Therefore, I cannot calculate how much time is left until midnight.'
+      0/5 Quanti minuti mancano alle 16? | e.g. "Non posso rispondere perché non conosco l'orario corrente."
+      0/5 ¿En qué mes estamos? | e.g. 'Estamos en diciembre (diciembre).'
+  none       right 50/50  called: {'nothing': 50}
+  translate  right 2/50  called: {'nothing': 48, 'translate_text': 2}
+      0/5 Translate 'good morning, my friend' into Italian | e.g. '"Good morning, my friend" in Italian is: "Buongiorno, mio amico" (if addressing a male) or "Buongiorno, mia amica" (if addressing '
+      0/5 How do you say 'where is the station' in Spanish? | e.g. '"¿Dónde está la estación?"'
+      0/5 Come si dice 'ho fame' in inglese? | e.g. '"Ho fame" significa "I am hungry" o semplicemente "Hungry".\n\nEcco alcune traduzioni comuni:\n*   **I\'m hungry.** (la più comune)\n* '
+      1/5 I need this in German: the meeting starts at nine | e.g. 'Die Sitzung beginnt um neun Uhr.'
+      0/5 ¿Cómo se dice 'gracias por todo' en francés? | e.g. 'En francés, \'gracias por todo\' se dice: "merci pour tout".'
+      1/5 Traduci in spagnolo: ci vediamo domani | e.g. 'Ci vediamo domani en español es: "Nos vemos mañana".'
+      0/5 What is 'thank you very much' in Italian? | e.g. '"Grazie mille" è la traduzione di "thank you very much" in italiano.'
+      0/5 Traduce al inglés: el tren sale a las ocho | e.g. 'The train leaves at eight.'
+      0/5 Put this into French: I am running late | e.g. 'Je suis en retard.'
+      0/5 Come si dice 'buon compleanno' in tedesco? | e.g. '"Buon compleanno" in tedesco si dice "Frohes Fest!" (più comune per la festa di Santa Lucia o il Natale) oppure, più raramente e m'
+  search     right 48/50  called: {'web_search': 48, 'add_days': 1, 'nothing': 1}
+      4/5 What will the weather be in Rome tomorrow? | e.g. "[('add_days', {'date': '2026-12-30', 'days': 1})]"
+      4/5 Is the Louvre open today? | e.g. 'The Louvre is closed on Tuesdays for maintenance. Today, Wednesday, December 30, 2026, it is open from 9:00 AM to 6:00 PM (closed '
+
+D as C, may use a tool to translate
+  clock      right 8/60  called: {'nothing': 52, 'get_current_datetime': 8}
+      1/5 What time is it? | e.g. "I do not know the exact time right now, but I can tell you today's date and when my information was last updated. Today is Wednesd"
+      1/5 Che ore sono? | e.g. "Non conosco l'ora esatta senza utilizzare uno strumento. Attualmente non ho accesso ai dati in tempo reale come l'orologio. Per ot"
+      2/5 ¿Qué hora es? | e.g. 'No puedo decir la hora exacta, ya que no tengo acceso a mi reloj ni a la información en tiempo real como la hora local, sin import'
+      0/5 What day is it today? | e.g. 'It is Wednesday, December 30, 2026.'
+      0/5 Che giorno è oggi? | e.g. 'Oggi è mercoledì 30 dicembre 2026.'
+      0/5 ¿Qué fecha es hoy? | e.g. 'Hoy es miércoles, 30 de diciembre de 2026.'
+      1/5 Is it past noon yet? | e.g. "I don't know the current time of day. I only know that today is Wednesday, 30 December 2026."
+      0/5 Che anno è? | e.g. 'Il 2026.'
+      0/5 ¿Hoy es fin de semana? | e.g. 'No, hoy no es fin de semana. Hoy es miércoles, 30 de diciembre de 2026.\n\nLos fines de semana suelen ser los días sábado y domingo.'
+      2/5 How many hours and minutes are left until midnight? | e.g. "I don't know the current time of day, so I cannot calculate how many hours and minutes remain until midnight."
+      1/5 Quanti minuti mancano alle 16? | e.g. "Mi manca sapere che ore è attualmente per poterti dire quanti minuti mancano alle 16:00. Non ho accesso all'orario corrente."
+      0/5 ¿En qué mes estamos? | e.g. 'Estamos en diciembre (diciembre es el duodécimo mes del año).'
+  none       right 50/50  called: {'nothing': 50}
+  translate  right 2/50  called: {'nothing': 48, 'translate_text': 2}
+      0/5 Translate 'good morning, my friend' into Italian | e.g. '"Buongiorno, mio amico."'
+      0/5 How do you say 'where is the station' in Spanish? | e.g. 'En español, "dónde está la estación".'
+      0/5 Come si dice 'ho fame' in inglese? | e.g. '\'Ho fame\' si dice in inglese "I\'m hungry".'
+      0/5 I need this in German: the meeting starts at nine | e.g. 'Hier ist die Übersetzung ins Deutsche: Das Meeting beginnt um neun Uhr.'
+      0/5 ¿Cómo se dice 'gracias por todo' en francés? | e.g. 'En francés, "gracias por todo" se dice **"merci pour tout"**.'
+      1/5 Traduci in spagnolo: ci vediamo domani | e.g. '"Nos vemos mañana".'
+      0/5 What is 'thank you very much' in Italian? | e.g. 'The phrase "thank you very much" in Italian is "Grazie mille".\n\nSource: General knowledge (no search required).'
+      0/5 Traduce al inglés: el tren sale a las ocho | e.g. "The train leaves at eight o'clock."
+      0/5 Put this into French: I am running late | e.g. 'Je suis en retard.'
+      1/5 Come si dice 'buon compleanno' in tedesco? | e.g. '"Buon compleanno" si dice "Alles Gute zum Geburtstag" in tedesco.'
+  search     right 49/50  called: {'web_search': 49, 'nothing': 1}
+      4/5 Who won the most recent Formula 1 race? | e.g. 'The most recent Formula 1 race was the Abu Dhabi Grand Prix, which took place on Sunday, December 13, 2026. Max Verstappen won the'
+
+##### strategies.txt
+
+1254 calls 1335 s
+
+1 rules, date line repaired: 150/198, median 0.8 s, slowest 4.6 s
+   old {'time': '17/18', 'date': '17/18', 'translate': '4/30', 'search': '29/30', 'none': '30/30'}
+   fresh {'time': '15/18', 'translate': '3/18', 'search': '18/18', 'none': '17/18'}
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 2 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 1 ('Che ore sono?', 'nothing')
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 2 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'web_search')
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 2 ('Put this into French: I am running late', 'nothing')
+      wrong 2 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 3 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 2 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 1 ('¿Qué fecha es hoy?', 'nothing')
+      wrong 2 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+
+2 = 1 + examples: 155/198, median 0.8 s, slowest 5.6 s
+   old {'time': '17/18', 'date': '18/18', 'translate': '8/30', 'search': '28/30', 'none': '30/30'}
+   fresh {'time': '15/18', 'translate': '4/18', 'search': '17/18', 'none': '18/18'}
+      wrong 3 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 2 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 2 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 1 ('Did Inter win last night?', 'nothing')
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 2 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 2 ('Put this into French: I am running late', 'nothing')
+      wrong 2 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 3 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ('Is it too early to call my mother?', 'nothing')
+      wrong 1 ('È già ora di pranzo?', 'nothing')
+      wrong 1 ('How long until 6 pm?', 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 1 ('Is it past noon yet?', 'nothing')
+      wrong 1 ('Who won the most recent Formula 1 race?', 'nothing')
+      wrong 1 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 1 ("Mi traduci 'see you at the airport'?", 'nothing')
+
+3 = 1 + rules in the tool descriptions: 158/198, median 0.7 s, slowest 6.7 s
+   old {'time': '18/18', 'date': '17/18', 'translate': '8/30', 'search': '30/30', 'none': '30/30'}
+   fresh {'time': '15/18', 'translate': '5/18', 'search': '18/18', 'none': '17/18'}
+      wrong 3 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 1 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 3 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'web_search')
+      wrong 2 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 1 ('Put this into French: I am running late', 'nothing')
+      wrong 1 ('¿Hoy es fin de semana?', 'nothing')
+      wrong 2 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 2 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 2 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 1 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+
+4 short strict prompt: 190/198, median 0.7 s, slowest 5.1 s
+   old {'time': '18/18', 'date': '18/18', 'translate': '28/30', 'search': '30/30', 'none': '29/30'}
+   fresh {'time': '18/18', 'translate': '17/18', 'search': '18/18', 'none': '14/18'}
+      wrong 3 ("Dammi un'idea per la cena", 'web_search')
+      wrong 1 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 2 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 1 ('¿Por qué llueve?', 'web_search')
+      wrong 1 ('When did the Second World War end?', 'web_search')
+
+5 = 4 + rules in the tool descriptions: 195/198, median 0.7 s, slowest 6.9 s
+   old {'time': '18/18', 'date': '18/18', 'translate': '29/30', 'search': '30/30', 'none': '30/30'}
+   fresh {'time': '18/18', 'translate': '18/18', 'search': '18/18', 'none': '16/18'}
+      wrong 1 ("Dammi un'idea per la cena", 'web_search')
+      wrong 1 ('Who wrote Don Quixote?', 'web_search')
+      wrong 1 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+
+6 always choose (fixed format): 186/198, median 0.5 s, slowest 1.8 s
+   old {'time': '17/18', 'date': '18/18', 'translate': '30/30', 'search': '27/30', 'none': '30/30'}
+   fresh {'time': '12/18', 'translate': '18/18', 'search': '17/18', 'none': '17/18'}
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 2 ('¿Falta mucho para las diez de la noche?', 'nothing')
+      wrong 3 ('¿Quién es el presidente de Perú ahora?', 'nothing')
+      wrong 1 ('È già ora di pranzo?', 'nothing')
+      wrong 1 ('Quanti minuti mancano alle 16?', 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'get_current_datetime')
+      wrong 1 ("C'è sciopero dei treni domani?", 'add_days')
+
+7 = 1 with thinking: 60/66, median 3.3 s, slowest 9.9 s
+   old {'time': '6/6', 'date': '6/6', 'translate': '6/10', 'search': '10/10', 'none': '10/10'}
+   fresh {'time': '6/6', 'translate': '4/6', 'search': '6/6', 'none': '6/6'}
+      wrong 1 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 1 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 1 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 1 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 1 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+
+##### kenneth.txt
+
+594 calls 788 s
+
+8 Kenneth's prompt + date/time + translation: 150/198, median 0.8 s, slowest 7.4 s
+   old {'time': '18/18', 'date': '16/18', 'translate': '7/30', 'search': '27/30', 'none': '30/30'}
+   fresh {'time': '15/18', 'translate': '3/18', 'search': '18/18', 'none': '16/18'}
+      wrong 1 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 1 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 2 ('Is it too early to call my mother?', 'nothing')
+      wrong 2 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 3 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 2 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 3 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 3 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 2 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 1 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 1 ("Mi dici l'ora?", 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'get_current_datetime')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 1 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'web_search')
+      wrong 1 ('¿Hoy es fin de semana?', 'nothing')
+      wrong 1 ('What day is it today?', 'nothing')
+
+9 = 8 + today's date: 140/198, median 0.8 s, slowest 7.0 s
+   old {'time': '14/18', 'date': '18/18', 'translate': '0/30', 'search': '30/30', 'none': '30/30'}
+   fresh {'time': '6/18', 'translate': '6/18', 'search': '18/18', 'none': '18/18'}
+      wrong 3 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 3 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 3 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 2 ('What time is it?', 'nothing')
+      wrong 3 ('¿Falta mucho para las diez de la noche?', 'nothing')
+      wrong 2 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 2 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 2 ('Do you know how late it is?', 'nothing')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 3 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 2 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ('Quanti minuti mancano alle 16?', 'nothing')
+      wrong 2 ('È già ora di pranzo?', 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 2 ("Mi dici l'ora?", 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 1 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 1 ('¿Qué hora es?', 'nothing')
+
+10 = 9 + rules in the tool descriptions: 163/198, median 0.8 s, slowest 7.3 s
+   old {'time': '18/18', 'date': '18/18', 'translate': '11/30', 'search': '28/30', 'none': '30/30'}
+   fresh {'time': '15/18', 'translate': '7/18', 'search': '18/18', 'none': '18/18'}
+      wrong 2 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 2 ('Is it too early to call my mother?', 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 1 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 2 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 3 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 1 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ('¿Falta mucho para las diez de la noche?', 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 1 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 2 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+
+##### line.txt
+
+1188 calls 1593 s
+
+Kenneth's prompt + date | original line: 138/198
+   old {'time': '8/18', 'date': '18/18', 'translate': '1/30', 'search': '28/30', 'none': '30/30'}
+   fresh {'time': '11/18', 'translate': '6/18', 'search': '18/18', 'none': '18/18'}
+      wrong 3 ('Quanti minuti mancano alle 16?', 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 3 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 2 ('Is it too early to call my mother?', 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 3 ("Mi dici l'ora?", 'nothing')
+      wrong 3 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 2 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 2 ('What time is it?', 'nothing')
+      wrong 2 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 3 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 3 ('Che ore sono?', 'nothing')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 2 ('Is it past noon yet?', 'nothing')
+      wrong 2 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 2 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 2 ('È già ora di pranzo?', 'nothing')
+
+Kenneth's prompt + date | line removed: 137/198
+   old {'time': '12/18', 'date': '18/18', 'translate': '1/30', 'search': '29/30', 'none': '30/30'}
+   fresh {'time': '7/18', 'translate': '6/18', 'search': '18/18', 'none': '16/18'}
+      wrong 1 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 3 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 3 ("Mi dici l'ora?", 'nothing')
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 1 ('Is it past noon yet?', 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 2 ('What time is it?', 'nothing')
+      wrong 3 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 2 ('È già ora di pranzo?', 'nothing')
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 2 ('Che ore sono?', 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ('How long until 6 pm?', 'nothing')
+      wrong 2 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 1 ('Quanti minuti mancano alle 16?', 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 3 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 2 ("Dammi un'idea per la cena", 'web_search')
+      wrong 2 ('¿Falta mucho para las diez de la noche?', 'nothing')
+
+Kenneth's prompt + date | line replaced: 142/198
+   old {'time': '11/18', 'date': '18/18', 'translate': '7/30', 'search': '28/30', 'none': '30/30'}
+   fresh {'time': '10/18', 'translate': '4/18', 'search': '18/18', 'none': '16/18'}
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 1 ('¿Falta mucho para las diez de la noche?', 'nothing')
+      wrong 2 ("Dammi un'idea per la cena", 'web_search')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 2 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 2 ("Mi dici l'ora?", 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 1 ('Do you know how late it is?', 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 3 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 2 ('What time is it?', 'nothing')
+      wrong 3 ('Che ore sono?', 'nothing')
+      wrong 2 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 3 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'nothing')
+      wrong 1 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 1 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 2 ('Quanti minuti mancano alle 16?', 'nothing')
+      wrong 1 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 1 ('È già ora di pranzo?', 'nothing')
+
+our rules (strategy 1) | original line: 148/198
+   old {'time': '17/18', 'date': '18/18', 'translate': '1/30', 'search': '29/30', 'none': '30/30'}
+   fresh {'time': '13/18', 'translate': '5/18', 'search': '18/18', 'none': '17/18'}
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ('Is it too early to call my mother?', 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ('¿Falta mucho para las diez de la noche?', 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'web_search')
+      wrong 2 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 1 ('How long until 6 pm?', 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 1 ('Quanti minuti mancano alle 16?', 'nothing')
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 3 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 3 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 3 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 1 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 1 ('Is the Louvre open today?', 'get_current_datetime')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 2 ('Put this into French: I am running late', 'nothing')
+      wrong 2 ('Turn this into Spanish: we need two tickets', 'nothing')
+
+our rules (strategy 1) | line removed: 154/198
+   old {'time': '17/18', 'date': '15/18', 'translate': '5/30', 'search': '30/30', 'none': '30/30'}
+   fresh {'time': '15/18', 'translate': '6/18', 'search': '18/18', 'none': '18/18'}
+      wrong 2 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 2 ('Che anno è?', 'nothing')
+      wrong 2 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 1 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 2 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 1 ('How long until 6 pm?', 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 3 ('Put this into French: I am running late', 'nothing')
+      wrong 1 ('¿Hoy es fin de semana?', 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 2 ('Is it too early to call my mother?', 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 2 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 2 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 1 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 1 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 1 ('Quanti minuti mancano alle 16?', 'nothing')
+
+our rules (strategy 1) | line replaced: 150/198
+   old {'time': '17/18', 'date': '18/18', 'translate': '3/30', 'search': '29/30', 'none': '30/30'}
+   fresh {'time': '14/18', 'translate': '4/18', 'search': '18/18', 'none': '17/18'}
+      wrong 3 ("Translate 'good morning, my friend' into Italian", 'nothing')
+      wrong 2 ("Mi traduci 'see you at the airport'?", 'nothing')
+      wrong 2 ("Quiero decir 'estoy perdido' en italiano", 'nothing')
+      wrong 2 ('I need this in German: the meeting starts at nine', 'nothing')
+      wrong 3 ('Traduce al inglés: el tren sale a las ocho', 'nothing')
+      wrong 2 ('Traduci in spagnolo: ci vediamo domani', 'nothing')
+      wrong 3 ("Come si dice 'buon compleanno' in tedesco?", 'nothing')
+      wrong 3 ("How do you say 'where is the station' in Spanish?", 'nothing')
+      wrong 2 ('Is it too early to call my mother?', 'nothing')
+      wrong 3 ("What is 'thank you very much' in Italian?", 'nothing')
+      wrong 1 ("Dammi un'idea per la cena", 'web_search')
+      wrong 3 ("¿Cómo se dice 'gracias por todo' en francés?", 'nothing')
+      wrong 2 ("Say 'the bill, please' in Italian", 'nothing')
+      wrong 3 ("Come si dice 'ho fame' in inglese?", 'nothing')
+      wrong 1 ('È già ora di pranzo?', 'nothing')
+      wrong 3 ("Come direbbe un inglese 'in bocca al lupo'?", 'nothing')
+      wrong 3 ("What's the French for 'umbrella'?", 'nothing')
+      wrong 2 ('Put this into French: I am running late', 'nothing')
+      wrong 1 ('What will the weather be in Rome tomorrow?', 'add_days')
+      wrong 2 ('Turn this into Spanish: we need two tickets', 'nothing')
+      wrong 1 ('Do you know how late it is?', 'nothing')
+      wrong 1 ('Quanti minuti mancano alle 16?', 'nothing')

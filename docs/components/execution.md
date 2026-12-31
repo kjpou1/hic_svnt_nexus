@@ -62,7 +62,7 @@ asyncio.run(main())
 
 ### The lifecycle
 
-`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L270) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L286). The server uses the same.
+`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L278) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L294). The server uses the same.
 
 | Case | What happens |
 | --- | --- |
@@ -75,7 +75,7 @@ asyncio.run(main())
 
 **End your runs before the block ends.** Stopping the runtime closes the connection to the model, and does not wait for runs in other tasks.
 
-[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L300) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L323) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
+[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L308) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L331) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
 
 ## The request
 
@@ -124,7 +124,7 @@ asyncio.run(main())
 | `skill_failed` | A skill raised an error | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410) |
 | `timeout` | Routing or a skill needed longer than `step_timeout`, or the model longer than its limits | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410), [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
 | `model_busy`, `model_unavailable`, `model_failed` | The provider refused, could not be reached, or gave nothing usable | [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
-| `answer_truncated` | The model reached its limit of tokens | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L245) |
+| `answer_truncated` | The model reached its limit of tokens | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L253) |
 | `internal_error` | A defect, for example in a router. Details are in the log only | [`AgentEngine._execute`](../../src/hic_svnt_nexus/harness/engine.py#L265) |
 
 | Refusal | Raised in | HTTP status |
@@ -150,12 +150,12 @@ asyncio.run(main())
 
 | Object | Lives | Owner |
 | --- | --- | --- |
-| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L124) |
+| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L125) |
 | Conversation | Until it is discarded because the store is full, or the process ends | Store |
 | Lease | One run. Releasing it twice does no harm | Engine, [`ConversationLease`](../../src/hic_svnt_nexus/harness/context.py#L93) |
 | [`RunContext`](../../src/hic_svnt_nexus/harness/context.py#L68) | One run. Never changed: a skill gets a changed copy | Engine |
-| [`ModelCall`](../../src/hic_svnt_nexus/harness/generation.py#L111) | One question to a model | Whoever asks |
-| [`SkillModelAccess`](../../src/hic_svnt_nexus/harness/generation.py#L291) | One execution of a skill, and one call | Engine |
+| [`ModelCall`](../../src/hic_svnt_nexus/harness/generation.py#L119) | One question to a model | Whoever asks |
+| [`SkillModelAccess`](../../src/hic_svnt_nexus/harness/generation.py#L299) | One execution of a skill, and one call | Engine |
 
 ## Rules for changes
 

@@ -1,0 +1,90 @@
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+D, T, X, L = "datetime", "date_calculation", "time_difference", "translation"
+CASES = [(SEARCH, q, ".") for q in ("New Year's Eve celebrations in Luxembourg City on December 31 2026", "Latest European Space Agency news December 2026", "Horaires des trains Luxembourg Paris", "Attrazioni turistiche Tropea Calabria", "How does Streamable HTTP work in the Model Context Protocol specification?", "What are the best beaches near Tropea Calabria?")]
+import glob
+REAL = {}
+for f in sorted(glob.glob("docs/learning/experiments/EXP-022/page/*T23-2[56]-*.jsonl")):
+    ev = {e["type"]: e for e in map(json.loads, open(f))}
+    asked = ev["tool_asked"]["arguments"]
+    if asked.get("search_depth", "advanced") == "advanced": REAL[asked["query"].lower()] = ev["tool_answered"]["text"]
+KEYS = {"celebr": "luxembourg city", "eve": "luxembourg city", "space": "space agency", "esa": "space agency", "paris": "paris", "attra": "attrazioni", "context": "context protocol", "mcp": "context protocol", "beach": "beaches", "spiag": "beaches"}
+import hic_svnt_nexus.harness.loop as loop
+if sys.argv[2] == "old": loop.shorten = lambda text, room: (text[:room], len(text) > room)
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments):
+        from hic_svnt_nexus.harness.tools.contract import ToolResult
+        q = str(dict(arguments)).lower()
+        key = next((v for k, v in KEYS.items() if k in q), None)
+        return ToolResult(next(v for k, v in REAL.items() if key in k) if key else "Nothing found.")
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0)}"
+    return ""
+def r_unsupported(rt): return rt.last.route_outcome == "unsupported"
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        given = []
+        for skill in rt.skills:
+            def wrap(inner):
+                async def execute(arguments, context): given.append(show(arguments)); return await inner(arguments, context)
+                return execute
+            skill.execute = wrap(skill.execute)
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text, want in CASES:
+                began, got, detail = time.monotonic(), "direct", ""; given.clear()
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False)
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:900]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                good = got == expected and (want == "." or given == [want]) and (got != SEARCH or (("ZEBRA" in detail or any(x in detail for x in ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong"))) and "example.org" in detail)) and "can't help" not in detail or expected == "refuse" and r_unsupported(rt)
+                detail = f"{given} {detail}"
+                rows.append((expected, text, got if good else f"WRONG {got}"))
+                print(f"{'ok ' if good else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in (D, T, X, L, SEARCH, "direct", "refuse"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))

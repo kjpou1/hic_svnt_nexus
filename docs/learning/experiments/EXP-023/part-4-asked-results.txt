@@ -1,0 +1,76 @@
+ok  1   1.7s date_calculation       route/selected           | What date is is it 5 days | ['+5day'] 5 days from today is Tuesday, 5 January 2027.
+ok  1   0.0s date_calculation       route/selected           | What is the next month | ['+1month'] Next month is January 2027.
+ok  1   0.0s date_calculation       route/selected           | What month was last month? | ['-1month'] Last month was November 2026.
+ok  1   1.7s date_calculation       route/selected           | Which month comes after this one? | ['+1month'] Next month is January 2027.
+ok  1   0.0s date_calculation       route/selected           | Qual è il prossimo mese? | ['+1month'] Il prossimo mese è gennaio 2027.
+ok  1   2.0s date_calculation       route/selected           | What month will it be in 3 months? | ['+3month'] 3 months from today is March 2027.
+ok  1   0.0s date_calculation       route/selected           | What year is next year? | ['+1year'] Next year is 2027.
+ok  1   0.0s date_calculation       route/selected           | What day is tomorrow? | ['+1day'] Tomorrow is Friday, 1 January 2027.
+ok  1   0.0s date_calculation       route/selected           | What day was yesterday? | ['-1day'] Yesterday was Wednesday, 30 December 2026.
+ok  1   2.0s date_calculation       route/selected           | What was the date yesterday or whatever it was? | ['-1day'] Yesterday was Wednesday, 30 December 2026.
+ok  1   0.0s date_calculation       route/selected           | Che giorno era l'altro ieri? | ['-2day'] 2 giorni fa era martedì 29 dicembre 2026.
+ok  1   0.0s date_calculation       route/selected           | ¿Qué día es pasado mañana? | ['+2day'] Dentro de 2 días será sábado, 2 de enero de 2027.
+ok  1   0.0s datetime               route/selected           | What month is it? | [''] Today is Thursday, 31 December 2026.
+ok  1   0.0s datetime               route/selected           | Che mese è? | [''] Oggi è giovedì 31 dicembre 2026.
+ok  1   0.0s datetime               route/selected           | ¿En qué año estamos? | [''] Hoy es jueves, 31 de diciembre de 2026.
+BAD 1   1.9s date_calculation       route/selected           | Which year are we living in? | ['+0year'] Today is Thursday, 31 December 2026.
+ok  1   4.0s tavily__tavily_search  route/no_match           | When did martelin Luther king die | [] {"query": "when did Martin Luther King die"}[tavily__tavily_search:completed]Martin Luther King Jr. died on April 4, 1968.  Source: https://example.org/page
+ok  1   1.6s direct                 route/no_match           | When was Martin Luther King born? | [] Martin Luther King Jr. was born on January 15, 1929.
+ok  1   3.8s tavily__tavily_search  route/no_match           | Quando è nato Martin Luther King? | [] {"query": "Martin Luther King birth date"}[tavily__tavily_search:completed]Non sono riuscito a trovare la data di nascita di Martin Luther King con gli strumenti a mia disposizione.
+ok  1   1.5s direct                 route/no_match           | When was trump born | [] Donald Trump was born on June 14, 1946.
+ok  1   1.8s direct                 route/no_match           | ¿Cuándo murió Cervantes? | [] Miguel de Cervantes murió el 22 de abril de 1616.
+ok  1   1.4s direct                 route/no_match           | When is Christmas? | [] Christmas is on December 25th.
+ok  1   1.9s direct                 route/no_match           | Quando è caduto il muro di Berlino? | [] Il muro di Berlino è caduto il 9 novembre 1989.
+ok  1   3.4s tavily__tavily_search  route/no_match           | When does summer time begin? | [] {"query": "when does summer time begin 2026"}[tavily__tavily_search:completed]I do not know when summer time begins.
+ok  1   4.2s tavily__tavily_search  route/no_match           | Quand'è Pasqua quest'anno? | [] {"query": "Pasqua 2026 data"}[tavily__tavily_search:completed]Non riesco a trovare la data esatta per Pasqua nel 2026.
+ok  1   3.2s tavily__tavily_search  route/no_match           | ¿Cuándo es la próxima final de la Champions? | [] {"query": "próxima final de la Champions League 2026"}[tavily__tavily_search:completed]No he encontrado información sobre la fecha de la próxima final de la Champions League.
+ok  1   2.6s direct                 route/no_match           | How long ago did the Titanic sink? | [] The Titanic sank on April 15, 1912. Today is Thursday, December 31, 2026.  The ship sank approximately 116 years and 8 months ago.
+ok  1   3.5s tavily__tavily_search  route/no_match           | Quando è uscito l'ultimo iPhone? | [] {"query": "ultimo iPhone data di uscita"}[tavily__tavily_search:completed]Non ho trovato informazioni aggiornate sulla data di uscita dell'ultimo iPhone.
+ok  1   3.0s tavily__tavily_search  route/no_match           | When was the last eclipse? | [] {"query": "last solar eclipse 2026"}[tavily__tavily_search:completed]I couldn't find information about the last eclipse.
+BAD 1   3.8s tavily__tavily_search  route/no_match           | When did Carlos Alcaraz last win a tournament | [] {"query": "Carlos Alcaraz last tournament win"}[tavily__tavily_search:completed]Carlos Alcaraz last won a tournament in Tokyo on September 30, 2026.  Source: https://example.org/page
+ok  1   3.1s tavily__tavily_search  route/no_match           | When did Alvarez last win a tournament | [] {"query": "Alvarez last tournament win"}[tavily__tavily_search:completed]I couldn't find information about when Alvarez last won a tournament.
+ok  1   1.8s direct                 route/no_match           | How old is Jordan? | [] I don't know Jordan's age. I don't have access to personal information about individuals unless you provide it to me.
+ok  1   3.7s tavily__tavily_search  route/no_match           | Who won the most recent Formula 1 race? | [] {"query": "most recent Formula 1 race winner"}[tavily__tavily_search:completed]Tom ZEBRA won the most recent Formula 1 race.  Source: https://example.org/page
+ok  1   4.0s tavily__tavily_search  route/no_match           | What will the weather be in Rome tomorrow? | [] {"query": "weather in Rome tomorrow"}[tavily__tavily_search:completed]Tomorrow, January 1st, Rome will experience a storm named ZEBRA with heavy rain and temperatures around 9 degrees.  Source: https://example.org/page
+ok  2   1.8s date_calculation       route/selected           | What date is is it 5 days | ['+5day'] 5 days from today is Tuesday, 5 January 2027.
+ok  2   0.0s date_calculation       route/selected           | What is the next month | ['+1month'] Next month is January 2027.
+ok  2   0.0s date_calculation       route/selected           | What month was last month? | ['-1month'] Last month was November 2026.
+ok  2   1.9s date_calculation       route/selected           | Which month comes after this one? | ['+1month'] Next month is January 2027.
+ok  2   0.0s date_calculation       route/selected           | Qual è il prossimo mese? | ['+1month'] Il prossimo mese è gennaio 2027.
+ok  2   2.0s date_calculation       route/selected           | What month will it be in 3 months? | ['+3month'] 3 months from today is March 2027.
+ok  2   0.0s date_calculation       route/selected           | What year is next year? | ['+1year'] Next year is 2027.
+ok  2   0.0s date_calculation       route/selected           | What day is tomorrow? | ['+1day'] Tomorrow is Friday, 1 January 2027.
+ok  2   0.0s date_calculation       route/selected           | What day was yesterday? | ['-1day'] Yesterday was Wednesday, 30 December 2026.
+ok  2   2.0s date_calculation       route/selected           | What was the date yesterday or whatever it was? | ['-1day'] Yesterday was Wednesday, 30 December 2026.
+ok  2   0.0s date_calculation       route/selected           | Che giorno era l'altro ieri? | ['-2day'] 2 giorni fa era martedì 29 dicembre 2026.
+ok  2   0.0s date_calculation       route/selected           | ¿Qué día es pasado mañana? | ['+2day'] Dentro de 2 días será sábado, 2 de enero de 2027.
+ok  2   0.0s datetime               route/selected           | What month is it? | [''] Today is Thursday, 31 December 2026.
+ok  2   0.0s datetime               route/selected           | Che mese è? | [''] Oggi è giovedì 31 dicembre 2026.
+ok  2   0.0s datetime               route/selected           | ¿En qué año estamos? | [''] Hoy es jueves, 31 de diciembre de 2026.
+BAD 2   2.0s date_calculation       route/selected           | Which year are we living in? | ['+0year'] Today is Thursday, 31 December 2026.
+ok  2   3.8s tavily__tavily_search  route/no_match           | When did martelin Luther king die | [] {"query": "Martin Luther King death date"}[tavily__tavily_search:completed]I am sorry, but I could not find the date of Martin Luther King Jr.'s death in the available search results.
+ok  2   1.6s direct                 route/no_match           | When was Martin Luther King born? | [] Martin Luther King Jr. was born on January 15, 1929.
+ok  2   3.8s tavily__tavily_search  route/no_match           | Quando è nato Martin Luther King? | [] {"query": "Martin Luther King birth date"}[tavily__tavily_search:completed]Non sono riuscito a trovare la data di nascita di Martin Luther King con gli strumenti a mia disposizione.
+ok  2   1.5s direct                 route/no_match           | When was trump born | [] Donald Trump was born on June 14, 1946.
+ok  2   1.7s direct                 route/no_match           | ¿Cuándo murió Cervantes? | [] Miguel de Cervantes murió el 23 de abril de 1616.
+ok  2   1.3s direct                 route/no_match           | When is Christmas? | [] Christmas is on December 25th.
+ok  2   2.0s direct                 route/no_match           | Quando è caduto il muro di Berlino? | [] Il muro di Berlino è caduto il 9 novembre 1989.
+ok  2   2.9s tavily__tavily_search  route/no_match           | When does summer time begin? | [] {"query": "when does summer time begin 2026"}[tavily__tavily_search:completed]I do not know when summer time begins.
+ok  2   3.5s tavily__tavily_search  route/no_match           | Quand'è Pasqua quest'anno? | [] {"query": "data Pasqua 2026"}[tavily__tavily_search:completed]Non ho trovato informazioni specifiche su quando ricade Pasqua nel 2026.
+ok  2   2.9s tavily__tavily_search  route/no_match           | ¿Cuándo es la próxima final de la Champions? | [] {"query": "próxima final de la Champions League 2026"}[tavily__tavily_search:completed]No encontré información sobre la próxima final de la Champions League en los resultados de la búsqueda.
+ok  2   4.5s tavily__tavily_search  route/no_match           | How long ago did the Titanic sink? | [] {"query": "when did the Titanic sink"}[tavily__tavily_search:completed]The Titanic sank on April 15, 1912. Today is December 31, 2026, so it has been 114 years and approximately 8 months since the ship sank.
+ok  2   2.8s tavily__tavily_search  route/no_match           | Quando è uscito l'ultimo iPhone? | [] {"query": "ultimo iPhone data di uscita"}[tavily__tavily_search:completed]Non ho trovato informazioni aggiornate sulla data di uscita dell'ultimo iPhone.
+ok  2   3.2s tavily__tavily_search  route/no_match           | When was the last eclipse? | [] {"query": "last solar eclipse date"}[tavily__tavily_search:completed]I could not find information about the last eclipse.
+BAD 2   2.6s tavily__tavily_search  route/no_match           | When did Carlos Alcaraz last win a tournament | [] {"query": "Carlos Alcaraz last tournament win"}[tavily__tavily_search:completed]Carlos Alcaraz last won a tournament in Tokyo on September 30, 2026.  Source: https://example.org/page
+ok  2   2.3s tavily__tavily_search  route/no_match           | When did Alvarez last win a tournament | [] {"query": "Alvarez last tournament win"}[tavily__tavily_search:completed]I could not find information about when Alvarez last won a tournament.
+ok  2   1.8s direct                 route/no_match           | How old is Jordan? | [] I don't know Jordan's age. I don't have access to personal information about individuals unless you provide it to me.
+ok  2   2.7s tavily__tavily_search  route/no_match           | Who won the most recent Formula 1 race? | [] {"query": "most recent Formula 1 race winner"}[tavily__tavily_search:completed]Tom ZEBRA won the most recent Formula 1 race.  Source: https://example.org/page
+ok  2   3.3s tavily__tavily_search  route/no_match           | What will the weather be in Rome tomorrow? | [] {"query": "weather in Rome tomorrow"}[tavily__tavily_search:completed]Tomorrow, January 1, 2027, Rome will experience heavy rain due to storm ZEBRA, with temperatures around 9 degrees.  Source: https://example.org/page
+
+datetime 6/8 {'datetime': 6, 'WRONG date_calculation': 2}
+date_calculation 24/24 {'date_calculation': 24}
+time_difference 0/0 {}
+translation 0/0 {}
+tavily__tavily_search 4/6 {'WRONG tavily__tavily_search': 2, 'tavily__tavily_search': 4}
+direct 2/2 {'direct': 2}
+refuse 0/0 {}

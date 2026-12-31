@@ -1,0 +1,88 @@
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+D, T, X, L = "datetime", "date_calculation", "time_difference", "translation"
+CASES = [
+ (T, "What was the date last week?", "-1week"), (T, "What date was it a week ago?", "-1week"), (T, "What is the date next week?", "+1week"), (T, "What day was it this time last week?", "-1week"), (T, "What was the date two weeks ago?", "-2week"),
+ (T, "What was the date last month?", "-1month"), (T, "What was the date last year?", "-1year"), (T, "What day was it a year ago today?", "-1year"), (T, "What year was it last year?", "-1year"), (T, "What year was it ten years ago?", "-10year"),
+ (T, "Che data era la settimana scorsa?", "-1week"), (T, "Che giorno sarà tra una settimana?", "+1week"), (T, "Che data era l'anno scorso?", "-1year"), (T, "Che anno era due anni fa?", "-2year"),
+ (T, "¿Qué fecha fue la semana pasada?", "-1week"), (T, "¿Qué fecha será la próxima semana?", "+1week"), (T, "¿Qué día era hace un año?", "-1year"), (T, "¿Qué mes fue el mes pasado?", "-1month"),
+ ("when", "What happened last week in the news?", "."), ("when", "Who won the Champions League last year?", "."),
+]
+
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments):
+        from hic_svnt_nexus.harness.tools.contract import ToolResult
+        q = str(dict(arguments)).lower()
+        facts = {"alcaraz": "Carlos Alcaraz won his last tournament, Tokyo, on 30 September 2026 (tram).", "luxemb": "Luxembourg opens a new tram line to ZEBRA square today.", "formula": "Driver Tom ZEBRA won the latest Formula 1 race.", "f1": "Driver Tom ZEBRA won the latest Formula 1 race.", "tennis": "Il tennista italiano Luca ZEBRA ha vinto il torneo di Hong Kong.", "rom": "Rome tomorrow, 1 January 2027: storm ZEBRA brings heavy rain, 9 degrees." if "weather" in q else "Farmacia ZEBRA, Via Roma: open today until 19:30.", "strike": "The next train strike in Italy, called by the union ZEBRA, is on 9 January 2027."}
+        return ToolResult(next((v for k, v in facts.items() if k in q), "Nothing found.") + "\nURL: https://example.org/page")
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0)}"
+    return ""
+def r_unsupported(rt): return rt.last.route_outcome == "unsupported"
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        given = []
+        for skill in rt.skills:
+            def wrap(inner):
+                async def execute(arguments, context): given.append(show(arguments)); return await inner(arguments, context)
+                return execute
+            skill.execute = wrap(skill.execute)
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text, want in CASES:
+                began, got, detail = time.monotonic(), "direct", ""; given.clear()
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False)
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:400]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                good = (got == expected or expected == "when" and rt.last.route_outcome == "no_match") and (want == "." or given == [want]) and (got != SEARCH or expected == "when" or (("ZEBRA" in detail or any(x in detail for x in ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong"))) and "example.org" in detail)) and "can't help" not in detail or expected == "refuse" and r_unsupported(rt)
+                detail = f"{given} {detail}"
+                rows.append((expected, text, got if good else f"WRONG {got}"))
+                print(f"{'ok ' if good else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in (D, T, X, L, SEARCH, "direct", "refuse"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))

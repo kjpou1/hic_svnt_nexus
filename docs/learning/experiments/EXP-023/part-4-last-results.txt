@@ -1,0 +1,48 @@
+ok  1   1.4s date_calculation       route/selected           | What was the date last week? | ['-1week'] 1 week ago was Thursday, 24 December 2026.
+ok  1   1.4s date_calculation       route/selected           | What date was it a week ago? | ['-1week'] 1 week ago was Thursday, 24 December 2026.
+ok  1   1.5s date_calculation       route/selected           | What is the date next week? | ['+1week'] 1 week from today is Thursday, 7 January 2027.
+ok  1   1.5s date_calculation       route/selected           | What day was it this time last week? | ['-1week'] 1 week ago was Thursday, 24 December 2026.
+ok  1   1.5s date_calculation       route/selected           | What was the date two weeks ago? | ['-2week'] 2 weeks ago was Thursday, 17 December 2026.
+ok  1   2.0s date_calculation       route/selected           | What was the date last month? | ['-1month'] 1 month ago was Monday, 30 November 2026.
+ok  1   1.4s date_calculation       route/selected           | What was the date last year? | ['-1year'] 1 year ago was Wednesday, 31 December 2025.
+ok  1   0.8s date_calculation       route/selected           | What day was it a year ago today? | ['-1year'] 1 year ago was Wednesday, 31 December 2025.
+ok  1   0.9s date_calculation       route/selected           | What year was it last year? | ['-1year'] Last year was 2025.
+ok  1   1.1s date_calculation       route/selected           | What year was it ten years ago? | ['-10year'] 10 years ago was 2016.
+ok  1   1.4s date_calculation       route/selected           | Che data era la settimana scorsa? | ['-1week'] 1 settimana fa era giovedì 24 dicembre 2026.
+ok  1   1.4s date_calculation       route/selected           | Che giorno sarà tra una settimana? | ['+1week'] Tra 1 settimana sarà giovedì 7 gennaio 2027.
+ok  1   1.4s date_calculation       route/selected           | Che data era l'anno scorso? | ['-1year'] 1 anno fa era mercoledì 31 dicembre 2025.
+ok  1   1.2s date_calculation       route/selected           | Che anno era due anni fa? | ['-2year'] 2 anni fa era il 2024.
+ok  1   1.2s date_calculation       route/selected           | ¿Qué fecha fue la semana pasada? | ['-1week'] Hace 1 semana era jueves, 24 de diciembre de 2026.
+ok  1   1.3s date_calculation       route/selected           | ¿Qué fecha será la próxima semana? | ['+1week'] Dentro de 1 semana será jueves, 7 de enero de 2027.
+ok  1   1.2s date_calculation       route/selected           | ¿Qué día era hace un año? | ['-1year'] Hace 1 año era miércoles, 31 de diciembre de 2025.
+ok  1   0.0s date_calculation       route/selected           | ¿Qué mes fue el mes pasado? | ['-1month'] El mes pasado fue noviembre de 2026.
+ok  1   2.8s tavily__tavily_search  route/no_match           | What happened last week in the news? | [] {"query": "news last week"}[tavily__tavily_search:completed]I couldn't find specific news from last week.
+ok  1   5.6s tavily__tavily_search  route/no_match           | Who won the Champions League last year? | [] {"query": "Champions League winner last year"}[tavily__tavily_search:completed]I could not find the information about the Champions League winner last year.
+ok  2   0.8s date_calculation       route/selected           | What was the date last week? | ['-1week'] 1 week ago was Thursday, 24 December 2026.
+ok  2   1.0s date_calculation       route/selected           | What date was it a week ago? | ['-1week'] 1 week ago was Thursday, 24 December 2026.
+ok  2   1.0s date_calculation       route/selected           | What is the date next week? | ['+1week'] 1 week from today is Thursday, 7 January 2027.
+ok  2   1.1s date_calculation       route/selected           | What day was it this time last week? | ['-1week'] 1 week ago was Thursday, 24 December 2026.
+ok  2   1.2s date_calculation       route/selected           | What was the date two weeks ago? | ['-2week'] 2 weeks ago was Thursday, 17 December 2026.
+ok  2   1.1s date_calculation       route/selected           | What was the date last month? | ['-1month'] 1 month ago was Monday, 30 November 2026.
+ok  2   1.0s date_calculation       route/selected           | What was the date last year? | ['-1year'] 1 year ago was Wednesday, 31 December 2025.
+ok  2   1.0s date_calculation       route/selected           | What day was it a year ago today? | ['-1year'] 1 year ago was Wednesday, 31 December 2025.
+ok  2   1.0s date_calculation       route/selected           | What year was it last year? | ['-1year'] Last year was 2025.
+ok  2   1.1s date_calculation       route/selected           | What year was it ten years ago? | ['-10year'] 10 years ago was 2016.
+ok  2   1.2s date_calculation       route/selected           | Che data era la settimana scorsa? | ['-1week'] 1 settimana fa era giovedì 24 dicembre 2026.
+ok  2   1.1s date_calculation       route/selected           | Che giorno sarà tra una settimana? | ['+1week'] Tra 1 settimana sarà giovedì 7 gennaio 2027.
+ok  2   1.3s date_calculation       route/selected           | Che data era l'anno scorso? | ['-1year'] 1 anno fa era mercoledì 31 dicembre 2025.
+ok  2   1.2s date_calculation       route/selected           | Che anno era due anni fa? | ['-2year'] 2 anni fa era il 2024.
+ok  2   1.2s date_calculation       route/selected           | ¿Qué fecha fue la semana pasada? | ['-1week'] Hace 1 semana era jueves, 24 de diciembre de 2026.
+ok  2   1.2s date_calculation       route/selected           | ¿Qué fecha será la próxima semana? | ['+1week'] Dentro de 1 semana será jueves, 7 de enero de 2027.
+ok  2   1.2s date_calculation       route/selected           | ¿Qué día era hace un año? | ['-1year'] Hace 1 año era miércoles, 31 de diciembre de 2025.
+ok  2   0.0s date_calculation       route/selected           | ¿Qué mes fue el mes pasado? | ['-1month'] El mes pasado fue noviembre de 2026.
+ok  2   2.3s tavily__tavily_search  route/no_match           | What happened last week in the news? | [] {"query": "news last week"}[tavily__tavily_search:completed]I could not find any news from last week.
+ok  2   2.5s tavily__tavily_search  route/no_match           | Who won the Champions League last year? | [] {"query": "Champions League winner last year"}[tavily__tavily_search:completed]I could not find the information about the Champions League winner last year.
+
+datetime 0/0 {}
+date_calculation 36/36 {'date_calculation': 36}
+time_difference 0/0 {}
+translation 0/0 {}
+tavily__tavily_search 0/0 {}
+direct 0/0 {}
+refuse 0/0 {}
