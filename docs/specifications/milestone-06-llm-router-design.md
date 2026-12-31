@@ -280,7 +280,7 @@ It stays off by default until an evaluation with a set of requests, in the writt
 2. `RoutingPrompt.build()` writes its lines and its branch of the schema from the declaration.
 3. `_read()` checks the answer against the same declaration. Both arguments are texts, so both must stand in the request.
 4. `AgentEngine` finds the skill by the name in the `SkillCall`, and gives it `context.model`, which every skill gets.
-5. The skill turns *spagnolo* into `es`, or says that it cannot. **The router never knows what a language is worth to a skill.**
+5. The skill turns *spagnolo* into `es`, or says that it cannot. It knows a list of names, also regional ones such as *Mexican Spanish*, which means `es` and nothing more. **Any other word beside the name makes it refuse,** so *Portuguese, not Spanish* is not Spanish. **The router never knows what a language is worth to a skill.**
 6. `SkillResult.language` names the language of the answer. Record and voice already used it.
 
 `test_routing_prompt.py` has the fingerprint of the prompt with both registered skills. `test_new_skill_needs_no_change_of_engine_or_router` proves the same with a skill that exists only in the test.
@@ -293,6 +293,10 @@ It stays off by default until an evaluation with a set of requests, in the writt
 - **Skills still come first:** *Anything else*, and *that no other label can do*.
 - **Measured:** the examples changed no verdict, neither for better nor for worse.
 - **The prompt is another one,** `eb26efe1d83f` with both skills. The four live requests of section 13 were made with the earlier one.
+
+### Known limitation: a target that the user has excluded
+
+If the model copies only `Spanish` from *into Portuguese, not Spanish*, nothing notices it: the word stands in the request. Until the independent code review of 2026-12-31, the skill even took it from the complete phrase. **How often the model does this is not known.** [24 requests](milestone-06-prompt-architecture.md#8-evaluation) are prepared for the evaluation in 06.6.
 
 ### Known limitation: the language of a request in the written chat
 

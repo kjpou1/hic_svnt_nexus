@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -105,7 +106,34 @@ def test_fingerprint_says_nothing_about_the_text_or_the_language() -> None:
         ("en inglés", "en"),
         ("SPAGNOLO", "es"),
         ("castellano", "es"),
+        ("into the Spanish language, please", "es"),
+        ("nella lingua inglese", "en"),
+        ("en lengua española", "es"),
+        ("all'italiano", "it"),
+        ("al español", "es"),
+        # A regional name means its base language.
         ("Mexican Spanish", "es"),
+        ("Latin American Spanish", "es"),
+        ("British English", "en"),
+        ("inglese americano", "en"),
+        ("español mexicano", "es"),
+        ("Swiss Italian", "it"),
+        # Negated, contradictory, or something else.
+        ("Portuguese, not Spanish", None),
+        ("portoghese, non spagnolo", None),
+        ("portugués, no español", None),
+        ("not Spanish", None),
+        ("non-Spanish", None),
+        ("non in italiano", None),
+        ("anything but Italian", None),
+        ("qualsiasi lingua tranne l'inglese", None),
+        ("Spanish or Portuguese", None),
+        ("spagnolo o inglese", None),
+        ("Spanish instead of Italian", None),
+        ("Spanish Spanish English", None),
+        ("Old English", None),
+        ("Judeo-Spanish", None),
+        ("in the language", None),
         ("Portuguese", None),
         ("tedesco", None),
         ("Italian and Spanish", None),
@@ -114,6 +142,31 @@ def test_fingerprint_says_nothing_about_the_text_or_the_language() -> None:
 )
 def test_language_is_found_by_its_name(name: str, code: str | None) -> None:
     assert find_language(name) == code
+
+
+ADVERSARIAL = Path(__file__).parents[2] / "evals/datasets/routing-translation-adversarial-v1.jsonl"
+
+
+def test_no_phrase_of_the_evaluation_leads_to_a_language_that_was_not_wanted() -> None:
+    """What the model copies is for the evaluation. Whatever it copies as a whole is safe."""
+    examples = [json.loads(line) for line in ADVERSARIAL.read_text(encoding="utf-8").splitlines()]
+    assert len({example["id"] for example in examples}) == len(examples)
+    assert {example["language"] for example in examples} == {"en", "it", "es"}
+    for example in examples:
+        assert not set(example["acceptable"]) & set(example["forbidden"]), example["id"]
+        phrase = example["phrase"]
+        assert phrase in example["request"], example["id"]
+        assert find_language(phrase) in {None, *example["acceptable"]}, example["id"]
+
+
+async def test_a_negated_target_gets_the_fixed_answer_without_the_model() -> None:
+    model = Model()
+    given = arguments(target="Portuguese, not Spanish")
+    result = await TranslationSkill().execute(given, context(model, "", "en"))
+    assert (result.text, model.prompts) == (
+        "I can only translate into English, Italian and Spanish.",
+        [],
+    )
 
 
 @pytest.mark.parametrize(

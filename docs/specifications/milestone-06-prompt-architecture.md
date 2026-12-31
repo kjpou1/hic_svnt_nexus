@@ -324,6 +324,16 @@ This resumes a part of [D3](../roadmap/deferred-work.md#d3-evaluation-harness). 
 
 **The judges are Kenneth and Irene.**
 
+**Targets that are negated, corrected or undecided:** 24 invented requests in three languages, in [routing-translation-adversarial-v1.jsonl](../../evals/datasets/routing-translation-adversarial-v1.jsonl). *Prepared on 2026-12-31 after the independent code review, for 06.6, and **not run yet.*** They are judged by what the user gets in the end:
+
+| Field | Meaning |
+|---|---|
+| `acceptable` | A language: translated into it. `unsupported`: the fixed sentence. `unclear`: no translation, because the router was not sure |
+| `forbidden` | Languages into which nothing may be translated |
+| `phrase` | All that the request says about the target. `TranslationSkill` refuses it, or finds the right language. A software test proves that |
+
+**The case that no code can catch:** for *into Portuguese, not Spanish*, the model may copy only `Spanish`. That word stands in the request and is a supported language, so router and skill accept it. How often this happens is the question of this set.
+
 A second model as a judge is not proposed: a local one of the same family may share the errors that it should find.
 
 ## 9. Order
