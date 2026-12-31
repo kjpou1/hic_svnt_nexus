@@ -10,7 +10,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 04 — Voice | Closed on 2026-12-29. [Handoff](handoffs/milestone04.md) |
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
-| **07 — Execution Architecture and Reusable Entry Points** | **Next, not begun.** No specification yet |
+| **07 — Execution Architecture and Reusable Entry Points** | **Begun on 2026-12-31.** The audit, the decisions and the architecture documentation are accepted. [Specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned. No specification yet |
 
 ## Milestone 07
@@ -19,7 +19,7 @@ It addresses [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in
 
 **Objective:** explicit, documented and reusable execution paths, for chat, Donkey, programs and evaluations.
 
-**Not decided:** whether a formal pipeline abstraction is needed at all.
+**Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction, because a reusable execution architecture [exists already](architecture.md#2-execution-entry-points).
 
 ## Milestone 08
 

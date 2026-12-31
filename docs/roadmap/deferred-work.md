@@ -439,10 +439,10 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D29. Execution pipelines and entry points
 
-- **State:** planned by Kenneth on 2026-12-31 as **Milestone 07, Execution Architecture and Reusable Entry Points.** No specification, and nothing is authorized or built. It is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
+- **State:** planned by Kenneth on 2026-12-31 as **Milestone 07, Execution Architecture and Reusable Entry Points,** and **resumed** on the same day: see the [specification](../specifications/milestone-07-execution-architecture.md). It is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
 - **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
-- **Not decided:** whether a formal pipeline abstraction is needed.
-- **Reconsider:** as the next milestone.
+- **Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction.
+- **Reconsider:** no longer deferred.
 
 ## Follow-up investigations
 
