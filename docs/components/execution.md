@@ -2,7 +2,7 @@
 
 What the agent harness offers to whoever wants to use it: the request, the events, the ways a run can end, and who keeps which limit. The diagrams are in the [architecture](../architecture.md#3-inside-the-harness), and routing has [a page of its own](routing.md).
 
-*Checked against the source at `8fcd62f` on 2026-12-31.*
+*Checked against the source on 2026-12-31, after checkpoint 07.2.*
 
 ## Which way in?
 
@@ -32,30 +32,26 @@ async def main() -> None:
     settings = Settings.model_construct()
     # The runtime deletes old diagnostics in data/ of the current folder.
     with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
-        runtime = NexusRuntime(settings)
-        try:
-            await runtime.start()
+        async with NexusRuntime(settings) as runtime:
             request = RunRequest(
                 runtime.conversations.create(), ClientId("my-program"), "What time is it?"
             )
             async with runtime.text_engine.open_run(request) as events:
                 async for event in events:
                     print(event)
-        finally:
-            await runtime.stop()
 
 
 asyncio.run(main())
 ```
 
-*Executed on 2026-12-31, also with `NEXUS_` variables set, and with older diagnostics in the folder where it was started. It ignored the variables, and the files stayed.*
+*A test runs this text as it stands here, with a `NEXUS_` variable set and older diagnostics in the folder where it is started:* `test_the_documented_example_works_and_leaves_an_installation_alone` *in* `tests/integration/test_runtime_lifecycle.py`.
 
 **Two lines keep it away from a running Nexus. Do not leave them out:**
 
 | Line | Without it |
 | --- | --- |
 | `Settings.model_construct()` | `Settings()` also reads `NEXUS_` variables. They can turn on devices, voice, a model or an export |
-| The temporary folder | **The runtime deletes diagnostics that are older than its own limit, also if storage is off.** The folder is `data/voice-diagnostics`, relative to where the program was started. In the folder of Nexus, that is its private history. See [`DiagnosticStore.start`](../../src/hic_svnt_nexus/observability/diagnostics.py#L267) and [`HourlyFiles.expire`](../../src/hic_svnt_nexus/observability/diagnostics.py#L120) |
+| The temporary folder | **The runtime deletes diagnostics that are older than its own limit, also if storage is off.** The folder is `data/voice-diagnostics`, relative to where the program was started. In the folder of Nexus, that is its private history: [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). See [`DiagnosticStore.start`](../../src/hic_svnt_nexus/observability/diagnostics.py#L267) and [`HourlyFiles.expire`](../../src/hic_svnt_nexus/observability/diagnostics.py#L120) |
 
 - **It is the same path as in the server,** without HTTP. Only the runtime is another object.
 - **With settings of your own,** use [`load_settings`](../../src/hic_svnt_nexus/core/config.py#L556) with a file made for the program, and `environment=False`. `model_construct()` checks no values, so use it only for the defaults.
@@ -64,7 +60,22 @@ asyncio.run(main())
 - **A program that keeps a conversation** uses the same ID again. A second request before the end of the first one is refused.
 - **To cancel,** cancel the task that reads the events.
 
-**Proposed, and not built:** `async with NexusRuntime(settings)`, which would start and stop it. See [Milestone 07](../specifications/milestone-07-execution-architecture.md#c1-entry-points-g3-g4).
+### The lifecycle
+
+`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L202) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L218). The server uses the same.
+
+| Case | What happens |
+| --- | --- |
+| The configuration is wrong | The constructor raises an error. Nothing was started |
+| The start fails | Everything that was started is stopped, and the error is raised. The block does not begin |
+| The cleanup after that fails too | The error of the start is raised, and the other one is in the log |
+| **The runtime is running already** | `RuntimeError`. **It goes on running** |
+| An error or a cancellation in the block | The runtime is stopped, and the error goes on |
+| The runtime was stopped before | `RuntimeError`. Create a new one |
+
+**End your runs before the block ends.** Stopping the runtime closes the connection to the model, and does not wait for runs in other tasks.
+
+[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L232) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L255) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
 
 ## The request
 
@@ -139,7 +150,7 @@ asyncio.run(main())
 
 | Object | Lives | Owner |
 | --- | --- | --- |
-| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L79) |
+| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L81) |
 | Conversation | Until it is discarded because the store is full, or the process ends | Store |
 | Lease | One run. Releasing it twice does no harm | Engine, [`ConversationLease`](../../src/hic_svnt_nexus/harness/context.py#L93) |
 | [`RunContext`](../../src/hic_svnt_nexus/harness/context.py#L68) | One run. Never changed: a skill gets a changed copy | Engine |
@@ -157,4 +168,4 @@ asyncio.run(main())
 - [Architecture](../architecture.md): the map
 - [Execution flow](../learning/nexus-execution-flow.md): the walk through the source
 - [Routing](routing.md)
-- Decisions: [ADR 0002](../adr/0002-harness-execution-architecture.md), [ADR 0009](../adr/0009-voice-integration.md), [ADR 0010](../adr/0010-composable-routing.md), [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md)
+- Decisions: [ADR 0002](../adr/0002-harness-execution-architecture.md), [ADR 0009](../adr/0009-voice-integration.md), [ADR 0010](../adr/0010-composable-routing.md), [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md)

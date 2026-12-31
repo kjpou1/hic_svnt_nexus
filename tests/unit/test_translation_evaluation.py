@@ -17,6 +17,7 @@ from hic_svnt_nexus.core.config import (
     Settings,
     SkillConfig,
 )
+from hic_svnt_nexus.devices.manager import DeviceManager
 
 # Without its voice, this skill could not start.
 SPEAKS_ALONE = SkillConfig(
@@ -283,6 +284,23 @@ async def test_evaluation_ends_if_the_service_answers_nothing_useful() -> None:
         with pytest.raises(EvaluationError, match="in a row"):
             await evaluation.execute(Settings(inference=model.settings()), [CASE], 50, saved.append)
     assert len(saved) == evaluation.MAX_FAILURES_IN_A_ROW
+
+
+async def test_evaluation_cleans_up_after_a_failed_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    def start(manager: DeviceManager) -> None:
+        # The tasks that are started before the devices.
+        assert asyncio.all_tasks() > before
+        raise OSError("no start")
+
+    monkeypatch.setattr(DeviceManager, "start", start)
+    async with ollama_serving(Model(translate("Italian"))) as model:
+        before = asyncio.all_tasks()
+        with pytest.raises(OSError, match="no start"):
+            await evaluation.execute(
+                Settings(inference=model.settings()), [CASE], 1, lambda row: None
+            )
+        assert asyncio.all_tasks() == before
+        assert not model.requests
 
 
 def test_run_writes_results_and_compares_them(

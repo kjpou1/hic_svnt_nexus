@@ -15,10 +15,7 @@ def runtime_lifespan(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        try:
-            await runtime.start()
+        async with runtime:
             yield
-        finally:
-            await runtime.stop()
 
     return lifespan

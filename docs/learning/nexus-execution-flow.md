@@ -1,7 +1,7 @@
 # Nexus execution flow: two pipelines, one harness
 
 **Date:** 2026-12-31, first version 2026-12-29  
-**Describes:** the source code at `8fcd62f`, after Milestone 06.  
+**Describes:** the source code after checkpoint 07.2 of Milestone 07.  
 **Kind of evidence:** reading the code. The excerpts were copied from the files by a script, and only their indentation was adapted. What was also executed is listed in [How this was checked](#how-this-was-checked).
 
 **Use the [architecture](../architecture.md) as a map, and this document as the walk.** The map has the diagrams, and names the code behind each box. Here, two requests are followed step by step.
@@ -181,7 +181,7 @@ The runtime is **created before** the application and stored in `app.state.runti
 
 One HTTP client is created for all inference and speech services, then the adapters:
 
-[`core/runtime.py:95-97`](../../src/hic_svnt_nexus/core/runtime.py#L95-L97), [`core/runtime.py:102-109`](../../src/hic_svnt_nexus/core/runtime.py#L102-L109)
+[`core/runtime.py:97-99`](../../src/hic_svnt_nexus/core/runtime.py#L97-L99), [`core/runtime.py:104-111`](../../src/hic_svnt_nexus/core/runtime.py#L104-L111)
 
 ```python
 profile = _check_inference(settings) if settings.inference.enabled else None
@@ -200,7 +200,7 @@ if profile is not None or settings.voice.stt or settings.voice.tts:
 
 Then the parts of the harness:
 
-[`core/runtime.py:93`](../../src/hic_svnt_nexus/core/runtime.py#L93), [`core/runtime.py:113-115`](../../src/hic_svnt_nexus/core/runtime.py#L113-L115)
+[`core/runtime.py:95`](../../src/hic_svnt_nexus/core/runtime.py#L95), [`core/runtime.py:115-117`](../../src/hic_svnt_nexus/core/runtime.py#L115-L117)
 
 ```python
 self.skills = SkillRegistry([DateTimeSkill(assistant.timezone), TranslationSkill()])
@@ -212,7 +212,7 @@ self.conversations = InMemoryConversationStore(
 
 Then the chain of routers. **The order of this list is the order in which they are asked:**
 
-[`core/runtime.py:116-121`](../../src/hic_svnt_nexus/core/runtime.py#L116-L121)
+[`core/runtime.py:118-123`](../../src/hic_svnt_nexus/core/runtime.py#L118-L123)
 
 ```python
 # In this order. A new way of routing is added here, and nowhere in the harness.
@@ -223,7 +223,7 @@ if settings.routing.llm.enabled:
     routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
 ```
 
-`_create_llm_router()` gives the second router the **same provider** as the conversation, and every registered skill that describes its arguments: [`_create_llm_router`](../../src/hic_svnt_nexus/core/runtime.py#L419). It is off by default.
+`_create_llm_router()` gives the second router the **same provider** as the conversation, and every registered skill that describes its arguments: [`_create_llm_router`](../../src/hic_svnt_nexus/core/runtime.py#L452). It is off by default.
 
 ### 1.4 The two engines
 
@@ -233,7 +233,7 @@ if settings.routing.llm.enabled:
 
 This is the most important excerpt of the document. `partial` fixes everything that both engines share, so each call can differ **only** in the policy:
 
-[`core/runtime.py:132-145`](../../src/hic_svnt_nexus/core/runtime.py#L132-L145)
+[`core/runtime.py:134-147`](../../src/hic_svnt_nexus/core/runtime.py#L134-L147)
 
 ```python
 # An engine has no state of its own, so all others share these parts.
@@ -256,7 +256,7 @@ self.text_engine = create_engine(generation=_generation_policy(settings.inferenc
 
 The second engine is created directly in the constructor call of the voice pipeline:
 
-[`core/runtime.py:149-164`](../../src/hic_svnt_nexus/core/runtime.py#L149-L164)
+[`core/runtime.py:151-166`](../../src/hic_svnt_nexus/core/runtime.py#L151-L166)
 
 ```python
 self._voice: VoicePipeline | None = None
@@ -281,7 +281,7 @@ if settings.voice.enabled:
 
 The policies:
 
-[`core/runtime.py:484-495`](../../src/hic_svnt_nexus/core/runtime.py#L484-L495)
+[`core/runtime.py:517-528`](../../src/hic_svnt_nexus/core/runtime.py#L517-L528)
 
 ```python
 def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
@@ -300,7 +300,7 @@ def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
 
 | Field of `GenerationPolicy` | Text | Voice |
 | --- | --- | --- |
-| `system_prompt` | `inference.system_prompt` from the settings, by default [`CHAT`](../../src/hic_svnt_nexus/core/prompts.py#L16) | Fixed: [`_VOICE_GENERATION`](../../src/hic_svnt_nexus/core/runtime.py#L67), with the text from [`VOICE`](../../src/hic_svnt_nexus/core/prompts.py#L18) |
+| `system_prompt` | `inference.system_prompt` from the settings, by default [`CHAT`](../../src/hic_svnt_nexus/core/prompts.py#L16) | Fixed: [`_VOICE_GENERATION`](../../src/hic_svnt_nexus/core/runtime.py#L69), with the text from [`VOICE`](../../src/hic_svnt_nexus/core/prompts.py#L18) |
 | `max_output_tokens` | From the settings, 1024 by default | 80 |
 | `max_history_characters` | From the settings | The same setting |
 | `language_instructions` | None | English, Italian, Spanish: [`VOICE_LANGUAGES`](../../src/hic_svnt_nexus/core/prompts.py#L21) |
@@ -321,7 +321,7 @@ def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
 | --- | --- | --- | --- |
 | Runtime, then device adapter | `DeviceManager.__init__()` | runtime → `WyomingSession()` for each device | configurations and `accept` → sessions |
 
-[`core/runtime.py:165-170`](../../src/hic_svnt_nexus/core/runtime.py#L165-L170)
+[`core/runtime.py:167-172`](../../src/hic_svnt_nexus/core/runtime.py#L167-L172)
 
 ```python
 self.devices = DeviceManager(
@@ -338,23 +338,42 @@ The method `VoicePipeline.accept` is passed as a plain function. The device code
 
 | Belongs to | Class and function | Caller → callee | Input → output |
 | --- | --- | --- | --- |
-| Runtime | `runtime_lifespan()`, `NexusRuntime.start()`, `.stop()` | Uvicorn → lifespan → runtime | none → running tasks |
+| Runtime | `runtime_lifespan()`, `NexusRuntime.__aenter__()`, `.start()`, `.stop()` | Uvicorn → lifespan → runtime | none → running tasks |
 
-[`backend/lifespan.py:16-22`](../../src/hic_svnt_nexus/backend/lifespan.py#L16-L22)
+[`backend/lifespan.py:16-19`](../../src/hic_svnt_nexus/backend/lifespan.py#L16-L19)
 
 ```python
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-    try:
-        await runtime.start()
+    async with runtime:
         yield
-    finally:
-        await runtime.stop()
 ```
+
+The runtime does the rest itself, for the server as for a program:
+
+[`core/runtime.py:204-216`](../../src/hic_svnt_nexus/core/runtime.py#L204-L216)
+
+```python
+# Outside the cleanup, which would otherwise stop a runtime that is already in use.
+self._check_can_start()
+try:
+    await self.start()
+except BaseException:
+    # Python does not call ``__aexit__`` in this case.
+    try:
+        await self.stop()
+    except Exception:
+        # The error of the start says more, so it is the one that is raised.
+        _LOGGER.exception("The cleanup after a failed start failed")
+    raise
+return self
+```
+
+At the end of the block, `__aexit__()` calls `stop()`. Why the check stands before the `try`: [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md#decision-2-the-runtime-is-an-async-context-manager).
 
 `start()` begins the background work. For voice, that is one supervised worker for each device:
 
-[`core/runtime.py:207-219`](../../src/hic_svnt_nexus/core/runtime.py#L207-L219)
+[`core/runtime.py:240-252`](../../src/hic_svnt_nexus/core/runtime.py#L240-L252)
 
 ```python
 for writer in self._record_writers:
@@ -372,7 +391,7 @@ if self._voice is not None:
 self.devices.start()
 ```
 
-`stop()` goes in the opposite direction, and its order is deliberate ([`core/runtime.py:222-253`](../../src/hic_svnt_nexus/core/runtime.py#L222-L253)): voice turns first, while devices are still connected; then the supervised tasks; then the HTTP client; and storage last, so that the turns that were just ended are stored too.
+`stop()` goes in the opposite direction, and its order is deliberate ([`core/runtime.py:255-286`](../../src/hic_svnt_nexus/core/runtime.py#L255-L286)): voice turns first, while devices are still connected; then the supervised tasks; then the HTTP client; and storage last, so that the turns that were just ended are stored too.
 
 ### 1.8 Shared or separate
 
@@ -1266,7 +1285,7 @@ Nothing waits between storing the turn and the final event, so a cancellation co
 | --- | --- | --- | --- |
 | Harness → observability | `_Recording.finish()`, `AgentEngine._report()`, `NexusRuntime._observe()` | `open_run()` → observer | what was noted during the run → `RunRecord` |
 
-[`core/runtime.py:255-260`](../../src/hic_svnt_nexus/core/runtime.py#L255-L260)
+[`core/runtime.py:288-293`](../../src/hic_svnt_nexus/core/runtime.py#L288-L293)
 
 ```python
 def _observe(self, record: RequestRecord) -> None:
@@ -1324,9 +1343,9 @@ Speech detection and the conversion of audio have no `await`. They run on the ev
 | --- | --- | --- |
 | One for each HTTP request | Uvicorn | Until the response has ended |
 | One more for sending a streamed response | Starlette | The same |
-| `event-log`, `device-history` | [`core/runtime.py:210-211`](../../src/hic_svnt_nexus/core/runtime.py#L210-L211) | As long as Nexus runs |
-| `speech-capabilities`, if synthesis is configured | [`core/runtime.py:213`](../../src/hic_svnt_nexus/core/runtime.py#L213) | As long as Nexus runs |
-| `voice:<device>`, the worker | [`core/runtime.py:216`](../../src/hic_svnt_nexus/core/runtime.py#L216) | As long as Nexus runs |
+| `event-log`, `device-history` | [`core/runtime.py:243-244`](../../src/hic_svnt_nexus/core/runtime.py#L243-L244) | As long as Nexus runs |
+| `speech-capabilities`, if synthesis is configured | [`core/runtime.py:246`](../../src/hic_svnt_nexus/core/runtime.py#L246) | As long as Nexus runs |
+| `voice:<device>`, the worker | [`core/runtime.py:249`](../../src/hic_svnt_nexus/core/runtime.py#L249) | As long as Nexus runs |
 | `device:<device>`, the session | [`devices/manager.py:30-33`](../../src/hic_svnt_nexus/devices/manager.py#L30-L33) | As long as Nexus runs |
 | `<device>:reader`, `heartbeat`, `voice`, `watch` | [`devices/wyoming/session.py:257-265`](../../src/hic_svnt_nexus/devices/wyoming/session.py#L257-L265) | One connection |
 | `voice-turn:<device>` | [`voice/pipeline.py:394-396`](../../src/hic_svnt_nexus/voice/pipeline.py#L394-L396) | One voice turn |

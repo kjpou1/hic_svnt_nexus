@@ -224,9 +224,7 @@ async def execute(
     results: list[Row] = []
     # Otherwise, the runtime would use, and even expire, the private records in data/.
     with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
-        runtime = NexusRuntime(settings)
-        await runtime.start()
-        try:
+        async with NexusRuntime(settings) as runtime:
             # Loads the model, so that this does not count as time of the first case.
             warm_up = await ask(runtime, WARM_UP)
             if warm_up["failure"] is not None:
@@ -243,8 +241,6 @@ async def execute(
                     failures = failures + 1 if verdict == "failed" else 0
                     if failures == MAX_FAILURES_IN_A_ROW:
                         raise EvaluationError(f"{failures} requests failed in a row")
-        finally:
-            await runtime.stop()
     return results
 
 

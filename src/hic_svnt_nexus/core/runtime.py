@@ -7,6 +7,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from types import TracebackType
+from typing import Self
 from uuid import uuid4
 
 import httpx
@@ -197,12 +199,43 @@ class NexusRuntime:
 
         return replace
 
-    async def start(self) -> None:
-        """Start all components; does not wait for devices to connect."""
+    async def __aenter__(self) -> Self:
+        """Start all components, or none: a failed start is cleaned up before it is raised."""
+        # Outside the cleanup, which would otherwise stop a runtime that is already in use.
+        self._check_can_start()
+        try:
+            await self.start()
+        except BaseException:
+            # Python does not call ``__aexit__`` in this case.
+            try:
+                await self.stop()
+            except Exception:
+                # The error of the start says more, so it is the one that is raised.
+                _LOGGER.exception("The cleanup after a failed start failed")
+            raise
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        await self.stop()
+
+    def _check_can_start(self) -> None:
         if self._started_at is not None:
             raise RuntimeError("runtime already started")
         if self._inference_client is not None and self._inference_client.is_closed:
             raise RuntimeError("a runtime with inference or speech cannot be started again")
+
+    async def start(self) -> None:
+        """Start all components; does not wait for devices to connect.
+
+        Prefer ``async with``, which also cleans up. After ``start``, whether or not it
+        failed, the caller has to call ``stop``.
+        """
+        self._check_can_start()
         self._started_at = datetime.now(UTC)
         for writer in self._record_writers:
             writer.start()

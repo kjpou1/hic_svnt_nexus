@@ -1,8 +1,8 @@
 # Milestone 07 — Execution Architecture and Reusable Entry Points
 
 **Date:** 2026-12-31  
-**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation  
-**Status:** **07.1a is accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. 07.2 is authorized. The later checkpoints wait for their turn.  
+**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014  
+**Status:** **07.1a and 07.2 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -70,7 +70,7 @@ Checked by comparing the settings before and after `prepare_settings`:
 | **G1** | **The result file does not say that `LLMRouter` was turned on,** nor name any other change. The benchmark says so by hand ([README](../../evals/benchmarks/translation/README.md)) | **High.** Nobody can reproduce a result from its file alone |
 | **G2** | The same file lacks settings that influence answers: limits of output and history, policies of skills, time zone, and the name of the engine | Medium |
 | **G3** | The programmatic entry point was not documented as an interface. One had to read the evaluation to find it | Medium. **Closed by 07.1a** |
-| **G4** | Start and stop are written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L219), `start()` is outside `try`, so a failed start would not be cleaned up. The server does it right | Low |
+| **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L219), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
 | **G5** | The events are enough for the answer and the outcome of a run. Times, routing and model calls are only in the record, and it goes only to observers. So the evaluation waits for a file to get them | Low. It works, and one caller needs it |
 | **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L196) drops it | **High** for an honest execution flow |
 | **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium |
@@ -122,7 +122,7 @@ Calculated from the [stored evaluation](../../evals/benchmarks/translation/20261
 
 ## C1. Entry points (G3, G4)
 
-**No pipeline class, registry or factory.** The interface for programs is what the evaluation uses already, as [documented](../components/execution.md#using-it-from-a-program). **Proposed** is only a shorter form:
+**No pipeline class, registry or factory.** The interface for programs is what the evaluation uses already, as [documented](../components/execution.md#using-it-from-a-program). **New** is only a shorter form:
 
 ```python
 async with NexusRuntime(settings) as runtime:
@@ -132,7 +132,7 @@ async with NexusRuntime(settings) as runtime:
             ...
 ```
 
-- **New is only `async with`** for the runtime: `__aenter__` starts it, and `__aexit__` stops it. `start()` and `stop()` stay. The server and the evaluation both use it.
+- **Built in 07.2:** `async with` for the runtime, and nothing else. `__aenter__` starts it, and `__aexit__` stops it. `start()` and `stop()` stay. The server and the evaluation both use it.
 - **A failed start needs its own cleanup.** Python does not call `__aexit__` if `__aenter__` raises an error. So `__aenter__` itself must stop what was started, and then raise the error of the start:
 
   | Case | Required |
@@ -141,7 +141,7 @@ async with NexusRuntime(settings) as runtime:
   | The cleanup fails too | The error of the start is not lost |
   | The runtime was already started | The error, and **the running runtime is not stopped.** `start()` refuses this case before it starts anything |
   | An error or a cancellation inside the block | The runtime is stopped, and the error goes on |
-- **The documentation is written** (07.1a), with the form that exists today. If D2 is approved, its example gets shorter.
+- **The documentation is written** (07.1a), with the form that exists today. Since 07.2, its example uses the shorter form.
 - **The evaluation keeps reading its facts from the records** (G5). One caller does not show what a second one needs, and so the evaluation also proves that the records are right.
 
 ## C2. Recorded configuration of an evaluation (G1, G2)
@@ -318,7 +318,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 |---|---|---|
 | **07.0, 07.1** | This audit and specification | Review by Kenneth |
 | **07.1a** | [Navigable architecture documentation](#navigable-architecture-documentation-071a). No code | **Accepted by Kenneth on 2026-12-31** |
-| **07.2** | `async with` for the runtime, ADR 0014 | **Authorized on 2026-12-31** |
+| **07.2** | `async with` for the runtime, ADR 0014 | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.3** | Recorded overrides in the evaluation | 07.1a accepted, D4 |
 | **07.4** | Four fields and the filter `run` | D5 |
 | **07.5** | *Execution* and the division into views | D6 |
@@ -337,7 +337,7 @@ Ordered by Kenneth on 2026-12-31, before any further implementation. **Whoever o
 | [components/](../components/execution.md) | Contracts and responsibilities in detail: execution and [routing](../components/routing.md) |
 | [nexus-execution-flow.md](../learning/nexus-execution-flow.md) | The current source, step by step |
 | This specification | Findings, decisions, plan and criteria |
-| ADR 0014 | The reasons, with 07.2 |
+| [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md) | The reasons |
 
 **Accepted by Kenneth on 2026-12-31:**
 
@@ -395,6 +395,7 @@ During the work, only affected tests run. One full regression runs before a push
 - **Calculated:** the nested times, from the stored evaluation. The list of overrides, with `prepare_settings` and the example configuration.
 - **Checked by scripts:** that each diagram can be parsed, that each link to a line leads to the named code, that each excerpt equals the source, and that each identifier of a box is in its table. **These scripts are not in the repository,** so nothing notices yet if a later change makes a reference wrong.
 - **Executed for 07.1a:** the example for programs, with the real `NexusRuntime` and without HTTP, device or model.
+- **Tested for 07.2:** start and stop, each case of a failed start, an error and a cancellation in the block, a second entry, the server and the evaluation, and the example as published. Four defects were put into the code on purpose, and the tests found each. The affected suites ran, 785 tests. **The full regression, the browser tests and a live Nexus did not.**
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
 - **Not done:** no test, no regression, no live inference and no evaluation was run. No diagram was checked by observing a running Nexus.
