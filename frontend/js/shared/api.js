@@ -89,6 +89,14 @@ export const saveSettings = (file, changes, reload) =>
 /** Activate what is saved, as far as that is possible without a restart. */
 export const reloadSettings = (file) => sendSettings("/api/settings/reload", "POST", { file });
 
+/** The file that would be written for the last call of a tool. Nothing is written. */
+export const previewFixture = (call, name) =>
+  sendSettings("/api/lab/fixtures/preview", "POST", { call, name });
+
+/** Write it. `checksum` is that of the content that the person has read. */
+export const saveFixture = (call, name, checksum) =>
+  sendSettings("/api/lab/fixtures", "POST", { call, name, checksum });
+
 /** The MCP servers that are active, and whether the file says something else. Contacts none. */
 export const getMcpServers = () => getJson("/api/mcp");
 

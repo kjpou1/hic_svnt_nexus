@@ -98,6 +98,14 @@ class ArgumentsRefused:
 
 
 @dataclass(frozen=True, slots=True)
+class CallKept:
+    """Nexus still has this call in memory, and a person may save it as a file."""
+
+    call: str
+    type: Literal["call_kept"] = "call_kept"
+
+
+@dataclass(frozen=True, slots=True)
 class Measurement:
     name: str
     value: float
@@ -129,6 +137,7 @@ type StepEvent = (
     | TranscriptSeen
     | ToolAnswered
     | ArgumentsRefused
+    | CallKept
     | Measurement
     | Check
 )

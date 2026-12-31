@@ -25,6 +25,7 @@ from hic_svnt_nexus.core.administration import SettingsAdministration
 from hic_svnt_nexus.core.config import Settings, SettingsSource
 from hic_svnt_nexus.core.mcp_administration import McpAdministration
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.lab.fixtures import LastCall
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ def create_app(
     app.state.administration = SettingsAdministration(source, runtime) if source else None
     # Only here. A program that creates a runtime by itself has no MCP servers.
     app.state.mcp = McpAdministration(source, runtime) if source else None
+    app.state.last_tool_call = LastCall()
     if settings.inference.enabled:
         # Otherwise, a website could point its own name at this address and use the model
         # through the browser. The runtime has made sure that the address is local.

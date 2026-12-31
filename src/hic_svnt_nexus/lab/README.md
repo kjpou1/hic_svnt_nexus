@@ -8,6 +8,7 @@ A permanent place to try single parts of Nexus, and to see what really happens. 
 | **Implemented, awaiting review** (checkpoint 04.2b) | Two experiments with speech services, `recognition` and `synthesis`, by the same ways; see the [design](../../../docs/specifications/milestone-04-speech-services.md#7-experiments-in-the-lab). **With synthetic speech only** |
 | **Implemented, awaiting review** (checkpoint 04.3, step 1) | `listening` and `live-recognition`, with a device; see the [design](../../../docs/specifications/milestone-04-conversation.md#6-lab-experiments). **`live-recognition` may not be used before the privacy gate is confirmed** |
 | **Implemented and accepted** (checkpoint 08.5, a and b) | `tool-call`: one call of a tool of an MCP server, on the page only; see the [design](../../../docs/specifications/milestone-08-agentic-execution.md#c7-the-experiment-in-the-lab). **Its measurements with a server on the internet, EXP-022, are open** |
+| **Implemented and accepted** (checkpoint 08.5a) | Keeping a call as a fixture. **Nothing replays it yet** |
 | **Planned** (04.3) | `speaking`: a synthesized sentence on the device |
 | **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); **access from other computers**, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
 
@@ -41,6 +42,7 @@ The [specification](../../../docs/specifications/experiment-lab.md) is authorita
 |---|---|
 | `device.py` | The experiments with a device, as async generators |
 | `speech.py` | Those with a speech service, and the fixed lists of what is spoken |
+| `fixtures.py` | Keeping the last call of a tool as a private file, after a person has read exactly this file |
 | `tools.py` | The experiment with a tool. **It knows no MCP,** only [`harness/tools/contract.py`](../harness/tools/contract.py) |
 | `report.py` | What all share: the beginning, the end, and how they give up |
 | `events.py` | What they report |
@@ -197,7 +199,7 @@ The route is tested over real connections in [`test_lab_api.py`](../../../tests/
 ## Privacy and observability
 
 - **Only measurements leave an experiment with a device:** times, sizes, counts and loudness. Audio of the microphone is measured in memory and discarded. It never appears in events, logs or files. Only `live-recognition` sends it to a service, and only its page gets the transcript.
-- **`tool-call` sends what a person entered to the server of the tool,** as the button says. Arguments and answer are shown on the open page only. *Save result*, the log and `experiment_started` do not have them.
+- **`tool-call` sends what a person entered to the server of the tool,** as the button says. Arguments and answer are shown on the open page only. *Save result*, the log and `experiment_started` do not have them. **Only a [fixture](../../../docs/specifications/milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab) has them,** in `data/mcp-fixtures/`, and only after a person has read and confirmed it.
 - **Separate from production records.** No request was answered, so experiments create no request records and appear neither in Activity nor in LangSmith. The log contains only their start and result.
 - **No speech of a person can reach a speech service while `voice.enabled` is false,** which is the default. The experiments `recognition` and `synthesis` send only the fixed texts of `speech.py` and recordings made from them by synthetic voices. Their results may therefore contain transcripts. Nothing connects them to a microphone.
 - The [privacy gate](../../../docs/specifications/milestone-04-voice.md#privacy) stays closed. `scripts/speech_privacy_check.py` collects evidence for it, and only Kenneth can confirm it.

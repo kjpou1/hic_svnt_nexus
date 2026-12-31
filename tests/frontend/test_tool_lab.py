@@ -380,3 +380,52 @@ async def test_a_disabled_server_cannot_be_used(view: ToolPage) -> None:
     await view.page.locator("#lab-experiments label").filter(has_text="Synthesis").click()
     await expect(view.page.locator("#lab-tool-options")).to_be_hidden()
     await expect(view.execute).to_have_text("Start")
+
+
+async def test_a_call_is_kept_only_after_reading_the_file(
+    view: ToolPage, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "data/mcp-fixtures"
+    await view.discover()
+    await view.fill("query", "donkeys")
+    view.lab.server.result = {"content": [{"type": "text", "text": "<b>Found</b> \u202ethem"}]}
+    page = view.page
+    await expect(page.locator("#lab-fixture")).to_be_hidden()
+    await view.execute.click()
+    await expect(view.result).to_have_text("Passed")
+    await page.get_by_text("Keep this call as a file").click()
+    name = page.get_by_label("Name", exact=True).and_(page.locator("#lab-fixture-name"))
+    await expect(name).to_have_value("search")
+    show = page.get_by_role("button", name="Show the file")
+    save = page.get_by_role("button", name="I have read it. Save this file")
+    note = page.locator("#lab-fixture-result")
+    await expect(save).to_be_hidden()
+    await name.fill("No Name")
+    await show.click()
+    await expect(note).to_contain_text("Use small letters")
+    await name.fill("donkeys")
+    # Enter makes no real call, and saves nothing.
+    await name.press("Enter")
+    await show.click()
+    content = page.locator("#lab-fixture-content")
+    await expect(content).to_contain_text("<b>Found</b> \\u202ethem")
+    read_text = await content.text_content()
+    # Another name is another file, which nobody has read.
+    await name.fill("donkey")
+    await expect(save).to_be_hidden()
+    await name.fill("donkeys")
+    await show.click()
+    await save.click()
+    await expect(note).to_have_text("Saved as data/mcp-fixtures/donkeys-v1.json.")
+    assert read(folder / "donkeys-v1.json") == read_text
+    assert len(view.calls) == 1
+
+    # Nexus forgets, and the page says so.
+    view.lab.server.result = {"content": [{"type": "text", "text": "Second."}]}
+    await view.execute.click()
+    await expect(page.locator("#lab-answer-text")).to_have_text("Second.")
+    await expect(note).to_have_text("")
+    await view.lab.run(await view.lab.discover(), {"query": "x"})
+    await show.click()
+    await expect(note).to_contain_text("keeps only the last call")

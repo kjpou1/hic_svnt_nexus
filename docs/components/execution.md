@@ -62,7 +62,7 @@ asyncio.run(main())
 
 ### The lifecycle
 
-`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L202) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L218). The server uses the same.
+`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L204) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L220). The server uses the same.
 
 | Case | What happens |
 | --- | --- |
@@ -75,7 +75,7 @@ asyncio.run(main())
 
 **End your runs before the block ends.** Stopping the runtime closes the connection to the model, and does not wait for runs in other tasks.
 
-[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L232) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L255) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
+[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L234) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L257) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
 
 ## The request
 

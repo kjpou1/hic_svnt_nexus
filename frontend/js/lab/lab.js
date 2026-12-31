@@ -4,6 +4,7 @@ import { describeProbabilities } from "../shared/languages.js";
 import { stateOf } from "../overview/devices.js";
 import { renderAnswer } from "./answer.js";
 import { validated } from "./events.js";
+import { renderFixture } from "./fixture.js";
 import {
   EXPERIMENTS,
   GROUPS,
@@ -233,6 +234,7 @@ function renderRun() {
   renderChecks(run.events.filter(({ type }) => type === "check"));
   renderRefused(run.events.find(({ type }) => type === "arguments_refused"));
   renderAnswer(run.events.find(({ type }) => type === "tool_answered") ?? null);
+  renderFixture(run === running ? null : run);
   renderMeasurements(run.events.filter(({ type }) => type === "measurement"));
   renderTimeline(run);
   element("lab-heard").hidden = !run.events.some((event) => event.action === "listen");
@@ -444,7 +446,9 @@ function storable(event) {
 function save() {
   const run = runs.get(chosenKey());
   if (!run) return;
-  const lines = run.events.map((event) => `${JSON.stringify(storable(event))}\n`);
+  // The number of a call means nothing outside of this Nexus.
+  const events = run.events.filter(({ type }) => type !== "call_kept");
+  const lines = events.map((event) => `${JSON.stringify(storable(event))}\n`);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob(lines, { type: "application/x-ndjson" }));
   const time = String(run.events[0].started_at).slice(0, 19).replaceAll(":", "-");

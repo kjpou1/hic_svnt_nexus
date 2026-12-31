@@ -126,10 +126,12 @@ class NexusRuntime:
         names += [argument.name for skill in described for argument in skill.arguments]
         self._record_writers = _create_record_writers(settings, names, env_file)
         self.activity = ActivityLog(settings.observability.jsonl)
+        # Knows the keys of this Nexus. For whatever writes content to a file.
+        self.secrets = SecretFilter(find_secrets(settings, env_file))
         self.diagnostics = DiagnosticStore(
             create_diagnostics_policy(settings),
             _describe_start(settings),
-            secrets=SecretFilter(find_secrets(settings, env_file)),
+            secrets=self.secrets,
         )
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(

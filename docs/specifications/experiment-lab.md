@@ -232,6 +232,8 @@ The device is claimed **before the status 200 is sent,** with the pattern of the
 
 **For a tool,** from Milestone 08: `POST /api/lab/tool-call` with `server`, `tool`, `fingerprint` and `arguments`. Its events add `tool_answered` and `arguments_refused`. 409 is `tool_not_discovered` or `tool_changed`. Everything else about the call is decided inside the tool, and so a result of the experiment. See [C7](milestone-08-agentic-execution.md#c7-the-experiment-in-the-lab).
 
+**To keep the last call of a tool as a file,** from checkpoint 08.5a: `POST /api/lab/fixtures/preview` with the `call` of the event `call_kept` and a `name` shows path, content, checksum and the number of removed keys, and writes nothing. `POST /api/lab/fixtures` with the `checksum` too writes this file, with 201. 404 is `call_not_kept`, 422 `name_form`, and 409 `fixture_changed`, `secret_in_definition` or `not_writable`. See [the rules](milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab).
+
 ## 7. Lab view
 
 A fourth entry in the navigation, `#lab`, with the existing styles, light and dark theme, and narrow layout.

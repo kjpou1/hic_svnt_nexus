@@ -4,13 +4,14 @@ The routes decide who may run one, claim the device or find the service, and pas
 events. The steps are those of ``lab/``.
 """
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import asdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -28,7 +29,7 @@ from hic_svnt_nexus.devices.base import (
 )
 from hic_svnt_nexus.harness.tools.contract import ToolError
 from hic_svnt_nexus.lab import device as lab
-from hic_svnt_nexus.lab import speech, tools
+from hic_svnt_nexus.lab import fixtures, speech, tools
 from hic_svnt_nexus.lab.events import ExperimentEvent
 
 _NDJSON = "application/x-ndjson"
@@ -255,7 +256,8 @@ async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[Expe
         changed = err.code == "definition_changed"
         raise HTTPException(409, "tool_changed" if changed else "tool_not_discovered") from err
     settings = {"server": call.server, "tool": call.tool, "fingerprint": call.fingerprint}
-    async with aclosing(tools.tool_call(tool, call.arguments, settings)) as events:
+    events = tools.tool_call(tool, call.arguments, settings, request.app.state.last_tool_call)
+    async with aclosing(events):
         yield events
 
 
@@ -296,6 +298,62 @@ async def run_tool_call(
     Closing the request ends it. The server may have done its work, and counted it, anyway.
     """
     return _stream(events, runtime)
+
+
+class _FixtureChoice(_NoSettings):
+    # Of the event ``call_kept``.
+    call: str = Field(max_length=64)
+    name: str = Field(max_length=200)
+
+
+class _FixtureConfirmation(_FixtureChoice):
+    # Of the content that the person has read.
+    checksum: str = Field(max_length=64)
+
+
+async def _prepare_fixture(request: Request, choice: _FixtureChoice) -> fixtures.Fixture:
+    call = request.app.state.last_tool_call.get(choice.call)
+    if request.app.state.mcp is not None:
+        # Reads .env again, so that a key that was changed meanwhile is known too.
+        await request.app.state.mcp.state()
+    clean = request.app.state.runtime.secrets.clean
+    return await asyncio.to_thread(fixtures.prepare, call, choice.name, clean)
+
+
+def _refuse_fixture(err: fixtures.FixtureError) -> HTTPException:
+    status = {"call_not_kept": 404, "name_form": 422}.get(err.code, 409)
+    return HTTPException(status, {"code": err.code})
+
+
+@router.post("/fixtures/preview")
+async def preview_fixture(request: Request, response: Response) -> dict[str, Any]:
+    """Show the file that would be written for the last call of a tool. Writes nothing."""
+    choice = await read_json_body(request, _FixtureChoice)
+    try:
+        fixture = await _prepare_fixture(request, choice)
+    except fixtures.FixtureError as err:
+        raise _refuse_fixture(err) from err
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "path": str(fixture.path),
+        "content": fixture.content,
+        "checksum": fixture.checksum,
+        "secrets_removed": fixture.secrets_removed,
+    }
+
+
+@router.post("/fixtures", status_code=201)
+async def save_fixture(request: Request) -> dict[str, Any]:
+    """Write the file that the person has read, and only if it is still the same one."""
+    choice = await read_json_body(request, _FixtureConfirmation)
+    try:
+        fixture = await _prepare_fixture(request, choice)
+        if fixture.checksum != choice.checksum:
+            raise fixtures.FixtureError("fixture_changed")
+        await asyncio.to_thread(fixtures.save, fixture)
+    except fixtures.FixtureError as err:
+        raise _refuse_fixture(err) from err
+    return {"path": str(fixture.path)}
 
 
 def _stream(

@@ -270,7 +270,7 @@ def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
                 "hic_svnt_nexus.harness.tools.contract",
             )
             assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"
-        elif file != PACKAGE / "backend/routes/lab.py":
+        elif file not in (PACKAGE / "backend/routes/lab.py", PACKAGE / "backend/app.py"):
             assert not any(m.startswith("hic_svnt_nexus.lab") for m in modules), f"{file}"
 
 

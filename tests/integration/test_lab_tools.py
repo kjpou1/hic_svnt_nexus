@@ -15,6 +15,7 @@ from httpx import Response
 
 from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError, ToolResult
 from hic_svnt_nexus.lab.events import ExperimentFinished, ToolAnswered
+from hic_svnt_nexus.lab.fixtures import LastCall
 from hic_svnt_nexus.lab.tools import tool_call
 
 QUERY = "a-private-question"
@@ -48,7 +49,9 @@ async def test_any_tool_is_called_once(
     outcome: ToolResult | ToolError, expected: tuple[str, str | None]
 ) -> None:
     scripted = Scripted(outcome)
-    events = [event async for event in tool_call(scripted, {"query": QUERY}, {"tool": "x"})]
+    events = [
+        event async for event in tool_call(scripted, {"query": QUERY}, {"tool": "x"}, LastCall())
+    ]
     finished = events[-1]
     assert isinstance(finished, ExperimentFinished)
     assert (finished.outcome, finished.error) == expected

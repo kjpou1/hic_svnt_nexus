@@ -1,8 +1,8 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
 **Date:** 2026-12-31, revised the same day  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) too, 08.5 (c) to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5 (c), EXP-022, is open.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.6 to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -161,7 +161,7 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 | **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L101), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L197) |
 | **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L68), [options](../../src/hic_svnt_nexus/harness/inference.py#L46) |
 | **Ollama adapter** | The only adapter. Refuses `tool_calls` as `unsupported_response`, drops thinking, takes `think` from the profile | [`_read_text`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L247), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L303) |
-| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L405) |
+| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L407) |
 | **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L99) |
 | **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L77) |
 | **History** | `Turn` holds the words of the user and the answer, nothing else | [context.py](../../src/hic_svnt_nexus/harness/context.py#L59) |
@@ -187,10 +187,10 @@ New in this version, because phase 1 builds on them:
 | **Access without login** | A limited exception for voice, speech services, skills and routing, on this computer only ([decision 1](settings-page.md#12-decisions)). The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) otherwise demands authentication before settings in a browser | **Needs an extension of the exception, or a login** |
 | **Protection of routes** | Loopback client, loopback `Host`, own `Origin`, `application/json` ([dependencies.py](../../src/hic_svnt_nexus/backend/dependencies.py#L34)) | Reuse for all MCP routes. It holds without inference and with `--lan` |
 | **Keys** | Settings name a variable, never the key. The page only learns *available* or *missing*. The variable is read when it is needed | Same rule. A new key needs no restart to be found |
-| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L132), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
+| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L130), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
 | **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
-| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L167)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
+| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L168)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
 | **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L256)) | Where the tool contract lives is a decision |
 | **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
@@ -239,7 +239,7 @@ New in this version, because phase 1 builds on them:
 | **M9** | Two runtimes in one folder have the same servers and permissions, and the second one does not notice a withdrawal | Medium, see [part E](#e-ownership-and-isolation) |
 | **M10** | **Saving on the Settings page is one form with drafts, tied to the [identity of the file](../../frontend/js/settings/settings.js#L56).** If the MCP section wrote the same file meanwhile, the next *Save* would report a conflict that nobody caused | Medium. **Avoided by a file of its own** |
 | **M11** | **A reload activates [everything that is saved](../../src/hic_svnt_nexus/core/administration.py#L315),** also voice and diagnostics. Enabling a server must not turn on something else by the way | High, honesty and privacy. **Avoided by a file of its own** |
-| **M12** | The Lab page knows two kinds of experiments, [with a device or with speech](../../frontend/js/lab/lab.js#L80), and only fixed settings. There are no controls made from a schema | Work, no obstacle |
+| **M12** | The Lab page knows two kinds of experiments, [with a device or with speech](../../frontend/js/lab/lab.js#L81), and only fixed settings. There are no controls made from a schema | Work, no obstacle |
 | **M13** | **A schema is foreign input that our own code executes.** The usual Python library [loads references from the network by default](https://github.com/python-jsonschema/jsonschema/blob/v4.26.0/jsonschema/validators.py), and a `pattern` can keep a processor busy without end, which would block the event loop | **High, security** |
 | **M14** | **Git does not ignore `config/mcp.toml` today,** and [the guard of the tests](../../tests/conftest.py#L16) does not protect it. Both name `nexus.toml` only | Easy, but it has to come first |
 
@@ -1294,15 +1294,15 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 | Step | Rule |
 |---|---|
-| **1. Save** | *Save as fixture* after a call. Never automatic |
-| **2. Clean** | Known keys and common forms of keys are removed, by the filter that exists. No headers, variable, address of the server or `raw` |
-| **3. Check** | **A person sees exactly the file that will be written, and confirms.** The filter cannot recognize names, private queries or passwords |
-| **4. Keep** | In a private folder that Git ignores, `data/mcp-fixtures/` |
-| **5. Adopt** | A person moves it to `tests/fixtures/mcp/` or `evals/datasets/`, and commits it. **Nexus never does** |
+| **1. Save** | *Keep this call as a file* after a call, also after one that failed. Never automatic. **Nexus holds only the last call, in memory,** and makes the file from it. The page sends no content back, so the file has what was really received |
+| **2. Clean** | Known keys and common forms of keys are removed, by [the filter that exists](../../src/hic_svnt_nexus/observability/secrets.py), with the keys of now. No headers, variable, address of the server or `raw` |
+| **3. Check** | **A person sees exactly the file that will be written, and confirms its checksum.** Another content is refused. Hidden characters are escaped in the file itself, so that nothing in it is invisible. The filter cannot recognize names, private queries or passwords |
+| **4. Keep** | In a private folder that Git ignores, `data/mcp-fixtures/`, readable only by its owner. No file is ever replaced |
+| **5. Adopt** | A person copies it, and not moves, because Nexus counts the versions in its folder. It goes to `tests/fixtures/mcp/` or `evals/datasets/`, and commits it. **Nexus never does** |
 
 | In the file | |
 |---|---|
-| Version of the format, id with a version such as `tavily-search-basic-v1`, time, what was removed | An adopted file is not changed. A new recording gets a new version |
+| Version of the format, id with a version such as `tavily-search-basic-v1`, time, version of Nexus, number of removed keys | An adopted file is not changed. A new recording gets a new version |
 | Tool: name, description, schema, fingerprint | The replay offers the same definition to a model |
 | Arguments | |
 | Result: the fields of [`ToolResult`](#c4-the-smallest-shared-contract) or the error code, and the durations | Errors and time limits are worth recording too |
@@ -1321,7 +1321,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 **What is reused from [`evals/`](../../evals/README.md):** the datasets as JSONL with versions in their names, a hash of each input in the first line of a result, verdicts, and the comparison with a baseline. **Not reused:** the runner of the translation, because it is made for translations. No general framework.
 
-**It changes a rule:** the Lab stores nothing today. **A risk that a filter does not solve:** results of a search are texts of others. Before one is published in the repository, a person has to decide whether that is allowed. Invented results of the same form are the safe choice for committed tests.
+**It changes a rule:** the Lab stored nothing before. Now it does, but only what a person has read and confirmed. **A risk that a filter does not solve:** results of a search are texts of others. Before one is published in the repository, a person has to decide whether that is allowed. Invented results of the same form are the safe choice for committed tests.
 
 **Placement: 08.5a, after the controls and before EXP-022.** So the at most 30 paid calls are recorded once, and 08.7 and 08.10 have their stored results, which they need anyway. **The first live search does not wait for the replay,** and not for more than the saving itself.
 

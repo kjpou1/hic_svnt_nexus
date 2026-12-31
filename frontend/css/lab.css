@@ -260,7 +260,8 @@
 }
 
 .lab-tool summary,
-#lab-answer summary {
+#lab-answer summary,
+#lab-fixture summary {
   cursor: pointer;
   font-size: 0.875rem;
 }
@@ -370,6 +371,21 @@ pre.lab-foreign {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   font-size: 0.8rem;
+}
+
+#lab-fixture {
+  margin-top: 1rem;
+}
+
+#lab-fixture-name {
+  width: 16rem;
+  max-width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: var(--raised);
 }
 
 .lab-addresses {

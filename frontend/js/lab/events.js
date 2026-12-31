@@ -32,6 +32,7 @@ const VALID = {
     [event.structured, event.raw].every((part) => part === null || isObject(part)) &&
     Array.isArray(event.omitted) &&
     event.omitted.every(isText),
+  call_kept: (event) => isText(event.call),
   arguments_refused: (event) =>
     Array.isArray(event.problems) &&
     event.problems.every((pair) => Array.isArray(pair) && typeof pair[0] === "string" && isText(pair[1])),
