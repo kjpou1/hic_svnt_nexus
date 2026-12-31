@@ -103,7 +103,8 @@ async def test_a_question_is_answered_with_a_permitted_tool(
         assert "tools" not in second
         # The prompt describes just what this run has.
         system = first["messages"][0]["content"]
-        assert "One of your tools searches the web" in system
+        assert "asks you to search: web__search" in system
+        assert first["options"]["temperature"] == second["options"]["temperature"] == 0.2
         assert "You have no tools" not in system
         assert "Today is " in system
         assert "secret page" in second["messages"][-1]["content"]

@@ -10,15 +10,19 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from hic_svnt_nexus.core import prompts
-from hic_svnt_nexus.core.config import InferenceConfig
-from hic_svnt_nexus.core.runtime import _generation_policy, _tool_policy, _voice_policy
+from hic_svnt_nexus.core.config import InferenceConfig, Settings
+from hic_svnt_nexus.core.runtime import (
+    NexusRuntime,
+    _generation_policy,
+    _tool_policy,
+    _voice_policy,
+)
 from hic_svnt_nexus.harness.routing_prompt import RoutingPrompt
+from hic_svnt_nexus.harness.skill import DescribedSkill
 from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolResult
 from hic_svnt_nexus.prompts import load_prompt
 from hic_svnt_nexus.skills.datetime.clock import LocalClock
-from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.translation.prompt import build_prompt
-from hic_svnt_nexus.skills.translation.skill import TranslationSkill
 
 OTHER = ToolDefinition("home__lights", "Lists the lights.", {})
 CLOCK = LocalClock(ZoneInfo("Europe/Rome"), lambda: datetime(2026, 12, 31, 23, 20, tzinfo=UTC))
@@ -39,7 +43,7 @@ FILES = PACKAGE / "prompts"
 
 def test_every_prompt_is_the_one_that_was_tried() -> None:
     """Another wording is another prompt. Change a value only together with a decision."""
-    skills = [DateTimeSkill(ZoneInfo("UTC")), TranslationSkill()]
+    skills = [s for s in NexusRuntime(Settings()).skills if isinstance(s, DescribedSkill)]
     identities = [
         _generation_policy(InferenceConfig()).identity,
         _voice_policy(InferenceConfig()).identity,
@@ -47,12 +51,14 @@ def test_every_prompt_is_the_one_that_was_tried() -> None:
         RoutingPrompt.build(skills, prompts.ROUTING).identity,
         build_prompt("x", "it").identity,
     ]
+    with_tools = RoutingPrompt.build(skills, prompts.ROUTING_WITH_TOOLS).identity
+    assert with_tools.fingerprint == "d23224e97e55"
     assert {identity.name: identity.fingerprint for identity in identities} == {
         "conversation.chat": "ddd27b447c04",
         "conversation.voice": "c7ccd2a0aed7",
-        # Not evaluated yet.
-        "conversation.chat.tools": "29d637b88caf",
-        "routing": "eb26efe1d83f",
+        # The short list of EXP-023.
+        "conversation.chat.tools": "69dc3997a6fd",
+        "routing": "984a90b2e9a7",
         "translation": "0f7ac7f6e0be",
     }
 
@@ -130,9 +136,13 @@ def test_abilities_follow_the_tools_of_the_run() -> None:
     both = prompts.describe_abilities([OTHER, SEARCH])
     assert "You can use the tools" in other
     # Only if there is one.
-    assert "searches the web" not in other
-    assert both.startswith(other)
-    assert "searches the web" in both
+    assert "News, weather" not in other
+    # One line for each tool, with its name.
+    assert (
+        f"\n1. Exactly what this tool is described to do, and no other line fits: {OTHER.name}\n2. News, weather"
+        in both
+    )
+    assert f"asks you to search: {SEARCH.name}\nIf no line fits" in both
 
 
 @pytest.mark.parametrize("prompt", [prompts.CHAT, prompts.VOICE, "You are a pirate."])
@@ -154,7 +164,7 @@ def test_runs_with_tools_are_not_told_that_there_are_none(prompt: str) -> None:
 )
 def test_no_other_tool_is_called_a_web_search(name: str, description: str) -> None:
     text = prompts.describe_abilities([ToolDefinition(name, description, {})])
-    assert "searches the web" not in text
+    assert "News, weather" not in text
 
 
 def test_the_date_comes_only_with_a_web_search_and_is_no_part_of_the_fingerprint() -> None:
@@ -167,6 +177,13 @@ def test_the_date_comes_only_with_a_web_search_and_is_no_part_of_the_fingerprint
     assert _tool_policy(inference, later, [ScriptedTool(SEARCH)]).identity == policy.identity
     assert replace(policy, fact_wording="It is {date}.").identity != policy.identity
     assert _tool_policy(inference, CLOCK, [ScriptedTool(OTHER)]).fact == ""
+
+
+def test_only_runs_with_tools_have_a_calm_model() -> None:
+    policy = _tool_policy(InferenceConfig(), CLOCK, [ScriptedTool(SEARCH)])
+    assert (policy.temperature, policy.presence_penalty) == (0.2, 0)
+    for usual in (_generation_policy(InferenceConfig()), _voice_policy(InferenceConfig())):
+        assert (usual.temperature, usual.presence_penalty) == (None, None)
 
 
 def test_only_one_label_differs_while_tools_are_permitted() -> None:

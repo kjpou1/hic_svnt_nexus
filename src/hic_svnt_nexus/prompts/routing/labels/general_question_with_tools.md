@@ -1,1 +1,1 @@
-Anything else that a conversation can answer in words, also if information has to be searched for or looked up first, such as on the web
+Anything else that a conversation can answer in words: explaining, giving ideas, or writing a text such as a story, a letter or a message, also if information has to be searched for or looked up first, such as news or opening hours on the web

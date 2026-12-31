@@ -1,0 +1,1 @@
+Tells the date, the month or the year at a distance from today that the user names: yesterday, tomorrow, next month, or a number of days, weeks, months or years before or after today. Not for today itself, not for how long it is until a date, and not for what happens on a day.

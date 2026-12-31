@@ -148,10 +148,15 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
     }
     policies = {
         f"skills.{skill}.{name}"
-        for skill in ("datetime", "translation")
+        for skill in ("datetime", "date_calculation", "time_difference", "translation")
         for name in ("language_mode", "languages", "voice_mode", "voices")
     }
-    assert [skill.name for skill in state.skills] == ["datetime", "translation"]
+    assert [skill.name for skill in state.skills] == [
+        "datetime",
+        "date_calculation",
+        "time_difference",
+        "translation",
+    ]
     reloadable = {s.path for s in state.settings if s.applies == "reload"}
     assert reloadable == {*RELOADABLE, *voices, *policies}
     assert {s.path for s in state.settings if s.editable} == {*EDITABLE, *voices, *policies}

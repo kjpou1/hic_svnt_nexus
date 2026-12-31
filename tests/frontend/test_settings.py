@@ -622,7 +622,9 @@ async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> 
     shown = view.page.locator(".skill-policy:visible")
     time = view.page.get_by_label("Datetime: response language", exact=True)
     echo = view.page.get_by_label("Echo back: response language", exact=True)
-    await expect(skill.locator("option")).to_have_text(["Datetime", "Translation"])
+    await expect(skill.locator("option")).to_have_text(
+        ["Datetime", "Date calculation", "Time difference", "Translation"]
+    )
     await expect(shown).to_contain_text("Tells the current local time")
     await expect(reset).to_be_disabled()
     await time.select_option("fixed")
@@ -630,7 +632,7 @@ async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> 
     # It appears by itself, and the draft stays.
     view.runtime.skills.register(Echo())
     await expect(skill.locator("option")).to_have_text(
-        ["Datetime (unsaved)", "Translation", "Echo back"]
+        ["Datetime (unsaved)", "Date calculation", "Time difference", "Translation", "Echo back"]
     )
     await expect(time).to_have_value("fixed")
     await skill.select_option("echo_back")

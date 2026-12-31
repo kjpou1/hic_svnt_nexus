@@ -72,6 +72,7 @@ from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy, Diagnost
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
 from hic_svnt_nexus.observability.secrets import SecretFilter
+from hic_svnt_nexus.skills.datetime.calculation import DateCalculationSkill, TimeDifferenceSkill
 from hic_svnt_nexus.skills.datetime.clock import LocalClock
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
@@ -135,7 +136,14 @@ class NexusRuntime:
         self._voices_changed = asyncio.Event()
         assistant = settings.assistant
         # Shared by both engines, and shown on the Settings page.
-        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone), TranslationSkill()])
+        self.skills = SkillRegistry(
+            [
+                DateTimeSkill(assistant.timezone),
+                DateCalculationSkill(assistant.timezone),
+                TimeDifferenceSkill(assistant.timezone),
+                TranslationSkill(),
+            ]
+        )
         check_skills(settings, self.skills)
         profile = _check_inference(settings) if settings.inference.enabled else None
         _check_routing(settings)
@@ -609,6 +617,9 @@ def _tool_policy(
         max_history_characters=min(usual.max_history_characters, 2000),
         fact=TODAY.format(date=f"{clock.read():%A, %d %B %Y}") if needs_date else "",
         fact_wording=TODAY if needs_date else "",
+        # The defaults of the model make it change what a tool has answered (EXP-023).
+        temperature=0.2,
+        presence_penalty=0,
     )
 
 

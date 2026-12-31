@@ -64,6 +64,9 @@ class GenerationPolicy:
     # A fact for this run, such as the date, and its fixed wording before anything is filled in.
     fact: str = ""
     fact_wording: str = ""
+    # ``None`` leaves the choice to the service.
+    temperature: float | None = None
+    presence_penalty: float | None = None
 
     @property
     def identity(self) -> PromptIdentity:
@@ -86,7 +89,12 @@ def build_request(context: RunContext, policy: GenerationPolicy) -> InferenceReq
     for turn in select_history(context.history, policy.max_history_characters):
         messages += Message("user", turn.user), Message("assistant", turn.assistant)
     messages.append(Message("user", context.text))
-    return InferenceRequest(tuple(messages), GenerationOptions(policy.max_output_tokens))
+    options = GenerationOptions(
+        policy.max_output_tokens,
+        temperature=policy.temperature,
+        presence_penalty=policy.presence_penalty,
+    )
+    return InferenceRequest(tuple(messages), options)
 
 
 def select_history(history: Sequence[Turn], max_characters: int) -> list[Turn]:

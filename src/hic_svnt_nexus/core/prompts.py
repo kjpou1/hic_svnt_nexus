@@ -21,7 +21,10 @@ ABILITIES = load_prompt("conversation/abilities")
 CHAT = f"{load_prompt('conversation/system')} {ABILITIES}"
 # Instead of ABILITIES, for runs that have tools: see ``describe_abilities``.
 _TOOLS = load_prompt("conversation/tools")
+# Lines of the list in _TOOLS. A short list with the names of the tools works much better than
+# rules in sentences (EXP-023).
 _WEB_SEARCH = load_prompt("conversation/web-search")
+_OTHER_TOOL = load_prompt("conversation/other-tool")
 # Otherwise, a model searches for the news of the year in which it was trained.
 TODAY = load_prompt("conversation/today")
 # An answer is heard and not read, and each character takes time to be spoken.
@@ -35,6 +38,9 @@ ROUTING = RoutingPolicy(
     # In this order. The descriptions name no examples: each could be something that a later
     # skill does (EXP-021).
     no_skill={
+        # Also answered by the conversation. Without a label of its own, "when is Christmas" was
+        # taken for a question about today or yesterday (EXP-023).
+        "when_question": NoSkill("no_match", load_prompt("routing/labels/when_question")),
         "general_question": NoSkill("no_match", load_prompt("routing/labels/general_question")),
         "unsupported_action": NoSkill(
             "unsupported", load_prompt("routing/labels/unsupported_action")
@@ -63,10 +69,12 @@ def describe_abilities(tools: Iterable[ToolDefinition]) -> str:
     offered = tuple(tools)
     if not offered:
         return ABILITIES
-    parts = [_TOOLS]
-    if can_search_web(offered):
-        parts.append(_WEB_SEARCH)
-    return "\n\n".join(parts)
+    lines = [
+        (_WEB_SEARCH if can_search_web([tool]) else _OTHER_TOOL).format(tool=tool.name)
+        for tool in offered
+    ]
+    checklist = "\n".join(f"{number}. {line}" for number, line in enumerate(lines, 1))
+    return _TOOLS.format(checklist=checklist)
 
 
 def adapt_to_tools(prompt: str, tools: Iterable[ToolDefinition]) -> str:

@@ -65,9 +65,7 @@ class LLMRouter:
             for name, arguments in self._skills.items()
         )
         self._copies_text = any(
-            argument.choices is None
-            for arguments in self._skills.values()
-            for argument in arguments
+            argument.is_copied for arguments in self._skills.values() for argument in arguments
         )
 
     async def route(self, context: RunContext) -> RouteDecision:
@@ -153,6 +151,14 @@ class LLMRouter:
             if value is None:
                 if argument.required:
                     raise _Unusable("missing_argument", "uncertain")
+                continue
+            if argument.between is not None:
+                # JSON has no other type for true, but Python counts it as a number.
+                if type(value) is not int:
+                    raise _Unusable("wrong_type")
+                if not argument.between[0] <= value <= argument.between[1]:
+                    raise _Unusable("unknown_value", "uncertain")
+                arguments[argument.name] = value
                 continue
             if not isinstance(value, str):
                 raise _Unusable("wrong_type")

@@ -25,10 +25,12 @@ language: In which language is the request itself written? Not a language that i
 One of: en (English), it (Italian), es (Spanish).
 
 Labels:
-- datetime: Tells the current local time, today's date or today's day of the week. Not for other \
-places, other days, opening hours or calculations with dates.
-  - query: What is asked for? One of: time (The current time of day), date (Today's date), \
-weekday (Today's day of the week).
+- datetime: Tells the current local time, today's date, the current month or year, or today's day \
+of the week. Not for other places, other days, opening hours or calculations with dates.
+  - query: What is asked for? One of: time (The current time of day), date (Today's date, also if \
+only the current month or year is asked for), weekday (Today's day of the week).
+- when_question: When something happened, happens or will happen, or how long \
+ago that was: a birth, a death, an event in history, a holiday, a match, a release
 - general_question: Anything else that a conversation can answer in words
 - unsupported_action: Something that must happen outside this conversation and that no other \
 label can do
@@ -61,22 +63,24 @@ def test_prompt_and_schema_word_for_word() -> None:
     schema = {
         "anyOf": [
             branch("datetime", {"query": {"enum": ["time", "date", "weekday", None]}}),
-            *(
-                branch(label, {})
-                for label in ("general_question", "unsupported_action", "ambiguous", "uncertain")
-            ),
+            *(branch(label, {}) for label in ROUTING.no_skill),
         ]
     }
     # As text, because the order counts too.
     assert json.dumps(prompt.schema) == json.dumps(schema)
-    assert (prompt.identity.name, prompt.identity.fingerprint) == ("routing", "8d4bf69903a5")
+    assert (prompt.identity.name, prompt.identity.fingerprint) == ("routing", "0f58566f6038")
 
 
 def test_prompt_of_the_registered_skills_is_the_one_of_the_experiment() -> None:
-    """The policy "plain" of EXP-021, part 3. Another prompt has to be measured again."""
+    """The policy "plain" of EXP-021, with the skills of EXP-023. Measure another one again."""
     skills = [s for s in NexusRuntime(Settings()).skills if isinstance(s, DescribedSkill)]
-    assert [skill.name for skill in skills] == ["datetime", "translation"]
-    assert RoutingPrompt.build(skills, ROUTING).identity.fingerprint == "eb26efe1d83f"
+    assert [skill.name for skill in skills] == [
+        "datetime",
+        "date_calculation",
+        "time_difference",
+        "translation",
+    ]
+    assert RoutingPrompt.build(skills, ROUTING).identity.fingerprint == "984a90b2e9a7"
 
 
 def test_fingerprint_covers_prompt_and_schema() -> None:

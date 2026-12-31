@@ -659,6 +659,7 @@ class DiagnosticStore:
                                 "description": argument.description,
                                 "choices": argument.choices and dict(argument.choices),
                                 "required": argument.required,
+                                "between": argument.between,
                             }
                             for argument in skill.arguments
                         ],

@@ -169,7 +169,11 @@ def test_skill_without_declared_arguments_is_not_described() -> None:
 
 @pytest.mark.parametrize(
     "arguments",
-    [(Argument("a", ""), Argument("a", "")), (Argument("a", "", {}),)],
+    [
+        (Argument("a", ""), Argument("a", "")),
+        (Argument("a", "", {}),),
+        (Argument("a", "", {"b": ""}, between=(0, 1)),),
+    ],
 )
 def test_wrong_descriptions_are_refused_at_the_start(arguments: tuple[Argument, ...]) -> None:
     skill = Translation()
@@ -287,6 +291,40 @@ async def test_long_texts_have_room_only_if_a_skill_copies_them() -> None:
         await router(provider, skills).route(context("x" * 1000))
         limits.append(provider.requests[0].options.max_output_tokens)
     assert limits == [200, 1200]
+
+
+class Shift(Translation):
+    name = "shift"
+    arguments = (Argument("amount", "How many?", between=(-10, 10)),)
+
+
+async def test_a_number_may_be_derived_from_words() -> None:
+    provider = model(answer("shift", amount=-1))
+    decision = await router(provider, (Shift(),)).route(context("x" * 1000))
+    assert decision.result == SkillCall("shift", {"amount": -1}, "en")
+    [request] = provider.requests
+    schema = cast(dict[str, Any], request.answer_schema)
+    fields = schema["anyOf"][0]["properties"]["arguments"]["properties"]
+    assert fields == {"amount": {"type": ["integer", "null"]}}
+    # Nothing is copied, so there is no room for it.
+    assert request.options.max_output_tokens == 200
+
+
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        (None, ("uncertain", "missing_argument")),
+        (11, ("uncertain", "unknown_value")),
+        ("3", ("failed", "wrong_type")),
+        (1.5, ("failed", "wrong_type")),
+        (True, ("failed", "wrong_type")),
+    ],
+)
+async def test_an_unusable_number_reaches_no_skill(
+    amount: object, expected: tuple[str, str]
+) -> None:
+    decision = await router(model(answer("shift", amount=amount)), (Shift(),)).route(context())
+    assert (decision.result, decision.reason) == expected
 
 
 # Failures, time and cancellation

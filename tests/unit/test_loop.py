@@ -194,7 +194,7 @@ async def test_after_a_result_nothing_more_can_be_sent_outside() -> None:
     await nexus.ask()
     assert nexus.provider.requests[0].tools
     assert nexus.provider.requests[1].tools == ()
-    assert nexus.told()[0].endswith("answer the message of the user now, in its language.")
+    assert nexus.told()[0].endswith('end with the line "Source:" and those that you used.')
 
 
 async def test_a_result_cannot_end_its_own_mark_and_stays_unchanged() -> None:
