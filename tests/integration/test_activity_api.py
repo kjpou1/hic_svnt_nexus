@@ -55,6 +55,10 @@ async def test_requests_appear_without_their_content(tmp_path: Path) -> None:
     assert (refused["kind"], refused["reason"]) == ("refused_request", "conversation_not_found")
     assert skill["measured_by_nexus"]["skill"]["name"] == "datetime"
     assert skill["model_call"] is None
+    route = skill["measured_by_nexus"]["route"]
+    [attempt] = route["attempts"]
+    assert route["outcome"] == attempt["outcome"] == "selected"
+    assert (attempt["router"], attempt["then"]) == ("phrases", "stopped_selected")
     assert answer["summary"]["completion_rate"] == 0.5
     for private in ("What time", "secret", "private-words", "private-directory", conversation):
         assert private not in response.text

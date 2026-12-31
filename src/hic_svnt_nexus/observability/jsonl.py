@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, get_args
 
-from hic_svnt_nexus.harness.context import Outcome
+from hic_svnt_nexus.harness.context import LanguageSource, Outcome
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import (
     CompletionReason,
@@ -23,15 +23,20 @@ from hic_svnt_nexus.harness.inference import (
     InferenceTimings,
     TokenUsage,
 )
+from hic_svnt_nexus.harness.policies import LanguageMode
 from hic_svnt_nexus.harness.records import (
+    CallPurpose,
     ModelCallRecord,
+    PolicySource,
     RefusalReason,
     RefusedRequest,
     RequestRecord,
+    ResponseLanguageSource,
     RunOutcome,
     RunRecord,
     StepRecord,
 )
+from hic_svnt_nexus.harness.router import ChainStep, RouteOutcome, RouteReason
 from hic_svnt_nexus.observability.background import (
     QUEUE_SIZE,
     STOP_TIMEOUT,
@@ -50,6 +55,9 @@ _MODEL_OUTCOMES = (
     "defect",
 )
 _GENERATED_ID = re.compile(r"[0-9a-f]{32}")
+_PROMPT_NAME = re.compile(r"[a-z][a-z0-9_.]{0,63}")
+_FINGERPRINT = re.compile(r"[0-9a-f]{12}")
+_LANGUAGE = re.compile(r"[a-z]{2,3}")
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Larger integers are no counts, and not every reader of JSON can represent them.
 MAX_NUMBER = 2**53
@@ -58,7 +66,8 @@ MAX_NUMBER = 2**53
 def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dict[str, object]:
     """Describe ``record`` with known words, numbers and generated identifiers only.
 
-    ``names`` are the configured names of providers, models and skills.
+    ``names`` are those of the configured providers and models, and of routers, skills and
+    their arguments.
     """
     common: dict[str, object] = {"schema_version": SCHEMA_VERSION, "recorded_at": now.isoformat()}
     if isinstance(record, RefusedRequest):
@@ -77,8 +86,30 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
         "outcome": _known(record.outcome, get_args(RunOutcome)),
         "failure": _known(record.failure, get_args(FailureCode)),
         "response": _known(record.response, get_args(Outcome)),
+        "language": _language(record),
         "measured_by_nexus": _run_measurements(record, names),
         "model_call": record.model_call and _model_call(record.model_call, names),
+    }
+
+
+def _language(run: RunRecord) -> dict[str, object]:
+    """How the language of the answer was decided. Without a skill, nothing decides it."""
+
+    def code(value: str | None) -> str | None:
+        return None if value is None else _matching(value, _LANGUAGE)
+
+    # The client is not overruled about the message, so the router is named only without it.
+    known = run.request_language is not None
+    routed = "router" if run.routed_language is not None else None
+    return {
+        "request": code(run.request_language if known else run.routed_language),
+        "request_source": _known(
+            run.request_language_source if known else routed, (*get_args(LanguageSource), "router")
+        ),
+        "policy": _known(run.language_policy, get_args(LanguageMode)),
+        "policy_source": _known(run.language_policy_source, get_args(PolicySource)),
+        "response": code(run.response_language),
+        "response_source": _known(run.response_language_source, get_args(ResponseLanguageSource)),
     }
 
 
@@ -87,8 +118,36 @@ def _run_measurements(run: RunRecord, names: Collection[str]) -> dict[str, objec
         "seconds": _number(run.seconds),
         "conversation_held_seconds": _number(run.conversation_held_seconds),
         "terminal_event_consumed": run.terminal_event_consumed is True,
-        "route": run.route and _step(run.route),
+        "route": run.route and _step(run.route) | _routing(run, names),
         "skill": run.skill and {"name": _known(run.skill.name, names)} | _step(run.skill),
+    }
+
+
+def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
+    return {
+        "outcome": _known(run.route_outcome, get_args(RouteOutcome)),
+        "attempts": [
+            {
+                "router": _known(attempt.router, names),
+                "outcome": _known(attempt.outcome, get_args(RouteOutcome)),
+                "seconds": _number(attempt.seconds),
+                "then": _known(attempt.then, get_args(ChainStep)),
+                # Of the router. The one of the answer is ``model_call`` of the run.
+                "model_call": attempt.model_call and _model_call(attempt.model_call, names),
+                "offered": [
+                    {
+                        "name": _known(skill.name, names),
+                        "arguments": [_known(name, names) for name in skill.arguments],
+                    }
+                    for skill in attempt.offered
+                ],
+                "reason": _known(attempt.reason, get_args(RouteReason)),
+            }
+            for attempt in run.route_attempts
+        ],
+        "interrupted_model_calls": [
+            _model_call(call, names) for call in run.interrupted_route_calls
+        ],
     }
 
 
@@ -98,9 +157,17 @@ def _step(step: StepRecord) -> dict[str, object]:
 
 def _model_call(call: ModelCallRecord, names: Collection[str]) -> dict[str, object]:
     return {
+        "call_id": call.call_id and _matching(call.call_id, _GENERATED_ID),
+        "purpose": _known(call.purpose, get_args(CallPurpose)),
         "outcome": _known(call.outcome, _MODEL_OUTCOMES),
         "provider": _known(call.provider, names),
         "model": _known(call.model, names),
+        "prompt": call.prompt
+        and {
+            "name": _matching(call.prompt.name, _PROMPT_NAME),
+            "fingerprint": _matching(call.prompt.fingerprint, _FINGERPRINT),
+        },
+        "answer_schema": call.answer_schema and _matching(call.answer_schema, _FINGERPRINT),
         "measured_by_nexus": {
             "offset_seconds": _number(call.offset_seconds),
             "seconds": _number(call.seconds),

@@ -61,7 +61,7 @@ Determined from the code, and not assumed:
 | **Reconnecting a device** | `devices[].*` | A session keeps its settings for life and owns the only connection. The old one must have ended completely before the new one begins. Adding or removing a device also concerns the registry and the voice workers | Restart |
 | **Restart** | `backend.*`, `app_name`, `voice.enabled`, whether `vad`, `stt` and `tts` exist, `inference.enabled`, `observability.*`, `assistant.max_conversations`, `max_turns` | They decide what is created at the start: the server and its `Host` check, the pipeline, the HTTP client, the writers, and the store that holds the conversations | Restart |
 
-**Added on 2026-12-28:** `voice.diagnostics.*` can be reloaded too. The runtime owns the store all the time, and a reload replaces only its immutable policy. See [Persistent Voice Diagnostics](voice-diagnostics.md#6-settings).
+**Added on 2026-12-28:** `voice.diagnostics.*` can be reloaded too. The runtime owns the store all the time, and a reload replaces only its immutable policy. See [Persistent Voice Diagnostics](voice-diagnostics.md#6-settings). **Added on 2026-12-31:** so can `observability.inference_diagnostics.enabled`, which uses the same store. The group is now called *Diagnostics*.
 
 **Added on 2026-12-30:** the voices of speech synthesis and their volumes can be reloaded too, because a restart for every voice that one tries is a nuisance. **The adapter is not replaced:** it keeps its connection and its count of requests, and only gets other voices. A reply takes its voice when its synthesis begins, and keeps it. All recordings are read before anything is replaced, so one that cannot be used leaves the active voices as they are. This does not change the revision, which says how voice listens; the record of each turn names the voice that was used. The address, the time limit and the seed still need a restart. The [policies of the skills](milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers), `skills.*`, are replaced together with the voices, in the same step. Kenneth confirmed on 2026-12-30 that *Save and Reload* works for the voices and volumes.
 
@@ -137,6 +137,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 | **Voice** | `voice.enabled` (read), confidence, `listening`, `vad` | **Edit, and reload** |
 | **Speech Services** | `voice.stt`, `voice.tts`: timeouts, loopback addresses, seed | **Edit, then restart** |
 | Inference | `inference` | Read |
+| **Inference: Routing** | Since Milestone 06: `routing.llm`, [whether the model may choose skills](milestone-06-llm-router-design.md#9-the-setting), and its time limit | **Edit, then restart** |
 | Observability | `observability` | Read |
 | Advanced | `backend` | Read |
 

@@ -54,8 +54,7 @@ from hic_svnt_nexus.harness.records import (
     RunObserver,
     RunRecord,
 )
-from hic_svnt_nexus.harness.router import PhraseRouter
-from hic_svnt_nexus.harness.skill import SkillCall
+from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
@@ -187,12 +186,14 @@ async def test_matched_phrase_makes_no_model_call_even_if_the_skill_fails() -> N
 
 async def test_failing_router_makes_no_model_call() -> None:
     class BrokenRouter:
-        async def route(self, context: RunContext) -> SkillCall | None:
+        async def route(self, context: RunContext) -> RouteDecision:
             raise ValueError("defect")
 
     provider = ScriptedProvider(STARTED, TextDelta("no"), STOP)
     chat = Chat(provider)
-    chat.engine = AgentEngine(BrokenRouter(), SkillRegistry(), chat.store, provider=provider)
+    chat.engine = AgentEngine(
+        BrokenRouter(), SkillRegistry(), chat.store, provider=provider, generation=POLICY
+    )
     assert failure(await chat.ask()) == "internal_error"
     assert provider.requests == []
 

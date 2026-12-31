@@ -1,7 +1,7 @@
-// Copies of voice turns for the clipboard. Nothing here asks the backend, writes a file or
-// sends anything: only a click hands data that is already on the page to the clipboard,
-// which keeps it for longer than Nexus does.
+// Copies for the clipboard, and those of voice turns. Nothing here writes a file or sends
+// anything: only a click hands data to the clipboard, which keeps it for longer than Nexus does.
 
+import { ApiError } from "../shared/api.js";
 import { clockTime, dateTime, duration, plural } from "./format.js";
 import { STAGES, describeEvent, describeOutcome, describeReason, listStages, settingName, settingValue } from "./turn.js";
 
@@ -15,6 +15,10 @@ const readable = (name) => name.replaceAll("_", " ");
 /** What is one value, and so fits a column or a line. */
 const measurements = (record) =>
   Object.entries(record).filter(([name]) => !["stages", "settings", "language_probabilities", "type"].includes(name));
+
+/** Says that the texts of a turn are not the original ones. */
+export const describeRemoved = (turn) =>
+  `Secrets removed: ${turn.secrets_removed}. So this is not exactly what was said or answered`;
 
 /** The complete turn as plain text, WITH what was said. */
 export function turnAsText({ turn, events }) {
@@ -39,6 +43,7 @@ export function turnAsText({ turn, events }) {
       ...(record.failure
         ? [`Reason: ${STAGES[record.failed_stage] ?? "Before listening"}: ${describeReason(record)} (${record.failure})`]
         : []),
+      ...(turn.secrets_removed ? [`${describeRemoved(turn)}.`] : []),
       ...(turn.shortened.length ? [`Cut because of its length: ${turn.shortened.join(", ")}`] : []),
     ],
     ["Stages, since the turn began", ...stages],
@@ -119,14 +124,15 @@ function cell(value) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-/** A row for each turn. All have the same columns, also if their settings differ. */
-export function turnsAsCsv(turns) {
-  const rows = turns.map(flatten);
+/** A line for each of `rows`. All have the same columns, also if only some rows have them. */
+export function rowsAsCsv(rows) {
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   return [columns, ...rows.map((row) => columns.map((name) => row[name]))]
     .map((row) => `${row.map(cell).join(",")}\n`)
     .join("");
 }
+
+export const turnsAsCsv = (turns) => rowsAsCsv(turns.map(flatten));
 
 // Buttons
 
@@ -139,9 +145,41 @@ function createIcon(name) {
   return icon;
 }
 
+/** What was to be copied could not be put together. The browser has no part in it. */
+class PreparationError extends Error {}
+
+async function prepare(made) {
+  try {
+    return await made;
+  } catch (error) {
+    throw new PreparationError(error instanceof ApiError ? error.message : "Nexus did not answer.");
+  }
+}
+
+/** Copy the text of `made`, or of its promise, and return its name. */
+async function copy(made) {
+  if (!(made instanceof Promise)) {
+    await navigator.clipboard.writeText(made[0]);
+    return made[1];
+  }
+  const prepared = prepare(made);
+  const blob = prepared.then(([text]) => new Blob([text], { type: "text/plain" }));
+  // Its error is reported below.
+  blob.catch(() => {});
+  try {
+    // At once, with a promise: later, a browser no longer takes it for the result of the click.
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+  } catch (error) {
+    await prepared;
+    throw error;
+  }
+  return (await prepared)[1];
+}
+
 /**
  * Buttons that copy, and one place that says what happened. Each of `formats` has an icon,
- * a name, and `create`, which is called only by a click and returns the text and its name.
+ * a name, and `create`, which is called only by a click and returns the text and its name, or
+ * a promise of them.
  */
 export function createCopyButtons(label, note, formats) {
   const root = document.createElement("div");
@@ -161,14 +199,18 @@ export function createCopyButtons(label, note, formats) {
     button.addEventListener("click", async () => {
       clearTimeout(timer);
       let failed = false;
+      for (const each of buttons) each.disabled = true;
       try {
-        const [text, what] = create();
-        await navigator.clipboard.writeText(text);
-        status.textContent = `Copied ${what}`;
-      } catch {
+        const made = create();
+        if (made instanceof Promise) status.textContent = "Reading…";
+        status.textContent = `Copied ${await copy(made)}`;
+      } catch (error) {
         failed = true;
-        status.textContent = "Not copied: the browser did not allow it.";
+        const reason = error instanceof PreparationError ? error.message : "the browser did not allow it.";
+        status.textContent = `Not copied: ${reason}`;
       }
+      for (const each of buttons) each.disabled = false;
+      button.focus({ preventScroll: true });
       status.classList.toggle("error", failed);
       timer = setTimeout(() => (status.textContent = ""), failed ? FEEDBACK_MS * 3 : FEEDBACK_MS);
     });

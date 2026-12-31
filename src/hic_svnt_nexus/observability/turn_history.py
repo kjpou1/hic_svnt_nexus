@@ -56,6 +56,9 @@ class StoredTurn:
     texts: Mapping[str, str] = field(repr=False)
     # Names of texts that were cut.
     shortened: tuple[str, ...] = ()
+    # If any, the texts are not exactly what was said. None for turns that were stored before
+    # Nexus looked for secrets in them.
+    secrets_removed: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,10 +176,10 @@ def search(
     groups: dict[str, _Group] = {}
     for number, line in enumerate(lines):
         try:
-            stored = _parse(line, "turn", oldest)
+            stored = parse_line(line, "turn", oldest)
             if stored is None:
                 continue
-            turn = _read_turn(stored)
+            turn = read_turn(stored)
         except (ValueError, TypeError, KeyError):
             skipped += 1
             continue
@@ -224,8 +227,8 @@ def find_turn(lines: Iterable[bytes], turn_id: str, oldest: datetime) -> StoredT
         if expected not in line:
             continue
         try:
-            stored = _parse(line, "turn", oldest)
-            turn = _read_turn(stored) if stored else None
+            stored = parse_line(line, "turn", oldest)
+            turn = read_turn(stored) if stored else None
         except (ValueError, TypeError, KeyError):
             continue
         if turn is not None and turn.record.turn_id == turn_id:
@@ -240,7 +243,7 @@ def find_events(
     moments: list[DeviceMoment] = []
     for line in lines:
         try:
-            stored = _parse(line, "device_event", since)
+            stored = parse_line(line, "device_event", since)
             if stored is None or stored["device_id"] != device:
                 continue
             at = datetime.fromisoformat(stored["recorded_at"])
@@ -259,7 +262,7 @@ def _has_outcome(record: VoiceTurnRecord, outcome: str | None) -> bool:
     return outcome in (None, record.outcome)
 
 
-def _parse(line: bytes, kind: str, oldest: datetime) -> dict[str, Any] | None:
+def parse_line(line: bytes, kind: str, oldest: datetime) -> dict[str, Any] | None:
     """Return the record in ``line`` unless it is of another kind or too old."""
     stored = json.loads(line, parse_constant=_refuse_constant)
     if stored["schema_version"] != SCHEMA_VERSION:
@@ -273,7 +276,7 @@ def _refuse_constant(name: str) -> None:
     raise ValueError(f"{name} is no number of JSON")
 
 
-def _read_turn(stored: dict[str, Any]) -> StoredTurn:
+def read_turn(stored: dict[str, Any]) -> StoredTurn:
     described = dict(stored["turn"])
     described.pop("type", None)
     # In the file, all stages are named. In a record, only those that began.
@@ -295,4 +298,5 @@ def _read_turn(stored: dict[str, Any]) -> StoredTurn:
         datetime.fromisoformat(stored["recorded_at"]),
         texts,
         tuple(map(str, stored["shortened"])),
+        stored.get("secrets_removed"),
     )

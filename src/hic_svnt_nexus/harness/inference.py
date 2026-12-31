@@ -1,8 +1,8 @@
 """Contract for model inference, independent of services and transports."""
 
 import math
-from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator, Mapping
+from dataclasses import dataclass, field
 from typing import Literal, Protocol, get_args
 
 MessageRole = Literal["system", "user", "assistant"]
@@ -49,6 +49,8 @@ class GenerationOptions:
     max_output_tokens: int
     temperature: float | None = None
     seed: int | None = None
+    # Makes words that have occurred less likely. Some models have a high value of their own.
+    presence_penalty: float | None = None
 
     def __post_init__(self) -> None:
         # A service may read other values, such as -1, as "no limit".
@@ -58,6 +60,8 @@ class GenerationOptions:
             raise ValueError("temperature must be a finite number and not negative")
         if self.seed is not None and not _is_integer(self.seed):
             raise ValueError("seed must be an integer")
+        if self.presence_penalty is not None and not _is_measurement(self.presence_penalty):
+            raise ValueError("presence_penalty must be a finite number and not negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +70,10 @@ class InferenceRequest:
 
     messages: tuple[Message, ...]
     options: GenerationOptions
+    # A JSON schema that the answer has to follow. It guides the model and proves nothing:
+    # an answer may end too early, so check it. A provider that cannot do this must refuse
+    # with ``invalid_request``.
+    answer_schema: Mapping[str, object] | None = None
 
     def __post_init__(self) -> None:
         if not self.messages or self.messages[-1].role != "user":
@@ -125,6 +133,9 @@ class InferenceStarted:
 
     provider: str
     model: str
+    # The body that is about to be sent, exactly as it is, and nothing else: no address and no
+    # headers. It holds text of the conversation. None if the provider has no such body.
+    submitted: bytes | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

@@ -26,7 +26,9 @@ from tomlkit.exceptions import TOMLKitError
 
 from hic_svnt_nexus.core.config import (
     ConfigurationError,
+    InferenceDiagnosticsConfig,
     ListeningConfig,
+    LlmRoutingConfig,
     ReferenceVoiceConfig,
     Settings,
     SettingsSource,
@@ -48,6 +50,7 @@ from hic_svnt_nexus.core.runtime import (
     create_diagnostics_policy,
 )
 from hic_svnt_nexus.core.speech import VOICES, VoiceActivationError, create_tuning, find_voices
+from hic_svnt_nexus.harness.skill import LanguageDecidingSkill
 from hic_svnt_nexus.voice.speech import Speech, SpeechError, TextToSpeech, collect_speech
 from hic_svnt_nexus.voice.texts import PREVIEWS
 from hic_svnt_nexus.voice.tuning import VoiceTuning
@@ -81,9 +84,11 @@ _GROUPS: dict[str, Group] = {
     "voice": "voice",
     "skills": "skills",
     "voice.diagnostics": "diagnostics",
+    "observability.inference_diagnostics": "diagnostics",
     "voice.stt": "speech",
     "voice.tts": "speech",
     "inference": "inference",
+    "routing": "inference",
     "observability": "observability",
     "backend": "advanced",
 }
@@ -102,6 +107,7 @@ RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.diagnostics.enabled": (VoiceDiagnosticsConfig, "enabled"),
     "voice.diagnostics.retention_hours": (VoiceDiagnosticsConfig, "retention_hours"),
     "voice.diagnostics.max_megabytes": (VoiceDiagnosticsConfig, "max_megabytes"),
+    "observability.inference_diagnostics.enabled": (InferenceDiagnosticsConfig, "enabled"),
 }
 EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.stt.base_url": (SpeechToTextConfig, "base_url"),
@@ -109,6 +115,8 @@ EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.tts.base_url": (TextToSpeechConfig, "base_url"),
     "voice.tts.timeout": (TextToSpeechConfig, "timeout"),
     "voice.tts.seed": (TextToSpeechConfig, "seed"),
+    "routing.llm.enabled": (LlmRoutingConfig, "enabled"),
+    "routing.llm.timeout": (LlmRoutingConfig, "timeout"),
 }
 # These are left out while they are not configured, so all others below them are too.
 _OPTIONAL_SECTIONS = {"voice.vad", "voice.stt", "voice.tts"}
@@ -361,15 +369,25 @@ class SettingsAdministration:
             tuning.describe(),
             ", ".join(f"{name} (was {previous.values[name]})" for name in changed),
         )
-        if merged.voice.diagnostics != active.voice.diagnostics:
-            # Permitting that speech is stored is worth a line of its own.
+        # Permitting that content is stored is worth a line of its own.
+        voice_changed = merged.voice.diagnostics != active.voice.diagnostics
+        if voice_changed:
             _LOGGER.info(
                 "Voice diagnostics are %s: %s",
                 "on, and store what is said" if diagnostics.enabled else "off",
                 merged.voice.diagnostics,
             )
-            if not await self._runtime.diagnostics.settle():
-                _LOGGER.warning("The disk does not answer, and may still finish one record")
+        inference_changed = (
+            merged.observability.inference_diagnostics != active.observability.inference_diagnostics
+        )
+        if inference_changed:
+            _LOGGER.info(
+                "Inference diagnostics are %s",
+                "on, and store what models are sent and answer" if diagnostics.inference else "off",
+            )
+        changed_any = voice_changed or inference_changed
+        if changed_any and not await self._runtime.diagnostics.settle():
+            _LOGGER.warning("The disk does not answer, and may still finish one record")
         return ChangeResult(saved=False, activated=True)
 
     def _load(self, copy: Path | None = None) -> Settings:
@@ -422,6 +440,11 @@ class SettingsAdministration:
         self, active: Settings, pending: Settings | None, saved: Settings | None
     ) -> Iterator[Setting]:
         skills = [skill.name for skill in self._runtime.skills]
+        automatic_only = {
+            f"skills.{skill.name}.language_mode"
+            for skill in self._runtime.skills
+            if isinstance(skill, LanguageDecidingSkill)
+        }
         now = _flatten(active, skills)
         # An unknown file differs in nothing that could be named.
         later = now if pending is None else _flatten(pending, skills)
@@ -459,6 +482,9 @@ class SettingsAdministration:
                 # A language may get or lose its voice, but synthesis must exist.
                 reloads = "voice.tts.base_url" in now and "voice.tts.base_url" in later
             applies = "reload" if reloads else "restart"
+            limits = _limits(*model) if model else None
+            if limits is not None and path in automatic_only:
+                limits = {**limits, "choices": ["automatic"]}
             yield Setting(
                 name,
                 _group(path),
@@ -471,7 +497,7 @@ class SettingsAdministration:
                 default=_default(*model) if model else None,
                 required=name == _REFERENCE_VOICE
                 or (model is not None and model[0].model_fields[model[1]].is_required()),
-                limits=_limits(*model) if model else None,
+                limits=limits,
             )
 
     def _show(self, name: str, values: Mapping[str, Json]) -> Json:
@@ -668,7 +694,12 @@ def _with_reloadable(active: Settings, pending: Settings) -> Settings:
         voices = {name: getattr(pending.voice.tts, name) for name in names}
         update["tts"] = active.voice.tts.model_copy(update=voices)
     voice = active.voice.model_copy(update=update)
-    return active.model_copy(update={"voice": voice, "skills": pending.skills})
+    observability = active.observability.model_copy(
+        update={"inference_diagnostics": pending.observability.inference_diagnostics}
+    )
+    return active.model_copy(
+        update={"voice": voice, "skills": pending.skills, "observability": observability}
+    )
 
 
 def _find_model(path: str) -> tuple[type[BaseModel], str] | None:

@@ -49,6 +49,15 @@ enabled = false
 # agent_id = "hic-svnt-nexus"        # as registered in LangSmith
 # environment = "local"
 
+# Stores what models are really sent and what they answer, to explain their decisions later:
+# instructions, messages and earlier turns, of chats in the browser AND of what is said to a
+# device, even if [voice.diagnostics] is off. Only on this computer, as readable text in
+# data/voice-diagnostics, for the time and within the size set in [voice.diagnostics] (24
+# hours and 10 MiB without it). Exclude that folder from backups first; see the README.
+# "Clear history" on the Settings page deletes both. Never sent to LangSmith.
+[observability.inference_diagnostics]
+enabled = false
+
 # Speech services on this computer. Each is used if its section is not commented out.
 # With voice.enabled, requests after a wake word are answered aloud. Without it, only
 # experiments use them.
@@ -103,6 +112,7 @@ enabled = false
 # languages = ["it"]            # one for "fixed", at least one for "random"; from voice.languages
 # voice_mode = "random"         # "default", "random", or "fixed" with a fixed language
 # voices = ["it-IT-alice", "it-IT-fabiola"]  # names of recordings; each language needs one
+# [skills.translation] can only choose voices: the request names the language to translate into.
 
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
@@ -113,7 +123,8 @@ active_profile = "ollama"
 # The values shown are the defaults.
 # max_output_tokens = 1024      # counted by the service, not pieces of text
 # max_history_characters = 4000 # earlier turns sent along; 0 sends none
-# system_prompt = "..."         # replaces the built-in instructions
+# system_prompt = "..."         # replaces the built-in instructions of the chat, also the
+#                               # sentence that keeps the model from inventing the time
 
 [inference.profiles.ollama]     # lowercase letters, digits and single "_"
 provider = "ollama"
@@ -144,3 +155,9 @@ api_key_env = "OPENROUTER_API_KEY"  # variable that holds the key; not NEXUS_*
 # Other providers follow the same pattern:
 # OpenAI:    "openai_compatible", https://api.openai.com/v1, OPENAI_API_KEY
 # Anthropic: "anthropic_native", https://api.anthropic.com/v1, ANTHROPIC_API_KEY
+
+# If no phrase matches, the model chooses a skill or none before anything is answered. That
+# is one more request to the model for each such message. Needs inference. Not evaluated yet.
+[routing.llm]
+enabled = false
+timeout = 10.0                  # seconds for one decision; must be below step_timeout

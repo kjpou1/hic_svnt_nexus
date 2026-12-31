@@ -29,6 +29,8 @@ class OllamaServer:
         self.reason = "stop"
         self.url = ""
         self.requests: list[dict[str, Any]] = []
+        # The same, exactly as they arrived.
+        self.bodies: list[bytes] = []
         self.open_connections = 0
         self._handlers: dict[asyncio.Task[None], asyncio.StreamWriter] = {}
 
@@ -41,7 +43,8 @@ class OllamaServer:
             while True:
                 head = (await reader.readuntil(b"\r\n\r\n")).lower()
                 length = int(head.split(b"content-length: ")[1].split(b"\r\n")[0])
-                self.requests.append(json.loads(await reader.readexactly(length)))
+                self.bodies.append(await reader.readexactly(length))
+                self.requests.append(json.loads(self.bodies[-1]))
                 # Notices a client that leaves, also during a pause.
                 async with asyncio.TaskGroup() as group:
                     answer = group.create_task(self._answer(writer))

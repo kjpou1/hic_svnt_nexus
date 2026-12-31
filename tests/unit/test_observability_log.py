@@ -9,6 +9,7 @@ from fixtures.records import CALL, NOW, RUN
 
 from hic_svnt_nexus.harness.context import ClientId
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord
+from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability.log import log_record
 
 Log = Callable[[RequestRecord], list[str]]
@@ -59,6 +60,19 @@ def test_missing_report_is_left_out(lines: Log) -> None:
 def test_run_without_a_model_call(lines: Log) -> None:
     run = replace(RUN, outcome="failed", failure="skill_failed", model_call=None)
     assert lines(run) == ["Run r1: run_failed after 2.500s"]
+
+
+def test_route_with_every_router_that_was_asked(lines: Log) -> None:
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.001, "continued_no_match"),
+        RouteAttempt("small", "uncertain", 0.25, "chain_ended"),
+    )
+    phrases = "phrases=no_match,continued_no_match,0.001s"
+    run = replace(RUN, route_outcome="uncertain", route_attempts=attempts, model_call=None)
+    assert lines(run) == [
+        f"Route of run r1: outcome=uncertain {phrases} small=uncertain,chain_ended,0.250s",
+        "Run r1: run_completed after 2.500s",
+    ]
 
 
 def test_refused_request(lines: Log) -> None:

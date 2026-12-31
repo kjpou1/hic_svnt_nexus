@@ -143,7 +143,8 @@
   --outcome: var(--muted);
 }
 
-[data-outcome="completed"] {
+[data-outcome="completed"],
+[data-outcome="selected"] {
   --outcome: var(--good);
 }
 
@@ -391,6 +392,10 @@
   container-type: inline-size;
 }
 
+.requests > .voice-export {
+  padding: 0 1rem;
+}
+
 .table-scroll {
   flex: 1;
   overflow: auto;
@@ -578,6 +583,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.language-reason {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
 .stages {
   display: grid;
   gap: 0.5rem;
@@ -591,8 +601,120 @@
   gap: 0.2rem 1rem;
 }
 
+.facts + .stages {
+  margin-block: 0.75rem 0;
+}
+
+.stages .note {
+  text-align: end;
+}
+
+.stages .router-call {
+  grid-column: 1 / -1;
+  text-align: start;
+}
+
+.call-details {
+  grid-column: 1 / -1;
+}
+
+.call-details summary {
+  border-radius: 0.25rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.call-details summary:hover {
+  color: var(--text);
+}
+
+.call-details > :not(summary) {
+  margin-top: 0.75rem;
+}
+
+.stages .verification .note {
+  text-align: start;
+}
+
 .stages .value {
+  text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+/* What a model was sent and answered. */
+
+.inspection {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.inspection > button {
+  justify-self: start;
+}
+
+.inspection-content {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.inspection-content:empty {
+  display: none;
+}
+
+.inspection-content :is(section, p) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inspection-content h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.875rem;
+}
+
+.inspection-content pre {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--raised);
+}
+
+.inspection-content details pre {
+  margin-top: 0.5rem;
+}
+
+.inspection-content summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stages .inspection-content .note {
+  text-align: start;
+}
+
+/* These lists are not the rows of the routers around them. */
+.stages .declared li {
+  display: list-item;
+  margin-top: 0.3rem;
+}
+
+.declared,
+.declared ul {
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.declared {
+  margin-bottom: 0.5rem;
 }
 
 .track {
@@ -681,6 +803,11 @@
     max-height: calc(100dvh - 2.5rem);
   }
 
+  /* Prompts need longer lines than measurements. */
+  .detail:not(:modal):has(.inspection-content:not(:empty)) {
+    width: min(44rem, 45vw);
+  }
+
   .table-scroll {
     max-height: 32rem;
   }
@@ -691,6 +818,11 @@
   .console-content {
     flex: 1;
     min-height: 0;
+  }
+
+  /* If there is less, because of many voice turns above, the page scrolls after all. */
+  .workspace {
+    min-height: 28rem;
   }
 
   .workspace-main {

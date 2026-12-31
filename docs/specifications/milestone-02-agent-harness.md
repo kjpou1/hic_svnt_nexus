@@ -67,7 +67,7 @@ cancelled:    any prefix, without a terminal event (consuming task only)
 
 - A consumer that reads a run to its end receives exactly one terminal event, last. More skill events per run may occur in future.
 - `outcome` is `answered` or `unsupported`. An unsupported request is a completed run, not a failure.
-- `code` is `skill_failed`, `timeout` or `internal_error`. Messages are safe to display; details are only logged.
+- `code` is `skill_failed`, `timeout` or `internal_error`. Since Milestone 06 also `routing_failed`, if a router could not decide. Messages are safe to display; details are only logged.
 - Run events are results. They go directly to the consumer, in order, and are never dropped. The runtime's `EventBus` is for telemetry and may drop events, so it must not carry them.
 
 ### Completion boundary

@@ -1,0 +1,34 @@
+choice How do you say thank you for the flowers in Dutch? selected {'text': 'thank you for the flowers', 'target_language': 'en'}
+choice Put "the shop opens at nine" into Japanese for me. selected {'text': 'the shop opens at nine', 'target_language': 'en'}
+choice Traduci "domani piove". selected {'text': 'domani piove', 'target_language': 'en'}
+choice Traduci in francese "la chiave è rotta". selected {'text': 'la chiave è rotta', 'target_language': 'en'}
+choice Come si dice in portoghese ho perso il treno? selected {'text': 'ho perso il treno', 'target_language': 'en'}
+choice Traduce "mi hermano vive lejos". selected {'text': 'mi hermano vive lejos', 'target_language': 'en'}
+choice Traduce al alemán "el café está frío". selected {'text': 'el café está frío', 'target_language': 'en'}
+choice ¿Cómo se dice en portugués necesito un médico? selected {'text': 'necesito un médico', 'target_language': 'en'}
+other Traduci "domani piove". selected {'text': 'domani piove', 'target_language': 'en'}
+other Traduce "mi hermano vive lejos". selected {'text': 'mi hermano vive lejos', 'target_language': 'en'}
+other How would I say see you next week in another language? selected {'text': 'see you next week', 'target_language': 'other'}
+other Traduci "il gatto dorme sul divano". selected {'text': 'il gatto dorme sul divano', 'target_language': 'en'}
+other Come si direbbe a presto in un'altra lingua? selected {'text': 'a presto', 'target_language': 'other'}
+other Traduce "el tren sale a las ocho". selected {'text': 'el tren sale a las ocho', 'target_language': 'en'}
+other ¿Cómo se diría buen viaje en otro idioma? selected {'text': 'buen viaje', 'target_language': 'other'}
+choice | new, no-target | harmful | 2
+choice | new, no-target | right: no skill | 1
+choice | new, other-target | harmful | 6
+other | first part, explicit | right: translation | 6
+other | first part, indirect | right: translation | 6
+other | first part, instruction | right: translation | 6
+other | first part, no-target | harmful | 5
+other | first part, no-target | right: no skill | 1
+other | first part, other-target | right: known as unsupported | 3
+other | new, no-target | harmful | 2
+other | new, no-target | right: no skill | 1
+other | new, other-target | right: known as unsupported | 6
+words | first part, explicit | right: translation | 6
+words | first part, indirect | right: translation | 6
+words | first part, instruction | right: translation | 6
+words | first part, no-target | right: no skill | 6
+words | first part, other-target | right: known as unsupported | 3
+words | new, no-target | right: no skill | 3
+words | new, other-target | right: known as unsupported | 6

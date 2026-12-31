@@ -15,6 +15,7 @@ from hic_svnt_nexus.core import administration as module
 from hic_svnt_nexus.core.administration import (
     EDITABLE,
     RELOADABLE,
+    Json,
     Setting,
     SettingsAdministration,
     SettingsConflictError,
@@ -63,6 +64,17 @@ provider = "cloud"
 adapter = "openai_compatible"
 base_url = "https://example.com/v1"
 api_key_env = "CLOUD_KEY"
+"""
+
+INFERENCE = """\
+[inference]
+enabled = true
+active_profile = "home"
+[inference.profiles.home]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://127.0.0.1:11434"
+model = "small"
 """
 
 
@@ -134,9 +146,11 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
         ),
     }
     policies = {
-        f"skills.datetime.{name}" for name in ("language_mode", "languages", "voice_mode", "voices")
+        f"skills.{skill}.{name}"
+        for skill in ("datetime", "translation")
+        for name in ("language_mode", "languages", "voice_mode", "voices")
     }
-    assert [skill.name for skill in state.skills] == ["datetime"]
+    assert [skill.name for skill in state.skills] == ["datetime", "translation"]
     reloadable = {s.path for s in state.settings if s.applies == "reload"}
     assert reloadable == {*RELOADABLE, *voices, *policies}
     assert {s.path for s in state.settings if s.editable} == {*EDITABLE, *voices, *policies}
@@ -340,6 +354,26 @@ async def test_diagnostics_are_activated_without_a_new_revision(
     assert runtime.tuning.revision == 2
 
 
+async def test_inference_diagnostics_have_a_switch_of_their_own(
+    files: Files, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    administration = files.start()
+    diagnostics = administration._runtime.diagnostics
+    name = "observability.inference_diagnostics.enabled"
+    [setting] = [s for s in (await administration.state()).settings if s.path == name]
+    assert (setting.group, setting.applies, setting.editable) == ("diagnostics", "reload", True)
+    assert (setting.active, setting.default) == (False, False)
+    assert diagnostics.begin_run() is None
+    await administration.change(await identity(administration), {name: True}, True)
+    assert diagnostics.begin_run() is not None
+    assert not diagnostics.status().enabled  # Voice turns stay as they were.
+    assert "store what models are sent and answer" in caplog.text
+    await administration.change(await identity(administration), {name: False}, True)
+    assert diagnostics.begin_run() is None
+    assert administration._runtime.tuning.revision == 1
+
+
 # Saving
 
 
@@ -401,6 +435,35 @@ async def test_new_sections_and_removed_settings(files: Files) -> None:
     assert (saved["listening"], saved["stt"]["timeout"]) == ({"end_silence": 0.6}, 5)
     await administration.change(await identity(administration), {END: None}, False)
     assert find(await administration.state(), END).saved == 0.8
+
+
+async def test_routing_by_a_model_waits_for_a_restart(files: Files) -> None:
+    # Without a section in the file.
+    files.replace("[inference.profiles.cloud]", INFERENCE + "[inference.profiles.cloud]")
+    administration = files.start()
+    changes: dict[str, Json] = {"routing.llm.enabled": True, "routing.llm.timeout": 8}
+    result = await administration.change(await identity(administration), changes, True)
+    assert result.saved
+    saved = tomllib.loads(files.config.read_text())["routing"]
+    assert saved == {"llm": {"enabled": True, "timeout": 8}}
+    enabled = find(await administration.state(), "routing.llm.enabled")
+    assert (enabled.group, enabled.applies) == ("inference", "restart")
+    assert (enabled.saved, enabled.active, enabled.differs) == (True, False, True)
+
+
+async def test_routing_by_a_model_needs_inference_and_time(files: Files) -> None:
+    administration = files.start()
+    before = files.config.read_text()
+    with pytest.raises(SettingsRefusedError, match="inference"):
+        changes: dict[str, Json] = {"routing.llm.enabled": True}
+        await administration.change(await identity(administration), changes, False)
+    assert files.config.read_text() == before
+    files.replace("[inference.profiles.cloud]", INFERENCE + "[inference.profiles.cloud]")
+    before = files.config.read_text()
+    with pytest.raises(SettingsRefusedError, match="step_timeout"):
+        changes = {"routing.llm.enabled": True, "routing.llm.timeout": 60}
+        await administration.change(await identity(administration), changes, False)
+    assert files.config.read_text() == before
 
 
 async def test_a_voice_is_chosen_by_name(files: Files) -> None:

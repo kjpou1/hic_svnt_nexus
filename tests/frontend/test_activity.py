@@ -1,5 +1,7 @@
 """The activity page, with records from a temporary file."""
 
+import csv
+import io
 import json
 import re
 from collections.abc import AsyncGenerator, Callable, Sequence
@@ -11,6 +13,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from conftest import FRONTEND
+from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.records import CALL, RUN
 from fixtures.server import serving
 from playwright.async_api import Browser, Locator, Page, Route, expect
@@ -18,18 +21,25 @@ from playwright.async_api import Browser, Locator, Page, Route, expect
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import (
     BackendConfig,
+    InferenceConfig,
+    InferenceDiagnosticsConfig,
     JsonlConfig,
+    LlmRoutingConfig,
     ObservabilityConfig,
+    RoutingConfig,
     Settings,
 )
-from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId, RunRequest
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
+from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability.jsonl import to_json
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-NAMES = {"local", "small", "large", "datetime"}
+NAMES = {"local", "small", "large", "datetime", "phrases", "query"}
 REPORT = InferenceFinished("stop", TokenUsage(1200, 40, 900), InferenceTimings(2.2, 0.25, 0.1, 1.6))
 
 
@@ -70,6 +80,7 @@ def examples() -> list[RequestRecord]:
 class ActivityPage:
     page: Page
     file: Path
+    runtime: NexusRuntime
 
     def store(self, *records: RequestRecord) -> None:
         with self.file.open("a", encoding="utf-8") as file:
@@ -114,13 +125,22 @@ async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Open
     errors: list[str] = []
 
     async def open_page(
-        records: Sequence[RequestRecord] = (), *, enabled: bool = True, width: int = 1600
+        records: Sequence[RequestRecord] = (),
+        *,
+        enabled: bool = True,
+        width: int = 1600,
+        ollama: OllamaServer | None = None,
     ) -> ActivityPage:
         file = tmp_path / "requests.jsonl"
         app = create_app(
             Settings(
                 backend=BackendConfig(frontend_dir=FRONTEND),
-                observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=enabled, path=file)),
+                inference=ollama.settings() if ollama else InferenceConfig(),
+                routing=RoutingConfig(llm=LlmRoutingConfig(enabled=ollama is not None)),
+                observability=ObservabilityConfig(
+                    jsonl=JsonlConfig(enabled=enabled, path=file),
+                    inference_diagnostics=InferenceDiagnosticsConfig(enabled=ollama is not None),
+                ),
             )
         )
         server = serving(app)
@@ -130,7 +150,7 @@ async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Open
         closing.append(context)
         page = await context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        activity = ActivityPage(page, file)
+        activity = ActivityPage(page, file, app.state.runtime)
         activity.store(*records)
         await page.goto(f"{url}/#activity")
         return activity
@@ -283,6 +303,576 @@ async def test_details_of_a_skill_and_of_a_refused_request(open_activity: Opener
     await activity.row("Refused").click()
     await expect(activity.detail).to_contain_text("The conversation was busy")
     await expect(activity.detail).to_contain_text("nothing was measured")
+
+
+def routed(route: Any, *attempts: RouteAttempt, **changes: Any) -> RequestRecord:
+    start = datetime.now(UTC) - timedelta(minutes=1)
+    return run("dddd0000", start, 2, route_outcome=route, route_attempts=attempts, **changes)
+
+
+async def routing_of(activity: ActivityPage) -> Locator:
+    await activity.row("dddd0000").click()
+    heading = activity.page.get_by_role("heading", name="Routing", exact=True)
+    return activity.detail.locator("section").filter(has=heading)
+
+
+async def test_details_of_one_router(open_activity: Opener) -> None:
+    attempt = RouteAttempt("phrases", "selected", 0.0004, "stopped_selected")
+    skill = StepRecord("datetime", 0.1, 0.02)
+    activity = await open_activity([routed("selected", attempt, skill=skill, model_call=None)])
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text(re.compile(r"Outcome\s*Skill selected"))
+    await expect(routing).to_contain_text(re.compile(r"Skill\s*datetime"))
+    await expect(routing.get_by_role("listitem")).to_have_count(1)
+    await expect(routing.get_by_role("listitem")).to_contain_text(
+        re.compile(r"1\. phrases\s*< 1 ms\s*Skill selected\s*Stopped: a skill was selected")
+    )
+
+
+async def test_details_of_several_routers_in_their_order(open_activity: Opener) -> None:
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.001, "continued_no_match"),
+        RouteAttempt("small", "failed", 0.25, "continued_by_policy"),
+        RouteAttempt("large", "uncertain", 1.5, "chain_ended"),
+    )
+    routing = await routing_of(await open_activity([routed("uncertain", *attempts)], width=390))
+    await expect(routing).to_contain_text(re.compile(r"Outcome\s*Uncertain"))
+    await expect(routing.get_by_text("Skill", exact=True)).to_have_count(0)
+    await expect(routing.get_by_role("listitem")).to_contain_text(
+        [
+            re.compile(r"1\. phrases\s*1 ms\s*No match\s*Continued: no opinion"),
+            re.compile(r"2\. small\s*250 ms\s*Failed\s*Continued: this outcome is passed on"),
+            re.compile(r"3\. large\s*1\.50 s\s*Uncertain\s*Ended: no further router"),
+        ]
+    )
+    assert await routing.evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "then", "expected"),
+    [
+        ("failed", "stopped_by_policy", r"Failed\s*Stopped: this outcome is not passed on"),
+        ("ambiguous", "stopped_by_policy", r"Ambiguous\s*Stopped: this outcome is not passed"),
+        ("unsupported", "stopped_unsupported", r"Not supported\s*Stopped: no skill can do this"),
+    ],
+)
+async def test_details_of_routing_without_a_skill(
+    open_activity: Opener, outcome: Any, then: Any, expected: str
+) -> None:
+    failure: dict[str, Any] = {"outcome": "failed", "failure": "internal_error"}
+    changes = failure if outcome == "failed" else {}
+    attempt = RouteAttempt("small", outcome, 0.2, then)
+    routing = await routing_of(
+        await open_activity([routed(outcome, attempt, model_call=None, **changes)])
+    )
+    await expect(routing.get_by_role("listitem")).to_contain_text(re.compile(expected))
+
+
+async def test_model_call_of_a_router_is_shown_apart(open_activity: Opener) -> None:
+    usage = InferenceFinished("stop", TokenUsage(600, 14, 580))
+    asked = replace(CALL, seconds=0.4, model="large", reported=usage)
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.001, "continued_no_match"),
+        RouteAttempt("small", "selected", 0.4, "stopped_selected", asked),
+    )
+    skill = StepRecord("datetime", 0.5, 0.02)
+    activity = await open_activity([routed("selected", *attempts, skill=skill, model_call=None)])
+    phrases, model = await (await routing_of(activity)).get_by_role("listitem").all()
+    await expect(phrases).not_to_contain_text("Asked")
+    await expect(model).to_contain_text("Asked large · 600 input and 14 output tokens")
+    # Stored before calls had names.
+    await model.get_by_text("Model call", exact=True).click()
+    await expect(model).not_to_contain_text("Purpose")
+    await expect(activity.detail).to_contain_text("No model was called for the answer.")
+
+
+async def test_model_call_of_a_skill_is_shown_within_it(open_activity: Opener) -> None:
+    attempt = RouteAttempt("small", "selected", 0.4, "stopped_selected")
+    skill = StepRecord("datetime", 0.4, 2.05)
+    call = replace(CALL, offset_seconds=0.41)
+    activity = await open_activity([routed("selected", attempt, skill=skill, model_call=call)])
+    await routing_of(activity)
+    await expect(activity.detail).to_contain_text("Model call, within the skill")
+    await expect(activity.detail).to_contain_text("Input tokens")
+    await expect(activity.detail).not_to_contain_text("First visible text")
+
+
+async def test_failed_model_call_of_a_router(open_activity: Opener) -> None:
+    asked = replace(CALL, outcome="timeout", reported=None, report_verified=False)
+    attempt = RouteAttempt("small", "failed", 10.0, "stopped_by_policy", asked)
+    failure: dict[str, Any] = {"outcome": "failed", "failure": "routing_failed"}
+    record = routed("failed", attempt, model_call=None)
+    activity = await open_activity([replace(record, **failure)])
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("Asked small · tokens not known · timeout")
+    await expect(activity.detail).to_contain_text("Routing failed")
+
+
+async def test_router_call_can_be_opened(open_activity: Opener) -> None:
+    asked = replace(
+        CALL,
+        seconds=0.7,
+        reported=REPORT,
+        call_id="c" * 32,
+        purpose="routing",
+        prompt=PromptIdentity("routing", "0123456789ab"),
+        answer_schema="ba9876543210",
+    )
+    attempt = RouteAttempt(
+        "small",
+        "uncertain",
+        0.7,
+        "chain_ended",
+        asked,
+        (OfferedSkill("datetime", ("query",)),),
+        "missing_argument",
+    )
+    answer = replace(asked, purpose="conversation", answer_schema=None)
+    activity = await open_activity([routed("uncertain", attempt, model_call=answer)], width=390)
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("left out a detail that the skill needs")
+    details = routing.locator("details")
+    await expect(details.get_by_text("Skills offered")).to_be_hidden()
+    await details.locator("summary").click()
+    for text in (
+        r"Skills offered\s*datetime \(query\)",
+        r"Purpose\s*Routing",
+        r"Prompt\s*routing · 0123456789ab",
+        r"Answer format\s*JSON schema · ba9876543210",
+        r"Duration, measured by Nexus\s*700 ms",
+        r"Model loading\s*250 ms",
+        r"Prompt processing\s*100 ms",
+        r"Generation\s*1\.60 s",
+        r"Cached input\s*900",
+    ):
+        await expect(details).to_contain_text(re.compile(text))
+    assert await routing.evaluate("element => element.scrollWidth <= element.clientWidth")
+    # The call of the answer.
+    await expect(activity.detail).to_contain_text(re.compile(r"Answer format\s*Free text"))
+
+
+QUESTION = "Che ora  è <b>adesso</b>?"
+DECISION = ' {"intent":"datetime","language":"it",\n"arguments":{"query":"time"}}'
+
+
+async def ask(activity: ActivityPage, text: str) -> None:
+    """Send a message to the running Nexus, and wait until its request is listed."""
+    count = await activity.rows.count()
+    client = activity.page.request
+    base = activity.page.url.split("#")[0]
+    created = await client.post(f"{base}api/conversations")
+    path = f"{base}api/conversations/{(await created.json())['id']}/messages"
+    await client.post(path, data={"text": text})
+    await activity.runtime.diagnostics.settle()
+    for _ in range(20):
+        await activity.refresh()
+        if await activity.rows.count() > count:
+            return
+        await activity.page.wait_for_timeout(100)
+    raise AssertionError("the request is not listed")
+
+
+async def test_a_removed_secret_is_never_shown_as_the_original(open_activity: Opener) -> None:
+    key = "sk-0123456789abcdef0123"
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await ask(activity, f"Che ora è? {key}")
+        # What the model gets is not changed.
+        assert ollama.requests[0]["messages"][-1]["content"] == f"Che ora è? {key}"
+        await activity.rows.click()
+        details = activity.detail.locator(".call-details")
+        await details.locator("summary").first.click()
+        await details.get_by_role("button", name="Inspect").click()
+        await expect(details).to_contain_text("Secrets removed: 1. So this is not exactly")
+        await expect(details).to_contain_text("Show it as stored, with secrets removed")
+        await expect(details).not_to_contain_text("exactly as submitted")
+        assert key not in await activity.page.content()
+
+
+@pytest.mark.parametrize("width", [1600, 390])
+async def test_routing_call_is_inspected_exactly(open_activity: Opener, width: int) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama, width=width)
+        await ask(activity, QUESTION)
+        await activity.rows.click()
+        details = activity.detail.locator(".call-details")
+        await details.locator("summary").first.click()
+        inspect = details.get_by_role("button", name="Inspect")
+        await expect(details).not_to_contain_text("che ora", ignore_case=True)
+        await inspect.click()
+
+        [sent], [body] = ollama.requests, ollama.bodies
+        system, user = sent["messages"]
+
+        async def text_of(name: str) -> str | None:
+            return await details.get_by_role("region", name=name, exact=True).text_content()
+
+        await expect(details.get_by_role("region", name="System prompt")).to_be_visible()
+        assert await text_of("System prompt") == system["content"]
+        assert await text_of("User message") == user["content"] == QUESTION
+        assert await text_of("Raw response") == DECISION
+        await details.get_by_text("Show the schema").click()
+        assert json.loads(await text_of("Show the schema") or "") == sent["format"]
+        await details.get_by_text("Show it exactly as submitted").click()
+        assert (await text_of("Show it exactly as submitted") or "").encode() == body
+
+        skills = details.locator(".declared")
+        await expect(skills).to_contain_text(re.compile(r"datetime .*query required · "))
+        await expect(skills).to_contain_text("time ")  # A choice.
+        parameters = details.locator("section").filter(has_text="Inference parameters")
+        for name, value in sent["options"].items():
+            expected = re.compile(rf"options\.{name}\s*{re.escape(json.dumps(value))}")
+            await expect(parameters.first).to_contain_text(expected)
+        await expect(parameters.first).to_contain_text(re.compile(r"stream\s*true"))
+        for text in (
+            r"Validated decision\s*Outcome\s*Skill selected",
+            r"Skill\s*datetime",
+            r"Argument query\s*time",
+            r"Language\s*Italian",
+            "not native tool calling",
+        ):
+            await expect(details).to_contain_text(re.compile(text))
+        assert await activity.detail.evaluate("e => e.scrollWidth <= e.clientWidth")
+
+
+SPOKEN: dict[str, Any] = {
+    "request_language": "en",
+    "request_language_source": "speech_recognition",
+    "language_policy": "fixed",
+    "language_policy_source": "settings",
+    "response_language": "it",
+    "response_language_source": "policy",
+}
+FIXED = "whatever the language of the request is"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected", "reason"),
+    [
+        (
+            {},
+            [
+                r"Request language\s*English, from speech recognition",
+                r"Language policy\s*Fixed",
+                r"Policy source\s*Setting of the skill datetime",
+                r"Response language\s*Italian",
+            ],
+            "The request was in English and the answer in Italian, because the setting of the "
+            "skill datetime fixes it, " + FIXED,
+        ),
+        ({"language_policy": "random"}, [r"Random: one of several"], "at random"),
+        (
+            {"language_policy": "automatic", "response_language_source": "router"},
+            ["Automatic: like the request"],
+            "the router understood the request as Italian",
+        ),
+        ({"response_language_source": "skill"}, [], "the skill datetime chose it itself"),
+        ({"response_language": "en"}, [r"Response language\s*English"], None),
+        (
+            {"response_language": "en", "response_language_source": "skill"},
+            [r"Response language\s*English"],
+            "both in English. The skill datetime chose the language of the answer itself",
+        ),
+        (
+            {
+                "request_language": None,
+                "request_language_source": None,
+                "routed_language": "it",
+                "language_policy_source": "default",
+            },
+            [r"Italian, from the router", "Default, without a setting"],
+            None,
+        ),
+    ],
+)
+async def test_language_of_an_answer_is_explained(
+    open_activity: Opener, changes: dict[str, Any], expected: list[str], reason: str | None
+) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    skill = StepRecord("datetime", 0.1, 0.02)
+    record = run("dddd0000", now, 1, skill=skill, model_call=None, **(SPOKEN | changes))
+    activity = await open_activity([record])
+    await activity.rows.click()
+    heading = activity.page.get_by_role("heading", name="Language", exact=True)
+    section = activity.detail.locator("section").filter(has=heading)
+    for text in expected:
+        await expect(section).to_contain_text(re.compile(text))
+    if reason:
+        await expect(section.locator(".language-reason")).to_contain_text(reason)
+    else:
+        await expect(section.locator(".language-reason")).to_have_count(0)
+
+
+async def test_language_that_was_not_recorded(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    skill = StepRecord("datetime", 0.1, 0.02)
+    activity = await open_activity()
+    old = to_json(run("aaaa0000", now, 1, skill=skill, model_call=None), NAMES, now)
+    del old["language"]
+    activity.file.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    activity.store(run("bbbb0000", now, 1, request_language="en", request_language_source="client"))
+    await activity.refresh()
+    await activity.row("aaaa0000").click()
+    await expect(activity.detail).to_contain_text("before Nexus kept how the language was decided")
+    await activity.row("bbbb0000").click()
+    await expect(activity.detail).to_contain_text(re.compile(r"English, from the client"))
+    await expect(activity.detail).to_contain_text("only skills have one")
+
+
+async def test_known_language_explains_the_decision(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        runtime = activity.runtime
+        request = RunRequest(
+            runtime.conversations.create(),
+            ClientId("donkey"),
+            QUESTION,
+            language="en",
+            language_source="speech_recognition",
+        )
+        async with runtime.text_engine.open_run(request) as events:
+            assert [event async for event in events]
+        await runtime.diagnostics.settle()
+        await expect(activity.rows).to_have_count(1, timeout=8000)
+        await activity.rows.click()
+        await activity.detail.locator(".call-details summary").first.click()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(activity.detail).to_contain_text(
+            "Already known: English, from speech recognition, which takes precedence over the model"
+        )
+
+
+async def test_inspected_content_is_forgotten(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await ask(activity, QUESTION)
+        content = activity.page.locator(".inspection-content")
+
+        async def inspect() -> None:
+            await activity.detail.locator(".call-details summary").first.click()
+            await activity.detail.get_by_role("button", name="Inspect").click()
+            await expect(content).to_contain_text(QUESTION)
+
+        await activity.rows.click()
+        await inspect()
+        await activity.detail.get_by_role("button", name="Hide content").click()
+        await expect(content).to_be_empty()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(content).to_contain_text(QUESTION)
+        await activity.page.get_by_role("link", name="Overview").click()
+        await expect(content).to_be_empty()
+        await activity.page.get_by_role("link", name="Activity").click()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(content).to_contain_text(QUESTION)
+        await activity.detail.get_by_role("button", name="Close details").click()
+        await expect(content).to_be_empty()
+
+        # Deleted meanwhile.
+        await activity.runtime.diagnostics.clear()
+        await activity.rows.click()
+        await activity.detail.locator(".call-details summary").first.click()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(content).to_contain_text("Nothing is stored about the content of this call")
+
+
+async def test_calls_of_one_request_are_inspected_apart(open_activity: Opener) -> None:
+    answer = '{"intent":"general_question","language":null,"arguments":{}}'
+    async with ollama_serving(OllamaServer(answer)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await activity.page.evaluate("""() => {
+            navigator.clipboard.writeText = async (text) => { window.copied = text; };
+        }""")
+        await ask(activity, QUESTION)
+        await activity.rows.click()
+        buttons = activity.detail.get_by_role("button", name="Inspect")
+        await buttons.last.click()  # The call for the answer.
+        content = activity.detail.locator(".inspection-content").last
+        await expect(content.get_by_role("region", name="System prompt")).to_have_text(
+            ollama.requests[1]["messages"][0]["content"]
+        )
+        await expect(content).not_to_contain_text("Validated decision")
+        await expect(content).not_to_contain_text("tool calling")
+
+        await content.get_by_role("button", name="Copy as JSON").click()
+        await expect(content).to_contain_text("Copied as JSON")
+        copied = json.loads(await activity.page.evaluate("copied"))
+        assert copied["contains_conversation_text"] is True
+        calls = copied["inspected"]["calls"]
+        assert [call["submitted"].encode() for call in calls] == ollama.bodies
+        assert copied["request"]["run_id"] == copied["inspected"]["run_id"]
+
+
+async def simulate_clipboard(page: Page) -> None:
+    """Replace the clipboard: each browser has other permissions, and it is shared."""
+    await page.evaluate(
+        """() => {
+          window.copy = "";
+          navigator.clipboard.writeText = async (text) => { window.copy = text; };
+          window.ClipboardItem = class { constructor(items) { this.items = items; } };
+          navigator.clipboard.write = async ([{ items }]) => {
+            window.copy = await (await items["text/plain"]).text();
+          };
+        }"""
+    )
+
+
+JSONL_NAME = "Copy the listed requests as JSONL, without what was said"
+CSV_NAME = "Copy the listed requests as CSV, without what was said"
+CONTENT_NAME = "Copy the listed requests as JSONL with stored model calls, with what was said"
+
+
+async def copied(activity: ActivityPage, name: str, feedback: str) -> str:
+    await activity.page.get_by_role("button", name=name, exact=True).click()
+    status = activity.page.locator("#activity-requests .voice-export [role=status]")
+    await expect(status).to_have_text(feedback)
+    return await activity.page.evaluate("window.copy")
+
+
+async def test_listed_requests_are_copied_without_what_was_said(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await simulate_clipboard(activity.page)
+    asked: list[str] = []
+    activity.page.on("request", lambda request: asked.append(request.url))
+    shown = await activity.rows.count()
+    lines = await copied(activity, JSONL_NAME, f"Copied {shown} requests as JSONL")
+    found = [json.loads(line) for line in lines.splitlines()]
+    assert len(found) == shown
+    assert not any(line["contains_conversation_text"] for line in found)
+    answer = await activity.page.evaluate("async () => (await fetch('/api/activity')).json()")
+    assert [line["request"] for line in found] == [each["record"] for each in answer["requests"]]
+
+    # As filtered, and also the ones that never ran.
+    await activity.page.locator("#activity-outcome").select_option("refused")
+    await expect(activity.rows).to_have_count(1)
+    [line] = (await copied(activity, JSONL_NAME, "Copied 1 request as JSONL")).splitlines()
+    assert json.loads(line)["request"]["kind"] == "refused_request"
+    table = await copied(activity, CSV_NAME, "Copied 1 request as CSV")
+    [row] = csv.DictReader(io.StringIO(table))
+    assert (row["kind"], row["contains_conversation_text"]) == ("refused_request", "false")
+    assert not [url for url in asked if "/api/inference" in url]
+
+
+async def test_routing_and_language_are_columns_of_the_table(open_activity: Opener) -> None:
+    offered = (OfferedSkill("datetime", ("query",)),)
+    call = replace(CALL, reported=REPORT)
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.01, "continued_no_match"),
+        RouteAttempt("local", "selected", 0.4, "stopped_selected", call, offered),
+    )
+    record = routed("selected", *attempts, **SPOKEN)
+    activity = await open_activity([record])
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 1 request as CSV")
+    [row] = csv.DictReader(io.StringIO(table))
+    assert row["router_phrases_outcome"] == "no_match"
+    assert (row["router_local_outcome"], row["router_local_offered"]) == ("selected", "datetime")
+    assert row["router_local_call_input_tokens"] == "1200"
+    assert (row["language_request"], row["language_response"]) == ("en", "it")
+    assert row["language_response_source"] == "policy"
+    assert "[object" not in table
+
+
+async def test_copies_name_a_skill_that_chose_the_language_of_the_request(
+    open_activity: Opener,
+) -> None:
+    changes = {"response_language": "en", "response_language_source": "skill"}
+    activity = await open_activity([routed("selected", **(SPOKEN | changes))])
+    await simulate_clipboard(activity.page)
+    [row] = csv.DictReader(io.StringIO(await copied(activity, CSV_NAME, "Copied 1 request as CSV")))
+    line = json.loads(await copied(activity, JSONL_NAME, "Copied 1 request as JSONL"))
+    for language in (
+        {name: row[f"language_{name}"] for name in ("request", "response", "response_source")},
+        line["request"]["language"],
+    ):
+        assert (language["request"], language["response"]) == ("en", "en")
+        assert language["response_source"] == "skill"
+
+
+async def test_stored_calls_are_copied_only_when_asked_for(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await simulate_clipboard(activity.page)
+        await ask(activity, QUESTION)
+        # Without a model, so there is nothing to ask for.
+        await ask(activity, "What time is it?")
+        for name, form in ((JSONL_NAME, "JSONL"), (CSV_NAME, "CSV")):
+            text = await copied(activity, name, f"Copied 2 requests as {form}")
+            assert "adesso" not in text
+
+        feedback = "Copied 2 requests as JSONL, 1 of them with what was said"
+        lines = await copied(activity, CONTENT_NAME, feedback)
+        phrase, asked = [json.loads(line) for line in lines.splitlines()]
+        assert (phrase["contains_conversation_text"], phrase["inspected"]) == (False, None)
+        assert asked["contains_conversation_text"] is True
+        # Request, call and decision are joined by their identifiers.
+        [call], [decision] = asked["inspected"]["calls"], asked["inspected"]["decisions"]
+        attempt = asked["request"]["measured_by_nexus"]["route"]["attempts"][-1]
+        assert asked["request"]["run_id"] == asked["inspected"]["run_id"]
+        assert attempt["model_call"]["call_id"] == call["call_id"] == decision["call_id"]
+        assert (call["submitted"].encode(), call["answer"]) == (ollama.bodies[0], DECISION)
+        assert (decision["skill"], decision["arguments"]) == ("datetime", {"query": "time"})
+
+        # A history that cannot be read is no request without content.
+        await activity.page.route(
+            "**/api/inference/runs/*",
+            lambda route: route.fulfill(status=503, json={"detail": "The history cannot be read"}),
+        )
+        await copied(activity, CONTENT_NAME, "Not copied: The history cannot be read")
+        await activity.page.unroute("**/api/inference/runs/*")
+
+        # After it was deleted, the records are still copied.
+        await activity.runtime.diagnostics.clear()
+        feedback = "Copied 2 requests as JSONL, 0 of them with what was said"
+        lines = await copied(activity, CONTENT_NAME, feedback)
+        assert "adesso" not in lines
+        assert not any(
+            json.loads(line)["contains_conversation_text"] for line in lines.splitlines()
+        )
+
+
+async def test_requests_keep_their_room_below_many_voice_turns(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await expect(activity.rows).to_have_count(7)
+    await activity.page.locator("#voice-history").evaluate("e => (e.style.minHeight = '60rem')")
+    box = await activity.page.locator("#activity-requests").bounding_box()
+    assert box is not None
+    assert box["height"] >= 200
+    await activity.row("bbbb0001").click()
+    await expect(activity.detail).to_be_visible()
+    detail = await activity.detail.bounding_box()
+    assert detail is not None
+    assert detail["height"] >= 400
+
+
+async def test_cancelled_routing_call_is_not_hidden(open_activity: Opener) -> None:
+    cancelled = replace(CALL, outcome="cancelled", reported=None, report_verified=False)
+    changes: dict[str, Any] = {
+        "outcome": "cancelled",
+        "model_call": None,
+        "interrupted_route_calls": (cancelled,),
+    }
+    activity = await open_activity([routed(None, **changes)])
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("had asked a model, and ended without a decision")
+    await expect(routing).to_contain_text("Asked small · tokens not known · cancelled")
+    await expect(activity.detail).to_contain_text("No model was called for the answer.")
+
+
+async def test_routing_that_is_not_known(open_activity: Opener) -> None:
+    timeout: dict[str, Any] = {"outcome": "failed", "failure": "timeout", "model_call": None}
+    activity = await open_activity([routed(None, **timeout)])
+    await expect(await routing_of(activity)).to_contain_text("ended without a decision")
+
+    # As it was stored before routing had outcomes.
+    stored: Any = to_json(routed("no_match"), NAMES, datetime.now(UTC))
+    route = stored["measured_by_nexus"]["route"]
+    del route["outcome"], route["attempts"], route["interrupted_model_calls"]
+    activity.file.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    await activity.refresh()
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("before Nexus kept how a request was routed")
+    await expect(routing.get_by_role("listitem")).to_have_count(0)
+    await expect(activity.detail).to_contain_text(re.compile(r"Model call\s*1\.90 s"))
 
 
 async def test_timeline_shows_overlap_and_follows_the_selection(open_activity: Opener) -> None:

@@ -1,7 +1,10 @@
 """Keeps every test away from the network and from the files of a real installation."""
 
+import inspect
 import os
+import shutil
 import socket
+import sys
 from collections.abc import Generator
 from ipaddress import ip_address
 from pathlib import Path
@@ -9,6 +12,21 @@ from typing import Any
 
 import pytest
 
+_PROJECT = Path(__file__).resolve().parents[1]
+_PRIVATE_FILES = tuple(str(_PROJECT / name) for name in ("data", ".env", "config/nexus.toml"))
+# In data/, but a part of the project.
+_SHARED_FILE = str(_PROJECT / "data/.gitignore")
+_FILE_EVENTS = {
+    "open",
+    "os.listdir",
+    "os.mkdir",
+    "os.remove",
+    "os.rename",
+    "os.rmdir",
+    "os.scandir",
+    "os.truncate",
+}
+_private_accesses: list[str] = []
 _PRIVATE_VARIABLES = ("NEXUS_", "LANGSMITH_", "LANGCHAIN_")
 
 
@@ -21,6 +39,41 @@ def _is_local(host: object) -> bool:
         return ip_address(str(host)).is_loopback or ip_address(str(host)).is_unspecified
     except ValueError:
         return False
+
+
+def _guard_private_files(event: str, args: tuple[object, ...]) -> None:
+    """Refuse the files of a real installation, for the tests and all code that they run."""
+    if event not in _FILE_EVENTS:
+        return
+    for name in args[:2]:
+        if not isinstance(name, str | os.PathLike):
+            continue
+        path = os.path.abspath(os.fspath(name))
+        if path == _SHARED_FILE or not any(
+            path == private or path.startswith(private + os.sep) for private in _PRIVATE_FILES
+        ):
+            continue
+        # While it deletes a folder, shutil gives names relative to that one, and not to the
+        # current directory. pytest deletes temporary folders in this way.
+        frame = inspect.currentframe()
+        caller = frame and frame.f_back
+        if caller and caller.f_code.co_filename == shutil.__file__ and not os.path.isabs(name):
+            continue
+        _private_accesses.append(f"{event} {os.path.relpath(path, _PROJECT)}")
+        raise PermissionError("tests must not use the files of a real installation")
+
+
+# It cannot be removed, and also sees what a server does after its test has ended.
+sys.addaudithook(_guard_private_files)
+
+
+@pytest.fixture(autouse=True)
+def private_accesses() -> Generator[list[str]]:
+    """Fail a test that used private files, because an application may hide the error."""
+    yield _private_accesses
+    accesses = _private_accesses.copy()
+    _private_accesses.clear()
+    assert not accesses, f"the test used {accesses}"
 
 
 @pytest.fixture(autouse=True)

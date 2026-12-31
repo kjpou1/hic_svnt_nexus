@@ -1,0 +1,9 @@
+{"id": "target-en-1", "category": "no-target", "language": "en", "request": "Translate \"my shoes are wet\".", "expected": "none", "arguments": {}, "named": null}
+{"id": "target-en-2", "category": "other-target", "language": "en", "request": "How do you say thank you for the flowers in Dutch?", "expected": "none", "arguments": {}, "named": "Dutch"}
+{"id": "target-en-3", "category": "other-target", "language": "en", "request": "Put \"the shop opens at nine\" into Japanese for me.", "expected": "none", "arguments": {}, "named": "Japanese"}
+{"id": "target-it-1", "category": "no-target", "language": "it", "request": "Traduci \"domani piove\".", "expected": "none", "arguments": {}, "named": null}
+{"id": "target-it-2", "category": "other-target", "language": "it", "request": "Traduci in francese \"la chiave è rotta\".", "expected": "none", "arguments": {}, "named": "francese"}
+{"id": "target-it-3", "category": "other-target", "language": "it", "request": "Come si dice in portoghese ho perso il treno?", "expected": "none", "arguments": {}, "named": "portoghese"}
+{"id": "target-es-1", "category": "no-target", "language": "es", "request": "Traduce \"mi hermano vive lejos\".", "expected": "none", "arguments": {}, "named": null}
+{"id": "target-es-2", "category": "other-target", "language": "es", "request": "Traduce al alemán \"el café está frío\".", "expected": "none", "arguments": {}, "named": "alemán"}
+{"id": "target-es-3", "category": "other-target", "language": "es", "request": "¿Cómo se dice en portugués necesito un médico?", "expected": "none", "arguments": {}, "named": "portugués"}

@@ -4,6 +4,8 @@
 **Purpose:** an engineering tool that somebody turns on deliberately, to investigate failures afterwards while Nexus is developed. It is no part of normal operation.
 **Belongs to:** checkpoint [04.3](milestone-04-conversation.md). The decision to store what was said is [ADR 0008](../adr/0008-local-diagnostic-content.md).
 
+**Since 2026-12-31,** the same files may also hold model calls, turned on separately. They share time, size and *Clear history*, see [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md). This document is about voice turns only.
+
 ## 1. Goal
 
 The Donkey does not answer a question in the morning. In the evening, Kenneth opens Activity and sees what Whisper understood, what Nexus decided and why, whether or not a page was open in the morning.
@@ -68,7 +70,7 @@ One JSON object for each line, with `schema_version` and a time. Three kinds:
 - **Not reached is not failed.** Each turn lists all stages. One that never began is `not_reached`, and one that began has its outcome.
 - **A revision alone proves little in the evening.** It counts from 1 after each start, so "revision 3" of the morning may be another one than that of the evening. Each turn therefore has the six voice values that it used, taken from its own snapshot. What applies until a restart is stored with the identifier of the start: version, detector, time limits, seed, and the names of the voice and the model.
 - **A turn that Nexus did not survive** has no `turn` line. The wake word is there as an event, and the next `nexus` line shows the restart, so the files explain it. **Activity does not say "never finished" yet**.
-- **Never stored:** audio, the recording and the words of the reference voice, keys, the system prompt, the history of the conversation. The text for the harness is the transcript and nothing else.
+- **Never stored:** audio, the recording and the words of the reference voice, keys, the system prompt, the history of the conversation. The text for the harness is the transcript and nothing else. **If somebody says or gets a known form of a key, it is replaced in the stored text,** and `secrets_removed` counts it. That is [no guarantee](../adr/0013-inference-observability-and-diagnostics.md). The Live Voice Trace, which stores nothing, shows the words as they were.
 
 ## 5. Storage
 
@@ -93,7 +95,7 @@ data/voice-diagnostics/2026-12-28T07.jsonl      hours in UTC
 | **Size** | If a new line would exceed the limit, the oldest files go first. If only the current one is left, it is replaced too |
 | **When** | At the start, before each write and every 10 minutes, **also while collection is off** |
 | **Access** | Directory `0700`, files `0600`. The path is fixed, so that no setting can write elsewhere. `data/` is ignored by Git |
-| **Records** | 64 KiB at most. A text over 4000 characters is cut and marked. If the record is still too large, its texts are cut to 1000 |
+| **Records** | 64 KiB at most. A text over 4000 characters is cut and marked. **It is cut before keys are looked for,** so [the beginning of a key at that place may stay](../adr/0013-inference-observability-and-diagnostics.md#how-checkpoint-2-does-it). If the record is still too large, its texts are cut to 1000 |
 
 A turn takes 2 to 3 KB [estimate], so 10 MiB hold about 4,000 turns. Within 24 hours, the size should never matter.
 

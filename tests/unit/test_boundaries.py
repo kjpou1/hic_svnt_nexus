@@ -52,6 +52,10 @@ def nexus_modules(path: str) -> set[str]:
     return {module for module in modules if module.startswith("hic_svnt_nexus.")}
 
 
+def test_texts_of_prompts_depend_on_nothing() -> None:
+    assert nexus_modules("prompts") == set()
+
+
 def test_audio_formats_depend_on_nothing_and_speech_only_on_them() -> None:
     assert nexus_modules("core/audio.py") == set()
     assert nexus_modules("voice/speech.py") == {"hic_svnt_nexus.core.audio"}
@@ -110,7 +114,7 @@ def test_pipeline_knows_contracts_and_no_adapters() -> None:
     assert not any("detectors" in module for module in modules)
 
 
-def test_what_was_said_reaches_two_places_only() -> None:
+def test_what_was_said_reaches_few_places_only() -> None:
     """The separation of records from content is one of types, and not of filters."""
     content = "hic_svnt_nexus.voice.content"
     trace = "hic_svnt_nexus.voice.trace"
@@ -118,11 +122,25 @@ def test_what_was_said_reaches_two_places_only() -> None:
     allowed = {
         content: {"voice/pipeline.py", "voice/trace.py", "observability/diagnostics.py"},
         trace: {"core/runtime.py"},
-        diagnostics: {"core/runtime.py", "backend/routes/voice.py"},
+        diagnostics: {
+            "core/runtime.py",
+            "backend/routes/voice.py",
+            "backend/routes/inference.py",
+        },
         "hic_svnt_nexus.observability.turn_history": {
             "observability/diagnostics.py",
+            "observability/inference_history.py",
             "backend/routes/voice.py",
         },
+        # What models are sent and answer. No record, no log and no exporter is among them.
+        "hic_svnt_nexus.harness.inspection": {
+            "harness/engine.py",
+            "harness/generation.py",
+            "harness/llm_router.py",
+            "harness/context.py",
+            "observability/diagnostics.py",
+        },
+        "hic_svnt_nexus.observability.inference_history": {"observability/diagnostics.py"},
     }
     for module, users in allowed.items():
         found = {
@@ -162,6 +180,32 @@ def test_only_the_runtime_provides_engines() -> None:
     }
     # The pipeline is given its engine, and needs only the type.
     assert users == {"core/runtime.py", "voice/pipeline.py"}
+
+
+def test_engine_knows_no_kind_of_router() -> None:
+    tree = ast.parse((PACKAGE / "harness/engine.py").read_text(encoding="utf-8"))
+    imported = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "hic_svnt_nexus.harness.router"
+        for alias in node.names
+    }
+    assert imported == {
+        "RouteAttempt",
+        "RouteDecision",
+        "RouteOutcome",
+        "Router",
+        "Unrouted",
+    }
+
+
+def test_only_the_runtime_chooses_routers() -> None:
+    users = {
+        str(file.relative_to(PACKAGE))
+        for file in PACKAGE.rglob("*.py")
+        if "CompositeRouter" in file.read_text(encoding="utf-8")
+    }
+    assert users == {"core/runtime.py", "harness/router.py"}
 
 
 def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:

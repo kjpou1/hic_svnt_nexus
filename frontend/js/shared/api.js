@@ -51,6 +51,9 @@ export const getStoredTurns = (filters) =>
 /** One stored turn. It holds what was said, so do not keep it. */
 export const getStoredTurn = (id) => getJson(`/api/voice/turns/${id}`, [], TIMEOUT_MS * 3);
 
+/** The model calls of one request, with everything that was said. Do not keep it. */
+export const getInspectedRun = (id) => getJson(`/api/inference/runs/${id}`, [], TIMEOUT_MS * 3);
+
 export async function clearDiagnostics() {
   // Nexus waits for its disk for up to 10 s.
   const signal = AbortSignal.timeout(TIMEOUT_MS * 3);

@@ -29,7 +29,7 @@ from hic_svnt_nexus.harness.events import (
     SkillStarted,
 )
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord
-from hic_svnt_nexus.harness.router import PhraseRouter, PhraseRule, Router
+from hic_svnt_nexus.harness.router import PhraseRouter, PhraseRule, RouteDecision, Router
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.skills.registry import SkillRegistry
@@ -55,8 +55,9 @@ class FakeRouter:
     def __init__(self, skill: str = "fake") -> None:
         self._skill = skill
 
-    async def route(self, context: RunContext) -> SkillCall | None:
-        return None if context.text == "unsupported" else SkillCall(self._skill)
+    async def route(self, context: RunContext) -> RouteDecision:
+        no_skill = context.text == "unsupported"
+        return RouteDecision("no_match" if no_skill else SkillCall(self._skill))
 
 
 class RouterRunning:
@@ -65,13 +66,13 @@ class RouterRunning:
     def __init__(self, behavior: Behavior) -> None:
         self._behavior = behavior
 
-    async def route(self, context: RunContext) -> SkillCall | None:
+    async def route(self, context: RunContext) -> RouteDecision:
         await self._behavior(context)
-        return SkillCall("fake")
+        return RouteDecision(SkillCall("fake"))
 
 
 class BrokenRouter:
-    async def route(self, context: RunContext) -> SkillCall | None:
+    async def route(self, context: RunContext) -> RouteDecision:
         raise RuntimeError("secret detail")
 
 

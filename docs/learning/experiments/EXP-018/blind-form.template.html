@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXP-018: judging translations</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1rem; }
+  header { position: sticky; top: 0; background: Canvas; border-bottom: 1px solid GrayText; padding: .5rem 0; z-index: 1; }
+  .controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  section { margin: 2rem 0; }
+  h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
+  h2 small { display: block; font-weight: normal; color: GrayText; }
+  fieldset { border: 1px solid GrayText; border-radius: .5rem; margin: 0 0 .75rem; }
+  fieldset.done { border-color: #2a8; }
+  legend { font-size: .85rem; }
+  .answer { font-size: 1.1rem; margin: 0 0 .5rem; white-space: pre-wrap; }
+  label { margin-right: 1rem; white-space: nowrap; display: inline-block; padding: .2rem 0; }
+  input[type=text] { font: inherit; }
+  .comment { width: 100%; box-sizing: border-box; margin-top: .4rem; }
+  button, select { font: inherit; padding: .3rem .7rem; }
+</style>
+</head>
+<body>
+<h1>Which translations are good?</h1>
+<ul>
+  <li><b>Right:</b> means the same, and somebody would say it like this.</li>
+  <li><b>Odd:</b> understandable, but nobody would say it like this.</li>
+  <li><b>Wrong:</b> another meaning, another language, or no translation.</li>
+  <li><b>Unsure:</b> you cannot judge it.</li>
+</ul>
+<p>Several answers may be right. If an answer has more than the translation, judge the translation in it.
+A single word may have several meanings, and any of them is right. Judge only languages that you know
+well, and leave out the others. Please do not discuss answers before both of you have finished.</p>
+<p>Your choices stay in this browser until you save them as a file. Nothing is sent anywhere.</p>
+<header>
+  <div class="controls">
+    <label>Your name <input type="text" id="judge" size="10" autocomplete="off"></label>
+    <label>Languages <select id="direction"></select></label>
+    <span id="progress" role="status"></span>
+    <button id="save">Save as a file</button>
+  </div>
+</header>
+<main id="questions"></main>
+<script>
+"use strict";
+const QUESTIONS = /*QUESTIONS*/[];
+const NAMES = { en: "English", it: "Italian", es: "Spanish" };
+const VERDICTS = { right: "Right", odd: "Odd", wrong: "Wrong", unsure: "Unsure" };
+const byId = (id) => document.getElementById(id);
+const judge = byId("judge"), direction = byId("direction");
+let judgments = {};
+
+const directionOf = (q) => `${q.source}-${q.target}`;
+const storageKey = () => `exp-018:${judge.value.trim().toLowerCase()}`;
+
+function make(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+
+function store() {
+  if (judge.value.trim()) localStorage.setItem(storageKey(), JSON.stringify(judgments));
+  count();
+}
+
+function visible() {
+  return QUESTIONS.filter((q) => direction.value === "all" || directionOf(q) === direction.value);
+}
+
+function count() {
+  const ids = visible().flatMap((q) => q.candidates.map((c) => c.id));
+  byId("progress").textContent = `${ids.filter((id) => judgments[id]?.verdict).length} of ${ids.length}`;
+}
+
+function candidate(question, { id, text }, number) {
+  const box = make("fieldset", {}, make("legend", { textContent: `Answer ${number}` }));
+  box.append(make("p", { className: "answer", textContent: text, lang: question.target }));
+  for (const [verdict, name] of Object.entries(VERDICTS)) {
+    const input = make("input", { type: "radio", name: id, value: verdict });
+    input.checked = judgments[id]?.verdict === verdict;
+    input.addEventListener("change", () => {
+      judgments[id] = { ...judgments[id], verdict };
+      box.classList.add("done");
+      store();
+    });
+    box.append(make("label", {}, input, ` ${name}`));
+  }
+  const comment = make("input", { type: "text", className: "comment", placeholder: "Comment, if you like" });
+  comment.setAttribute("aria-label", `Comment on answer ${number}`);
+  comment.value = judgments[id]?.comment ?? "";
+  comment.addEventListener("change", () => {
+    judgments[id] = { ...judgments[id], comment: comment.value };
+    store();
+  });
+  box.append(comment);
+  box.classList.toggle("done", Boolean(judgments[id]?.verdict));
+  return box;
+}
+
+function show() {
+  byId("questions").replaceChildren(...visible().map((q) => make("section", {},
+    make("h2", {}, make("small", { textContent: `${NAMES[q.source]} to ${NAMES[q.target]}` }),
+      make("span", { textContent: q.text, lang: q.source })),
+    ...q.candidates.map((c, index) => candidate(q, c, index + 1)))));
+  count();
+}
+
+judge.addEventListener("change", () => {
+  localStorage.setItem("exp-018-last", judge.value.trim());
+  // Choices made before a name was given go to that name.
+  const saved = JSON.parse(localStorage.getItem(storageKey()) ?? "{}");
+  judgments = judge.dataset.known ? saved : { ...saved, ...judgments };
+  judge.dataset.known = "yes";
+  store();
+  show();
+});
+direction.addEventListener("change", show);
+byId("save").addEventListener("click", () => {
+  const name = judge.value.trim();
+  if (!name) { judge.focus(); alert("Please enter your name first."); return; }
+  const complete = Object.fromEntries(Object.entries(judgments).filter(([, j]) => j.verdict));
+  const content = JSON.stringify({ judge: name, saved_at: new Date().toISOString(), judgments: complete }, null, 1);
+  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+  make("a", { href: url, download: `judgments-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json` }).click();
+  URL.revokeObjectURL(url);
+});
+direction.append(make("option", { value: "all", textContent: "All" }),
+  ...[...new Set(QUESTIONS.map(directionOf))].map((d) => {
+    const [from, to] = d.split("-");
+    return make("option", { value: d, textContent: `${NAMES[from]} to ${NAMES[to]}` });
+  }));
+judge.value = localStorage.getItem("exp-018-last") ?? "";
+if (judge.value) {
+  judge.dataset.known = "yes";
+  judgments = JSON.parse(localStorage.getItem(storageKey()) ?? "{}");
+}
+show();
+</script>
+</body>
+</html>

@@ -41,6 +41,16 @@ reference_audio = "assets/one.wav"
 reference_text = "assets/one.txt"
 """
 END = "End of a request"
+INFERENCE = """\
+[inference]
+enabled = true
+active_profile = "home"
+[inference.profiles.home]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://127.0.0.1:11434"
+model = "small"
+"""
 
 
 def recording() -> bytes:
@@ -120,7 +130,7 @@ async def test_all_groups_are_shown(view: SettingsPage) -> None:
             "Languages and Voices",
             "Skill Response Policies",
             "Voice",
-            "Voice Diagnostics",
+            "Diagnostics",
             "Speech Services",
             "Inference",
             "Observability",
@@ -157,6 +167,28 @@ async def test_save_then_reload(view: SettingsPage) -> None:
     await expect(view.result).to_contain_text("as revision 2")
     await expect(view.status).to_have_text("Saved and active")
     assert view.runtime.tuning.limits.end_silence == 600
+
+
+async def test_routing_by_a_model_is_turned_on(view: SettingsPage) -> None:
+    box = view.page.get_by_label("Let the model choose skills")
+    await expect(box).to_be_visible()
+    await expect(box).not_to_be_checked()
+    await box.check()
+    await view.button("Save").click()
+    # Without a model, nothing could be asked.
+    await expect(view.result).to_contain_text("inference")
+    assert view.config.read_text() == CONFIG
+
+    with view.config.open("a") as file:
+        file.write(INFERENCE)
+    await view.page.reload()
+    await box.check()
+    await view.page.get_by_label("Time limit for choosing").fill("8")
+    await view.button("Save").click()
+    await expect(view.result).to_contain_text("Saved.")
+    await expect(view.status).to_contain_text("Restart")
+    saved = tomllib.loads(view.config.read_text())["routing"]
+    assert saved == {"llm": {"enabled": True, "timeout": 8}}
 
 
 async def test_save_and_reload_several(view: SettingsPage) -> None:
@@ -300,6 +332,21 @@ async def test_lab_names_the_settings_it_uses(view: SettingsPage) -> None:
     await expect(view.page.locator("#lab-settings")).to_have_text(
         "Uses revision 1. Saved changes are waiting for a reload. Settings"
     )
+
+
+async def test_model_calls_have_their_own_switch(view: SettingsPage) -> None:
+    state = view.page.locator("#diagnostics-state")
+    switch = view.page.get_by_label("Store model calls")
+    await expect(switch).not_to_be_checked()
+    await expect(view.page.locator("#view-settings")).to_contain_text("chats in the browser")
+    await expect(state).to_contain_text("deletes both voice turns and model calls")
+    await switch.check()
+    await view.button("Save and Reload").click()
+    await expect(state).to_contain_text("Storing model calls")
+    await view.page.get_by_role("link", name="Activity").click()
+    notice = view.page.locator("#voice-stored")
+    await expect(notice).to_contain_text("Inference diagnostics are on")
+    await expect(notice).not_to_contain_text("Voice diagnostics are on")
 
 
 async def test_diagnostics_are_turned_on_and_cleared(view: SettingsPage) -> None:
@@ -481,14 +528,16 @@ async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> 
     shown = view.page.locator(".skill-policy:visible")
     time = view.page.get_by_label("Datetime: response language", exact=True)
     echo = view.page.get_by_label("Echo back: response language", exact=True)
-    await expect(skill.locator("option")).to_have_text(["Datetime"])
+    await expect(skill.locator("option")).to_have_text(["Datetime", "Translation"])
     await expect(shown).to_contain_text("Tells the current local time")
     await expect(reset).to_be_disabled()
     await time.select_option("fixed")
 
     # It appears by itself, and the draft stays.
     view.runtime.skills.register(Echo())
-    await expect(skill.locator("option")).to_have_text(["Datetime (unsaved)", "Echo back"])
+    await expect(skill.locator("option")).to_have_text(
+        ["Datetime (unsaved)", "Translation", "Echo back"]
+    )
     await expect(time).to_have_value("fixed")
     await skill.select_option("echo_back")
     await expect(shown).to_have_count(1)
@@ -538,6 +587,19 @@ async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> 
     await expect(shown.locator(".policy-problem").first).to_have_text(
         "Choose at least one language."
     )
+
+
+async def test_translation_offers_no_other_language_policy(view: SettingsPage) -> None:
+    await view.page.get_by_label("Skill", exact=True).select_option("translation")
+    language = view.page.get_by_label("Translation: response language", exact=True)
+    await expect(language).to_be_disabled()
+    await expect(language.locator("option")).to_have_text(["As requested"])
+    # The voice can still be chosen, for each language.
+    voice = view.page.get_by_label("Translation: voice", exact=True)
+    await voice.select_option("random")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    assert view.runtime._voice_policies["translation"].mode == "random"
 
 
 async def test_narrow_screen(view: SettingsPage) -> None:

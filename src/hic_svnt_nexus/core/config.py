@@ -42,6 +42,7 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
+from hic_svnt_nexus.core.prompts import CHAT
 from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.policies import LanguageMode
 from hic_svnt_nexus.voice.policies import VoiceMode
@@ -262,7 +263,7 @@ def _is_local_form(host: str) -> bool:
         return "." not in host or host.endswith((".local", ".home.arpa"))
 
 
-_GENERATION = GenerationPolicy()
+_GENERATION = GenerationPolicy(CHAT)
 
 
 class InferenceConfig(_ConfigModel):
@@ -289,6 +290,21 @@ class InferenceConfig(_ConfigModel):
         if self.enabled and profile.model is None:
             raise _RuleError("the active profile needs a model when inference is enabled")
         return self
+
+
+class LlmRoutingConfig(_ConfigModel):
+    """Lets the model of the active profile choose a skill if no phrase matches."""
+
+    # Off until its choices have been evaluated.
+    enabled: bool = False
+    # For one decision, including the time that the service needs to load the model.
+    timeout: Seconds = 10.0
+
+
+class RoutingConfig(_ConfigModel):
+    """How a skill is chosen. Phrases always come first."""
+
+    llm: LlmRoutingConfig = LlmRoutingConfig()
 
 
 class SpeechToTextConfig(_ConfigModel):
@@ -458,11 +474,23 @@ class LangSmithConfig(_ConfigModel):
         return _check_key_name(name)
 
 
+class InferenceDiagnosticsConfig(_ConfigModel):
+    """Storage of what models are sent and answer, on this computer; see ADR 0013.
+
+    Also of what is said to a device, whether or not voice turns are stored. It shares the
+    folder, the time and the size of ``voice.diagnostics``.
+    """
+
+    enabled: bool = False
+
+
 class ObservabilityConfig(_ConfigModel):
-    """Optional destinations for request records; the log is always written."""
+    """Optional destinations for request records, and diagnostics of model calls. The log is
+    always written."""
 
     jsonl: JsonlConfig = JsonlConfig()
     langsmith: LangSmithConfig = LangSmithConfig()
+    inference_diagnostics: InferenceDiagnosticsConfig = InferenceDiagnosticsConfig()
 
 
 class Settings(BaseSettings):
@@ -482,6 +510,7 @@ class Settings(BaseSettings):
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()
+    routing: RoutingConfig = RoutingConfig()
     voice: VoiceConfig = VoiceConfig()
     # By the name of the skill. One without a section answers like the question.
     skills: dict[SkillName, SkillConfig] = {}
@@ -610,6 +639,14 @@ def resolve_api_key(
             "the variable named by api_key_env must hold printable ASCII without spaces"
         )
     return key
+
+
+def find_secrets(settings: Settings, env_file: Path | None) -> list[str]:
+    """Return every key that the configuration names, used or not, to keep them out of files."""
+    names = {profile.api_key_env for profile in settings.inference.profiles.values()}
+    names.add(settings.observability.langsmith.api_key_env)
+    keys = [_read_variable(name, env_file) for name in names if name is not None]
+    return [key.get_secret_value() for key in keys if key]
 
 
 def _read_settings(config_file: Path, env_file: Path | None, environment: bool) -> Settings:

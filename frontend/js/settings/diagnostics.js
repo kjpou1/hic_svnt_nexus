@@ -1,4 +1,4 @@
-// The state of the voice diagnostics, and clearing them. Neither is a setting, so neither
+// The state of the diagnostics of voice turns and model calls, and clearing them. Neither is a setting, so neither
 // has a draft: they show and change what is on the disk right now.
 
 import { ApiError, clearDiagnostics, getDiagnostics } from "../shared/api.js";
@@ -17,7 +17,10 @@ button.className = "quiet-button";
 button.textContent = "Clear history";
 const result = document.createElement("p");
 result.setAttribute("role", "status");
-diagnosticsPanel.append(status, usage, button, result);
+const scope = document.createElement("p");
+scope.className = "note";
+scope.textContent = "Clear history deletes both voice turns and model calls, whichever is on.";
+diagnosticsPanel.append(status, usage, button, scope, result);
 
 const MEBIBYTE = 1024 * 1024;
 const size = (bytes) =>
@@ -27,15 +30,21 @@ let busy = false;
 /** Counts actions, so that an older answer cannot replace a newer one. */
 let actions = 0;
 
-function render({ enabled, used_bytes: used, max_bytes: max, oldest, lost, problem, deletion_problem: undeleted }) {
-  if (enabled && !problem) setStatus(status, "Storing what is said", "good");
+function describeContent(voice, inference) {
+  if (voice && inference) return "Storing what is said, and model calls";
+  return voice ? "Storing what is said" : "Storing model calls";
+}
+
+function render({ enabled: voice, inference_enabled: inference, used_bytes: used, max_bytes: max, oldest, lost, problem, deletion_problem: undeleted }) {
+  const enabled = voice || inference;
+  if (enabled && !problem) setStatus(status, describeContent(voice, inference), "good");
   else if (enabled) setStatus(status, "On, but not storing", "bad");
   else setStatus(status, "Off", "pending");
   const parts = [used ? `${size(used)} of ${size(max)} used` : "No history"];
   if (oldest) parts.push(`since ${new Date(oldest).toLocaleString()}`);
   if (lost) parts.push(`${lost} ${lost === 1 ? "record" : "records"} lost since Nexus was started`);
   if (problem) parts.push(`problem: ${problem}`);
-  if (undeleted) parts.push(`problem: turns that should be gone could not be deleted: ${undeleted}`);
+  if (undeleted) parts.push(`problem: records that should be gone could not be deleted: ${undeleted}`);
   usage.className = problem || undeleted ? "error" : "";
   setText(usage, parts.join(" · "));
   button.disabled = busy;
@@ -56,7 +65,7 @@ export async function refreshDiagnostics() {
 }
 
 button.addEventListener("click", async () => {
-  if (!confirm("Delete all stored voice turns? This cannot be undone. Settings stay as they are.")) return;
+  if (!confirm("Delete all stored voice turns and all stored model calls? This cannot be undone. Request records in Activity and the settings stay as they are.")) return;
   busy = true;
   actions += 1;
   button.disabled = true;

@@ -95,7 +95,8 @@ def test_unusable_profile_is_refused(config: Path, name: str) -> None:
 
 
 def test_scripts_do_not_start_the_application() -> None:
-    files = list(SCRIPTS.glob("*.py"))
+    # Except the evaluation, whose purpose is the whole path of a request through the runtime.
+    files = [file for file in SCRIPTS.glob("*.py") if file.name != "translation_evaluation.py"]
     assert files
     for file in files:
         for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):

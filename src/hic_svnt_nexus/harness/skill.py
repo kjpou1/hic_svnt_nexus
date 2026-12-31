@@ -1,8 +1,8 @@
 """Skill execution contract, independent of how a skill is chosen."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 from hic_svnt_nexus.harness.context import RunContext
 
@@ -32,6 +32,9 @@ class SkillResult:
     language: str | None = None
     # The same response worded for listening, if that differs.
     spoken_text: str | None = None
+    # Whether the skill itself decided on ``language``, and did not only follow the language that
+    # it was given. Both can be the same one, and only the skill knows the difference.
+    chose_language: bool = False
 
 
 class Skill(Protocol):
@@ -50,8 +53,48 @@ class Skill(Protocol):
         ``context.response_language``, unless that is ``None``. Any exception
         fails the run, including a ``CancelledError`` from an operation that was
         cancelled inside the skill. Cancellation of the run must propagate.
+
+        A skill that needs a model asks ``context.model``. If that is ``None``, it raises
+        ``RunFailure("model_unavailable")``.
         """
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class Argument:
+    """What a skill needs to know, described for a model that has to find it in a request."""
+
+    name: str
+    description: str
+    # The possible values with their descriptions. Without them, the argument is a text that
+    # is copied from the request.
+    choices: Mapping[str, str] | None = None
+    # A request that does not give it cannot be executed.
+    required: bool = True
+
+
+@runtime_checkable
+class DescribedSkill(Skill, Protocol):
+    """A skill that a model may choose, by its ``description`` and ``arguments``.
+
+    To be registered is not enough: a skill that declares no arguments, not even an empty
+    sequence, is never offered to a model.
+    """
+
+    @property
+    def arguments(self) -> Sequence[Argument]: ...
+
+
+@runtime_checkable
+class LanguageDecidingSkill(Skill, Protocol):
+    """A skill whose arguments decide the language of its answer, such as a translation.
+
+    No other language policy than ``automatic`` can work for it, so a configuration is refused
+    that has one.
+    """
+
+    @property
+    def decides_language(self) -> Literal[True]: ...
 
 
 class SkillLookup(Protocol):

@@ -8,9 +8,11 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from itertools import cycle
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from fixtures.inference import ScriptedProvider
 from fixtures.satellite import eventually
 from test_voice_pipeline import Voice, serving
 
@@ -19,21 +21,30 @@ from hic_svnt_nexus.core.administration import (
     SettingsAdministration,
     SettingsRefusedError,
 )
-from hic_svnt_nexus.core.config import ConfigurationError, SettingsSource
-from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.config import ConfigurationError, Settings, SettingsSource, SkillConfig
+from hic_svnt_nexus.core.runtime import NexusRuntime, _create_language_policies
 from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.harness.context import ClientId, RunContext, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted
+from hic_svnt_nexus.harness.generation import GenerationPolicy
+from hic_svnt_nexus.harness.inference import (
+    InferenceFinished,
+    InferenceStarted,
+    TextDelta,
+    TokenUsage,
+)
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.jsonl import to_json
 from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.skills.translation.skill import TranslationSkill
 from hic_svnt_nexus.voice.policies import VoicePolicy
 
 QUESTIONS = {"en": "What time is it?", "it": "Che ore sono?", "es": "¿Qué hora es?"}
@@ -180,8 +191,8 @@ class _Router:
     def __init__(self, language: str | None = None) -> None:
         self.call = SkillCall("recorder", {"language": "la", "query": "x"}, language)
 
-    async def route(self, context: RunContext) -> SkillCall:
-        return self.call
+    async def route(self, context: RunContext) -> RouteDecision:
+        return RouteDecision(self.call)
 
 
 async def test_text_uses_the_same_policy_and_keeps_both_wordings_together(
@@ -374,11 +385,105 @@ def test_a_start_is_refused_too(start: Start) -> None:
         start('[skills.datetime]\nvoice_mode = "random"\nvoices = ["it-IT-bea"]\n')
 
 
+@pytest.mark.parametrize("mode", ["fixed", "random"])
+async def test_translation_has_only_the_automatic_language(start: Start, mode: str) -> None:
+    section = f'[skills.translation]\nlanguage_mode = "{mode}"\nlanguages = ["it"]\n'
+    with pytest.raises(ConfigurationError, match="must be automatic"):
+        start(section)
+
+    administration = start()
+    state = await administration.state()
+    [setting] = [s for s in state.settings if s.path == "skills.translation.language_mode"]
+    assert setting.limits is not None
+    assert setting.limits["choices"] == ["automatic"]
+    assert state.file is not None
+    changes: dict[str, Json] = {
+        "skills.translation.language_mode": mode,
+        "skills.translation.languages": ["it"],
+    }
+    with pytest.raises(SettingsRefusedError, match="must be automatic"):
+        await administration.change(state.file, changes, True)
+    assert read_file() == CONFIG
+
+    add_section(section)
+    state = await administration.state()
+    assert "must be automatic" in (state.problem or "")
+    assert state.file is not None
+    with pytest.raises(SettingsRefusedError, match="must be automatic"):
+        await administration.reload(state.file)
+
+
+@pytest.mark.parametrize("policy", [ITALIAN, SOME])
+async def test_other_policies_never_reach_a_translation(policy: LanguagePolicy) -> None:
+    """Even one that got past the settings, and with the voice of the translation."""
+    nexus, _, _ = build(policy, VoicePolicy("random", VOICES))
+    engine = nexus.pipeline._engine
+    engine._skills = SkillRegistry([TranslationSkill()])
+    given = {"text": "Buonanotte", "target_language": "inglese"}
+    router = _Router()
+    router.call = SkillCall("translation", given)
+    engine._router = router
+    engine._provider = ScriptedProvider(
+        InferenceStarted("local", "small"),
+        TextDelta("Good night"),
+        InferenceFinished("stop", TokenUsage(30, 9)),
+    )
+    async with serving(nexus):
+        nexus.stt.understood, nexus.stt.language = "Come si dice buonanotte in inglese?", "it"
+        await nexus.ask()
+        assert (nexus.last.skill, nexus.last.reply_language) == ("translation", "en")
+
+
+@pytest.mark.parametrize(
+    ("spoken", "routed", "target", "response", "source"),
+    [
+        ("en", None, "Italian", "it", "skill"),
+        # The same language as expected, and still chosen by the skill.
+        ("it", None, "italiano", "it", "skill"),
+        (None, "en", "English", "en", "skill"),
+        # In the written chat, the model may take the target for the language of the request.
+        (None, "it", "Italian", "it", "skill"),
+        # The sentence about an unsupported language follows the request.
+        ("it", None, "Portuguese", "it", "request"),
+        (None, "es", "Portuguese", "es", "router"),
+        ("es", None, "Portuguese, not Spanish", "es", "request"),
+    ],
+)
+async def test_record_says_who_chose_the_language_of_a_translation(
+    spoken: str | None, routed: str | None, target: str, response: str, source: str
+) -> None:
+    records = list[RequestRecord]()
+    store = InMemoryConversationStore()
+    router = _Router()
+    router.call = SkillCall("translation", {"text": "x", "target_language": target}, routed)
+    engine = AgentEngine(
+        router,
+        SkillRegistry([TranslationSkill()]),
+        store,
+        observer=records.append,
+        provider=ScriptedProvider(
+            InferenceStarted("local", "small"),
+            TextDelta("translated"),
+            InferenceFinished("stop", TokenUsage(30, 9)),
+        ),
+        generation=GenerationPolicy("x"),
+    )
+    async with engine.open_run(
+        RunRequest(store.create(), ClientId("test"), "x", language=spoken)
+    ) as events:
+        assert isinstance([event async for event in events][-1], RunCompleted)
+    [record] = records
+    stored = to_json(record, {"translation"}, MOMENT)["language"]
+    assert isinstance(stored, dict)
+    assert (stored["request"], stored["response"]) == (spoken or routed, response)
+    assert stored["response_source"] == source
+
+
 async def test_a_new_skill_appears_by_itself(start: Start) -> None:
     administration = start()
     administration._runtime.skills.register(_Recorder())
     state = await administration.state()
-    assert [skill.name for skill in state.skills] == ["datetime", "recorder"]
+    assert [skill.name for skill in state.skills] == ["datetime", "translation", "recorder"]
     [mode] = [s for s in state.settings if s.path == "skills.recorder.language_mode"]
     assert (mode.saved, mode.active, mode.editable) == ("automatic", "automatic", True)
     assert mode.limits is not None
@@ -428,6 +533,43 @@ async def test_the_language_is_part_of_the_context_and_no_argument(
         policy.mode,
         expected,
     )
+    assert record.routed_language == phrase
+    assert record.request_language_source == ("client" if detected else None)
+    assert record.language_policy_source == "default"
+    assert record.response_language_source == (
+        "policy" if policy.languages else "router" if phrase else "request" if detected else None
+    )
+
+
+async def test_recorded_resolution_names_the_setting_and_speech_recognition() -> None:
+    nexus, _, _ = build(LanguagePolicy("fixed", ("it",), configured=True), VoicePolicy())
+    records = list[RequestRecord]()
+    nexus.pipeline._engine._observer = records.append
+    async with serving(nexus):
+        nexus.stt.understood, nexus.stt.language = QUESTIONS["en"], "en"
+        await nexus.ask()
+    [record] = records
+    assert to_json(record, {"datetime"}, MOMENT)["language"] == {
+        "request": "en",
+        "request_source": "speech_recognition",
+        "policy": "fixed",
+        "policy_source": "settings",
+        "response": "it",
+        "response_source": "policy",
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "configured"),
+    [
+        ({"language_mode": "fixed", "languages": ["it"]}, True),
+        ({"language_mode": "automatic"}, True),
+        ({"voice_mode": "default"}, False),
+    ],
+)
+def test_a_policy_knows_whether_somebody_chose_it(values: Any, configured: bool) -> None:
+    settings = Settings(skills={"datetime": SkillConfig(**values)})
+    assert _create_language_policies(settings)["datetime"].configured is configured
 
 
 async def test_concurrent_runs_keep_their_own_language() -> None:
@@ -473,4 +615,7 @@ async def test_an_unknown_skill_in_the_file_is_a_problem_of_the_file(start: Star
     add_section("[skills.weather]\n")
     state = await administration.state()
     assert "does not exist" in (state.problem or "")
-    assert {s.path.split(".")[1] for s in state.settings if s.group == "skills"} == {"datetime"}
+    assert {s.path.split(".")[1] for s in state.settings if s.group == "skills"} == {
+        "datetime",
+        "translation",
+    }

@@ -11,6 +11,7 @@ from hic_svnt_nexus.harness.context import ConversationId, Outcome, RunId
 from hic_svnt_nexus.harness.policies import LanguageMode
 
 FailureCode = Literal[
+    "routing_failed",
     "skill_failed",
     "timeout",
     "internal_error",
@@ -71,7 +72,7 @@ class SkillFinished:
 
 @dataclass(frozen=True, slots=True)
 class ModelStarted:
-    """No skill matched, so a model was asked. Names what is configured."""
+    """No skill was chosen, so a model was asked. Names what is configured."""
 
     run_id: RunId
     provider: str

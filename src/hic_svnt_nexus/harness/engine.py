@@ -7,6 +7,7 @@ from contextlib import aclosing, asynccontextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from typing import assert_never
 from uuid import uuid4
 
 from hic_svnt_nexus.harness.context import (
@@ -31,8 +32,14 @@ from hic_svnt_nexus.harness.events import (
     SkillFinished,
     SkillStarted,
 )
-from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall
+from hic_svnt_nexus.harness.generation import (
+    GenerationPolicy,
+    ModelCall,
+    SkillModelAccess,
+    build_request,
+)
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
+from hic_svnt_nexus.harness.inspection import BeginInspection
 from hic_svnt_nexus.harness.policies import (
     Choose,
     LanguageMode,
@@ -42,15 +49,23 @@ from hic_svnt_nexus.harness.policies import (
 )
 from hic_svnt_nexus.harness.records import (
     ModelCallRecord,
+    PolicySource,
     RefusalReason,
     RefusedRequest,
     RequestRecord,
+    ResponseLanguageSource,
     RunClock,
     RunObserver,
     RunRecord,
     StepRecord,
 )
-from hic_svnt_nexus.harness.router import Router
+from hic_svnt_nexus.harness.router import (
+    RouteAttempt,
+    RouteDecision,
+    RouteOutcome,
+    Router,
+    Unrouted,
+)
 from hic_svnt_nexus.harness.skill import SkillCall, SkillLookup, SkillResult
 
 _LOGGER = logging.getLogger(__name__)
@@ -58,6 +73,7 @@ _LOGGER = logging.getLogger(__name__)
 UNSUPPORTED_TEXT = "Sorry, I can't help with that yet."
 
 _FAILURE_MESSAGES: dict[FailureCode, str] = {
+    "routing_failed": "Nexus could not decide how to handle your request. Try again in a moment.",
     "skill_failed": "Something went wrong while handling your request.",
     "timeout": "Your request took too long.",
     "internal_error": "Something went wrong inside Nexus.",
@@ -84,10 +100,17 @@ class _Recording:
     terminal: RunCompleted | RunFailed | None = None
     terminal_event_consumed: bool = False
     route: StepRecord | None = None
+    route_outcome: RouteOutcome | None = None
+    route_attempts: tuple[RouteAttempt, ...] = ()
+    # Of routers, as they end.
+    route_calls: list[ModelCallRecord] = field(default_factory=list[ModelCallRecord])
     skill: StepRecord | None = None
     model_call: ModelCallRecord | None = None
     language_policy: LanguageMode | None = None
+    language_policy_source: PolicySource | None = None
+    routed_language: str | None = None
     response_language: str | None = None
+    response_language_source: ResponseLanguageSource | None = None
 
     def conversation_released(self) -> None:
         if self.released_after is None:
@@ -110,19 +133,30 @@ class _Recording:
             response=terminal.response.outcome if completed else None,
             terminal_event_consumed=self.terminal_event_consumed,
             route=self.route,
+            route_outcome=self.route_outcome,
+            route_attempts=self.route_attempts,
+            interrupted_route_calls=() if self.route_outcome else tuple(self.route_calls),
             skill=self.skill,
             model_call=self.model_call,
             request_language=self.request.language,
             language_policy=self.language_policy,
             response_language=self.response_language,
+            request_language_source=self.request.language_source if self.request.language else None,
+            routed_language=self.routed_language,
+            language_policy_source=self.language_policy_source,
+            response_language_source=self.response_language_source,
         )
 
 
 class AgentEngine:
     """Runs requests: route, then execute one skill or ask the model, and respond.
 
-    The model is asked only if no skill matches. A router or skill that fails does not
-    lead to it. Without a provider, such requests are answered as unsupported.
+    The router alone chooses the skill. If it chooses none, its reason decides whether the
+    model is asked, which can only answer with text and never execute anything. A router or
+    skill that fails does not lead to it, and neither does a request that the router knows to
+    be unsupported. Without a provider, requests for the model are answered as unsupported.
+    With one, ``generation`` is needed, and a skill may ask the model once, with a prompt of
+    its own; see ``SkillModel``.
 
     The engine creates no tasks. A run executes in the task that consumes its
     events, and cancelling that task cancels the run.
@@ -130,6 +164,7 @@ class AgentEngine:
     ``language_policies`` are asked once for each execution of a skill, before it begins.
 
     ``observer`` receives one record for each request, after everything it used was released.
+    It holds no text of a conversation. ``inspection`` may ask for that, for one run at a time.
     """
 
     def __init__(
@@ -143,17 +178,21 @@ class AgentEngine:
         provider: InferenceProvider | None = None,
         generation: GenerationPolicy | None = None,
         observer: RunObserver | None = None,
+        inspection: BeginInspection = lambda: None,
         language_policies: LanguagePolicies = answer_like_the_question,
         choose: Choose = choose_randomly,
     ) -> None:
+        if provider is not None and generation is None:
+            raise ValueError("an engine with a provider needs a generation policy")
         self._router = router
         self._skills = skills
         self._conversations = conversations
         self._step_timeout = step_timeout
         self._max_text_length = max_text_length
         self._provider = provider
-        self._generation = generation or GenerationPolicy()
+        self._generation = generation
         self._observer = observer
+        self._begin_inspection = inspection
         self._language_policies = language_policies
         self._choose = choose
 
@@ -183,6 +222,8 @@ class AgentEngine:
                 text=text,
                 history=lease.history,
                 language=request.language,
+                note_model_call=recording.route_calls.append,
+                inspector=self._begin_inspection(),
             )
             async with aclosing(self._execute(context, lease, recording)) as events:
                 yield events
@@ -221,14 +262,27 @@ class AgentEngine:
         try:
             began = clock.elapsed()
             try:
-                call = await self._route(context)
+                decision = await self._route(context)
             finally:
                 recording.route = clock.step("route", began)
-            if call is None:
-                if self._provider is None:
+            recording.route_outcome = decision.outcome
+            recording.route_attempts = decision.attempts
+            call = decision.result
+            if not isinstance(call, SkillCall):
+                if not _may_converse(call) or self._provider is None:
                     response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
                 else:
-                    model_call = ModelCall(self._provider, context, self._generation, clock)
+                    assert self._generation is not None  # Checked with the provider.
+                    model_call = ModelCall(
+                        self._provider,
+                        build_request(context, self._generation),
+                        run_id,
+                        clock,
+                        "conversation",
+                        history_turns=len(context.history),
+                        prompt=self._generation.identity,
+                        inspector=context.inspector,
+                    )
                     try:
                         async with aclosing(model_call.events()) as events:
                             async for event in events:
@@ -240,16 +294,47 @@ class AgentEngine:
             else:
                 policy = self._language_policies(call.skill)
                 # The matched phrase is surer of its language than speech recognition.
-                language = policy.resolve(self._choose) or call.language or context.language
-                context = replace(context, response_language=language)
+                chosen = policy.resolve(self._choose)
+                language = chosen or call.language or context.language
+                provider = self._provider
+                model = (
+                    None
+                    if provider is None
+                    else SkillModelAccess(provider, run_id, clock, context.inspector)
+                )
+                context = replace(
+                    context,
+                    response_language=language,
+                    model=model,
+                    note_model_call=None,
+                    inspector=None,
+                )
                 recording.language_policy = policy.mode
+                recording.language_policy_source = "settings" if policy.configured else "default"
+                recording.routed_language = call.language
                 recording.response_language = language
+                recording.response_language_source = (
+                    "policy"
+                    if chosen
+                    else "router"
+                    if call.language
+                    else "request"
+                    if context.language
+                    else None
+                )
                 yield SkillStarted(run_id, call.skill, policy.mode, language)
                 began = clock.elapsed()
                 try:
                     result = await self._execute_skill(call, context)
                 finally:
                     recording.skill = clock.step(call.skill, began)
+                    if model is not None:
+                        model.close()
+                        recording.model_call = model.record
+                # A skill may have a reason for another one, such as a translation.
+                if result.language and (result.chose_language or result.language != language):
+                    recording.response_language = result.language
+                    recording.response_language_source = "skill"
                 yield SkillFinished(run_id, call.skill, recording.skill.seconds)
                 response = AssistantResponse(
                     result.text, "answered", call.skill, result.language, result.spoken_text
@@ -275,7 +360,7 @@ class AgentEngine:
         yield terminal
         recording.terminal_event_consumed = True
 
-    async def _route(self, context: RunContext) -> SkillCall | None:
+    async def _route(self, context: RunContext) -> RouteDecision:
         return await self._limit(self._router.route(context), "internal_error")
 
     async def _execute_skill(self, call: SkillCall, context: RunContext) -> SkillResult:
@@ -299,9 +384,26 @@ class AgentEngine:
             if task is None or task.cancelling():
                 raise
             raise RunFailure(failure) from err
+        except RunFailure:
+            # The model could not answer a skill, and the reason is known.
+            raise
         except Exception as err:
             # A step may also raise a TimeoutError of its own.
             raise RunFailure("timeout" if limit.expired() else failure) from err
+
+
+def _may_converse(reason: Unrouted) -> bool:
+    """Return whether a request without a skill may be answered as general conversation."""
+    match reason:
+        case "no_match" | "uncertain" | "ambiguous":
+            # For the last two until Nexus can ask what was meant.
+            return True
+        case "unsupported":
+            return False
+        case "failed":
+            raise RunFailure("routing_failed")
+        case _:
+            assert_never(reason)
 
 
 def _describe_refusal(

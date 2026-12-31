@@ -20,6 +20,7 @@ from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import AudioFormat, PlaybackResult, VoiceRequestClosedError
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import FailureCode
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
     InferenceError,
     InferenceFinished,
@@ -120,6 +121,7 @@ class Voice:
             SkillRegistry([DateTimeSkill(ZoneInfo("Europe/Luxembourg"))]),
             self.conversations,
             provider=provider,
+            generation=GenerationPolicy("Be brief."),
         )
         self.trace = VoiceTrace()
         self.create_detector: Callable[[], LoudnessDetector] = LoudnessDetector

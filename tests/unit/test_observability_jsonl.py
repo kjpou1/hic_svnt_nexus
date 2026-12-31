@@ -21,6 +21,7 @@ from fixtures.satellite import eventually
 
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
     CompletionReason,
     InferenceEvent,
@@ -30,15 +31,22 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
+from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import OfferedSkill, PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
 from hic_svnt_nexus.skills.registry import SkillRegistry
 
 SECRET = "private words"
-NAMES = {"local", "small", "datetime"}
-STORED = replace(RUN, run_id=RunId("a" * 32), conversation_id=ConversationId("b" * 32))
+NAMES = {"local", "small", "datetime", "phrases", "query"}
+STORED = replace(
+    RUN,
+    run_id=RunId("a" * 32),
+    conversation_id=ConversationId("b" * 32),
+    route_outcome="no_match",
+    route_attempts=(RouteAttempt("phrases", "no_match", 0.1, "chain_ended"),),
+)
 
 
 def bounded(path: Path, max_bytes: int = 100_000, max_files: int = 3) -> BoundedFile:
@@ -78,17 +86,40 @@ async def test_stored_run(tmp_path: Path) -> None:
         "outcome": "completed",
         "failure": None,
         "response": "answered",
+        "language": dict.fromkeys(
+            ("request", "request_source", "policy", "policy_source", "response", "response_source")
+        ),
         "measured_by_nexus": {
             "seconds": 2.5,
             "conversation_held_seconds": 2.4,
             "terminal_event_consumed": True,
-            "route": {"offset_seconds": 0.0, "seconds": 0.1},
+            "route": {
+                "offset_seconds": 0.0,
+                "seconds": 0.1,
+                "outcome": "no_match",
+                "attempts": [
+                    {
+                        "router": "phrases",
+                        "outcome": "no_match",
+                        "seconds": 0.1,
+                        "then": "chain_ended",
+                        "model_call": None,
+                        "offered": [],
+                        "reason": None,
+                    }
+                ],
+                "interrupted_model_calls": [],
+            },
             "skill": None,
         },
         "model_call": {
+            "call_id": None,
+            "purpose": None,
             "outcome": "completed",
             "provider": "local",
             "model": "small",
+            "prompt": None,
+            "answer_schema": None,
             "measured_by_nexus": {
                 "offset_seconds": 0.1,
                 "seconds": 2.0,
@@ -121,6 +152,47 @@ async def test_stored_run(tmp_path: Path) -> None:
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+def test_model_call_of_a_router_is_stored_with_its_attempt() -> None:
+    call = replace(CALL, prompt=PromptIdentity.of("routing", "private words"))
+    attempt = RouteAttempt(
+        "phrases",
+        "uncertain",
+        0.1,
+        "chain_ended",
+        call,
+        (OfferedSkill("datetime", ("query",)),),
+        "missing_argument",
+    )
+    stored: Any = to_json(replace(STORED, route_attempts=(attempt,), model_call=None), NAMES, NOW)
+    assert stored["model_call"] is None
+    [kept] = stored["measured_by_nexus"]["route"]["attempts"]
+    assert kept["model_call"]["reported_by_service"]["verified_usage"]["input_tokens"] == 30
+    assert kept["offered"] == [{"name": "datetime", "arguments": ["query"]}]
+    assert kept["reason"] == "missing_argument"
+    prompt = kept["model_call"]["prompt"]
+    assert prompt["name"] == "routing"
+    assert len(prompt["fingerprint"]) == 12
+    assert "private" not in json.dumps(stored)
+
+    odd = replace(CALL, prompt=PromptIdentity("Private words", "private words"))
+    stored = to_json(replace(STORED, model_call=odd), NAMES, NOW)
+    assert set(stored["model_call"]["prompt"].values()) == {"unrecognized"}
+
+
+def test_language_of_a_request_is_the_one_of_the_client_if_it_knows() -> None:
+    routed: dict[str, Any] = {"routed_language": "es", "response_language_source": "router"}
+    known: dict[str, Any] = {"request_language": "en", "request_language_source": "client"}
+    for changes, expected in ((routed, ("es", "router")), (routed | known, ("en", "client"))):
+        language: Any = to_json(replace(STORED, **changes), NAMES, NOW)["language"]
+        assert (language["request"], language["request_source"]) == expected
+        assert language["response_source"] == "router"
+    odd: Any = "private words"
+    names = ("request_language", "request_language_source", "language_policy")
+    names += ("language_policy_source", "response_language", "response_language_source")
+    stored: Any = to_json(replace(STORED, **dict.fromkeys(names, odd)), NAMES, NOW)
+    assert set(stored["language"].values()) == {"unrecognized"}
+
+
 def test_unverified_usage_has_a_name_of_its_own() -> None:
     call = replace(CALL, outcome="invalid_response", report_verified=False)
     stored: Any = to_json(replace(STORED, model_call=call), NAMES, NOW)
@@ -128,6 +200,19 @@ def test_unverified_usage_has_a_name_of_its_own() -> None:
     assert report["verified"] is False
     assert report["verified_usage"] is None
     assert report["unverified_usage"]["output_tokens"] == 9
+
+
+def test_route_without_a_decision_claims_none() -> None:
+    run = replace(STORED, outcome="failed", failure="timeout", route_outcome=None)
+    stored: Any = to_json(replace(run, route_attempts=()), NAMES, NOW)
+    route = stored["measured_by_nexus"]["route"]
+    assert route == {
+        "offset_seconds": 0.0,
+        "seconds": 0.1,
+        "outcome": None,
+        "attempts": [],
+        "interrupted_model_calls": [],
+    }
 
 
 def test_other_requests() -> None:
@@ -184,6 +269,7 @@ async def test_values_of_a_defective_provider_are_not_stored(
             SkillRegistry(),
             store,
             provider=ScriptedProvider(*script),
+            generation=GenerationPolicy("Be brief."),
             observer=writer,
         )
         async with engine.open_run(RunRequest(store.create(), ClientId("http"), SECRET)) as events:
@@ -196,7 +282,16 @@ async def test_values_of_a_defective_provider_are_not_stored(
 def test_every_other_text_is_checked_too() -> None:
     odd: Any = SECRET
     call = replace(
-        CALL, outcome=odd, provider=odd, model=odd, text_deltas=odd, seconds=odd, reported=None
+        CALL,
+        outcome=odd,
+        provider=odd,
+        model=odd,
+        text_deltas=odd,
+        seconds=odd,
+        reported=None,
+        call_id=odd,
+        purpose=odd,
+        answer_schema=odd,
     )
     run = replace(
         RUN,
@@ -210,6 +305,9 @@ def test_every_other_text_is_checked_too() -> None:
         terminal_event_consumed=odd,
         skill=StepRecord(odd, odd, odd),
         model_call=call,
+        route_outcome=odd,
+        route_attempts=(RouteAttempt(odd, odd, odd, odd, call, (OfferedSkill(odd, (odd,)),), odd),),
+        interrupted_route_calls=(call,),
     )
     for record in (run, RefusedRequest(odd, NOW, odd)):
         stored = to_json(record, NAMES, NOW)

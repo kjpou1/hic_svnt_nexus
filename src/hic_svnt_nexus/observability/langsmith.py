@@ -85,38 +85,77 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     failure = None
     if record["outcome"] != "completed":
         failure = record["failure"] or record["outcome"]
-    details = {name: value for name, value in record.items() if name != "model_call"}
+    # The languages stay here: nobody has decided that they may leave this computer.
+    details = {n: value for n, value in record.items() if n not in ("model_call", "language")}
     root = _run(
         trace, "request", "chain", started_at, measured["seconds"], details | thread, failure
     )
     runs = [root]
 
-    def add(name: str, run_type: str, step: dict[str, Any], details: dict[str, Any]) -> None:
+    def add(
+        name: str,
+        run_type: str,
+        step: dict[str, Any],
+        details: dict[str, Any],
+        *,
+        parent: dict[str, Any] = root,
+        begins_after: float = 0,
+        key: str | None = None,
+    ) -> dict[str, Any]:
         child = _run(
-            uuid.uuid5(trace, run_type),
+            uuid.uuid5(trace, key or run_type),
             name,
             run_type,
-            started_at + timedelta(seconds=step["offset_seconds"] or 0),
+            started_at + timedelta(seconds=begins_after + (step["offset_seconds"] or 0)),
             step["seconds"],
             details | thread,
             None,
         )
-        child["trace_id"] = child["parent_run_id"] = root["id"]
-        child["dotted_order"] = f"{root['dotted_order']}.{child['dotted_order']}"
+        child["trace_id"], child["parent_run_id"] = root["id"], parent["id"]
+        child["dotted_order"] = f"{parent['dotted_order']}.{child['dotted_order']}"
         runs.append(child)
+        return child
+
+    def add_call(call: dict[str, Any], **place: Any) -> None:
+        measured = call["measured_by_nexus"]
+        child = add(call["model"] or "model", "llm", measured, _model_details(call), **place)
+        if call["outcome"] != "completed":
+            child["error"] = call["outcome"]
+        first_text = measured["first_text_seconds"]
+        if first_text is not None:
+            time = datetime.fromisoformat(child["start_time"]) + timedelta(seconds=first_text)
+            child["events"] = [{"name": "new_token", "time": time.isoformat()}]
 
     if route := measured["route"]:
-        add("route", "chain", route, {})
-    if skill := measured["skill"]:
-        add(skill["name"], "tool", skill, {})
+        parent = add(
+            "route",
+            "chain",
+            route,
+            {name: route[name] for name in ("outcome", "attempts", "interrupted_model_calls")},
+        )
+        # Routers are asked one after the other.
+        begins_after = route["offset_seconds"] or 0
+        for number, attempt in enumerate(route["attempts"]):
+            if attempt["model_call"]:
+                add_call(
+                    attempt["model_call"],
+                    parent=parent,
+                    begins_after=begins_after,
+                    key=f"route-{number}",
+                )
+            begins_after += attempt["seconds"] or 0
+        for number, interrupted in enumerate(route["interrupted_model_calls"]):
+            # Its attempt is not known, so neither is when that began.
+            add_call(
+                interrupted,
+                parent=parent,
+                begins_after=route["offset_seconds"] or 0,
+                key=f"route-interrupted-{number}",
+            )
+    # A skill asks the model itself, so its call is a part of it.
+    answering = add(skill["name"], "tool", skill, {}) if (skill := measured["skill"]) else root
     if call:
-        add(call["model"] or "model", "llm", call["measured_by_nexus"], _model_details(call))
-        if call["outcome"] != "completed":
-            runs[-1]["error"] = call["outcome"]
-        first_text = call["measured_by_nexus"]["first_text_seconds"]
-        if first_text is not None:
-            time = datetime.fromisoformat(runs[-1]["start_time"]) + timedelta(seconds=first_text)
-            runs[-1]["events"] = [{"name": "new_token", "time": time.isoformat()}]
+        add_call(call, parent=answering)
     return runs
 
 

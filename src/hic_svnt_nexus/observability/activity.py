@@ -50,6 +50,7 @@ PERIODS: dict[Period, timedelta | None] = {
 OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
 
 Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
+PromptName = Annotated[str, Field(pattern=r"^[a-z0-9_.]{1,64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 # The bounds of the writer: whatever lies outside was not written by it.
 Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
@@ -67,18 +68,6 @@ class _Stored(BaseModel):
 class Step(_Stored):
     offset_seconds: Seconds | None
     seconds: Seconds | None
-
-
-class SkillStep(Step):
-    name: Name | None
-
-
-class RunMeasurements(_Stored):
-    """Measured by Nexus."""
-
-    seconds: Seconds | None
-    route: Step | None
-    skill: SkillStep | None
 
 
 class ModelMeasurements(_Stored):
@@ -123,12 +112,85 @@ class ServiceReport(_Stored):
     timings: Timings | None
 
 
+class Prompt(_Stored):
+    """Which prompt it was. Never its text."""
+
+    name: PromptName | None
+    fingerprint: Word | None
+
+
 class ModelCall(_Stored):
+    call_id: Word | None = None
+    """This, the purpose, the prompt and the schema are null in earlier records."""
+    purpose: Word | None = None
+    prompt: Prompt | None = None
+    answer_schema: Word | None = None
+    """Null if the answer was free text, or if ``call_id`` is null."""
     outcome: Word | None
     provider: Name | None
     model: Name | None
     measured_by_nexus: ModelMeasurements
     reported_by_service: ServiceReport | None
+
+
+class OfferedSkill(_Stored):
+    name: Name | None
+    arguments: list[Name | None]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_name(cls, value: object) -> object:
+        # For a short time, only names were stored.
+        return {"name": value, "arguments": []} if isinstance(value, str) else value
+
+
+class RouteAttempt(_Stored):
+    """What one router found, and why the chain stopped there or went on."""
+
+    router: Name | None
+    outcome: Word | None
+    seconds: Seconds | None
+    then: Word | None
+    model_call: ModelCall | None = None
+    """Of the router, whose offset counts from the start of the attempt. In no total."""
+    offered: list[OfferedSkill] = []
+    """What a model could choose from. Empty in earlier records."""
+    reason: Word | None = None
+    """Why the answer of a model was not accepted. Null if it was."""
+
+
+class RouteStep(Step):
+    outcome: Word | None = None
+    """Null if routing ended without a decision, or if ``attempts`` is null."""
+    attempts: list[RouteAttempt] | None = None
+    """In the order of execution. Null in records from before Milestone 06, which do not have
+    it; empty if no attempt was recorded."""
+    interrupted_model_calls: list[ModelCall] = []
+    """What routers had asked if routing never returned, such as after a cancellation."""
+
+
+class SkillStep(Step):
+    name: Name | None
+
+
+class RunMeasurements(_Stored):
+    """Measured by Nexus."""
+
+    seconds: Seconds | None
+    route: RouteStep | None
+    skill: SkillStep | None
+
+
+class LanguageResolution(_Stored):
+    """How the language of an answer was decided, as it was recorded then."""
+
+    request: Word | None
+    request_source: Word | None
+    policy: Word | None
+    """This, its source and the response are null without a skill."""
+    policy_source: Word | None
+    response: Word | None
+    response_source: Word | None
 
 
 class StoredRun(_Stored):
@@ -140,6 +202,8 @@ class StoredRun(_Stored):
     client_id: Word
     outcome: Word | None
     failure: Word | None
+    language: LanguageResolution | None = None
+    """Null in earlier records."""
     measured_by_nexus: RunMeasurements
     model_call: ModelCall | None
 
@@ -500,7 +564,12 @@ def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
         unrecognized=len(records) - sum(counts.values()),
         completion_rate=counts["completed"] / len(records) if records else None,
         duration=Average.of(run.measured_by_nexus.seconds for run in runs),
-        first_text=Average.of(_first_text(call) for call in calls),
+        # What a skill gets from the model is not shown as it arrives.
+        first_text=Average.of(
+            _first_text(run.model_call)
+            for run in runs
+            if run.model_call and not run.measured_by_nexus.skill
+        ),
         model_calls=len(calls),
         input=TokenTotal.of(usage.input_tokens for usage in usages),
         output=TokenTotal.of(usage.output_tokens for usage in usages),

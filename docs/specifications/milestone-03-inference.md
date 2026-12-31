@@ -1102,7 +1102,8 @@ One JSON object per line, in the order in which requests end. `data/` is ignored
 | `kind` | `run` or `refused_request` |
 | `recorded_at` | When the record was handed over, in UTC |
 | `started_at`, or `refused_at` | When the run began, or the request was refused, in UTC |
-| `measured_by_nexus` | For the run and for the model call: what Nexus measured |
+| `measured_by_nexus` | For the run and for the model call: what Nexus measured. Since Milestone 06, `route` also has the `outcome` and the `attempts`: which routers were asked, what each found, and why the chain [went on or stopped](milestone-06-routing-design.md#6-composition-and-records). Since [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), an attempt also has the skills that were `offered` and the `reason` why an answer was not accepted, and `interrupted_model_calls` has the calls of routing that never returned |
+| `call_id`, `purpose`, `prompt`, `answer_schema` | For each model call since Milestone 06: its identifier, what it was for, and the fingerprints of its prompt and its schema. Never their text |
 | `model_call.reported_by_service` | What the service claimed; `null` if its last record never arrived |
 | `verified`, `verified_usage`, `unverified_usage` | Only one of the two usages is ever present, so unverified counts cannot be added up by mistake. `verified` applies to `timings` too |
 
@@ -1164,7 +1165,7 @@ The input is the line that the file would get, so the table in section 6.7 on wh
 | Trace | Content |
 | --- | --- |
 | `request` | One for each run. Its identifier is the `run_id` of the file and the log, written with hyphens. Start, duration, outcome, and all measurements of the run |
-| `route` | Child: the search for a skill |
+| `route` | Child: the search for a skill, with its outcome and attempts |
 | The skill's name | Child, if a skill was used |
 | The model's name | Child, if a model was called: duration, time to first text, outcome, and what the service reported |
 | `refused request` | A request that did not become a run, with the reason |
@@ -1221,7 +1222,7 @@ One complete request, followed by four that overlap, shown in LangSmith. It need
 - `thread_id` makes the requests of a conversation linkable, in LangSmith and with local data. The records are pseudonymous, not anonymous; see [ADR 0006](../adr/0006-optional-export-to-langsmith.md).
 - A record is lost if the service is unreachable, but remains in the file if that is enabled. There is no later transfer.
 - One record is sent at a time. If they arrive faster for long, the queue fills and records are lost.
-- `route` and skills have no outcome of their own; the record does not hold one.
+- Skills have no outcome of their own; the record does not hold one. `route` has one since Milestone 06.
 - In a network that requires a proxy, nothing can be exported. Certificates named by `REQUESTS_CA_BUNDLE` or `CURL_CA_BUNDLE` are not used either, because the SDK's HTTP library treats them like the proxy settings.
 
 ### Evidence for 03.2B.5C
@@ -1328,7 +1329,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 
 Summary, filters, timeline, sortable table, and details beside them, or above them on small screens. It asks every 5 s while it is visible. The selection survives a refresh, even if the request leaves the list. If a refresh fails, the last data stays and is marked.
 
-The timeline shows one group at a time, because a request of 4 s would be invisible in 24 hours. The details keep what Nexus measured apart from what the provider reported. Reported durations have no position in time, because the provider does not say when each began. Another stage, such as speech recognition, would be an entry in `STAGES` in `js/activity/detail.js`, once records hold it.
+The timeline shows one group at a time, because a request of 4 s would be invisible in 24 hours. The details keep what Nexus measured apart from what the provider reported. Since Milestone 06, they also show [how the request was routed](milestone-06-routing-design.md#6-composition-and-records). Reported durations have no position in time, because the provider does not say when each began. Another stage, such as speech recognition, would be an entry in `STAGES` in `js/activity/detail.js`, once records hold it.
 
 The scripts of the frontend are now in one folder for each page, and `shared/`, as Kenneth asked during the implementation.
 

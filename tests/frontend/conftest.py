@@ -19,12 +19,13 @@ from hic_svnt_nexus.core.config import AssistantConfig, BackendConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
     InferenceError,
     InferenceEvent,
     InferenceStarted,
 )
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
@@ -74,10 +75,10 @@ class FirstWordRouter:
     def __init__(self) -> None:
         self._phrases = PhraseRouter(PHRASES)
 
-    async def route(self, context: RunContext) -> SkillCall | None:
+    async def route(self, context: RunContext) -> RouteDecision:
         word = context.text.split()[0]
         if word in ("echo", "crash", "slow"):
-            return SkillCall(word)
+            return RouteDecision(SkillCall(word))
         return await self._phrases.route(context)
 
 
@@ -152,7 +153,11 @@ class Backend:
         """Answer unmatched messages with ``script``, as if by a model."""
         provider = ScriptedProvider(InferenceStarted("local", "scripted"), *script)
         self.runtime.text_engine = AgentEngine(
-            FirstWordRouter(), self._skills, self.runtime.conversations, provider=provider
+            FirstWordRouter(),
+            self._skills,
+            self.runtime.conversations,
+            provider=provider,
+            generation=GenerationPolicy("Be brief."),
         )
         return provider
 

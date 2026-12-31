@@ -28,13 +28,20 @@ from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability import langsmith
 from hic_svnt_nexus.observability.jsonl import JsonlWriter, to_json
 from hic_svnt_nexus.observability.langsmith import LangSmithExporter
 
 TRACE, THREAD = "a" * 32, "b" * 32
-RECORD = replace(RUN, run_id=RunId(TRACE), conversation_id=ConversationId(THREAD))
-NAMES = {"local", "small", "datetime"}
+RECORD = replace(
+    RUN,
+    run_id=RunId(TRACE),
+    conversation_id=ConversationId(THREAD),
+    route_outcome="uncertain",
+    route_attempts=(RouteAttempt("phrases", "uncertain", 0.1, "chain_ended"),),
+)
+NAMES = {"local", "small", "datetime", "phrases"}
 # Its overloads hide that it is cached.
 _READ_VARIABLE: Any = get_env_var
 
@@ -68,6 +75,11 @@ def metadata(run: dict[str, Any]) -> dict[str, Any]:
 # Traces
 
 
+def period(run: dict[str, Any]) -> tuple[float, float]:
+    start, end = (datetime.fromisoformat(run[f"{edge}_time"]) for edge in ("start", "end"))
+    return (start - NOW).total_seconds(), (end - NOW).total_seconds()
+
+
 def test_request_becomes_one_trace(service: LangSmithServer) -> None:
     send(RECORD)
     assert service.paths == ["/runs/multipart"]
@@ -86,10 +98,6 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
         assert "hic-svnt-nexus" in json.dumps(run["address"])
         assert not run.get("error")
 
-    def period(run: dict[str, Any]) -> tuple[float, float]:
-        start, end = (datetime.fromisoformat(run[f"{edge}_time"]) for edge in ("start", "end"))
-        return (start - NOW).total_seconds(), (end - NOW).total_seconds()
-
     assert period(root) == (0, 2.5)
     assert period(route) == (0, 0.1)
     assert period(model) == (0.1, 2.1)
@@ -107,6 +115,67 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
     assert details["measured_by_nexus"]["seconds"] == 2.0
     assert details["reported_by_service"]["timings"]["total_seconds"] == 1.5
     assert metadata(root)["outcome"] == "completed"
+    assert metadata(route)["outcome"] == "uncertain"
+    assert metadata(route)["attempts"] == [
+        {
+            "router": "phrases",
+            "outcome": "uncertain",
+            "seconds": 0.1,
+            "then": "chain_ended",
+            "model_call": None,
+            "offered": [],
+            "reason": None,
+        }
+    ]
+
+
+def test_languages_stay_on_this_computer(service: LangSmithServer) -> None:
+    send(replace(RECORD, request_language="en", response_language="it"))
+    [root] = service.named("request")
+    assert "outcome" in root["extra"]["metadata"]
+    assert "language" not in root["extra"]["metadata"]
+
+
+def test_model_call_of_a_router_is_a_part_of_routing(service: LangSmithServer) -> None:
+    asked = replace(CALL, offset_seconds=0.0, seconds=0.4, model="small", first_text_seconds=0.3)
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.1, "continued_no_match"),
+        RouteAttempt("small", "no_match", 0.4, "chain_ended", asked),
+    )
+    send(replace(RECORD, route=StepRecord("route", 0.2, 0.5), route_attempts=attempts))
+    [route] = service.named("route")
+    [root] = service.named("request")
+    [routing] = [run for run in service.named("small") if run["parent_run_id"] == route["id"]]
+    [answer] = [run for run in service.named("small") if run["parent_run_id"] == root["id"]]
+    assert routing["id"] != answer["id"]
+    assert routing["dotted_order"].startswith(route["dotted_order"] + ".")
+    # After the phrases, which came first.
+    start, end = period(routing)
+    assert (round(start, 3), round(end, 3)) == (0.3, 0.7)
+
+
+def test_cancelled_model_call_of_a_router_is_exported(service: LangSmithServer) -> None:
+    cancelled = replace(CALL, outcome="cancelled", reported=None, report_verified=False)
+    send(
+        replace(
+            RECORD,
+            outcome="cancelled",
+            route_outcome=None,
+            route_attempts=(),
+            interrupted_route_calls=(cancelled,),
+            model_call=None,
+        )
+    )
+    [route], [call] = service.named("route"), service.named("small")
+    assert (call["parent_run_id"], call["error"]) == (route["id"], "cancelled")
+
+
+def test_model_call_of_a_skill_is_a_part_of_the_skill(service: LangSmithServer) -> None:
+    send(replace(RECORD, skill=StepRecord("datetime", 0.1, 2.2)))
+    [skill] = service.named("datetime")
+    [model] = service.named("small")
+    assert model["parent_run_id"] == skill["id"]
+    assert model["dotted_order"].startswith(skill["dotted_order"] + ".")
 
 
 def test_unverified_usage_is_not_counted(service: LangSmithServer) -> None:

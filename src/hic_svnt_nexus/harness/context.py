@@ -1,7 +1,15 @@
 """Requests, conversations and the context of a run."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, NewType, Protocol
+from typing import TYPE_CHECKING, Literal, NewType, Protocol
+
+from hic_svnt_nexus.harness.prompts import SkillModel
+
+if TYPE_CHECKING:
+    # Records name runs, so they import this module.
+    from hic_svnt_nexus.harness.inspection import RunInspector
+    from hic_svnt_nexus.harness.records import ModelCallRecord
 
 ClientId = NewType("ClientId", str)
 ConversationId = NewType("ConversationId", str)
@@ -30,6 +38,9 @@ class ConversationBusyError(RequestError):
     """Another run owns the conversation."""
 
 
+LanguageSource = Literal["client", "speech_recognition"]
+
+
 @dataclass(frozen=True, slots=True)
 class RunRequest:
     """A user message, as submitted by any client."""
@@ -40,6 +51,8 @@ class RunRequest:
     user_id: UserId = LOCAL_USER
     # The language of the message, such as "it", if the client knows it.
     language: str | None = None
+    # How the client knows it. Only recorded; it changes nothing.
+    language_source: LanguageSource = "client"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +80,14 @@ class RunContext:
     response_language: str | None = None
     """The language that a skill has to answer in. Resolved once, just before the skill is
     executed, and ``None`` until then or if nothing decides it."""
+    model: SkillModel | None = None
+    """For the skill that is executed, and nobody else. ``None`` without inference."""
+    note_model_call: "Callable[[ModelCallRecord], None] | None" = None
+    """For routers. ``ModelCall`` tells it about its end, so that a call is also known if the
+    router never returns. A skill does not get it."""
+    inspector: "RunInspector | None" = None
+    """For routers, while somebody wants to see what models are sent. A skill does not get it,
+    because its access to the model has it."""
 
 
 class ConversationLease(Protocol):

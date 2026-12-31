@@ -58,8 +58,9 @@ export const keyOf = (record) => record.run_id ?? `refused ${record.recorded_at}
 export const outcomeOf = (record) =>
   record.kind === "refused_request" ? "refused" : (record.outcome ?? "unrecognized");
 
-/** Since the beginning of the request, which is what somebody waits for. */
+/** Since the beginning of the request, which is what somebody waits for. A skill shows only its result. */
 export function firstTextSeconds(record) {
+  if (record.measured_by_nexus?.skill) return null;
   const measured = record.model_call?.measured_by_nexus;
   if (!isKnown(measured?.offset_seconds) || !isKnown(measured.first_text_seconds)) return null;
   return measured.offset_seconds + measured.first_text_seconds;

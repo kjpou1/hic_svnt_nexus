@@ -2,6 +2,8 @@
 
 Status: approved in principle by Kenneth Pouncey, 2026-12-28, with ten clarifications that are included here. It is implemented. An independent source-code review found storage, settings and clearing sound and two defects, and a second one of the history in Activity two more. All four are corrected. The design is [Persistent Voice Diagnostics](../specifications/voice-diagnostics.md). In the discussion, this was called ADR 0007, a number that was already in use.
 
+**Extended on 2026-12-31:** the same store may also hold model calls, with a switch of its own. See [ADR 0013](0013-inference-observability-and-diagnostics.md). Since the same day, known credentials are removed from stored turns too, [with its limits](0013-inference-observability-and-diagnostics.md#how-checkpoint-2-does-it).
+
 ## Context
 
 [ADR 0006](0006-optional-export-to-langsmith.md) decided that Nexus records how a request was processed, and never what was said. For voice, this is not enough. "Not accepted" cannot be judged without the words that Whisper has understood, and a failure is often noticed hours later.

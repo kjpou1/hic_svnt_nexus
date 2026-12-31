@@ -8,7 +8,7 @@ export const GROUPS = [
   ["voices", "Languages and Voices"],
   ["skills", "Skill Response Policies"],
   ["voice", "Voice"],
-  ["diagnostics", "Voice Diagnostics"],
+  ["diagnostics", "Diagnostics"],
   ["speech", "Speech Services"],
   ["inference", "Inference"],
   ["observability", "Observability"],
@@ -45,14 +45,18 @@ const SETTINGS = {
     "Store voice turns",
     "Stores what Whisper understood and what Nexus answered, as readable text in data/voice-diagnostics on this computer, to explain failures later. This includes everybody in the room. Exclude that folder from backups first, because Nexus cannot delete copies; see the README. Never stores audio.",
   ],
+  "observability.inference_diagnostics.enabled": [
+    "Store model calls",
+    "Stores exactly what models are sent and what they answer, as readable text in data/voice-diagnostics on this computer, to explain their decisions later. This is private: it includes chats in the browser with their earlier messages, and what is said to the Donkey, even if “Store voice turns” is off. Exclude that folder from backups first; see the README. Keys that Nexus recognizes are removed. Never sent to LangSmith.",
+  ],
   "voice.diagnostics.retention_hours": [
     "Keep for",
-    "Older turns are deleted by the hour, so they may stay for about an hour longer. A shorter time deletes them as soon as it is active.",
+    "For voice turns and model calls. Older ones are deleted by the hour, so they may stay for about an hour longer. A shorter time deletes them as soon as it is active.",
     "hours",
   ],
   "voice.diagnostics.max_megabytes": [
     "Maximum storage",
-    "The oldest turns are deleted first. A smaller size deletes them as soon as it is active.",
+    "For voice turns and model calls together. The oldest are deleted first. A smaller size deletes them as soon as it is active.",
     "MiB",
   ],
   "voice.vad.detector": ["Speech detector"],
@@ -69,6 +73,15 @@ const SETTINGS = {
   "voice.tts.seed": [
     "Seed",
     "The same text then always sounds the same. Empty leaves it to chance.",
+  ],
+  "routing.llm.enabled": [
+    "Let the model choose skills",
+    "If no phrase matches, the model first decides whether a skill can help. This needs inference, and one more request to the model for each such message.",
+  ],
+  "routing.llm.timeout": [
+    "Time limit for choosing",
+    "If the model has not decided by then, the request fails. Must be shorter than the step timeout under General.",
+    "s",
   ],
 };
 
@@ -118,6 +131,7 @@ export function sectionOf(path, valueOf) {
   if (parts[0] === "devices") return valueOf(`devices.${parts[1]}.name`) ?? "Removed device";
   if (parts[0] === "voice") return "";
   if (parts[0] === "skills") return skillName(parts[1]);
+  if (parts[0] === "routing") return "Routing";
   if (parts[1] === "profiles") return `Profile ${parts[2]}`;
   return parts.length > 2 ? readable(parts[1]) : "";
 }

@@ -28,9 +28,12 @@ from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import (
     BackendConfig,
     DeviceConfig,
+    InferenceDiagnosticsConfig,
     JsonlConfig,
     LangSmithConfig,
+    LlmRoutingConfig,
     ObservabilityConfig,
+    RoutingConfig,
     Settings,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
@@ -110,6 +113,8 @@ async def running_nexus(
     devices: tuple[DeviceConfig, ...] = (),
     records: Path | None = None,
     export: bool = False,
+    routing: bool = False,
+    inspection: bool = False,
     **limits: object,
 ) -> AsyncGenerator[Nexus]:
     async with ollama_serving(ollama):
@@ -117,9 +122,11 @@ async def running_nexus(
             backend=BackendConfig(send_timeout=send_timeout),
             devices=devices,
             inference=ollama.settings(**limits),
+            routing=RoutingConfig(llm=LlmRoutingConfig(enabled=routing)),
             observability=ObservabilityConfig(
                 jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig(),
                 langsmith=LangSmithConfig(enabled=export),
+                inference_diagnostics=InferenceDiagnosticsConfig(enabled=inspection),
             ),
         )
         app = create_app(settings)
@@ -342,6 +349,22 @@ async def test_each_request_is_stored_once(tmp_path: Path) -> None:
     assert (answer["outcome"], answer["model_call"]["model"]) == ("completed", "scripted")
     assert answer["model_call"]["measured_by_nexus"]["history_turns_sent"] == 0
     assert skill["measured_by_nexus"]["skill"]["name"] == "datetime"
+    for record, outcome, then in (
+        (answer, "no_match", "chain_ended"),
+        (skill, "selected", "stopped_selected"),
+    ):
+        route = record["measured_by_nexus"]["route"]
+        [attempt] = route["attempts"]
+        assert 0 <= attempt.pop("seconds") <= route["seconds"]
+        assert attempt == {
+            "router": "phrases",
+            "outcome": outcome,
+            "then": then,
+            "model_call": None,
+            "offered": [],
+            "reason": None,
+        }
+        assert route["outcome"] == outcome
     assert (truncated["outcome"], truncated["failure"]) == ("failed", "answer_truncated")
     assert truncated["model_call"]["measured_by_nexus"]["history_turns_sent"] == 2
     assert truncated["model_call"]["reported_by_service"]["reason"] == "length"
@@ -349,6 +372,116 @@ async def test_each_request_is_stored_once(tmp_path: Path) -> None:
     assert "unrecognized" not in text
     for private in ("Hello", "joke", "What time", "cut off", "private-words"):
         assert private not in text
+
+
+async def test_model_routes_only_if_it_is_turned_on(tmp_path: Path) -> None:
+    path = tmp_path / "requests.jsonl"
+    ollama = OllamaServer('{"intent":"datetime","language":"it","arguments":{"query":"time"}}')
+    async with running_nexus(ollama, records=path, routing=True) as nexus:
+        events = await nexus.ask(await nexus.create(), "Che ora sono?")
+        assert types(events) == ["run_started", "skill_started", "skill_finished", "run_completed"]
+        assert events[-1]["response"]["text"].startswith("Sono le")
+        [sent] = ollama.requests
+        assert sent["messages"][-1] == {"role": "user", "content": "Che ora sono?"}
+        assert sent["format"]["anyOf"]
+        assert (sent["options"]["temperature"], sent["options"]["presence_penalty"]) == (0, 0)
+        activity = (await nexus.client.get("/api/activity")).json()
+        # Without an answer of the model, the totals have none of its tokens.
+        assert activity["summary"]["input"]["tokens"] is None
+    [line] = path.read_text(encoding="utf-8").splitlines()
+    stored = json.loads(line)
+    assert stored["model_call"] is None
+    phrases, asked = stored["measured_by_nexus"]["route"]["attempts"]
+    assert phrases["model_call"] is None
+    assert (asked["router"], asked["outcome"]) == ("llm", "selected")
+    assert asked["model_call"]["model"] == "scripted"
+    assert asked["model_call"]["prompt"]["name"] == "routing"
+    assert "Che ora" not in line
+    assert "unrecognized" not in line
+
+    ollama = OllamaServer("Hello")
+    async with running_nexus(ollama) as nexus:
+        await nexus.ask(await nexus.create(), "Che ora sono?")
+        [sent] = ollama.requests
+        assert "format" not in sent
+        assert "presence_penalty" not in sent["options"]
+
+
+async def inspected(nexus: Nexus, run_id: str) -> dict[str, Any]:
+    await nexus.runtime.diagnostics.settle()
+    response = await nexus.client.get(f"/api/inference/runs/{run_id}")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    return response.json()
+
+
+async def test_each_call_can_be_inspected_exactly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """What the service received is what is shown, and it is nowhere else."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    path = tmp_path / "requests.jsonl"
+    # No skill fits, so the conversation answers. The scripted model says the same again.
+    ollama = OllamaServer(' {"intent":\n"general_question",', ' "language":null,"arguments":{}} ')
+    with langsmith_serving(monkeypatch) as service:
+        async with running_nexus(
+            ollama, records=path, routing=True, inspection=True, export=True
+        ) as nexus:
+            conversation = await nexus.create()
+            events = await nexus.ask(conversation, "Erzähl  mir vom Kürbis")
+            detail = await inspected(nexus, events[0]["run_id"])
+            routing, answer = detail["calls"]
+            assert [routing["purpose"], answer["purpose"]] == ["routing", "conversation"]
+            assert [c["submitted"].encode() for c in detail["calls"]] == ollama.bodies
+            assert {c["answer"] for c in detail["calls"]} == {"".join(map(str, ollama.pieces))}
+            [decision] = detail["decisions"]
+            assert decision["call_id"] == routing["call_id"]
+            assert (decision["outcome"], decision["skill"]) == ("no_match", None)
+            assert decision["reason"] is None
+            assert [skill["name"] for skill in decision["declared"]] == ["datetime", "translation"]
+            assert detail["contains_conversation_text"] is True
+            assert detail["turn"] is None
+            # A second request has its own calls, with the first one as history.
+            events = await nexus.ask(conversation, "Weiter")
+            second = await inspected(nexus, events[0]["run_id"])
+            assert [c["submitted"].encode() for c in second["calls"]] == ollama.bodies[2:]
+            assert "Kürbis" in second["calls"][1]["submitted"]
+        sent = json.dumps(service.runs, ensure_ascii=False)
+        assert service.named("request")
+    [first, _] = path.read_text(encoding="utf-8").splitlines()
+    assert routing["call_id"] in first  # The two can be joined.
+    for words in ("Kürbis", "general_question"):
+        assert words not in path.read_text(encoding="utf-8") + caplog.text
+        assert words not in sent
+
+
+async def test_interrupted_call_can_be_inspected() -> None:
+    pause = Pause()
+    async with running_nexus(OllamaServer("Unfinis", pause), inspection=True) as nexus:
+        conversation = await nexus.create()
+        async with nexus.client.stream(
+            "POST", f"/api/conversations/{conversation}/messages", json={"text": "Count"}
+        ) as response:
+            lines = response.aiter_lines()
+            run_id = json.loads(await anext(lines))["run_id"]
+            while json.loads(await anext(lines))["type"] != "answer_delta":
+                pass
+        await nexus.nothing_is_held(conversation)
+        [call] = (await inspected(nexus, run_id))["calls"]
+        assert (call["answer"], call["measurements"]["outcome"]) == ("Unfinis", "cancelled")
+        assert call["submitted"].encode() == nexus.ollama.bodies[0]
+
+
+async def test_nothing_is_kept_unless_it_is_turned_on() -> None:
+    async with running_nexus(OllamaServer("Hello")) as nexus:
+        events = await nexus.ask(await nexus.create())
+        url = f"/api/inference/runs/{events[0]['run_id']}"
+        assert (await nexus.client.get(url)).status_code == 404
+        assert nexus.runtime.diagnostics.status().used_bytes == 0
+        other = {"Origin": "https://example.org"}
+        assert (await nexus.client.get(url, headers=other)).status_code == 403
+        assert (await nexus.client.get("/api/inference/runs/x")).status_code == 422
 
 
 async def test_nexus_works_without_a_usable_disk(

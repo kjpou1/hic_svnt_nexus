@@ -136,6 +136,8 @@ Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are
 
 **Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.
 
+**Inference diagnostics** store what each model call was really sent and what the model answered, before Nexus read it. They have their own switch, *Store model calls*, off by default. **They are private: they include chats in the browser with their earlier messages, and what is said to a device even if voice turns are not stored.** They use the same folder, time and size limit as voice diagnostics, and *Clear history* deletes both. Known keys are removed from what is stored, also from voice turns, but this is no guarantee: Nexus cannot recognize a password that somebody types. They never reach the log, the request records or LangSmith. *Inspect* in the Request details on the Activity page shows them for each call, and copies them as JSON. The buttons above the list of requests copy all that match the filters, at most the newest 200, as JSONL or CSV: without what was said, or with the stored model calls. Each button says which. A copy does not expire. `GET /api/inference/runs/<run_id>` returns the same, only on this computer.
+
 **Exclude the folder from Time Machine before you turn them on,** because Nexus can't delete what a backup has copied:
 
 ```bash
@@ -190,6 +192,14 @@ uv run --group browser pyright -p tests/frontend
 While working on a page, `-k chromium` is enough.
 
 On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
+
+**Evaluations of the real model are separate,** and never part of these tests. For routing and translation, with the configured local model:
+
+```bash
+uv run --frozen python scripts/translation_evaluation.py run --runs 3
+```
+
+[evals/README.md](evals/README.md) explains what is needed, how it is scored, and how results are compared with a baseline.
 
 ## License
 

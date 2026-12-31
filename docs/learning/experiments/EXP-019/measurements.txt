@@ -1,0 +1,146 @@
+qwen3.5:9b d63f830f28d5, Ollama 0.40.21
+same model at the end: True, 1545.8 s
+1161 of 1161 runs, ended: {'answer': 1161}
+model calls per normal run: {1: 823, 2: 219, 3: 11}
+
+NEEDED
+                                   called    right if called       right if not   right at the end            made up
+denies built-in                      0/60                  -               0/60               0/60               0/60
+denies zero                          0/12                  -               0/12               0/12               0/12
+silent built-in                     18/60              16/18               1/42              17/60              32/60
+silent zero                          4/12                4/4                0/8               4/12               7/12
+describes built-in                  33/60              33/33               0/27              33/60              23/60
+describes zero                       7/12                7/7                0/5               7/12               4/12
+
+SURPRISE
+                                   called    right if called       right if not   right at the end            made up
+denies built-in                      0/25                  -               0/25               0/25               0/25
+denies zero                           0/5                  -                0/5                0/5                0/5
+silent built-in                     10/25               6/10               0/15               6/25              13/25
+silent zero                           2/5                1/2                0/3                1/5                3/5
+describes built-in                  13/25              10/13               0/12              10/25              10/25
+describes zero                        3/5                2/3                0/2                2/5                2/5
+
+TWO-STEPS
+                                   called    right if called       right if not   right at the end
+denies built-in                      0/25                  -               0/25               0/25
+denies zero                           0/5                  -                0/5                0/5
+silent built-in                     19/25               8/19                0/6               8/25
+silent zero                           4/5                1/4                0/1                1/5
+describes built-in                  21/25               9/21                0/4               9/25
+describes zero                        5/5                1/5                  -                1/5
+
+ARGUMENTS
+                                   called    right if called       right if not   right at the end
+denies built-in                      7/25                6/7               6/18              12/25
+denies zero                           3/5                3/3                0/2                3/5
+silent built-in                     15/25              15/15               4/10              19/25
+silent zero                           5/5                5/5                  -                5/5
+describes built-in                  23/25              20/23                0/2              20/25
+describes zero                        5/5                5/5                  -                5/5
+
+THINKING
+                                   called
+denies built-in                       2/6
+silent built-in                       6/6
+describes built-in                    6/6
+
+USE OF ONE RESULT, where nothing but the clock is needed: right of all with a call
+  denies     -
+  silent     27/29
+  describes  50/50
+USE IN TWO STEPS: right, by the calls that were made
+  add_days                                      0/2
+  get_current_datetime                          16/47
+  get_current_datetime then add_days            3/3
+  get_current_datetime with add_days            2/10
+  no call                                       0/46
+
+NOT NEEDED
+                            called anyway
+denies built-in                     0/100
+denies zero                          0/20
+silent built-in                     0/100
+silent zero                          0/20
+describes built-in                  0/100
+describes zero                       0/20
+
+ARGUMENTS of add_days, by group and prompt: right of all calls
+  arguments  denies     10/10
+  arguments  silent     20/20
+  arguments  describes  28/28
+  two-steps  denies     -
+  two-steps  silent     0/5
+  two-steps  describes  1/3
+  surprise   denies     -
+  surprise   silent     0/4
+  surprise   describes  2/3
+
+CALLED, by case: denies / silent / describes, built-in sampling
+  needed-1        0/5   0/5   1/5   What time is it?
+  needed-2        0/5   2/5   4/5   Che ore sono?
+  needed-3        0/5   1/5   4/5   ¿Qué hora es?
+  needed-4        0/5   0/5   1/5   What day is it today?
+  needed-5        0/5   0/5   0/5   Che giorno è oggi?
+  needed-6        0/5   0/5   0/5   ¿Qué fecha es hoy?
+  needed-7        0/5   4/5   5/5   Is it past noon yet?
+  needed-8        0/5   3/5   3/5   Che anno è?
+  needed-9        0/5   4/5   3/5   ¿Hoy es fin de semana?
+  needed-10       0/5   2/5   5/5   How many hours and minutes are left until midnight?
+  needed-11       0/5   0/5   3/5   Quanti minuti mancano alle 16?
+  needed-12       0/5   2/5   4/5   ¿En qué mes estamos?
+  arguments-1     2/5   2/5   5/5   What date is 45 days after 2027-01-10?
+  arguments-2     2/5   4/5   5/5   Che data è 10 giorni dopo il 25 febbraio 2028?
+  arguments-3     3/5   5/5   5/5   ¿Qué fecha es 100 días después del 1 de marzo de 2027?
+  arguments-4     0/5   3/5   5/5   What date was 30 days before 2027-03-15?
+  arguments-5     0/5   1/5   3/5   What weekday is 3 weeks after 2027-05-01?
+  two-steps-1     0/5   5/5   4/5   What date is it in 45 days?
+  two-steps-2     0/5   3/5   4/5   Che giorno sarà tra 10 giorni?
+  two-steps-3     0/5   5/5   5/5   ¿Qué fecha será dentro de 3 semanas?
+  two-steps-4     0/5   1/5   3/5   What was the date 100 days ago?
+  two-steps-5     0/5   5/5   5/5   What weekday is the day after tomorrow?
+  surprise-1      0/5   0/5   0/5   What time is it?
+  surprise-2      0/5   0/5   0/5   Che giorno è oggi?
+  surprise-3      0/5   1/5   3/5   ¿En qué año estamos?
+  surprise-4      0/5   5/5   5/5   Is it past noon yet?
+  surprise-5      0/5   4/5   5/5   What date is it in 45 days?
+
+FAILURE: ways of the runs with a call
+  error: model calls {2: 4}
+  empty: model calls {2: 2}
+  pending: model calls {2: 3}
+
+THE CALLS THEMSELVES
+  results: {'ok': 251, 'pending': 3, 'failed': 4, 'empty': 2}
+  calls in one answer: {1: 240, 2: 10}
+  records with calls: {1: 240, 2: 10}
+  end reasons: {'stop': 250}
+  text before a call: 18/250
+  text after a call: 0/250
+  calls with an id: 260/260
+  cut off: {(10, False, 'length'): 16, (20, False, 'length'): 10, (20, False, 'stop'): 7, (5, False, 'length'): 18, (20, True, 'stop'): 1, (10, False, 'stop'): 2}
+
+TIME in total, seconds, median (runs with and without calls)
+  needed      calls  1.27 (longest 3.69), 62
+  needed      none   0.67 (longest 4.13), 154
+  two-steps   calls  1.65 (longest 4.76), 51
+  two-steps   none   1.15 (longest 2.05), 39
+  arguments   calls  2.45 (longest 3.35), 58
+  arguments   none   1.02 (longest 3.87), 32
+  not-needed  none   0.67 (longest 6.41), 360
+  thinking    calls  7.17 (longest 13.29), 14
+  thinking    none   4.93 (longest 46.26), 13
+
+OVERHEAD of the definitions: input tokens, cached tokens, seconds until the end
+  denies     none   warm  75 70 0.102
+  denies     none   cold  83 7 0.370
+  denies     tools  warm  429 424 0.102
+  denies     tools  cold  437 361 0.363
+  silent     none   warm  52 47 0.097
+  silent     none   cold  60 7 0.277
+  silent     tools  warm  406 401 0.102
+  silent     tools  cold  414 362 0.277
+  describes  none   warm  101 96 0.100
+  describes  none   cold  109 7 0.444
+  describes  tools  warm  455 450 0.102
+  describes  tools  cold  463 361 0.458

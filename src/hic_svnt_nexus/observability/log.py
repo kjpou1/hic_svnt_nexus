@@ -7,6 +7,7 @@ from hic_svnt_nexus.harness.records import (
     RefusedRequest,
     RequestRecord,
     RunOutcome,
+    RunRecord,
 )
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 
@@ -24,6 +25,23 @@ def log_record(record: RequestRecord) -> None:
     if isinstance(record, RefusedRequest):
         _LOGGER.info("Request refused: %s", record.reason)
         return
+    if record.route_outcome is not None:
+        _LOGGER.info(
+            "Route of run %s: outcome=%s%s",
+            record.run_id,
+            record.route_outcome,
+            "".join(
+                f" {attempt.router}={attempt.outcome}"
+                f"{f'({attempt.reason})' if attempt.reason else ''}"
+                f",{attempt.then},{attempt.seconds:.3f}s"
+                for attempt in record.route_attempts
+            ),
+        )
+    for attempt in record.route_attempts:
+        if attempt.model_call is not None:
+            _log_call(f"Model call of router {attempt.router} in run", record, attempt.model_call)
+    for call in record.interrupted_route_calls:
+        _log_call("Model call of an interrupted routing in run", record, call)
     if record.skill is not None and record.language_policy is not None:
         _LOGGER.info(
             "Skill of run %s: skill=%s request_language=%s language_policy=%s response_language=%s",
@@ -34,13 +52,18 @@ def log_record(record: RequestRecord) -> None:
             _describe(record.response_language),
         )
     if record.model_call is not None:
-        measurements = _measurements(record.model_call)
-        _LOGGER.info(
-            "Model call of run %s: %s",
-            record.run_id,
-            " ".join(f"{name}={_describe(value)}" for name, value in measurements.items()),
-        )
+        _log_call("Model call of run", record, record.model_call)
     _LOGGER.info("Run %s: %s after %.3fs", record.run_id, _OUTCOMES[record.outcome], record.seconds)
+
+
+def _log_call(subject: str, record: RunRecord, call: ModelCallRecord) -> None:
+    measurements = _measurements(call)
+    _LOGGER.info(
+        "%s %s: %s",
+        subject,
+        record.run_id,
+        " ".join(f"{name}={_describe(value)}" for name, value in measurements.items()),
+    )
 
 
 def log_voice_turn(record: VoiceTurnRecord) -> None:

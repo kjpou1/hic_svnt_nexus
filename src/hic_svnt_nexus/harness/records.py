@@ -10,15 +10,24 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Self
 
-from hic_svnt_nexus.harness.context import ClientId, ConversationId, Outcome, RunId
+from hic_svnt_nexus.harness.context import (
+    ClientId,
+    ConversationId,
+    LanguageSource,
+    Outcome,
+    RunId,
+)
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.policies import LanguageMode
+from hic_svnt_nexus.harness.prompts import PromptIdentity
+from hic_svnt_nexus.harness.router import RouteAttempt, RouteOutcome
 
 RunOutcome = Literal["completed", "failed", "cancelled"]
 ModelOutcome = (
     InferenceErrorCode | Literal["completed", "cancelled", "internal_cancellation", "defect"]
 )
+CallPurpose = Literal["routing", "conversation", "skill"]
 RefusalReason = Literal["invalid_request", "conversation_not_found", "conversation_busy"]
 
 
@@ -77,6 +86,13 @@ class ModelCallRecord:
     # Whether the stream that carried the report also ended as the protocol requires.
     # It says nothing about whether the service counted correctly.
     report_verified: bool
+    # Unknown in calls from before prompts had names.
+    prompt: PromptIdentity | None = None
+    # Names this call everywhere. It and the next two are unknown in earlier records.
+    call_id: str | None = None
+    purpose: CallPurpose | None = None
+    # Fingerprint of the JSON schema that the answer had to follow; None without one.
+    answer_schema: str | None = None
 
     @property
     def verified_usage(self) -> TokenUsage | None:
@@ -84,6 +100,12 @@ class ModelCallRecord:
         if self.reported is None or not self.report_verified:
             return None
         return self.reported.usage
+
+
+PolicySource = Literal["settings", "default"]
+ResponseLanguageSource = Literal["policy", "router", "request", "skill"]
+"""What decided: the policy of the skill, the language of the message according to the router
+or to the client, or the skill itself."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,12 +127,29 @@ class RunRecord:
     terminal_event_consumed: bool
     route: StepRecord | None
     skill: StepRecord | None
+    # Of the answer, or of the skill if there is one. It then lies within ``skill``.
     model_call: ModelCallRecord | None
     # Of the message, if the client knows it.
     request_language: str | None = None
-    # How the language of the answer was decided, and which it is. Only for skills.
+    # How the language of the answer was decided, and which it is. Only for skills. A skill
+    # may have a reason of its own for another one, and then the record names that.
     language_policy: LanguageMode | None = None
     response_language: str | None = None
+    # What led to them, as it was at that moment.
+    request_language_source: LanguageSource | None = None
+    # Of the message, as the router decided. One that asks a model names none if the client
+    # knows the language, whatever the model has said.
+    routed_language: str | None = None
+    language_policy_source: PolicySource | None = None
+    # None if nobody named a language, and the skill has not run.
+    response_language_source: ResponseLanguageSource | None = None
+    # As the router decided, whatever was done then: a request may be answered by the model
+    # although its outcome is "uncertain". Unknown if routing did not end normally.
+    route_outcome: RouteOutcome | None = None
+    route_attempts: tuple[RouteAttempt, ...] = ()
+    # What routers asked models if routing never returned, such as after a cancellation.
+    # Otherwise empty, because the attempts have their calls.
+    interrupted_route_calls: tuple[ModelCallRecord, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

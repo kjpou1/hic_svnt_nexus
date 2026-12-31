@@ -84,7 +84,7 @@ async def share_everything() -> None:
                 observer=records.append,
             )
 
-        text = create_engine(GenerationPolicy())
+        text = create_engine(GenerationPolicy("You are Nexus."))
         voice = create_engine(GenerationPolicy("Speak briefly.", 200))
         written, spoken = store.create(), store.create()
 

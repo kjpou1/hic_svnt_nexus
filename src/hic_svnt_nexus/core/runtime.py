@@ -18,10 +18,12 @@ from hic_svnt_nexus.core.config import (
     ReferenceVoiceConfig,
     Settings,
     TextToSpeechConfig,
+    find_secrets,
     is_loopback,
     resolve_api_key,
 )
 from hic_svnt_nexus.core.events import EventBus
+from hic_svnt_nexus.core.prompts import CHAT, ROUTING, VOICE, VOICE_LANGUAGES
 from hic_svnt_nexus.core.speech import (
     check_voice,
     create_speech_services,
@@ -34,9 +36,12 @@ from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
+from hic_svnt_nexus.harness.inference import InferenceProvider
+from hic_svnt_nexus.harness.llm_router import LLMRouter
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
-from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
+from hic_svnt_nexus.harness.skill import DescribedSkill, LanguageDecidingSkill
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -45,9 +50,11 @@ from hic_svnt_nexus.observability.devices import DeviceHistory
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy, DiagnosticStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
+from hic_svnt_nexus.observability.secrets import SecretFilter
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.skills.translation.skill import TranslationSkill
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import VoicePipeline
 from hic_svnt_nexus.voice.policies import VoicePolicy
@@ -57,19 +64,11 @@ from hic_svnt_nexus.voice.trace import VoiceTrace
 _LOGGER = logging.getLogger(__name__)
 # Longer than for a file: the last record may need a new connection.
 _EXPORT_STOP_TIMEOUT = 5.0
-# An answer is heard and not read, and each character takes time to be spoken.
 _VOICE_GENERATION = GenerationPolicy(
-    "You are Nexus, a personal assistant, and your answer is spoken aloud. Answer in one "
-    "short sentence of about 100 characters, or in two if needed. Use plain words "
-    "only: no lists, symbols, links or formatting. Say so when you do not know something. You "
-    "have no tools and no access to the internet, to devices or to live information such as "
-    "the current time.",
+    VOICE,
     max_output_tokens=80,
-    # Otherwise, a model may stay with the language of earlier turns.
-    language_instructions={
-        code: f"The user now speaks {name}. Answer in {name}, whatever language was used before."
-        for code, name in (("en", "English"), ("it", "Italian"), ("es", "Spanish"))
-    },
+    language_instructions=VOICE_LANGUAGES,
+    prompt_name="conversation.voice",
 )
 
 
@@ -91,9 +90,10 @@ class NexusRuntime:
         self._voices_changed = asyncio.Event()
         assistant = settings.assistant
         # Shared by both engines, and shown on the Settings page.
-        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone)])
+        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone), TranslationSkill()])
         check_skills(settings, self.skills)
         profile = _check_inference(settings) if settings.inference.enabled else None
+        _check_routing(settings)
         voices = check_voice(settings)
         # Settings that may change later. Replaced as a whole; see ``VoiceTuning``.
         self.tuning = create_tuning(settings)
@@ -113,29 +113,39 @@ class NexusRuntime:
         self.conversations = InMemoryConversationStore(
             max_conversations=assistant.max_conversations, max_turns=assistant.max_turns
         )
-        self._record_writers = _create_record_writers(
-            settings, [skill.name for skill in self.skills], env_file
-        )
+        # In this order. A new way of routing is added here, and nowhere in the harness.
+        routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
+        if settings.routing.llm.enabled:
+            assert provider is not None  # Checked above.
+            # The provider of the conversation, so that both share its limit.
+            routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
+        names = [skill.name for skill in self.skills] + [step.name for step in routes]
+        described = [skill for skill in self.skills if isinstance(skill, DescribedSkill)]
+        names += [argument.name for skill in described for argument in skill.arguments]
+        self._record_writers = _create_record_writers(settings, names, env_file)
         self.activity = ActivityLog(settings.observability.jsonl)
+        self.diagnostics = DiagnosticStore(
+            create_diagnostics_policy(settings),
+            _describe_start(settings),
+            secrets=SecretFilter(find_secrets(settings, env_file)),
+        )
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(
             AgentEngine,
-            PhraseRouter(PHRASES),
+            CompositeRouter(routes),
             self.skills,
             self.conversations,
             step_timeout=assistant.step_timeout,
             max_text_length=assistant.max_message_length,
             provider=provider,
             observer=self._observe,
+            inspection=self.diagnostics.begin_run,
             language_policies=lambda skill: self._language_policies.get(skill, LanguagePolicy()),
         )
         self.text_engine = create_engine(generation=_generation_policy(settings.inference))
         self.device_history = DeviceHistory(device.id for device in settings.devices)
         # Off until somebody starts it.
         self.voice_trace = VoiceTrace()
-        self.diagnostics = DiagnosticStore(
-            create_diagnostics_policy(settings), _describe_start(settings)
-        )
         self._voice: VoicePipeline | None = None
         if settings.voice.enabled:
             # Checked above.
@@ -296,7 +306,10 @@ class NexusRuntime:
 def create_diagnostics_policy(settings: Settings) -> DiagnosticsPolicy:
     config = settings.voice.diagnostics
     return DiagnosticsPolicy(
-        config.enabled, timedelta(hours=config.retention_hours), config.max_megabytes * 1024 * 1024
+        config.enabled,
+        timedelta(hours=config.retention_hours),
+        config.max_megabytes * 1024 * 1024,
+        settings.observability.inference_diagnostics.enabled,
     )
 
 
@@ -323,18 +336,28 @@ def check_activation(settings: Settings) -> None:
     """
     if settings.inference.enabled:
         _check_profile(_check_inference(settings))
+    _check_routing(settings)
     check_voice(settings)
 
 
 def check_skills(settings: Settings, skills: SkillRegistry) -> None:
-    """Raise ``ConfigurationError``, without the name, if a policy belongs to no skill."""
-    if any(skills.get(name) is None for name in settings.skills):
-        raise ConfigurationError("[skills] has a section for a skill that does not exist")
+    """Raise ``ConfigurationError``, without the name, if a policy fits no skill."""
+    for name, policy in settings.skills.items():
+        skill = skills.get(name)
+        if skill is None:
+            raise ConfigurationError("[skills] has a section for a skill that does not exist")
+        if isinstance(skill, LanguageDecidingSkill) and policy.language_mode != "automatic":
+            raise ConfigurationError(
+                "the request decides the language of this skill's answers; "
+                "its language_mode must be automatic"
+            )
 
 
 def _create_language_policies(settings: Settings) -> dict[str, LanguagePolicy]:
     return {
-        name: LanguagePolicy(skill.language_mode, skill.languages)
+        name: LanguagePolicy(
+            skill.language_mode, skill.languages, "language_mode" in skill.model_fields_set
+        )
         for name, skill in settings.skills.items()
     }
 
@@ -377,6 +400,32 @@ def _check_inference(settings: Settings) -> InferenceProfile:
     return profile
 
 
+def _check_routing(settings: Settings) -> None:
+    llm = settings.routing.llm
+    if not llm.enabled:
+        return
+    if not settings.inference.enabled:
+        raise InferenceActivationError(
+            "routing.llm needs a model; set inference.enabled to true, "
+            "or routing.llm.enabled to false"
+        )
+    if llm.timeout >= settings.assistant.step_timeout:
+        # Otherwise, a slow model would end the run before the router can say so.
+        raise InferenceActivationError(
+            "routing.llm.timeout must be shorter than assistant.step_timeout"
+        )
+
+
+def _create_llm_router(
+    settings: Settings, provider: InferenceProvider, skills: SkillRegistry
+) -> LLMRouter:
+    return LLMRouter(
+        provider,
+        [skill for skill in skills if isinstance(skill, DescribedSkill)],
+        replace(ROUTING, timeout=settings.routing.llm.timeout),
+    )
+
+
 def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> OllamaProvider:
     try:
         return OllamaProvider(client, profile)
@@ -386,9 +435,9 @@ def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> Ol
 
 
 def _create_record_writers(
-    settings: Settings, skills: list[str], env_file: Path | None
+    settings: Settings, parts: list[str], env_file: Path | None
 ) -> list[JsonlWriter]:
-    names = set(skills)
+    names = set(parts)
     profile = settings.inference.profiles.get(settings.inference.active_profile or "")
     if profile is not None:
         names |= {profile.provider, profile.model or profile.provider}
@@ -433,8 +482,12 @@ def _create_exporter(settings: Settings, env_file: Path | None) -> LineSink | No
 
 
 def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
+    prompt = inference.system_prompt
     return GenerationPolicy(
-        inference.system_prompt, inference.max_output_tokens, inference.max_history_characters
+        prompt,
+        inference.max_output_tokens,
+        inference.max_history_characters,
+        prompt_name="conversation.chat" if prompt == CHAT else "conversation.custom",
     )
 
 

@@ -4,7 +4,7 @@
 
 This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
 
-**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. The other items have no place in the order yet.
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). [Agentic tool execution](#d22-agentic-tool-execution) is planned after it as Milestone 07. The other items have no place in the order yet.
 
 | Kind | Meaning |
 | --- | --- |
@@ -17,7 +17,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | --- | --- |
 | [D1. Observability and LangSmith](#d1-observability-and-langsmith) | Accepted 2026-12-28, checkpoints A to D |
 | [D2. Advanced context management](#d2-advanced-context-management) | Partly mandatory; postponed until after voice interaction |
-| [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; postponed until after voice interaction |
+| [D3. Evaluation harness](#d3-evaluation-harness) | Partly mandatory; a part was delivered with Milestone 06, [the rest](#d27-exceptions-of-the-translation-evaluation) waits |
 | [D4. Provider discovery and settings](#d4-provider-discovery-and-settings) | Enhancement |
 | [D5. Model routing](#d5-model-routing) | Enhancement |
 | [D6. Additional adapters](#d6-additional-adapters) | Enhancement |
@@ -35,9 +35,17 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; compared with Milestone 05 on 2026-12-30, mostly still open, not a blocker |
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
 | [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
-| [D21. Translation skill](#d21-translation-skill) | Proposed as subsequent development, together with model evaluations |
+| [D21. Translation skill](#d21-translation-skill) | **Delivered** with Milestone 06 |
+| [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 07 |
+| [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
+| [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
+| [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
+| [D26. Copying many requests at once](#d26-copying-many-requests-at-once) | Known limitation; measured, deferred by Kenneth |
+| [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
+| [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
+| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | Investigation; issue #10 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
-| [T1. Unsupervised tasks in tests](#test-maintenance) | Test maintenance |
+| [T1 and T2. Unsupervised tasks, and a type error in tests](#test-maintenance) | Test maintenance |
 
 ## Blockers that are not deferred
 
@@ -128,7 +136,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** the small reproducible evaluation set with documented results, before Milestone 03 is accepted. A general framework and automated scoring are enhancements.
 - **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which exists only since 03.4A. Its live acceptance was not an evaluation.
 - **Schedule:** postponed by Kenneth on 2026-12-28 until after voice interaction. The small set stays required for Milestone 03.
-- **Planned on 2026-12-30:** evaluations of models begin with the proposed [translation skill](#d21-translation-skill). The small set for Milestone 03 stays required.
+- **Planned on 2026-12-30:** evaluations of models begin with the [translation skill](#d21-translation-skill). The small set for Milestone 03 stays required.
+- **Resumed in part on 2026-12-30** by Kenneth, for prompts, translation and the investigation of tool calling, with the [evaluation of Milestone 06](../specifications/milestone-06-prompt-architecture.md#8-evaluation). **Delivered on 2026-12-31** for routing and translation: a [runner, datasets and a first result](../../evals/README.md), without an approved baseline. Conversations and context recall are not included, so this alone does not meet what Milestone 03 demands.
 - **Not a substitute:** records and traces hold no text, so they cannot show whether an answer was good. An evaluation needs prompts written for it.
 - **Dependencies:** integration (03.4), basic context (03.3), and local measurements (D1).
 - **Reconsider:** the small set, once conversations work end to end. The framework, when a choice between models, prompts or routes depends on it.
@@ -304,6 +313,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Known limitation:** Whisper sometimes finds the wrong language or is unsure. Nexus then refuses a real request before the harness sees it, or accepts it and answers in the wrong language. EXP-014 has both, and shows that no single limit corrects them, nor does comparing the configured languages only.
 - **To investigate:** a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
 - **Decided by Kenneth on 2026-12-29:** accepted with this limitation. The rule stays as it is. 0.60 is a local setting for the physical tests, and the default stays 0.85: ten silent wake words would not justify another one.
+- **Added on 2026-12-31, for the written chat:** for a translation, the model often names the target as the language of the request. [What that affects](../specifications/milestone-06-llm-router-design.md#known-limitation-the-language-of-a-request-in-the-written-chat). Kenneth decided not to correct it in Milestone 06.
 - **Reconsider:** when the diagnostics hold more real turns with probabilities, including wake words without a request.
 
 ## D18. Remaining physical validation
@@ -324,6 +334,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Not recorded with the real speech services,** from [04.2](../specifications/milestone-04-speech-services.md#with-the-real-services-synthetic-speech-only), and without a Donkey: the Lab experiments `recognition` and `synthesis` from the terminal in all three languages; each service stopped, so that its experiment ends with `unavailable` while the other one still passes. The nine steps do not contain these two. The second fits steps 6 and 7, which stop the services. **Both are still open.**
 - **Decided by Kenneth on 2026-12-29:** deferred to the next development phase, and no condition for closing Milestone 04. The physical validation already made is the accepted baseline. The two trials of 04.2 were added on the same day, with the acceptance of the milestone.
 - **Decided by Kenneth on 2026-12-30:** no condition for closing Milestone 05 either. **No open row counts as passed.**
+- **Added with the closure of Milestone 06: three of the six directions of translation.** The records of 2026-12-31 show English to Italian, English to Spanish and Italian to English on the Donkey. **Not shown: Italian to Spanish, Spanish to English, Spanish to Italian.** The [evaluation](../../evals/README.md) had all six, but as written text. Kenneth deferred them, and they are no condition for the closure.
 - **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
 - **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
 
@@ -346,11 +357,91 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D21. Translation skill
 
-- **State:** **proposed by Kenneth on 2026-12-30 as subsequent development.** It has no specification, and nothing is authorized or built. It is not part of Milestone 05.
+- **State:** **delivered.** Resumed by Kenneth on 2026-12-30 as the [first model-assisted skill of Milestone 06](../specifications/milestone-06-prompt-architecture.md#6-translation-the-first-model-assisted-skill). Its direction is accepted. The skill was registered, tested live and accepted by Kenneth on 2026-12-31. It was not part of Milestone 05.
 - **Capability:** Nexus translates what somebody asks for.
 - **Model evaluations begin with it,** because its answers come from a model and exact comparisons cannot judge them. They may contribute to [D3](#d3-evaluation-harness), but do not replace what Milestone 03 demands.
-- **To settle in its specification:** how a skill uses a model, which none does yet; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
-- **Reconsider:** after Milestone 05 is closed.
+- **What had to be settled,** and is, in its specification: how a skill uses a model, which none did before; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
+
+## D22. Agentic tool execution
+
+- **State:** planned by Kenneth on 2026-12-30 as **Milestone 07, Agentic Tool Execution.** No specification, and nothing is authorized or built.
+- **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
+- **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-07), and gaps G7 to G10 in the same document.
+- **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
+- **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
+- **Reconsider:** when Milestone 06 is closed.
+
+## D23. Distorted and slower speech
+
+- **State:** reported by Kenneth on 2026-12-30, and **deferred as an investigation.** Until then, no further workarounds for speech synthesis.
+- **Reported:** the voice sometimes sounds distorted, and answers seem to take longer than before. **Neither is reproduced or explained.** When the distortion occurs, and with which voice and volume, is not recorded yet.
+- **What the stored voice turns of 2026-12-30 show,** five date or time answers of 18 to 33 characters:
+
+| Turn | Recognition | Routing and skill | **Synthesis** | From the end of speech to the answer |
+|---|---:|---:|---:|---:|
+| 08:53 | 2.85 s | 0.01 s | 4.03 s | 7.7 s |
+| 08:53 | 1.65 s | 0.00 s | 4.17 s | 6.6 s |
+| 08:54 | 1.52 s | 0.00 s | 3.86 s | 6.2 s |
+| 08:54 | 1.60 s | 0.00 s | 5.00 s | 7.4 s |
+| 15:06, with composable routing | 1.63 s | 0.00 s | **6.83 s** | 9.2 s |
+
+- **Compared with before:** in [EXP-014](../learning/experiments/EXP-014-Household-Languages.md#waiting-time), a skill answered after 2.1 s. **So the waiting is real for these five, and almost all of it is recognition and synthesis.** The harness took at most 0.01 s, so composable routing is not the cause.
+- **Not a fair comparison:** model experiments used the same GPU on this day, the voices have changed since EXP-014, and five turns are few.
+- **To investigate:** the same sentences with an idle and with a busy computer; each voice, with and without its volume, which [limits loud samples](../specifications/milestone-05-multilingual-conversation.md); the first request after a pause; the sound as the service returns it against the sound that the Donkey plays.
+- **Reconsider:** when it disturbs daily use. *Milestone 06 was accepted without this investigation.*
+
+## D24. Height of the request table
+
+- **State:** found on 2026-12-30 while the routing details were checked, and deferred by Kenneth. **Corrected on 2026-12-31** with the inspection of model calls, which needs the panel beside the table. Table and details keep at least 28 rem, and the page scrolls.
+- **Finding:** on the Activity page, voice turns, summary and timeline keep their full height, and the table of requests gets what is left. With five voice turns and a window of 1500 by 900 pixels, this was **0 pixels.** The table cannot be seen, and a row cannot be clicked.
+- **Workaround:** a higher window, or a filter that lists fewer voice turns. The keyboard reaches the rows.
+- **Probable cause:** `.requests` and `.workspace` in `frontend/css/activity.css` may shrink to nothing (`min-height: 0`).
+- **To do:** give the table a smallest height, so that the page scrolls instead, with a browser test that has several voice turns.
+- **Reconsider:** with the next change to the Activity page.
+
+## D25. Repeat skill
+
+- **State:** deferred by Kenneth on 2026-12-31. No specification, and nothing is authorized or built.
+- **Capability:** *Say that again* repeats the last answer of Nexus, without asking a model.
+- **Scope, set by Kenneth:** only the current device and the current conversation. Never an answer that another device or another conversation got.
+- **It must not depend on diagnostic retention.** [Stored model calls](../adr/0013-inference-observability-and-diagnostics.md) are off by default, expire, and are there to explain a run. Repeating has to work without them, and must not be a reason to keep more.
+- **To settle in its specification:** where the last answer comes from. A skill sees the earlier turns of its conversation in `RunContext.history`, but only as written text. Language, voice and the separate spoken wording are not in it. Also: what to repeat after an interrupted or failed answer, and whether *repeat it slower* or *in Italian* belongs to it.
+- **Reconsider:** after Milestone 06.
+
+## D26. Copying many requests at once
+
+- **State:** known limitation, measured on 2026-12-31 after the [independent code review](../specifications/milestone-06-code-review.md#4-copying-many-requests). Kenneth decided to change nothing now.
+- **Finding:** *Copy the listed requests as JSONL with stored model calls* asks for each request by itself, and each answer reads the whole history. 200 requests took 4.8 s with the default limit of 10 MB, and 23 s with the largest of 50 MB.
+- **Possible improvement:** one endpoint that takes the identifiers of the listed runs and finds all of them in a single pass. One pass over 50 MB took 0.10 to 0.15 s in the same measurement. No index and no other storage are needed. It must have the same rules of access as `GET /api/inference/runs/{run_id}`, and a limit for the size of its answer.
+- **Not known:** whether every browser still accepts a copy to the clipboard after 23 s. 7 s was tried and worked in all three.
+- **Reconsider:** when somebody waits for a copy, or raises the limit of the history.
+
+## D27. Exceptions of the translation evaluation
+
+- **State:** accepted for now by Kenneth on 2026-12-31, and deferred until after Milestone 06 as [issue #11](https://github.com/kjpou1/hic_svnt_nexus/issues/11), which has the requirements. The [result](../../evals/benchmarks/translation/README.md) is preserved as a historical snapshot. **There is no approved regression baseline.** Nothing is authorized: no new run, no other scoring, and no change to prompts or routing.
+- **Known limitations of Nexus:**
+  - If the router is not sure, the conversation may translate all the same. Of 12 such answers, 7 had a language that the dataset forbids: **1 explicit exclusion that was violated, and 6 undecided choices** that were answered with both languages.
+  - The language of a request in the written chat is recorded wrongly in 15 of 42 requests ([D17](#d17-recognition-and-choice-of-language)), and so a Spanish request was refused in Italian.
+- **To do in the evaluation:**
+  - Score what the user gets in the end, also if the conversation answers. Today only the decision of the router counts there.
+  - Decide what is right for an **undecided** request, such as *into English or Italian*: both languages, a question, or no translation. Keep it apart from an **explicit exclusion**, where the excluded language is wrong in any case.
+  - Record that the runner turned `LLMRouter` on.
+  - Then run it again, and decide about a first baseline.
+- **Order:** the expectations and the scoring first, and only then corrections of Nexus. Otherwise nobody can show that they help.
+- **Reconsider:** with the next work on evaluation, or before a skill that acts, because a request that was declined must not act through another way ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)).
+
+## D28. Judging the quality of translations
+
+- **State:** deferred by Kenneth on 2026-12-31.
+- **Open:** the judgments of Kenneth and Irene on [EXP-018](../learning/experiments/EXP-018-Translation.md), without knowing the variant, and on the translations of the first evaluation. **Until then, nobody may say that the translations are good.** Programs checked only their form and language.
+- **Waits for it:** Teachable Moment 13, *Is the new prompt better?*, and any comparison of the translation prompt with a shorter one.
+- **Reconsider:** when both judges have time, and before the translation prompt is changed.
+
+## D29. Execution pipelines and entry points
+
+- **State:** deferred by Kenneth until after Milestone 06, as [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
+- **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
+- **Reconsider:** before another caller or another evaluation is added.
 
 ## Follow-up investigations
 
@@ -376,6 +467,13 @@ The live investigations of stage 03.2B.4 are concluded, but left three questions
 | **Finding** | `test_conversation_is_busy_during_an_answer_and_others_are_not` in `tests/unit/test_generation.py` and `test_busy_model_affects_neither_skills_nor_devices` in `tests/integration/test_inference_api.py` call `asyncio.create_task` directly. If an assertion fails, the task may outlive its test |
 | **To do** | Use `running()` from `tests/fixtures/tasks.py`, as other tests do |
 | **Reconsider** | With the next change to these tests |
+
+| Item | T2. Type error in a browser test |
+| --- | --- |
+| **Source** | Checks of composable routing, 2026-12-30. Exists since `b8a352b` |
+| **Finding** | `uv run --group browser pyright -p tests/frontend` reports one error in `tests/frontend/test_settings.py`, line 396 on 2026-12-31: `post_data_json` may be `None`. The ordinary `uv run pyright` does not cover this folder. **The test itself passes** |
+| **To do** | Check for `None` before the value is kept |
+| **Reconsider** | With the next change to this file |
 
 ## Maintaining this register
 
