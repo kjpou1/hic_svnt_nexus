@@ -1,6 +1,7 @@
 # Milestone 06: independent code review
 
-**Status:** the review was passed on by Kenneth on 2026-12-31, with three findings and one observation about performance. All three findings were reproduced, and corrected on the same day after Kenneth accepted the proposals. **The corrections have not been reviewed independently yet.** The observation was measured, and is a known limitation.
+**Status:** the review was passed on by Kenneth on 2026-12-31, with three findings and one observation about performance. All three findings were reproduced, and corrected on the same day after Kenneth accepted the proposals. The observation was measured, and is a known limitation.
+**The corrections were reviewed independently too, on the same day.** Findings 2 and 3 and the limitation of finding 4 are accepted. For finding 1, objects and arrays were right, but a JSON string that stands alone was not. That is corrected with `351f8c7`, **which has not been reviewed yet.**
 **This closes neither the review nor the milestone.** The [evaluation of routing](milestone-06-prompt-architecture.md#8-evaluation), the full regression suite and the acceptance are open.
 
 ## Accepted: prompt texts as files
@@ -11,10 +12,10 @@
 
 | # | Finding | Severity | Verdict | Correction |
 |---|---|---|---|---|
-| [1](#1-credential-redaction) | Credentials that JSON escapes are missed, and replacing can make JSON invalid | P2; invalid JSON P3 | Confirmed | `ffcd20c` |
-| [2](#2-translation-target) | A supported language is accepted although it is negated | P2 | Confirmed in the skill. Never seen from the model | `973bc42` |
-| [3](#3-source-of-the-language) | The language of an answer is attributed to the request or the router instead of the skill | P3 | Confirmed in records and exports | `8df8cb0` |
-| [4](#4-copying-many-requests) | Copying many requests reads the store again for each | Observation | Measured. No defect with the default size | None, by decision |
+| [1](#1-credential-redaction) | Credentials that JSON escapes are missed, and replacing can make JSON invalid | P2; invalid JSON P3 | Confirmed | `ffcd20c`, accepted for objects and arrays. `351f8c7` for a string alone, review open |
+| [2](#2-translation-target) | A supported language is accepted although it is negated | P2 | Confirmed in the skill. Never seen from the model | `973bc42`, **accepted** |
+| [3](#3-source-of-the-language) | The language of an answer is attributed to the request or the router instead of the skill | P3 | Confirmed in records and exports | `8df8cb0`, **accepted** |
+| [4](#4-copying-many-requests) | Copying many requests reads the store again for each | Observation | Measured. No defect with the default size | None, by decision. **Accepted as documented** |
 
 The severities of findings 1 to 3 are those of the review. That invalid JSON is only P3 is our assessment.
 
@@ -26,11 +27,13 @@ The severities of findings 1 to 3 are those of the review. That invalid JSON is 
 
 **Correction:** JSON is read string by string, by what each string means. Only a string with a credential is written anew, and without one the text stays as it was, character for character.
 
+**Followed up:** the review of `ffcd20c` found that only objects and arrays were read as JSON. For a text that is a single JSON string, such as `"sk\u002d…"`, both defects were still there, and we reproduced them. Since `351f8c7`, such a string is read by its meaning too.
+
 **Found while looking at it: stored voice turns were not checked at all.** They now use the same function, count what was removed, and say so on the page and in the copies.
 
 **Not changed:** what the model is sent, and what the user gets.
 
-**It is still no guarantee.** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md#how-checkpoint-2-does-it) has the limits, such as JSON that was cut off.
+**It is still no guarantee.** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md#how-checkpoint-2-does-it) has the limits, such as JSON that was cut off. **One was added after the review:** a text of a voice turn is cut to 4001 characters when it is captured, and only then searched. With 10 characters of a key before that boundary, `sk-012345` stayed, and nothing was counted. The storage is not redesigned for this now.
 
 **Tests:** `test_secrets.py`, `test_inference_diagnostics.py`, `test_voice_diagnostics.py`; in the browser `test_a_removed_secret_is_never_shown_as_the_original`, which also proves that the model gets the original, and `test_a_removed_secret_is_told_with_the_turn`.
 
@@ -86,6 +89,7 @@ Between two of them, the store can write. While it copies, the page says *Readin
 | New tests against the code before the corrections | They fail there, at least one for each finding |
 | Affected Python tests with all corrections | 878 passed |
 | Activity and voice history in Chromium, Firefox and WebKit | 195 passed |
+| Tests of redaction and of both kinds of diagnostics with `351f8c7` | 98 passed. 6 of the 8 new ones fail without it; the other two hold in both |
 | Ruff, format, Pyright | No error in the application. One known error in the browser tests, [T2](../roadmap/deferred-work.md#test-maintenance) |
 
 **Not run:** the full regression suite, the evaluation, and anything with a real model.
