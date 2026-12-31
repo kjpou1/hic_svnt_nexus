@@ -42,6 +42,8 @@ class TurnFilter:
     outcome: str | None = None
     reason: str | None = None
     configuration: str | None = None
+    # The identifier of the run, or how it begins.
+    run: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +202,7 @@ def search(
             not _has_outcome(record, wanted.outcome)
             or wanted.reason not in (None, record.failure)
             or wanted.configuration not in (None, turn.configuration)
+            or (wanted.run is not None and not (record.run_id or "").startswith(wanted.run))
         ):
             continue
         matching += 1

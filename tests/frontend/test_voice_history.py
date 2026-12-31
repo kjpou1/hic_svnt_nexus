@@ -165,6 +165,48 @@ async def test_run_leads_to_the_details_of_its_request(view: HistoryPage, tmp_pa
     await expect(page.locator("#activity-outcome")).to_have_value("completed")
 
 
+async def test_a_run_is_found_in_both_lists(view: HistoryPage, tmp_path: Path) -> None:
+    page = view.page
+    view.runtime.diagnostics.configure(ON)
+    now = datetime.now(UTC)
+    old = now - timedelta(days=3)  # Outside of the period that is chosen at first.
+    requests = [
+        replace(RUN, run_id=RunId(name * 32), started_at=at, model_call=None)
+        for name, at in (("e", old), ("f", now))
+    ]
+    await view.add(record(1, run_id="e" * 32), record(2, run_id="f" * 32), record(3, run_id=None))
+    path = tmp_path / "data" / "requests.jsonl"
+    lines = [json.dumps(to_json(request, (), now)) + "\n" for request in requests]
+    path.write_text("".join(lines), encoding="utf-8")
+    await view.refresh()
+    rows = page.locator("#activity-rows tr")
+    await expect(rows).to_have_count(1)
+    await page.locator("#history-outcome").select_option("failed")
+    await expect(view.turns).to_have_count(0)
+
+    search = page.get_by_role("searchbox", name="Find run")
+    for text in ("e" * 8, f"Run ID: {'E' * 32}\n", f"{'e' * 8}-{'e' * 4}"):
+        await search.fill(text)
+        await expect(rows).to_have_count(1)
+        await expect(rows).to_contain_text("eeeeeeee")
+        await expect(view.turns).to_have_count(1)
+        await expect(view.turns).to_have_attribute("data-turn", record(1).turn_id)
+    await expect(page.locator("#activity-outcome")).to_be_disabled()
+    await expect(page.locator("#history-outcome")).to_be_disabled()
+
+    await search.fill("abc")
+    await expect(page.get_by_role("heading", name="No matching requests")).to_be_visible()
+    await expect(page.locator("#history-hint")).to_contain_text("belongs to this run")
+    await search.fill("my keys")
+    await expect(page.locator("#activity-run-hint")).to_contain_text("no run ID")
+    await search.fill("")
+    # As before.
+    await expect(rows).to_contain_text("ffffffff")
+    await expect(page.locator("#history-outcome")).to_have_value("failed")
+    await expect(page.locator("#history-outcome")).to_be_enabled()
+    await expect(view.turns).to_have_count(0)
+
+
 async def test_failed_turns_are_found_and_not_reached_is_not_failed(view: HistoryPage) -> None:
     view.runtime.diagnostics.configure(ON)
     failed: dict[str, Any] = {

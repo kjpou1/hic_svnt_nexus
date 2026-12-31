@@ -548,6 +548,32 @@ def test_refused_requests_after_inactivity_are_a_group_of_their_own(path: Path) 
     assert groups(evaluate(path, refusal(0), refusal(29), refusal(59))) == [0, 0, 59]
 
 
+def test_a_range_of_time_narrows_the_period(path: Path) -> None:
+    records = [run(n, n * 60) for n in range(5)]
+    since, until = records[1].started_at, records[3].started_at
+    result = evaluate(path, *records, since=since, until=until)
+    assert result.matching == 3  # With both ends.
+    assert result.summary is not None
+    assert result.summary.total == 3
+    assert result.coverage is not None
+    assert result.coverage.period_start == since
+    now = records[4].started_at + timedelta(minutes=58)
+    # The later beginning counts.
+    assert evaluate(path, *records, period="1h", since=since, now=now).matching == 3
+    assert evaluate(path, *records, until=since).matching == 2
+
+
+def test_a_run_is_found_by_how_it_begins(path: Path) -> None:
+    requests = [replace(run(n, n), run_id=RunId(name * 16)) for n, name in ((1, "ab"), (2, "cd"))]
+    for wanted in ("ab" * 16, "aba"):
+        result = evaluate(path, *requests, refusal(3), run=wanted)
+        assert [item.record.started_at for item in result.requests] == [requests[0].started_at]
+        # As with an outcome, the summary stays.
+        assert result.summary is not None
+        assert (result.matching, result.summary.total) == (1, 3)
+    assert evaluate(path, *requests, run="ba").matching == 0
+
+
 def test_filters_do_not_divide_groups(path: Path) -> None:
     failed: dict[str, Any] = {"outcome": "failed", "failure": "timeout"}
     result = evaluate(

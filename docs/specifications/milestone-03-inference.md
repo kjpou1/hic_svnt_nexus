@@ -1296,8 +1296,10 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 | Parameter | Values | Applies to |
 | --- | --- | --- |
 | `period` | `1h`, `24h` (default), `7d`, `all`; by the start of the request | Summary and list |
+| `from`, `to` | Times with a time zone; both narrow the period further, by the start of the request. The page sends them with `all` for *Custom* | Summary and list |
 | `model` | A name; empty for requests without a model | Summary and list |
 | `outcome` | `completed`, `failed`, `cancelled`, `refused` | List only: a completion rate among failures would mean nothing |
+| `run` | The identifier of a run, or how it begins | List only |
 
 | Field | Content |
 | --- | --- |

@@ -252,6 +252,34 @@ async def test_filters(open_activity: Opener) -> None:
     await expect(activity.rows).to_have_count(7)
 
 
+async def test_custom_range_of_time(open_activity: Opener) -> None:
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    ages = (1, 48, 72)
+    activity = await open_activity(
+        [run(f"{age:02}", now - timedelta(hours=age), 1) for age in ages]
+    )
+    page = activity.page
+    await expect(activity.rows).to_have_count(1)
+    start, end = page.locator("#activity-from"), page.locator("#activity-to")
+    await expect(start).to_be_hidden()
+    await page.get_by_text("Custom", exact=True).click()
+    await expect(activity.rows).to_have_count(3)  # Without limits yet.
+
+    def local(hours: int) -> str:
+        return (now - timedelta(hours=hours)).astimezone().strftime("%Y-%m-%dT%H:%M")
+
+    await start.fill(local(50))
+    await expect(activity.rows).to_have_count(2)
+    await end.fill(local(47))
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.rows).to_contain_text("48000000")
+    await expect(activity.summary.first).to_contain_text("1")
+    await expect(page.locator("#activity-coverage")).to_contain_text("Selected: from ")
+    await page.get_by_text("7 days", exact=True).click()
+    await expect(start).to_be_hidden()
+    await expect(activity.rows).to_have_count(3)
+
+
 async def test_sorting_keeps_unknown_values_last(open_activity: Opener) -> None:
     activity = await open_activity(examples())
     await expect(activity.rows).to_have_count(7)
@@ -828,6 +856,56 @@ async def test_stored_calls_are_copied_only_when_asked_for(open_activity: Opener
         assert not any(
             json.loads(line)["contains_conversation_text"] for line in lines.splitlines()
         )
+
+
+async def test_one_request_is_copied_from_its_details(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        page = activity.page
+        await simulate_clipboard(page)
+        await ask(activity, QUESTION)
+        asked: list[str] = []
+        page.on("request", lambda request: asked.append(request.url))
+        await activity.rows.first.get_by_role("button").click()
+        group = activity.detail.get_by_role("group", name="Copy this request")
+        as_json = group.get_by_role("button", name="Copy as JSON")
+        status = group.get_by_role("status")
+
+        await group.get_by_role("button", name="as CSV").click()
+        await expect(status).to_have_text("Copied as CSV")
+        table = await page.evaluate("window.copy")
+        [row] = csv.DictReader(io.StringIO(table))
+        assert row["contains_conversation_text"] == "false"
+        assert "adesso" not in table
+        # Only a click on the other button asks for what was said.
+        assert not [url for url in asked if "/api/inference" in url]
+
+        await as_json.click()
+        await expect(status).to_have_text("Copied as JSON, with what was said")
+        found = json.loads(await page.evaluate("window.copy"))
+        assert found["contains_conversation_text"] is True
+        assert found["request"]["run_id"] == found["inspected"]["run_id"] == row["run_id"]
+        assert found["inspected"]["calls"][0]["answer"] == DECISION
+        assert "adesso" not in await activity.detail.inner_text()
+
+        await activity.runtime.diagnostics.clear()
+        await as_json.click()
+        await expect(status).to_have_text("Copied as JSON, but nothing that was said is stored")
+        found = json.loads(await page.evaluate("window.copy"))
+        assert (found["contains_conversation_text"], found["inspected"]) == (False, None)
+
+
+async def test_a_refused_request_is_copied_from_its_details(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await simulate_clipboard(activity.page)
+    await activity.page.locator("#activity-outcome").select_option("refused")
+    await expect(activity.rows).to_have_count(1)
+    await activity.rows.first.get_by_role("button").click()
+    group = activity.detail.get_by_role("group", name="Copy this request")
+    await group.get_by_role("button", name="Copy as JSON").click()
+    await expect(group.get_by_role("status")).to_contain_text("nothing that was said is stored")
+    found = json.loads(await activity.page.evaluate("window.copy"))
+    assert found["request"]["kind"] == "refused_request"
 
 
 async def test_requests_keep_their_room_below_many_voice_turns(open_activity: Opener) -> None:

@@ -484,6 +484,16 @@ async def test_waiting_for_the_disk_does_not_extend_the_retention(
 # Reading
 
 
+async def test_a_turn_is_found_by_its_run(tmp_path: Path) -> None:
+    async with running(tmp_path) as diagnostics:
+        diagnostics.add(turn_id="1" * 32, run_id="ab" * 16)
+        diagnostics.add(turn_id="2" * 32, run_id="cd" * 16)
+        diagnostics.add(turn_id="3" * 32, run_id=None)
+        for run, expected in (("ab" * 16, ["1" * 32]), ("cdc", ["2" * 32]), ("ba", [])):
+            result = await diagnostics.store.search(TurnFilter(run=run))
+            assert [turn.record.turn_id for turn in result.turns] == expected
+
+
 async def test_filters_alone_and_combined(tmp_path: Path) -> None:
     async with running(tmp_path) as diagnostics:
         diagnostics.add(turn_id="1" * 32)

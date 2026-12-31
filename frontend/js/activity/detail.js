@@ -8,6 +8,7 @@ import {
   rate,
 } from "./format.js";
 import { createInspection, forgetInspections } from "./inspect.js";
+import { createRequestExport } from "./requests-export.js";
 import { REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
 import { describe } from "../shared/dom.js";
 import { languageName } from "../shared/languages.js";
@@ -350,6 +351,7 @@ export function renderDetail(body, record) {
     const note = "It was refused before it became a run, so there is no run ID and nothing was measured.";
     body.replaceChildren(
       status,
+      createRequestExport(record),
       facts([["Refused", dateTime(record.started_at)], ["Client", record.client_id]]),
       create("p", "note", note),
     );
@@ -366,6 +368,7 @@ export function renderDetail(body, record) {
   body.replaceChildren(
     status,
     identifier(record.run_id),
+    createRequestExport(record),
     facts([
       ["Started", dateTime(record.started_at)],
       ["Client", record.client_id],
