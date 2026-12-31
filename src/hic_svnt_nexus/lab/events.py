@@ -77,7 +77,8 @@ class TranscriptSeen:
 class ToolAnswered:
     """What a tool has answered, written by a stranger.
 
-    Only the open page of the Lab may show it, and nothing may store it.
+    Only the open page of the Lab may show it. Nexus stores it only as a fixture, and a person may
+    save the result of the page.
     """
 
     text: str = field(repr=False)

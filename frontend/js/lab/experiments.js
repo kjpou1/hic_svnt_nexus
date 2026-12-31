@@ -112,7 +112,7 @@ export const EXPERIMENTS = {
     expected: [
       "Nexus checks the arguments, connects, compares the tool with what you see here, and calls it once. An agent will use the same way.",
       "No model takes part. No permission for agents is needed or changed.",
-      "The answer is shown on this page only, until it is reloaded. Save result leaves arguments and answer out.",
+      "The answer is shown on this page only, until it is reloaded. Save result writes the arguments and the complete answer to a file on your computer, so read it before you share it.",
     ],
     actions: [],
   },

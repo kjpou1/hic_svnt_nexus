@@ -23,6 +23,7 @@ import {
   setToolPanel,
   startTools,
   toolButton,
+  toolDefinition,
   toolRequest,
   toolSubject,
   whyToolIsUnavailable,
@@ -394,6 +395,7 @@ async function start() {
   const controller = new AbortController();
   const { signal } = controller;
   const run = { experiment, subject, deviceId, events: [], status: "running", explanation: "", controller };
+  if (isTool()) run.asked = { tool: toolDefinition(), arguments: JSON.parse(settings).arguments };
   runs.set(keyOf(subject, experiment), run);
   setRunning(run);
   try {
@@ -432,10 +434,8 @@ function setRunning(run) {
   if (!run && focused === stopButton) status.focus();
 }
 
-/** What a person said is replaced by the number of its words. What a tool was asked and answered is left out. */
+/** What a person said is replaced by the number of its words. The answer of a tool is saved completely. */
 function storable(event) {
-  if (event.type === "tool_answered") return { type: event.type, truncated: event.truncated };
-  if (event.type === "arguments_refused") return { type: event.type, problems: event.problems.length };
   if (event.type !== "transcript" || !event.live) return event;
   // Named one by one, so that nothing else can be saved by accident.
   const { type, language, live, language_probability, language_probabilities } = event;
@@ -447,8 +447,10 @@ function save() {
   const run = runs.get(chosenKey());
   if (!run) return;
   // The number of a call means nothing outside of this Nexus.
-  const events = run.events.filter(({ type }) => type !== "call_kept");
-  const lines = events.map((event) => `${JSON.stringify(storable(event))}\n`);
+  const events = run.events.filter(({ type }) => type !== "call_kept").map(storable);
+  // No event has these. With them, the call can be tried again without the service.
+  if (run.asked) events.splice(1, 0, { type: "tool_asked", ...run.asked });
+  const lines = events.map((event) => `${JSON.stringify(event)}\n`);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob(lines, { type: "application/x-ndjson" }));
   const time = String(run.events[0].started_at).slice(0, 19).replaceAll(":", "-");

@@ -15,6 +15,8 @@ from fixtures.satellite import eventually
 from fixtures.tool_lab import KEY, SERVER, Lab, open_lab
 from playwright.async_api import Browser, Locator, Page, expect
 
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition
+
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 FORM: dict[str, Any] = {
@@ -160,7 +162,17 @@ async def test_choose_fill_execute_and_inspect(view: ToolPage) -> None:
         await view.page.get_by_role("button", name="Save result").click()
     saved = read(await (await download.value).path())
     assert '"tool_answered"' in saved and '"outcome": "passed"' in saved.replace('":"', '": "')
-    assert "donkeys" not in saved and "example" not in saved
+    # A saved result can be tried again without the service.
+    events = {event["type"]: event for event in map(json.loads, saved.splitlines())}
+    assert events["tool_asked"]["arguments"] == {"query": "donkeys", "count": 3}
+    known = events["tool_asked"]["tool"]
+    asked = events["experiment_started"]["settings"]
+    name = f"{asked['server']}__{known['name']}"
+    again = ToolDefinition(name, known["description"], known["input_schema"])
+    assert again.fingerprint == asked["fingerprint"]
+    assert foreign in events["tool_answered"]["text"]
+    assert events["tool_answered"]["structured"] == {"url": "https://a.example/x", "found": 2}
+    assert "call_kept" not in events
 
 
 async def test_each_kind_of_argument_has_its_control(view: ToolPage) -> None:

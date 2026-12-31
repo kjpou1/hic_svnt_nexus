@@ -43,6 +43,9 @@ const isHere = (hostname) => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(hostname
 /** Names the chosen tool, also in the name of a file. */
 export const toolSubject = () => (chosenTool() ? `${serverChoice.value}-${toolChoice.value}` : "");
 
+/** The definition of the chosen tool as Nexus has received it. */
+export const toolDefinition = () => chosenTool();
+
 /** The name on the button: where the arguments go. */
 export const toolButton = () =>
   chosenTool() ? `Execute tool on ${new URL(chosenServer().origin).host}` : "Execute tool";

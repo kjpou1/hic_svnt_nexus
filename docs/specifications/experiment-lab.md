@@ -252,7 +252,7 @@ Lab                                                          Donkey ● Online
 ```
 
 - *Stop* and leaving the page close the request, which ends the experiment.
-- *Save result* writes the received events to a file on the computer of the user. **Nexus stores nothing.**
+- *Save result* writes the received events to a file on the computer of the user. **Nexus stores nothing.** For a tool, the file has the definition of the tool and the arguments (`tool_asked`), and the complete answer, so the call can be tried again without the service, by decision of Kenneth on 2026-12-31. Keys are not searched for in it, unlike in a fixture
 - Required actions are announced to screen readers. Results are never shown by colour alone.
 - **Diagnostic ownership is visible on every page:** the entry of the device in the sidebar and its card in the Overview say "In use by the Lab", in words and not by colour alone. The Lab itself adds that the device does not answer normally until the experiment ends.
 - The information comes from the field `borrowed` of the backend. So it also appears in other tabs, and disappears only when the device was really released. While the backend is unreachable, it is shown as unknown.
