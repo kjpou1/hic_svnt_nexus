@@ -12,6 +12,7 @@ from hic_svnt_nexus.harness.inference import (
     InferenceRequest,
     InferenceStarted,
     TextDelta,
+    ToolCall,
 )
 
 
@@ -60,7 +61,7 @@ def check_finished_stream(events: Sequence[object]) -> None:
     first, *between, last = events[0], *events[1:-1], events[-1]
     assert isinstance(first, InferenceStarted), "the stream must begin with InferenceStarted"
     assert isinstance(last, InferenceFinished), "the stream must end with InferenceFinished"
-    assert all(isinstance(event, TextDelta) for event in between), (
-        "only TextDelta may occur between the start and the finish"
+    assert all(isinstance(event, TextDelta | ToolCall) for event in between), (
+        "only TextDelta and ToolCall may occur between the start and the finish"
     )
     assert last.reason in get_args(CompletionReason), "the completion reason must be supported"

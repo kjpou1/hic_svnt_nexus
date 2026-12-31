@@ -29,7 +29,7 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 
 ### Proposed scope
 
-**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) is under review. Approved so far are the boundaries for MCP servers, [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md). Nothing is built.**
+**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) says what is approved and built.** Registration, discovery and manual calls of MCP tools are. For agentic execution, only the [contract between harness and model](adr/0016-tool-calls-and-bounded-agentic-execution.md) exists: no run offers a tool to a model.
 
 **Order, decided by Kenneth on 2026-12-31: MCP first.** Registration in the frontend, discovery and a manual call in the Lab come before the agentic loop, and work without a model. The numbers below are no order.
 

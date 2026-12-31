@@ -24,6 +24,7 @@ from hic_svnt_nexus.harness.inference import (
     InferenceStarted,
     Message,
     TextDelta,
+    ToolCall,
 )
 from hic_svnt_nexus.harness.inspection import InspectedCall, RunInspector, inspect
 from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt, fingerprint
@@ -130,6 +131,7 @@ class ModelCall:
         self._history_turns = history_turns
         self._prompt = prompt
         self._pieces: list[str] = []
+        self._tool_calls: list[ToolCall] = []
         self._started: InferenceStarted | None = None
         self._finished: InferenceFinished | None = None
         self._first_text_at: float | None = None
@@ -145,8 +147,20 @@ class ModelCall:
 
     @property
     def answer(self) -> str:
-        """The complete answer; only valid once ``events`` has ended normally."""
+        """The complete text; only valid once ``events`` has ended normally.
+
+        May be empty, or not the final answer, if there are ``tool_calls``.
+        """
         return "".join(self._pieces)
+
+    @property
+    def tool_calls(self) -> tuple[ToolCall, ...]:
+        """All tools that the model asked for, in order; valid like ``answer``.
+
+        Always empty if the request offers none. Nothing is executed here, and a name or
+        arguments may be wrong.
+        """
+        return tuple(self._tool_calls)
 
     async def events(self) -> AsyncGenerator[ModelStarted | AnswerDelta]:
         """Report the invocation as it proceeds.
@@ -207,6 +221,11 @@ class ModelCall:
                         self._delivery_before_first_text = self._delivery_seconds
                     self._pieces.append(event.text)
                     return AnswerDelta(self._run_id, event.text)
+                case ToolCall() if self._started is not None and self._request.tools:
+                    if any(call.id == event.id for call in self._tool_calls):
+                        raise InferenceError("invalid_response")
+                    self._tool_calls.append(event)
+                    return None
                 case InferenceFinished() if self._started is not None:
                     self._finished = event
                     return None
@@ -217,8 +236,9 @@ class ModelCall:
     def _check_answer(self) -> None:
         assert self._finished is not None
         if self._finished.reason == "length":
+            # Also with complete calls: whether the model wanted more is not known.
             raise RunFailure("answer_truncated")
-        if not self.answer.strip():
+        if not self.answer.strip() and not self._tool_calls:
             raise RunFailure("model_failed")
 
     def _show(self, record: ModelCallRecord) -> InspectedCall:
@@ -231,8 +251,10 @@ class ModelCall:
         )
 
     def _measure(self, outcome: ModelOutcome, began: float) -> ModelCallRecord:
-        # Between the system prompt and the current message.
-        history = self._request.messages[1:-1]
+        # Between the system prompt and the current message, which calls and results may follow.
+        messages = self._request.messages
+        current = max(i for i, message in enumerate(messages) if message.role == "user")
+        history = messages[1:current]
         schema = self._request.answer_schema
         return ModelCallRecord(
             offset_seconds=began,

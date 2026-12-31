@@ -1,8 +1,8 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
 **Date:** 2026-12-31, revised the same day  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.6 to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.8 (a) is accepted, the others to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it. B1, B3, B4 and a new [order](#order) were approved on 2026-12-31, and are recorded in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md). 08.8 (a), the provider contract for tools, was accepted on the same day. No run offers a tool.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -158,11 +158,11 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 |---|---|---|
 | **Engine** | One pass. It creates no tasks: a run lives in the task that reads its events. Nothing awaits between the commit and the last event | [engine.py](../../src/hic_svnt_nexus/harness/engine.py#L256) |
 | **Who may converse** | `no_match`, `uncertain` and `ambiguous` reach the model alike. Harmless only because it has no tools | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L395) |
-| **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L101), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L197) |
-| **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L68), [options](../../src/hic_svnt_nexus/harness/inference.py#L46) |
-| **Ollama adapter** | The only adapter. Refuses `tool_calls` as `unsupported_response`, drops thinking, takes `think` from the profile | [`_read_text`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L247), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L303) |
+| **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L102), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L211) |
+| **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L100), [options](../../src/hic_svnt_nexus/harness/inference.py#L78) |
+| **Ollama adapter** | The only adapter. Refused `tool_calls` as `unsupported_response`, and since 08.8 (a) only if no tools were offered, drops thinking, takes `think` from the profile | [`_read_message`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L257), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L336) |
 | **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L407) |
-| **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L99) |
+| **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L105) |
 | **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L77) |
 | **History** | `Turn` holds the words of the user and the answer, nothing else | [context.py](../../src/hic_svnt_nexus/harness/context.py#L59) |
 | **Limits** | `step_timeout` for routing and skills, `overall_timeout` for one invocation, 25 s for a voice turn. **Nothing limits a run as a whole** | [`_limit`](../../src/hic_svnt_nexus/harness/engine.py#L374), [pipeline.py](../../src/hic_svnt_nexus/voice/pipeline.py#L68) |
@@ -191,7 +191,7 @@ New in this version, because phase 1 builds on them:
 | **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
 | **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L168)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
-| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L256)) | Where the tool contract lives is a decision |
+| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L258)) | Where the tool contract lives is a decision |
 | **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
 ## What EXP-019 established
@@ -803,7 +803,7 @@ sequenceDiagram
 
 - **A bad model does not make the loop wrong,** and a good model does not prove its limits: in EXP-019, no invalid call ever occurred, so that evidence says nothing about how invalid calls are handled.
 - **So the loop may be built and accepted while the model is not good enough.** It then stays off.
-- **The investigation still comes first in phase 2,** because it decides about thinking for each request and the limits, and so about the contracts.
+- **The investigation comes after the loop, and before enabling,** by the changed [order](#order). If it shows that thinking is needed, the contract gets optional parts for it.
 
 ## D2. The loop
 
@@ -873,7 +873,7 @@ sequenceDiagram
 |---|---|---|
 | `InferenceRequest` | Optional tool definitions: name, description, JSON schema. The last message may be a result | 0004 |
 | `Message` | The assistant may have calls; a new role for results. **Thinking is kept as an opaque part within the run,** because Ollama asks to [return it](https://docs.ollama.com/capabilities/tool-calling) with the calls. It is never shown or recorded | 0004 |
-| `InferenceEvent` | A new event for one complete call, with id, name and arguments | 0004 |
+| `InferenceEvent` | A new event for one complete call, with id, name and arguments. **All calls of an answer are represented, beside its text,** and each needs a result: [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md#no-call-is-lost-silently) | 0004 |
 | `GenerationOptions` | Thinking for each request, if [B2](#can-wait-until-the-agentic-phase) says so | 0004 |
 | `RunEvent` | `ToolStarted` and `ToolFinished`, with name, duration and outcome, and without content | 0001, 0002 |
 | `RunContext`, `Turn` | **None.** Only the last answer is committed | |
@@ -888,7 +888,7 @@ A provider that cannot do tools must refuse such a request, as it does for `answ
 | **Limits** | At first 3 rounds with tools and 3 calls. *To be confirmed by the experiment; the largest run of EXP-019 had 3 model calls* | Course: 25 rounds, for coding tasks |
 | **At the limit** | One last round without tools, if time is left. The course does the same | End with a failure |
 | **Time** | One deadline for the run, in addition to that of each call. For voice it has to leave room for speech | Only the sum of the single limits |
-| **Several calls at once** | **Execute the first one. Answer the others with *not executed, ask again if needed*.** The second one was mostly invented | All, one after another; or at once |
+| **Several calls at once** | **Open, part of B5.** Whatever is not executed gets a result that says so, and an own outcome in the records: [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md#no-call-is-lost-silently). One idea is to execute the first one only. EXP-019 is no reason for it: its second calls [depended on the first](../adr/0016-tool-calls-and-bounded-agentic-execution.md#dependent-calls-are-not-parallel-calls) | All, one after another; or at once |
 | **A repeated, identical call** | Not executed again. Counts towards the limit | |
 | **An error** | Goes to the model in fixed words. The run continues | The run fails |
 | **Retry by Nexus** | None | |
@@ -943,7 +943,7 @@ A provider that cannot do tools must refuse such a request, as it does for `answ
 - **Fail closed:** in this milestone, a tool with `changes` cannot be registered at all.
 - **Abilities (G12):** the sentence is built from the tools of the run. A run without tools keeps today's sentence.
 
-**First tool, recommended:** `get_current_datetime` with an optional time zone. It is deterministic, local and free, returns ISO time, weekday and zone, and a fixed clock makes each answer testable. A second one for calculated dates would test two dependent steps, where the model is weak.
+**First tool, to be investigated in 08.9:** one tool for date and time, with an optional time zone and an optional offset in days. It is deterministic, local and free, returns ISO time, weekday and zone, and a fixed clock makes each answer testable. **One tool and not two,** because a tool should offer [a meaningful ability](../adr/0016-tool-calls-and-bounded-agentic-execution.md#a-tool-offers-a-meaningful-ability). Two dependent steps, if the loop needs them for its tests, come from invented tools.
 
 **Tools of MCP in the loop:** each authorized one is a `Tool` already. The registry takes those in `include` with a confirmed fingerprint. The loop cannot tell them from native ones.
 
@@ -1329,10 +1329,10 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 | | Question | Recommended |
 |---|---|---|
-| **B1** | One engine with a loop, or a second one? (D1) | One |
+| **B1** | One engine with a loop, or a second one? (D1) | One. **Approved** |
 | **B2** | Thinking for each request? (D3) | If the investigation shows the need |
-| **B3** | Tools only for `no_match`? (D5) | Yes. An obligation of ADR 0010 |
-| **B4** | An own `ToolRegistry`, apart from skills? (D6) | Yes |
+| **B3** | Tools only for `no_match`? (D5) | Yes. An obligation of ADR 0010. **Approved** |
+| **B4** | An own `ToolRegistry`, apart from skills? (D6) | Yes. **Approved** |
 | **B5** | Limits, and what happens at the limit (D7) | 3 rounds, 3 calls, then an answer without tools |
 | **B6** | Who keeps the place at the model between rounds? (D8) | Open |
 | **B7** | Which effects are permitted for a model, and who agrees? (D9) | `reads` freely, `sends_outside` for each tool, `changes` not at all |
@@ -1351,6 +1351,8 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 ## Order
 
+**Changed with the approval of Kenneth on 2026-12-31:** 08.8 (a), 08.8 (b), 08.8a, 08.9, then 08.6 and 08.7, then 08.10 and the rest. The numbers stay. **08.6 and 08.7 are still conditions for enabling anything,** and 08.6 also for storing content of tools.
+
 | | Checkpoint | Needs | Contact outside | Result |
 |---|---|---|---|---|
 | **08.0, 08.1** | Audit and specification | | None | This document |
@@ -1362,12 +1364,12 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | **08.6** | **Ownership of data,** issue #14 | A6. Can also come earlier | None | |
 | | ***Phase 2*** | | | |
 | **08.7** | **Investigation of the local model, EXP-023,** outside the application like EXP-019. Three languages, thinking, wording, also with a real schema of MCP, but with stored results | | None | Numbers for B2, B5, B8 |
-| **08.8** | **ADR 0016 and contracts** of provider, events and adapter. Records and Activity for several calls | 08.7, B1 to B6, B9 | None | Behavior unchanged |
+| **08.8** | (a) **[ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) and the contract** of provider and adapter. (b) Records and Activity for several calls | (a) B1, B3, B4, approved. (b) B9 | None | Behavior unchanged |
 | *08.8a* | [Usage and costs](#extension-1-resource-usage-and-costs) in the records. An ADR of its own | 08.8 | None | Each model call and tool call says what it used, and how its cost is known |
-| **08.9** | **Loop, registry and clock tool,** accepted by deterministic tests. **Off** | 08.8 | None | Harness correct |
-| **08.10** | **Evaluation in Nexus** with the clock, then with tools of MCP and stored results | 08.9 | None | Is the model reliable? |
+| **08.9** | **Loop, registry and clock tool,** accepted by deterministic tests. **Off** | 08.8, B5, B6 | None | Harness correct |
+| **08.10** | **Evaluation in Nexus** with the clock, then with tools of MCP and stored results | 08.7, 08.9 | None | Is the model reliable? |
 | *08.10a* | Usage and costs in Activity, by origin: production, experiments, evaluations | 08.8a | None | Sums that name what is unknown |
-| **08.11** | **Enabling for the chat,** tool by tool. A search service, if chosen | 08.6, 08.10, B7, B10 to B13 | By configuration | A decision by Kenneth |
+| **08.11** | **Enabling for the chat,** tool by tool. A search service, if chosen | 08.6, 08.7, 08.10, B7, B10 to B13 | By configuration | A decision by Kenneth |
 | **08.12** | Validation, documentation, study record, closure | All | | |
 
 ### The first objective, step by step

@@ -32,10 +32,12 @@ def test_harness_depends_only_on_itself_and_the_standard_library() -> None:
             assert allowed, f"{file.name} imports {module}"
 
 
-def test_inference_contract_depends_on_the_standard_library_only() -> None:
-    # Not even on the harness: a provider must not learn about runs or conversations.
-    for module in imported_modules(PACKAGE / "harness/inference.py"):
-        assert module.split(".")[0] in sys.stdlib_module_names, f"imports {module}"
+def test_inference_contract_depends_on_the_tool_contract_only() -> None:
+    # Not on the rest of the harness: a provider must not learn about runs or conversations.
+    tools = "hic_svnt_nexus.harness.tools.contract"
+    for file, allowed in (("inference.py", {tools}), ("tools/contract.py", set[str]())):
+        for module in imported_modules(PACKAGE / "harness" / file) - allowed:
+            assert module.split(".")[0] in sys.stdlib_module_names, f"{file} imports {module}"
 
 
 def test_protocol_utilities_depend_on_the_standard_library_only() -> None:

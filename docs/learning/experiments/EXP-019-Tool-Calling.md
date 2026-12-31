@@ -109,6 +109,8 @@ It took the two steps in the right order each time. **These are two questions, a
 - Some answers came in German or Chinese, which nobody had asked for. Not investigated.
 - No earlier conversation, no speech, no load.
 
+- **Several calls at once were only tested where they depend on each other.** All 10 pairs were the clock and `add_days`. Independent calls, such as the weather of two towns, were not tested, so finding 5 says nothing about them. *Added on 2026-12-31; see [ADR 0016](../../adr/0016-tool-calls-and-bounded-agentic-execution.md#dependent-calls-are-not-parallel-calls).*
+
 ## 8. Reproduce
 
 ```bash

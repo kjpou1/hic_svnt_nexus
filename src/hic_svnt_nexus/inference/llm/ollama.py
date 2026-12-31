@@ -1,9 +1,12 @@
 """Provider for Ollama's native chat API."""
 
 import asyncio
+import json
 import re
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
+from typing import cast
+from uuid import uuid4
 
 import httpx
 from pydantic import ValidationError
@@ -18,9 +21,12 @@ from hic_svnt_nexus.harness.inference import (
     InferenceRequest,
     InferenceStarted,
     InferenceTimings,
+    Message,
     TextDelta,
     TokenUsage,
+    ToolCall,
 )
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition
 from hic_svnt_nexus.inference.client import discard_http_logs
 from hic_svnt_nexus.inference.exchange import close_after_failure, limit_step, now, raw_body
 from hic_svnt_nexus.inference.protocols.ndjson import NdjsonError, parse_object, read_ndjson
@@ -145,9 +151,11 @@ class OllamaProvider:
                                 break
                             if finished is not None:
                                 raise InferenceError("invalid_response")
-                            text, finished = _interpret(record)
+                            text, calls, finished = _interpret(record, bool(request.tools))
                             if text:
                                 yield TextDelta(text)
+                            for call in calls:
+                                yield call
                     if finished is None:
                         raise InferenceError("invalid_response")
                 except BaseException:
@@ -224,27 +232,29 @@ async def _reports_missing_model(response: httpx.Response) -> bool:
     return isinstance(error, str) and _MISSING_MODEL.match(error) is not None
 
 
-def _interpret(record: dict[str, object]) -> tuple[str, InferenceFinished | None]:
-    """Return the visible text of ``record``, and the outcome if it is the terminal one.
+def _interpret(
+    record: dict[str, object], has_tools: bool
+) -> tuple[str, list[ToolCall], InferenceFinished | None]:
+    """Return the visible text and the calls of ``record``, and the outcome if it is the last.
 
-    Unknown fields are ignored. Raises ``InferenceError`` if the record breaks the
+    ``has_tools`` says whether the request offered any. Unknown fields are ignored. Raises ``InferenceError`` if the record breaks the
     protocol.
     """
     if "error" in record:
         raise InferenceError("provider_error")
-    text = _read_text(record.get("message"))
+    text, calls = _read_message(record.get("message"), has_tools)
     done, reason = record.get("done"), record.get("done_reason")
     if done is True and isinstance(reason, str) and reason:
         if reason not in _COMPLETION_REASONS:
             raise InferenceError("unsupported_response")
-        return text, _read_outcome(record, _COMPLETION_REASONS[reason])
+        return text, calls, _read_outcome(record, _COMPLETION_REASONS[reason])
     if done is False and reason in (None, ""):
-        return text, None
+        return text, calls, None
     # Neither clearly the end nor clearly not.
     raise InferenceError("invalid_response")
 
 
-def _read_text(message: object) -> str:
+def _read_message(message: object, has_tools: bool) -> tuple[str, list[ToolCall]]:
     if not isinstance(message, dict) or message.get("role") != "assistant":
         raise InferenceError("invalid_response")
     # Both are optional, and null means absent.
@@ -253,14 +263,37 @@ def _read_text(message: object) -> str:
         raise InferenceError("invalid_response")
     if tool_calls is not None and not _is_list_of_objects(tool_calls):
         raise InferenceError("invalid_response")
-    if tool_calls:
+    if tool_calls and not has_tools:
         # Never requested. Ignoring them could make a request for a tool look like an answer.
         raise InferenceError("unsupported_response")
     # Thinking is dropped here, so a record with thinking may have no visible text.
     text = message.get("content", None if thinking is None else "")
     if not isinstance(text, str) or _SURROGATES.search(text):
         raise InferenceError("invalid_response")
-    return text
+    return text, [_read_tool_call(call) for call in cast(list[dict[str, object]], tool_calls or [])]
+
+
+def _read_tool_call(call: dict[str, object]) -> ToolCall:
+    """Return one call, which Ollama sends whole. Whether it makes sense is not checked."""
+    function, id = call.get("function"), call.get("id")
+    if not isinstance(function, dict) or not (id is None or isinstance(id, str)):
+        raise InferenceError("invalid_response")
+    parts = cast(dict[str, object], function)
+    name, arguments = parts.get("name"), parts.get("arguments")
+    if not isinstance(name, str) or not name or not isinstance(arguments, dict):
+        raise InferenceError("invalid_response")
+    try:
+        # It will be sent back, which half a character or an endless number would prevent.
+        json.dumps([id, name, arguments], ensure_ascii=False, allow_nan=False).encode()
+    except (ValueError, RecursionError):
+        is_usable = False
+    else:
+        is_usable = True
+    # Raised outside the handler, because the original error holds the arguments.
+    if not is_usable:
+        raise InferenceError("invalid_response")
+    # Older versions of Ollama send no id.
+    return ToolCall(id or f"call_{uuid4().hex}", name, cast(dict[str, object], arguments))
 
 
 def _is_list_of_objects(value: object) -> bool:
@@ -318,9 +351,7 @@ def _build_payload(
     }
     payload: dict[str, object] = {
         "model": model,
-        "messages": [
-            {"role": message.role, "content": message.content} for message in request.messages
-        ],
+        "messages": _build_messages(request.messages),
         "stream": True,
         "options": {name: value for name, value in model_options.items() if value is not None},
     }
@@ -329,4 +360,39 @@ def _build_payload(
         payload["think"] = options.think
     if request.answer_schema is not None:
         payload["format"] = request.answer_schema
+    if request.tools:
+        payload["tools"] = [_build_tool(tool) for tool in request.tools]
     return payload
+
+
+def _build_tool(tool: ToolDefinition) -> dict[str, object]:
+    return {
+        "type": "function",
+        "function": {
+            "name": tool.name,
+            "description": tool.description,
+            "parameters": tool.input_schema,
+        },
+    }
+
+
+def _build_messages(messages: tuple[Message, ...]) -> list[dict[str, object]]:
+    result: list[dict[str, object]] = []
+    names: dict[str, str] = {}
+    for message in messages:
+        entry: dict[str, object] = {"role": message.role, "content": message.content}
+        if message.tool_calls:
+            names = {call.id: call.name for call in message.tool_calls}
+            entry["tool_calls"] = [
+                {
+                    "id": call.id,
+                    "function": {"index": index, "name": call.name, "arguments": call.arguments},
+                }
+                for index, call in enumerate(message.tool_calls)
+            ]
+        if message.tool_call_id is not None:
+            # Documented is the name, together with the order. The id is in the source of Ollama.
+            entry["tool_name"] = names[message.tool_call_id]
+            entry["tool_call_id"] = message.tool_call_id
+        result.append(entry)
+    return result
