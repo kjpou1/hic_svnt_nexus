@@ -5,7 +5,7 @@ Written 2026-12-31 for whoever continues, person or coding agent. Read `AGENTS.m
 | | State on 2026-12-31 |
 |---|---|
 | **Functionality** | Complete. Checkpoints 07.1a to 07.6 and the merged branch are **accepted by Kenneth** |
-| **Final regression** | **Python passed at `fd6b0a6`. The browser tests were still running when this was written;** see [section 4](#4-tests-and-review) |
+| **Final regression** | **Passed** at `fd6b0a6`; see [section 4](#4-tests-and-review) |
 | **Independent review** | **Open, by Kenneth.** Reviews by Claude found four defects, which are corrected |
 | **Live check** | **Open:** one request each from the browser and the Donkey, by Kenneth |
 | **Closure** | **Open.** Not merged into `main`, and issue #10 is not closed |
@@ -54,7 +54,7 @@ As in [Milestone 06](milestone06.md#3-running-it). After an update, restart Nexu
 | Check, at `fd6b0a6` | Result |
 |---|---|
 | Full Python suite | **2598 passed,** none failed or skipped |
-| Browser tests in Chromium, Firefox and WebKit | **Still running when this was written.** The last complete run, at `63c3f04`, passed with 804 |
+| Browser tests in Chromium, Firefox and WebKit | **837 passed,** none failed or skipped |
 | Ruff, format, Pyright | No findings, also for the browser tests |
 | Links, source references and diagrams of the documents | None wrong. Checked by scripts that are not in the repository |
 
@@ -94,7 +94,7 @@ The [register](../roadmap/deferred-work.md) is the authority.
 | Condition | State |
 |---|---|
 | Checkpoints 07.1a to 07.6, and the merged branch | Accepted by Kenneth |
-| Final regression | Python passed. Browser tests still running |
+| Final regression | Passed |
 | Independent code review | **Open, by Kenneth** |
 | Documentation | Done |
 | One request each from the browser and the Donkey | **Open, by Kenneth** |

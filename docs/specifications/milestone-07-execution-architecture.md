@@ -467,9 +467,9 @@ Checked in 07.7. **The last three are for Kenneth.**
 | Revision | Python | Browser tests (Chromium, Firefox, WebKit) | Static checks |
 |---|---|---|---|
 | `63c3f04`, before the corrections of the review | 2598 passed | 804 passed | Clean, except for the known error T2 |
-| **`fd6b0a6`, final** | **2598 passed** | **Still running when this was written** | **Clean,** also for the browser tests: [T2](../roadmap/deferred-work.md#test-maintenance) is corrected |
+| **`fd6b0a6`, final** | **2598 passed** | **837 passed** | **Clean,** also for the browser tests: [T2](../roadmap/deferred-work.md#test-maintenance) is corrected |
 
-In the finished runs, none failed and none was skipped. After `fd6b0a6`, only documents were changed. **Not part of it:** a live evaluation, and the real Donkey.
+None failed and none was skipped. After `fd6b0a6`, only documents were changed. **Not part of it:** a live evaluation, and the real Donkey.
 
 ## Risks
 
