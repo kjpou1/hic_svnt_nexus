@@ -163,16 +163,18 @@ Read for this on 2026-12-30; which parts exactly is in the [references](../refer
 
 - **The answer is the translation only,** in the target language, with its voice.
 - **The source language is not assumed.** Somebody may ask in English about an Italian sentence.
-- Recognized are a few common forms in each language, with the whole request matching, as for date and time. Quotation marks are optional, because speech recognition may leave them out.
+- **Found by `LLMRouter` only,** decided by Kenneth on 2026-12-31. No phrases. Without `routing.llm`, the conversation answers such requests as before.
 - A text that looks like a question or an instruction is translated and not answered. `How do you say "What time is it?" in Italian?` must give `Che ore sono?`
 
 ### Decision 1: a request without a target, or with another language
 
 *"How do you say beach?"* and *"How do you say beach in French?"*
 
-**Accepted for now: no rule matches, and the model answers as today.** A rule for a missing target would have to tell *in French* from *in the past tense* or *in a letter*, and would sometimes translate those words too. The model also sees the conversation, so a following "in Spanish" can work. Its answer is spoken with the voice of the question's language, as now.
+*Before `LLMRouter`:* **Accepted for now: no rule matches, and the model answers as today.** A rule for a missing target would have to tell *in French* from *in the past tense* or *in a letter*, and would sometimes translate those words too. The model also sees the conversation, so a following "in Spanish" can work. Its answer is spoken with the voice of the question's language, as now.
 
 **Known limitation:** the harness does not know the language of a model's answer. If the model gives the translation, the voice of the question's language speaks the foreign words, and French has no voice at all. In [EXP-018](../learning/experiments/EXP-018-Translation.md#5-without-a-supported-target), the model **never asked for a missing target:** it repeated or explained the words. For French and German, 7 of 9 answers had the right words, inside a sentence of the other language.
+
+**With `LLMRouter`, 2026-12-31:** without a target, the decision is `uncertain` and the conversation answers, as accepted. **With an unsupported one, the skill answers with a fixed sentence** in the language of the request, without a model: *I can only translate into English, Italian and Spanish.* Decided by Kenneth on 2026-12-31. A chosen skill cannot hand a request back to the conversation, and no way for that is introduced.
 
 *Alternatives:* a fixed question ("Into which language?") is predictable, but the reply to it would need state that a run does not have. A default target would guess.
 
@@ -180,7 +182,7 @@ Read for this on 2026-12-30; which parts exactly is in the [references](../refer
 
 **The target is an argument, and no policy may change it.** The code guarantees this already, because the engine does not touch arguments. Open is what a policy such as "always Italian" then means for this skill.
 
-**Accepted: `translation` supports only `language_mode = "automatic"`, and an explicit target is never overridden.** *How this is enforced is a proposal:* every other mode is refused when saving, reloading and starting, like other settings that cannot work. The skill declares that its request decides the language, the API reports that, and the Settings page shows it instead of the choice. The voice policy stays usable with its modes *default* and *random*; *fixed* already needs a fixed language.
+**Accepted: `translation` supports only `language_mode = "automatic"`, and an explicit target is never overridden.** **Implemented on 2026-12-31:** every other mode is refused when saving, reloading and starting, like other settings that cannot work. The skill declares that its request decides the language, the API reports that, and the Settings page shows it instead of the choice. The voice policy stays usable with its modes *default* and *random*; *fixed* already needs a fixed language.
 
 | Alternative | Why not |
 |---|---|
@@ -215,7 +217,7 @@ Temperature 0 is expected to suit translation better than the built-in 1, and th
 
 ### Accepted when
 
-- The forms are recognized, and near misses are not, in all three languages. Tested without a model.
+- `LLMRouter` finds translations, and leaves questions about languages alone, in all three languages. *Changed on 2026-12-31; before, phrases were tested without a model.*
 - An explicit target is never changed. Tested with every policy that can be configured.
 - Failures keep their reason, failed and cancelled translations are not committed, and each model call is recorded without its text.
 - Date and time make no model call, as before.
@@ -339,7 +341,7 @@ By Kenneth, 2026-12-30:
 | **06.4** | Integrate it into chat and voice, with the model access for skills | **Implemented on 2026-12-30.** Accepted on 2026-12-31. [Results](milestone-06-prompt-design.md#13-implementation) |
 | **06.4e** | Building the routing prompt leaves `LLMRouter`. Added by Kenneth | [Request and annotated prompt](milestone-06-llm-router-design.md#3-the-request), [three stages for all prompts](milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request). **Implemented and accepted on 2026-12-31.** Prompt, schema and fingerprint unchanged |
 | **06.4d** | Inference observability and diagnostic inspection. Added by Kenneth | [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), in three checkpoints. **1, metadata and Activity: implemented and accepted on 2026-12-31.** **2, capture and storage: accepted on 2026-12-31. 3, inspection on the page and export: accepted on 2026-12-31.** Completed with [how the language of an answer was decided](../adr/0013-inference-observability-and-diagnostics.md#4-how-the-language-was-decided). **No further observability is planned in this milestone** |
-| **06.5** | Translation as the first model-assisted skill | |
+| **06.5** | Translation as the first model-assisted skill | **Implemented, tested live by Kenneth with the Donkey and accepted on 2026-12-31.** [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md) compared the generic labels. The examples are gone from the labels. **`TranslationSkill` is registered,** with the automatic language policy only. |
 | **06.6** | Evaluation, regression, test with the Donkey, review, closure | |
 
 **Integration before translation** shows whether the architecture carries what exists already, before something new depends on it.
@@ -366,7 +368,7 @@ By Kenneth, 2026-12-30:
 | 14 | Routing | Composable infrastructure, without changing behaviour. No decision model, no live inference, no hosted dependency. The lab's results are not awaited. Accepted with the [decisions R-A to R-E](milestone-06-routing-design.md#12-decisions) |
 | 15 | Learning | Significant concepts and decisions become Teachable Moments, **while the work goes on** and not at the end. See [section 12](#12-learning-deliverables) |
 
-**Next:** the [examples in the generic labels](milestone-06-llm-router-design.md#open-conflict-examples-in-the-generic-labels), with fresh data, and then translation. It needs [two decisions](milestone-06-prompt-design.md#14-what-translation-still-needs).
+**Next:** 06.6.
 
 Decisions 2 and 3 go into the ADR of that design.
 

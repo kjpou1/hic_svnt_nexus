@@ -1,7 +1,7 @@
 # Nexus execution flow: two pipelines, one harness
 
 **Date:** 2026-12-29  
-**Describes:** the source code at `00a5651`, with one later change: `NexusRuntime.agent` is now called `text_engine`. The line numbers are the same for both. **Not updated here:** since [Milestone 05](../specifications/milestone-05-spoken-datetime.md#one-response-two-representations), a response may also have a `spoken_text`, which voice prefers. Since [Milestone 06](../adr/0010-composable-routing.md), a router returns a `RouteDecision` instead of a `SkillCall` or `None`, and the runtime wraps `PhraseRouter` in a `CompositeRouter`.  
+**Describes:** the source code at `00a5651`, with one later change: `NexusRuntime.agent` is now called `text_engine`. The line numbers are the same for both. **Not updated here:** since [Milestone 05](../specifications/milestone-05-spoken-datetime.md#one-response-two-representations), a response may also have a `spoken_text`, which voice prefers. Since [Milestone 06](../adr/0010-composable-routing.md), a router returns a `RouteDecision` instead of a `SkillCall` or `None`, and the runtime wraps `PhraseRouter` in a `CompositeRouter`. **The current routing is in the [architecture](../architecture.md#one-request-from-routing-to-execution).**  
 **Kind of evidence:** reading the code. The excerpts were copied from the files by a script. What was also executed is listed in [How this was checked](#how-this-was-checked).
 
 This is a walkthrough of what is built. Plans appear only in [Not implemented](#not-implemented).

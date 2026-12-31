@@ -242,7 +242,7 @@ One more type, one class, and a policy that somebody must think about. In return
 
 The same model called the clock in 33 of 60 runs when it was free to do so, and chose the right tool in 48 of 54 when it had to pick one label from a list. **Those were different questions, so this is no fair race.** But the tasks differ: *Do you need help?* invites the answer *no*. *Which of these is it?* does not.
 
-So the model gets a form, and has to fill it in:
+So the model gets a form, and has to fill it in. The architecture has diagrams of [the parts](../architecture.md#inside-llmrouter) and of [one request](../architecture.md#one-request-from-routing-to-execution).
 
 ```json
 {"intent": "translation", "language": "en",

@@ -42,7 +42,7 @@ That is also the difference between **observability** and **diagnostics.** The f
 | `run_id` | Request that the harness accepted | Engine |
 | `call_id` | Question to a model | [`ModelCall`](../../src/hic_svnt_nexus/harness/generation.py) |
 
-One turn has at most one run, and one run may have several calls. A voice turn names its run, and a run contains its calls. **So nobody has to compare times to find out what belongs together,** which goes wrong as soon as two requests overlap.
+One turn has at most one run, and one run may have several calls. A voice turn names its run, and a run contains its calls. **So nobody has to compare times to find out what belongs together,** which goes wrong as soon as two requests overlap. The [architecture](../architecture.md#what-the-records-say-about-it) shows how records and stored content are joined.
 
 **Why does the harness make the `call_id`, and not the service?** Because a service that does not answer gives no name, and that is exactly the call that somebody will look for.
 
@@ -79,7 +79,7 @@ A prompt is a part of the program, but it does not look like one. If someone cha
 | **Fingerprint** `fdcecbd6bf0b` | Whether two calls had the same text | What the text was, or whether it was good |
 
 - It covers **fixed texts only.** With the words of the user in it, it would differ for each request. And whoever guesses a short sentence could confirm it by its fingerprint.
-- A new skill changes the prompt of the router, and so its fingerprint. That is right: every measurement from before was made with another prompt.
+- A new skill changes the prompt of the router, and so its fingerprint. Translation did, on 2026-12-31. That is right: every measurement from before was made with another prompt.
 - The **schema has a fingerprint of its own,** because it restricts what the model *can* say, while the prompt influences what it *wants* to say.
 
 ## 6. A valid form is not a right answer

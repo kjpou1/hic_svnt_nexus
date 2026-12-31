@@ -134,6 +134,8 @@ Implemented in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-ski
 
 ### A second prompt, built from other parts
 
+*Diagram: [what is built at the start, and what for each request](../architecture.md#inside-llmrouter).*
+
 The prompt of the [router](../specifications/milestone-06-llm-router-design.md#3-the-request) shows the idea more clearly than that of a conversation, because **most of it is written by nobody.** [routing_prompt.py](../../src/hic_svnt_nexus/harness/routing_prompt.py) puts it together:
 
 ```text
@@ -159,7 +161,7 @@ Register a skill, and the prompt has two more lines. Nobody edits it. The same d
 
 Whoever debugs the first while the error is in the third searches for a long time. The [design](../specifications/milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) has the table for all callers.
 
-**What this did not solve.** The label `general_question` gives *translating* as an example. That was true, and helped the model. With a translation skill it becomes a contradiction *within one prompt*. **An example in a generic text is a hidden list of what the system cannot do,** and it ages without anybody noticing. We found it by reading the finished prompt as a whole, and not by reading the code. It is [open](../specifications/milestone-06-llm-router-design.md#open-conflict-examples-in-the-generic-labels), and needs a measurement.
+**What this did not solve.** The label `general_question` gives *translating* as an example. That was true, and helped the model. With a translation skill it becomes a contradiction *within one prompt*. **An example in a generic text is a hidden list of what the system cannot do,** and it ages without anybody noticing. We found it by reading the finished prompt as a whole, and not by reading the code. **Solved on 2026-12-31:** [the examples are gone](../specifications/milestone-06-llm-router-design.md#no-examples-in-the-generic-labels). [EXP-021](experiments/EXP-021-Generic-Labels-and-a-New-Skill.md) found that they had changed no decision.
 
 ## 9. Rules that follow
 

@@ -155,13 +155,15 @@ No new settings. Prompts of skills are code, because a change needs an evaluatio
 | **06.4a** | Texts move to `core/prompts.py` | **Every request is byte for byte the same as before,** for chat, voice and each language. So no new evaluation is needed |
 | **06.4b** | Identity in records, files and export | Old records are read. No text of a conversation in new ones |
 | **06.4c** | `ModelCall` takes a request, and `context.model` exists | Tests with a skill made for them: one call, each failure, timeout, cancellation, no inference, record. Date and time still make no model call |
-| **06.5** | Translation: slots, prompt, policy | [Criteria of section 6](milestone-06-prompt-architecture.md#accepted-when) |
+| **06.5** | Translation: prompt, skill, policy | [Criteria of section 6](milestone-06-prompt-architecture.md#accepted-when) |
 
 ADR 0011 is written before 06.4a. No dependency is added, the provider contract is unchanged, and the boundaries in `tests/unit/test_boundaries.py` hold.
 
-**Translation does not wait for the routing research.** Its forms are recognized by whole phrases with slots, for which `Router` is a sufficient contract. A better router could later replace the recognition, and the skill would stay.
+**Translation does not wait for the routing research.** `LLMRouter` finds it, by [decision T-B](#14-what-translation-still-needs). *Until 2026-12-31, phrases with slots were planned here.* A better router could later replace it, and the skill would stay.
 
 ## 11. Still open for 06.5
+
+*The first and the last point were answered on 2026-12-31: V6 is used, and a text that contains a mark gets other marks, and is never changed ([below](#14-what-translation-still-needs)).*
 
 - **Which prompt?** Marks and repetition with the short prompt obeyed no text in 108 calls, but nobody has compared it with the longer prompt on ordinary sentences. **That needs a small live run, which needs Kenneth's approval.**
 - **The judgments** of Kenneth and Irene on EXP-018.
@@ -210,16 +212,22 @@ The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new p
 
 ## 14. What translation still needs
 
-Engine and router are complete for it. Open is only what belongs to the skill:
+**Both approved by Kenneth on 2026-12-31:**
 
 | | Question | Recommendation |
 |---|---|---|
 | **T-A** | Which prompt? | **V6 of [EXP-018](../learning/experiments/EXP-018-Translation.md):** the text between marks, the task repeated behind it, temperature 0, no penalty. It carried out none of the texts, and the program objected to none of its translations. The shorter prompt was never tested with ordinary sentences. *The judgments of Kenneth and Irene can still change this* |
 | **T-B** | How is it found? | **By `LLMRouter` only.** Phrases with slots were planned before it existed. They would be a second way to find the same arguments, for each language. *Consequence:* without `routing.llm`, the conversation answers such requests as today |
 
-**Already decided,** and to be built with the skill: only the automatic language policy, and every other one is refused when saving, reloading and starting.
+**Built on 2026-12-31:** only the automatic language policy, and every other one is refused when saving, reloading and starting.
 
-**Known risks:** the model may invent a target language that nobody named, and code cannot see that. That is for the live test. And the label `general_question` mentions translating, which has to be [solved before](milestone-06-llm-router-design.md#open-conflict-examples-in-the-generic-labels).
+**Found in [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md):** the model invented a target from a list of choices. The target is now a text copied from the request, so an invented one is refused. The [examples in the generic labels](milestone-06-llm-router-design.md#no-examples-in-the-generic-labels) are gone.
+
+**The marks are a boundary of the prompt and no part of the text.** The skill puts `<text>` before the user's words and `</text>` behind them. If the words contain one of these themselves, in upper or lower case, the marks become `<text-2>` and `</text-2>`, or the next number that the words do not use. The system prompt names the marks that are used.
+
+- **The words go to the model unchanged,** with their own tags, spaces and line breaks. An early version, never registered, removed the marks from the text. That would have altered it silently.
+- **Without another mark,** a text with `</text>` could end its own frame, and its rest would look like an instruction.
+- **Limits:** EXP-018 measured only the ordinary marks. And unchanged is what the model *gets*: whether it keeps a tag in the translation is up to the model.
 
 ## 15. Definition, rendered prompt, provider request
 

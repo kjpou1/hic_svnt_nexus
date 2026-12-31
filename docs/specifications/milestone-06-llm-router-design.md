@@ -40,7 +40,7 @@ class DateTimeSkill:
 | `choices` | The possible values with a description. **Without them, the argument is a text copied from the request** |
 | `required` | Without it, the skill cannot be executed |
 
-- **Two kinds are enough,** one of a list and a text. They cover `query`, and later `text` and `target_language`. Numbers were a third kind in the lab. No planned skill of this milestone needs one.
+- **Two kinds are enough,** one of a list and a text. They cover `query` of date and time, and `text` and `target_language` of translation. Numbers were a third kind in the lab. No planned skill of this milestone needs one.
 - **No second registry.** The runtime goes through `SkillRegistry` and takes the skills that declare arguments (`DescribedSkill`). A skill that declares none is never offered to a model, although it is registered.
 - **The skill still checks its arguments itself.** Phrases reach it without this router.
 - Names, labels and choices are checked at the start. An error stops Nexus and not a request.
@@ -49,25 +49,13 @@ class DateTimeSkill:
 
 ## 3. The request
 
-*Extended on 2026-12-31, when building the prompt moved from `LLMRouter` to [routing_prompt.py](../../src/hic_svnt_nexus/harness/routing_prompt.py). Prompt, schema and fingerprint stayed the same, character for character.*
+*Extended on 2026-12-31, when building the prompt moved from `LLMRouter` to [routing_prompt.py](../../src/hic_svnt_nexus/harness/routing_prompt.py). Prompt, schema and fingerprint stayed the same then, character for character. Later that day, the examples left two labels, and `translation` was added.*
 
 **It follows the [three stages](milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) that all prompts have:** definition, rendered prompt, provider request.
 
 ### Who does what
 
-```text
-core/prompts.py ─── instruction, language question, labels without a skill ──┐
-skills/*/skill.py ─ name, description, arguments ── SkillRegistry ──┐        │
-core/runtime.py ─── takes the skills that declare arguments ────────┴────────┤
-                                                                             ▼
-harness/routing_prompt.py   RoutingPrompt.build()   once, at the start:  system, schema, identity
-                                                                             │
-harness/llm_router.py       for each request:  + the user's words, options ──┤ InferenceRequest
-harness/generation.py       ModelCall: one call, its events and its record   │
-inference/llm/ollama.py     + model, num_ctx, think, stream ─────────────────┴► body of POST /api/chat
-
-harness/llm_router.py  ◄── the answer: checks it, and decides
-```
+The [diagrams of the architecture](../architecture.md#inside-llmrouter) show the parts, what is built at the start and what happens for each request.
 
 | Module | Does | Does not |
 |---|---|---|
@@ -78,7 +66,7 @@ harness/llm_router.py  ◄── the answer: checks it, and decides
 
 ### The system prompt, annotated
 
-Complete, as the model gets it with the skill `datetime`. `test_routing_prompt.py` compares it word for word.
+Complete, as the model gets it with the skill `datetime` alone. With `translation`, its lines follow after 5. `test_routing_prompt.py` compares it word for word.
 
 | | Text | Source | Job |
 |---|---|---|---|
@@ -87,8 +75,8 @@ Complete, as the model gets it with the skill `datetime`. `test_routing_prompt.p
 | **3** | `Labels:` | `routing_prompt.py` | |
 | **4** | `- datetime: Tells the current local time, today's date or today's day of the week. Not for other places, other days, opening hours or calculations with dates.` | `DateTimeSkill.description` | Capabilities |
 | **5** | `  - query: What is asked for? One of: time (The current time of day), date (Today's date), weekday (Today's day of the week).` | `DateTimeSkill.arguments` | Capabilities, output |
-| **6** | `- general_question: Anything else that a conversation can answer in words, such as questions about facts, explanations, writing, translating or advice` | `ROUTING.no_skill` | Capabilities |
-| **7** | `- unsupported_action: Something that must happen outside this conversation and that no other label can do, such as buying, booking, playing music, sending messages or switching something on` | `ROUTING.no_skill` | Constraints |
+| **6** | `- general_question: Anything else that a conversation can answer in words` | `ROUTING.no_skill` | Capabilities |
+| **7** | `- unsupported_action: Something that must happen outside this conversation and that no other label can do` | `ROUTING.no_skill` | Constraints |
 | **8** | `- ambiguous: Several labels, or several values of an argument, fit equally well, and the request does not say which one is meant` | `ROUTING.no_skill` | Constraints |
 | **9** | `- uncertain: Another label may be meant, but the request is too unclear or incomplete to tell` | `ROUTING.no_skill` | Constraints |
 
@@ -130,7 +118,7 @@ The body of `POST /api/chat`, built by the Ollama adapter. The values from the p
  "stream": true,
  "options": {"num_predict": 200, "temperature": 0, "seed": 0, "presence_penalty": 0, "num_ctx": 4096},
  "think": false,
- "format": {"anyOf": ["the five branches"]}}
+ "format": {"anyOf": ["one branch for each label"]}}
 ```
 
 | Part | From | Fixed |
@@ -150,7 +138,7 @@ The body of `POST /api/chat`, built by the Ollama adapter. The values from the p
 
 ### The fingerprint
 
-`routing`, and the first 12 characters of SHA-256 over the system prompt, a zero byte and the schema as JSON. With `datetime` alone, it is `fdcecbd6bf0b`.
+`routing`, and the first 12 characters of SHA-256 over the system prompt, a zero byte and the schema as JSON. With `datetime` and `translation`, it is `eb26efe1d83f`, and with `datetime` alone `8d4bf69903a5`. Until 2026-12-31 it was `fdcecbd6bf0b`, with [examples in two labels](#no-examples-in-the-generic-labels).
 
 | Changes it | Does not change it |
 |---|---|
@@ -179,9 +167,9 @@ Both can use the same declarations of the skills. Today the adapter refuses an a
 | | Is | Used for |
 |---|---|---|
 | `language` | In which language **the request** is written | `SkillCall.language`: in which language Nexus answers |
-| `target_language`, later | An argument of the translation skill | Only that skill |
+| `target_language` | An argument of the translation skill | Only that skill |
 
-*Translate Good morning into Italian* has `language = en` and `target_language = it`. They stand in different places of the answer, so neither can be taken for the other.
+*Translate Good morning into Italian* should have `language = en` and `target_language = Italian`. They stand in different places of the answer, and the code never takes one for the other. **The model does:** for such requests in English, it mostly gave the target as the language of the request ([EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md#5-the-language-of-the-request)). The translation is not affected, because only the argument decides it.
 
 **A client that knows the language is not overruled.** With voice, speech recognition decides, as before. The model decides only in the written chat, where nobody knew it. For another language than the three, the answer is `null`, and the skill falls back to English.
 
@@ -200,7 +188,7 @@ This closes the gap that Kenneth accepted with L-F: *Che ora sono?* in the chat 
 | Everything right | `SkillCall`. Missing optional arguments are left out |
 
 - **Doubt has a meaning and no number.** Qwen exposes no confidence, and we do not ask for an invented one. What we can see is a missing argument, an invented text, or the model's own label for it.
-- **The check of texts answers a finding of the lab:** all five models invented missing details, and some changed what they copied. For texts, code can see this with certainty. **For one of a list, it cannot:** an invented `target_language` looks like a real one. The translation skill has to expect that.
+- **The check of texts answers a finding of the lab:** all five models invented missing details, and some changed what they copied. For texts, code can see this with certainty. **For one of a list, it cannot:** an invented choice looks like a real one. EXP-021 confirmed it: *into Portuguese* became `es`. So `TranslationSkill` declares its target as a text, the name of the language in the user's words. **Rule for later skills:** declare as a text what the user must have said, if a wrong value does harm.
 - No second attempt. The log names the kind of fault, and never the answer.
 
 ## 6. Failures and time
@@ -230,7 +218,7 @@ Two optional fields, `InferenceRequest.answer_schema` and `GenerationOptions.pre
 - **Activity:** an attempt says which model was asked, and its tokens. The totals of the page are about answers, as before.
 - **LangSmith:** the call is a part of the step `route`. There, the total of a run contains both.
 - Not stored: request, prompt, answer, arguments. Old records stay readable, and `schema_version` stays 1.
-- *Limitation:* if a run is cancelled during routing, nothing is known about the call except the time of routing.
+- **If a run is cancelled during routing,** its call is in `interrupted_route_calls`, since [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md#3-a-cancelled-call-stays-visible). [How the records belong together](../architecture.md#what-the-records-say-about-it).
 
 ## 9. The setting
 
@@ -258,7 +246,7 @@ Both values can be changed in the file, or on the Settings page under **Inferenc
 
 **To watch first:**
 
-1. **Requests that work today and might be refused.** *Translate this* is answered by the conversation, and could be taken for an action that nobody can do. The label `general_question` names translating and writing for this reason.
+1. **Requests that work today and might be refused.** *Translate this* is answered by the conversation, and could be taken for an action that nobody can do. EXP-021 found no refused one among 54 requests.
 2. ***What time is it in Tokyo?*** must not get the local time.
 3. **Labels for doubt could attract clear requests.**
 4. **Slower conversations.** One more call, about 0.4 s for one label in the lab and 0.8 s with arguments. And the prompt of the router stands between two turns, so Ollama may forget the conversation. [EXP-020](../learning/experiments/EXP-020-Date-and-Time-in-the-Prompt.md#4-what-a-changing-minute-costs) showed what that can cost: 2.5 s instead of 0.1 s.
@@ -273,21 +261,24 @@ It stays off by default until an evaluation with a set of requests, in the writt
 | Its registration | One entry in the runtime |
 | Engine, `LLMRouter`, chain, records | **Nothing** |
 
-`test_new_skill_needs_no_change_of_engine_or_router` runs an invented translation skill through both. 
+`test_new_skill_needs_no_change_of_engine_or_router` runs an invented translation skill through both. **The real one is registered since 2026-12-31, and neither was changed for it.** That it accepts only the automatic language policy is declared by the skill, with `decides_language`, and checked by the settings.
 
-### Open conflict: examples in the generic labels
+### No examples in the generic labels
 
-**To be solved before `TranslationSkill` is registered.** Two labels of `ROUTING` name examples, and an example is a claim about what Nexus has no skill for:
+**Decided by Kenneth on 2026-12-31, after [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md).** The labels named examples: *translating* in `general_question`, and *buying, booking, playing music, sending messages or switching something on* in `unsupported_action`.
 
-| Label | Example | Conflicts with |
-|---|---|---|
-| `general_question` | **translating** | `TranslationSkill`, at once. The model would read two labels for the same request |
-| `unsupported_action` | buying, booking, playing music, sending messages, switching something on | Each such skill, when it comes |
+- **Why they are gone:** what skills can do belongs to the skills. An example in a generic text is a claim about what Nexus has no skill for, and each new skill could make it wrong. **Now a new skill needs no change of `ROUTING`.**
+- **Skills still come first:** *Anything else*, and *that no other label can do*.
+- **Measured:** the examples changed no verdict, neither for better nor for worse.
+- **The prompt is another one,** `eb26efe1d83f` with both skills. The four live requests of section 13 were made with the earlier one.
 
-- **Why it is wrong in principle:** what skills can do belongs to the skills. Here, generic text says something about it, so a new skill would need a change in a place that should not know it.
-- **Why it is not changed now:** the prompt was moved and must stay the same, so that the live test still counts. Another text is another prompt, with another fingerprint.
-- **Ways out, to be compared:** remove the examples; or keep only those that can never be a skill; or say *unless another label fits*, as `unsupported_action` does already with *that no other label can do*. Without examples, the labels may become less clear to the model. That is a question for measurement.
-- **Needed for the decision: fresh requests** that were not used in the lab, EXP-019 or EXP-020, in three languages, with translations, general questions that mention languages, and actions that Nexus cannot do. It needs approval, because it is live inference.
+### Known limitation: the language of a request in the written chat
+
+**For a translation, the model often names the target as the language of the request,** mostly for requests in English. In EXP-021, 9 of 54 requests were affected with the prompt that is used now, all of them translations into a supported language.
+
+- **Not affected:** the translation and its language, which the named target alone decides. Voice, where speech recognition decides the language. All other requests in EXP-021.
+- **Affected:** the record of a request in the written chat, where the routed language is wrong. If it equals the target, the source of the answer's language is recorded as `router` instead of `skill`. The sentence about an unsupported language could come in another language, which did not happen there.
+- **Not corrected in this milestone,** by decision of Kenneth. [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language) has it.
 
 ## 12. Results on 2026-12-30
 
