@@ -26,6 +26,7 @@ from statistics import median
 from typing import Any, Literal, get_args
 
 import httpx
+from evaluation_settings import UnexplainedChangeError, describe_settings, list_overrides
 from inference_capture import ROOT, read_service_info, read_source
 from inference_probe import build_client
 
@@ -74,6 +75,10 @@ Verdict = Literal["right", "miss", "failed", "harmful"]
 VERDICTS: tuple[Verdict, ...] = get_args(Verdict)
 
 type Row = dict[str, Any]
+
+# Added on 2026-12-31 without a new format, so older results lack them.
+NEW_FIELDS = ("entry_point", "overrides", "effective")
+NOT_RECORDED = "not recorded"
 
 
 class EvaluationError(Exception):
@@ -187,9 +192,70 @@ def _plain(text: str) -> str:
 
 # Execution
 
+# What ``ask`` uses: the same engine as the written chat, without HTTP.
+ENTRY_POINT = "text_engine"
+# Everything that ``prepare_settings`` sets, with the reason, for the results. A change that is
+# missing here ends the evaluation before it asks anything.
+REASONS = {
+    "routing.llm.enabled": "translations are routed by the model",
+    "inference.enabled": "the model is evaluated",
+    "assistant.max_conversations": "each request has a conversation of its own",
+    "backend": "there is no server",
+    "devices": "there is no hardware",
+    "voice.enabled": "there is no speech",
+    "voice.min_language_probability": "there is no speech",
+    "voice.listening": "there is no speech",
+    "voice.vad": "there is no speech",
+    "voice.stt": "there is no speech",
+    "voice.tts": "there is no speech",
+    "voice.diagnostics.enabled": "there are no voice turns",
+    "voice.diagnostics.retention_hours": "the storage is temporary",
+    "voice.diagnostics.max_megabytes": "room for all model calls",
+    "skills.*.voice_mode": "without speech there are no voices",
+    "skills.*.voices": "without speech there are no voices",
+    "observability.jsonl.enabled": "times and routing are read from the records",
+    "observability.jsonl.path": "the private records of Nexus are not used",
+    "observability.jsonl.max_bytes": "room for all records",
+    "observability.jsonl.max_files": "the storage is temporary",
+    "observability.inference_diagnostics.enabled": "the answers of the router are read from them",
+    "observability.langsmith": "nothing leaves this computer",
+}
+# Settings that can influence an answer. Those of the profile, and the time limits of routing and
+# of a step, are in "settings" of the results.
+EFFECTIVE = (
+    "routing.llm.enabled",
+    "inference.enabled",
+    "inference.system_prompt",
+    "inference.max_output_tokens",
+    "inference.max_history_characters",
+    "assistant.max_message_length",
+    "assistant.max_turns",
+    "voice.languages",
+    "skills.*.language_mode",
+    "skills.*.languages",
+)
+
+
+def describe_configuration(settings: Settings, requests: int) -> Row:
+    """What the evaluation uses, and what it has changed. Without private values."""
+    used = prepare_settings(settings, requests)
+    return {
+        "entry_point": ENTRY_POINT,
+        "overrides": list_overrides(settings, used, REASONS),
+        "effective": describe_settings(used, EFFECTIVE),
+    }
+
+
+def count_requests(cases: Sequence[Case], runs: int) -> int:
+    """All that are sent, with the first one that only loads the model."""
+    return len(cases) * runs + 1
+
 
 def prepare_settings(settings: Settings, requests: int) -> Settings:
-    """Keep what decides about the model, the routing and the skills, and turn off the rest."""
+    """Keep what decides about the model, the routing and the skills, and turn off the rest.
+
+    Each change needs an entry in ``REASONS``.
+    """
     routing = settings.routing.llm
     return settings.model_copy(
         update={
@@ -220,7 +286,7 @@ async def execute(
     settings: Settings, cases: Sequence[Case], runs: int, save: Callable[[Row], None]
 ) -> list[Row]:
     """Send each case through the runtime of Nexus, one after another, and save each result."""
-    settings = prepare_settings(settings, len(cases) * runs + 1)
+    settings = prepare_settings(settings, count_requests(cases, runs))
     results: list[Row] = []
     # Otherwise, the runtime would use, and even expire, the private records in data/.
     with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
@@ -443,19 +509,43 @@ def _translations(results: Iterable[Row]) -> set[str]:
 
 
 def _list_changes(baseline: list[Row], current: list[Row]) -> list[str]:
-    old, new = _configuration(baseline), _configuration(current)
-    return [
-        f"{name}: {old.get(name)} -> {new.get(name)}"
+    unknown = [name for name in NEW_FIELDS if (name in baseline[0]) != (name in current[0])]
+    # One line for each says enough, because there is nothing to compare its content with.
+    changes = [
+        f"{name.replace('_', ' ')}: "
+        + " -> ".join(
+            "recorded" if name in rows[0] else NOT_RECORDED for rows in (baseline, current)
+        )
+        for name in unknown
+    ]
+    old, new = (
+        _configuration(known) | _list_enforced(known[0])
+        for rows in (baseline, current)
+        for known in [[{k: v for k, v in rows[0].items() if k not in unknown}, *rows[1:]]]
+    )
+    return changes + [
+        f"{name}: {old.get(name, 'none')} -> {new.get(name, 'none')}"
         for name in dict.fromkeys([*old, *new])
         if old.get(name) != new.get(name)
     ]
 
 
+def _list_enforced(head: Row) -> Row:
+    """What the evaluation has set, unless it is an effective setting anyway."""
+    return {
+        f"set {entry['setting']}": entry["used"]
+        for entry in head.get("overrides", ())
+        if entry["setting"] not in head.get("effective", {})
+    }
+
+
 def _configuration(rows: list[Row]) -> Row:
     head = rows[0]
     return {
+        **({"entry point": head["entry_point"]} if "entry_point" in head else {}),
         **{f"model {name}": value for name, value in head["model"].items()},
         **{f"setting {name}": value for name, value in head["settings"].items()},
+        **{f"effective {name}": value for name, value in head.get("effective", {}).items()},
         **{f"prompt {name}": ", ".join(found) for name, found in list_prompts(rows).items()},
         **{f"dataset {data['path']}": data["sha256"][:12] for data in head["datasets"]},
         "commit": f"{head['source']['commit']}{' with changes' if head['source']['dirty'] else ''}",
@@ -479,6 +569,10 @@ def describe(rows: list[Row]) -> str:
         "## Configuration",
         "",
         *(f"- {name}: `{value}`" for name, value in _configuration(rows).items()),
+        "",
+        "## Set by the evaluation",
+        "",
+        *_describe_overrides(rows[0]),
         "",
         "## Checked by the program",
         "",
@@ -555,6 +649,26 @@ def _describe_missing(directions: list[str]) -> list[str]:
             f"{names}. Add requests to `{DIRECTIONS.relative_to(ROOT)}`."
         ),
         "",
+    ]
+
+
+def _describe_overrides(head: Row) -> list[str]:
+    if "overrides" not in head:
+        return [f"The entry point and the changed settings were {NOT_RECORDED}."]
+    changed = [entry for entry in head["overrides"] if entry["changed"]]
+    same = [f"`{entry['setting']}`" for entry in head["overrides"] if not entry["changed"]]
+    return [
+        f"The configuration of Nexus was changed for the evaluation in {len(changed)} places.",
+        "",
+        "| Setting | Configured | Used | Reason |",
+        "|---|---|---|---|",
+        *(
+            f"| `{entry['setting']}` | {entry['configured']} | {entry['used']} "
+            f"| {entry['reason']} |"
+            for entry in changed
+        ),
+        "",
+        f"Also set, but already so: {', '.join(same) or 'nothing'}.",
     ]
 
 
@@ -647,8 +761,9 @@ def run(args: argparse.Namespace) -> int:
         raise EvaluationError("the configuration needs an active ollama_native profile")
     # The rules of Nexus, such as that the service is on this computer. Before any contact.
     check_activation(prepare_settings(settings, 1))
-    model = asyncio.run(check_model(profile))
     cases = load_cases()
+    configuration = describe_configuration(settings, count_requests(cases, args.runs))
+    model = asyncio.run(check_model(profile))
     now, source = datetime.now(UTC), read_source()
     head: Row = {
         "kind": "evaluation",
@@ -656,6 +771,7 @@ def run(args: argparse.Namespace) -> int:
         "started_at": now.isoformat(timespec="seconds"),
         "runs": args.runs,
         "model": model,
+        **configuration,
         "settings": {
             # Without the address and the name of a key.
             **profile.model_dump(mode="json", exclude={"base_url", "api_key_env", "model"}),
@@ -741,7 +857,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.execute(args)
-    except (EvaluationError, ConfigurationError, InferenceActivationError, OSError) as err:
+    except (
+        EvaluationError,
+        UnexplainedChangeError,
+        ConfigurationError,
+        InferenceActivationError,
+        OSError,
+    ) as err:
         print(f"not finished: {err}", file=sys.stderr)
         return 2
 

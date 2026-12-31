@@ -18,4 +18,4 @@
 
 What follows is deferred: [D27](../../../docs/roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation) and [D28](../../../docs/roadmap/deferred-work.md#d28-judging-the-quality-of-translations).
 
-**How it was made:** `qwen3.5:9b` with the digest `d63f830f28d5`, Ollama 0.40.21, three runs. The first line of the data has all settings. The code was `d5f29af` with uncommitted changes: the runner, its tests and documentation, and nothing in `src/`. `LLMRouter` is off by default. The runner had turned it on, which the data does not say.
+**How it was made:** `qwen3.5:9b` with the digest `d63f830f28d5`, Ollama 0.40.21, three runs. The first line of the data has all settings. The code was `d5f29af` with uncommitted changes: the runner, its tests and documentation, and nothing in `src/`. `LLMRouter` is off by default. The runner had turned it on, which the data does not say. **Results since checkpoint 07.3 say it** ([guide](../../README.md#the-configuration-in-a-result)); this one was not changed.

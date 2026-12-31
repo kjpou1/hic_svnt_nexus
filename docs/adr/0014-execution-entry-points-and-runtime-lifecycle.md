@@ -1,6 +1,6 @@
 # ADR 0014: execution entry points and the lifecycle of the runtime
 
-Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as D1 to D4 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#d-decisions). **Decisions 1 to 3 are implemented. Decision 4 is not built yet:** it belongs to checkpoint 07.3. This record was accepted with checkpoint 07.2 on the same day.
+Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as D1 to D4 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#d-decisions). **All four are implemented.** This record was accepted with checkpoint 07.2 on the same day. Decision 4 followed with checkpoint 07.3, also accepted on that day.
 
 ## Context
 
@@ -46,7 +46,18 @@ There is no pipeline class, registry or factory, and no other layer of orchestra
 
 ## Decision 4: an evaluation records what it changed
 
-**Not built yet.** The head of a result file will list each setting that the runner changed, with a reason, and only values from a list of permitted ones. The [specification](../specifications/milestone-07-execution-architecture.md#c2-recorded-configuration-of-an-evaluation-g1-g2) has the details.
+The head of a result has three more fields: the entry point, every setting that the evaluation sets with its reason, and the effective settings that can influence an answer. The [guide](../../evals/README.md#the-configuration-in-a-result) describes them.
+
+- **Calculated, and not written by hand.** The settings before and after are compared. Only the reasons are written, next to the code that makes the changes. A change without one ends the evaluation before the first request.
+- **A setting that already agreed is listed too,** as unchanged. Otherwise nobody could see that the evaluation insists on it.
+- **Withheld unless permitted.** Results are committed to Git, so a value needs an entry in a list, and a new setting is private until somebody decides otherwise. A test makes sure that no permitted setting can hold a free text.
+- **The format stays 1.** The fields are only added. Older results stay valid and unchanged, and a comparison says *not recorded* instead of guessing.
+
+| Alternative | Why not |
+|---|---|
+| Format 2 | Clearer, but it needs a second reader for the one snapshot that exists |
+| Store the whole configuration | It has addresses, names of devices and paths |
+| A list written by hand | It would be wrong after the next change of the runner, and nobody would notice |
 
 ## Consequences
 

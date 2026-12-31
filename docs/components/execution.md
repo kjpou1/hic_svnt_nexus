@@ -2,7 +2,7 @@
 
 What the agent harness offers to whoever wants to use it: the request, the events, the ways a run can end, and who keeps which limit. The diagrams are in the [architecture](../architecture.md#3-inside-the-harness), and routing has [a page of its own](routing.md).
 
-*Checked against the source on 2026-12-31, after checkpoint 07.2.*
+*Checked against the source on 2026-12-31, after checkpoint 07.3.*
 
 ## Which way in?
 
@@ -55,7 +55,7 @@ asyncio.run(main())
 
 - **It is the same path as in the server,** without HTTP. Only the runtime is another object.
 - **With settings of your own,** use [`load_settings`](../../src/hic_svnt_nexus/core/config.py#L556) with a file made for the program, and `environment=False`. `model_construct()` checks no values, so use it only for the defaults.
-- **Do not load the configuration of the running Nexus without a change.** The program would connect to its devices, listen for voice and write to its records. [`prepare_settings`](../../scripts/translation_evaluation.py#L191) shows how the evaluation avoids this, and [`execute`](../../scripts/translation_evaluation.py#L219) uses a temporary folder for the same reason.
+- **Do not load the configuration of the running Nexus without a change.** The program would connect to its devices, listen for voice and write to its records. [`prepare_settings`](../../scripts/translation_evaluation.py#L254) shows how the evaluation avoids this, and [`execute`](../../scripts/translation_evaluation.py#L285) uses a temporary folder for the same reason.
 - **The change of folder applies to the whole process.** That suits a script, and not a program that does other work at the same time.
 - **A program that keeps a conversation** uses the same ID again. A second request before the end of the first one is refused.
 - **To cancel,** cancel the task that reads the events.

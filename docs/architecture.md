@@ -2,7 +2,7 @@
 
 **A map of what is built.** Open a diagram, find a box, and follow its identifier in the table below it to the code. Proposals are marked as such.
 
-*Checked against the source on 2026-12-31, after checkpoint 07.2. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
+*Checked against the source on 2026-12-31, after checkpoint 07.3. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
 
 | Question | Go to |
 | --- | --- |
@@ -207,18 +207,18 @@ flowchart TB
 | --- | --- | --- | --- |
 | **E1** | Browser chat | [`sendMessage`](../frontend/js/shared/api.js#L114), [`send`](../frontend/js/chat/conversation.js#L43) | Keeps the conversation ID |
 | **E2** | Donkey | [`VoiceLink.begin`](../src/hic_svnt_nexus/devices/wyoming/voice.py#L181) → [`VoicePipeline.accept`](../src/hic_svnt_nexus/voice/pipeline.py#L316) | Connected at [`self._voice.accept if self._voice else None`](../src/hic_svnt_nexus/core/runtime.py#L171) |
-| **E3** | Evaluation runner | [`execute`](../scripts/translation_evaluation.py#L219) | Constructs its own `NexusRuntime`, with changed settings |
+| **E3** | Evaluation runner | [`execute`](../scripts/translation_evaluation.py#L285) | Constructs its own `NexusRuntime`, with changed settings |
 | **E4** | A Python program | [Example](components/execution.md#using-it-from-a-program) | Constructs its own `NexusRuntime` |
 | **E5** | `RunRequest` of the browser | [`open_run`](../src/hic_svnt_nexus/backend/routes/conversations.py#L41) | Conversation from [`create_conversation`](../src/hic_svnt_nexus/backend/routes/conversations.py#L58) |
 | **E6** | `RunRequest` of the Donkey | [`VoicePipeline._run`](../src/hic_svnt_nexus/voice/pipeline.py#L593) | Conversation from [`VoicePipeline._ask`](../src/hic_svnt_nexus/voice/pipeline.py#L574), one for each device |
-| **E7** | `RunRequest` of the evaluation | [`ask`](../scripts/translation_evaluation.py#L247) | A new conversation for each request |
+| **E7** | `RunRequest` of the evaluation | [`ask`](../scripts/translation_evaluation.py#L313) | A new conversation for each request |
 | **E8** | `RunRequest` of a program | [`RunRequest`](../src/hic_svnt_nexus/harness/context.py#L45) | `runtime.conversations.create()` makes the conversation |
 | **E9** | Text engine | [`self.text_engine = create_engine(generation=_generation_policy(settings.inference))`](../src/hic_svnt_nexus/core/runtime.py#L147) | R11 |
 | **E10** | Voice engine | [`create_engine(generation=_voice_policy(settings.inference))`](../src/hic_svnt_nexus/core/runtime.py#L160) | R12 |
 | **E11** | Shared harness | [`AgentEngine.open_run`](../src/hic_svnt_nexus/harness/engine.py#L200) | [Section 3](#3-inside-the-harness) |
 | **E12** | Events for the browser | [`_encode`](../src/hic_svnt_nexus/backend/routes/conversations.py#L92), [`LimitedStreamingResponse`](../src/hic_svnt_nexus/backend/streaming.py#L17) | Everything is passed on as it happens |
 | **E13** | Events for voice | [`VoicePipeline._run`](../src/hic_svnt_nexus/voice/pipeline.py#L593), [`_reply`](../src/hic_svnt_nexus/voice/pipeline.py#L645) | Pieces of text are ignored, because only a complete answer is spoken |
-| **E14** | Events for the evaluation | [`ask`](../scripts/translation_evaluation.py#L247), [`_find_record`](../scripts/translation_evaluation.py#L314) | Times and routing come from the records |
+| **E14** | Events for the evaluation | [`ask`](../scripts/translation_evaluation.py#L313), [`_find_record`](../scripts/translation_evaluation.py#L380) | Times and routing come from the records |
 
 ### The three calls
 
@@ -270,7 +270,7 @@ async with self._engine.open_run(request) as events:
 
 **Evaluation (E7).** No server and no device. It constructs a runtime:
 
-[`scripts/translation_evaluation.py:227`](../scripts/translation_evaluation.py#L227)
+[`scripts/translation_evaluation.py:293`](../scripts/translation_evaluation.py#L293)
 
 ```python
 async with NexusRuntime(settings) as runtime:
@@ -278,7 +278,7 @@ async with NexusRuntime(settings) as runtime:
 
 and then asks the text engine as the route does:
 
-[`scripts/translation_evaluation.py:250-259`](../scripts/translation_evaluation.py#L250-L259)
+[`scripts/translation_evaluation.py:316-325`](../scripts/translation_evaluation.py#L316-L325)
 
 ```python
 request = RunRequest(runtime.conversations.create(), ClientId("evaluation"), text)
@@ -601,7 +601,9 @@ sequenceDiagram
     participant A as ask
     participant J as Records in a temporary folder
 
-    M->>M: load_settings, check_activation, check_model
+    M->>M: load_settings, check_activation
+    M->>M: describe_configuration: what will be changed, and why
+    M->>M: check_model
     M->>X: execute(settings, cases)
     X->>X: prepare_settings: changes some settings
     X->>N: async with NexusRuntime(settings)
@@ -622,12 +624,13 @@ sequenceDiagram
 
 | Step | Source |
 | --- | --- |
-| Preparation and head of the result | [`run`](../scripts/translation_evaluation.py#L640) |
-| Changed settings | [`prepare_settings`](../scripts/translation_evaluation.py#L191) |
-| Runtime, and the loop over the cases | [`execute`](../scripts/translation_evaluation.py#L219) |
-| One request | [`ask`](../scripts/translation_evaluation.py#L247) |
-| Its record | [`_find_record`](../scripts/translation_evaluation.py#L314), [`DiagnosticStore.find_run`](../src/hic_svnt_nexus/observability/diagnostics.py#L366) |
-| Verdict | [`judge`](../scripts/translation_evaluation.py#L149) |
+| Preparation and head of the result | [`run`](../scripts/translation_evaluation.py#L754) |
+| Description of the configuration | [`describe_configuration`](../scripts/translation_evaluation.py#L239) |
+| Changed settings | [`prepare_settings`](../scripts/translation_evaluation.py#L254) |
+| Runtime, and the loop over the cases | [`execute`](../scripts/translation_evaluation.py#L285) |
+| One request | [`ask`](../scripts/translation_evaluation.py#L313) |
+| Its record | [`_find_record`](../scripts/translation_evaluation.py#L380), [`DiagnosticStore.find_run`](../src/hic_svnt_nexus/observability/diagnostics.py#L366) |
+| Verdict | [`judge`](../scripts/translation_evaluation.py#L154) |
 
 How to run it, and what its results mean, is in [evals](../evals/README.md).
 
@@ -649,7 +652,7 @@ flowchart LR
 | **C1** | Sources. Arguments win over variables, then `.env`, then the file, then defaults | [`Settings.settings_customise_sources`](../src/hic_svnt_nexus/core/config.py#L537) |
 | **C2** | Reading and checking | [`load_settings`](../src/hic_svnt_nexus/core/config.py#L556); for the server [`SettingsSource.load`](../src/hic_svnt_nexus/core/config.py#L592), which adds `--port` and `--lan` |
 | **C3** | The result | [`Settings`](../src/hic_svnt_nexus/core/config.py#L496) |
-| **C4** | Changes of the evaluation | [`prepare_settings`](../scripts/translation_evaluation.py#L191) |
+| **C4** | Changes of the evaluation | [`prepare_settings`](../scripts/translation_evaluation.py#L254) |
 | **C5** | Checks and construction | [`check_activation`](../src/hic_svnt_nexus/core/runtime.py#L364), [`NexusRuntime.__init__`](../src/hic_svnt_nexus/core/runtime.py#L84) |
 | **C6** | Fixed until a restart | [`_create_llm_router`](../src/hic_svnt_nexus/core/runtime.py#L452), [`_create_provider`](../src/hic_svnt_nexus/core/runtime.py#L462), [`_generation_policy`](../src/hic_svnt_nexus/core/runtime.py#L517), [`_voice_policy`](../src/hic_svnt_nexus/core/runtime.py#L527) |
 | **C7** | Replaceable | [`NexusRuntime.prepare_answers`](../src/hic_svnt_nexus/core/runtime.py#L187), [`create_tuning`](../src/hic_svnt_nexus/core/speech.py#L118), [`DiagnosticStore.configure`](../src/hic_svnt_nexus/observability/diagnostics.py#L280) |
@@ -669,7 +672,7 @@ flowchart LR
 - Devices, voice, voices of skills and LangSmith are off.
 - Its records go to a temporary folder, with room for all of them.
 
-**The result file does not say so yet.** That is a known gap, and a [proposal of Milestone 07](specifications/milestone-07-execution-architecture.md#c2-recorded-configuration-of-an-evaluation-g1-g2).
+**Each result file says so,** with a reason for every setting: [`describe_configuration`](../scripts/translation_evaluation.py#L239) compares the settings before and after with [`list_overrides`](../scripts/evaluation_settings.py#L65). A change without a reason in [`REASONS`](../scripts/translation_evaluation.py#L199) ends the evaluation before it asks anything. Private values are withheld. See the [guide](../evals/README.md#the-configuration-in-a-result).
 
 ### Errors, cancellation and completion
 

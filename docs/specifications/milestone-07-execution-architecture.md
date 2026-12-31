@@ -1,8 +1,8 @@
 # Milestone 07 — Execution Architecture and Reusable Entry Points
 
 **Date:** 2026-12-31  
-**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014  
-**Status:** **07.1a and 07.2 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
+**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation  
+**Status:** **07.1a, 07.2 and 07.3 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -67,10 +67,10 @@ Checked by comparing the settings before and after `prepare_settings`:
 
 | | Finding | Weight |
 |---|---|---|
-| **G1** | **The result file does not say that `LLMRouter` was turned on,** nor name any other change. The benchmark says so by hand ([README](../../evals/benchmarks/translation/README.md)) | **High.** Nobody can reproduce a result from its file alone |
-| **G2** | The same file lacks settings that influence answers: limits of output and history, policies of skills, time zone, and the name of the engine | Medium |
+| **G1** | **The result file does not say that `LLMRouter` was turned on,** nor name any other change. The benchmark says so by hand ([README](../../evals/benchmarks/translation/README.md)) | **High.** Nobody could reproduce a result from its file alone. **Closed by 07.3** |
+| **G2** | The same file lacks settings that influence answers: limits of output and history, policies of skills, time zone, and the name of the engine | Medium. **Closed by 07.3,** except the time zone, which is [withheld](#c2-recorded-configuration-of-an-evaluation-g1-g2) |
 | **G3** | The programmatic entry point was not documented as an interface. One had to read the evaluation to find it | Medium. **Closed by 07.1a** |
-| **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L219), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
+| **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L285), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
 | **G5** | The events are enough for the answer and the outcome of a run. Times, routing and model calls are only in the record, and it goes only to observers. So the evaluation waits for a file to get them | Low. It works, and one caller needs it |
 | **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L196) drops it | **High** for an honest execution flow |
 | **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium |
@@ -146,25 +146,26 @@ async with NexusRuntime(settings) as runtime:
 
 ## C2. Recorded configuration of an evaluation (G1, G2)
 
-The head of a result file gets three more fields:
+**Built in 07.3.** The head of a result file has three more fields. Shortened:
 
 ```json
 {
   "entry_point": "text_engine",
   "overrides": [
-    {"setting": "routing.llm.enabled", "configured": false, "used": true,
+    {"setting": "routing.llm.enabled", "configured": false, "used": true, "changed": true,
      "reason": "translations are routed by the model"},
-    {"setting": "devices", "configured": "withheld", "used": "none",
-     "reason": "no hardware"}
+    {"setting": "devices", "configured": "withheld", "used": "none", "changed": true,
+     "reason": "there is no hardware"}
   ],
-  "effective": {"routing.llm.enabled": true, "inference.max_output_tokens": 1024, "...": "..."}
+  "effective": {"routing.llm.enabled": true, "inference.max_output_tokens": 1024}
 }
 ```
 
 - **The list is calculated,** by comparing the settings before and after, and not written by hand. A change without a reason in the code fails before the first request, and in a test.
-- **An override is listed even if the file had the same value,** as *already so*. Then a reader knows that the runner insists on it.
+- **An override is listed even if the file had the same value,** with `changed: false`, and in the report as *already so*. Then a reader knows that the runner insists on it.
 - **Values only from a list of permitted settings.** Results are committed to Git. So addresses, names of devices and keys, paths and text of prompts are never written. For others, only the name and *withheld*. A custom prompt is named by its fingerprint.
-- **`format` stays 1,** because the fields are only added. The old snapshot stays readable and unchanged. A comparison says *not recorded* for it, instead of `None`.
+- **`format` stays 1,** because the fields are only added. The old snapshot stays readable and unchanged. A comparison says *not recorded* once for each new field, instead of `None`.
+- **The time zone is withheld,** although G2 names it. It says where somebody lives, and influences no translation.
 - **What the runner changes stays the same.** Datasets, expectations and scoring are [issue #11](https://github.com/kjpou1/hic_svnt_nexus/issues/11).
 
 ## C3. Data for the page (G6, G7, G8)
@@ -320,7 +321,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.0, 07.1** | This audit and specification | Review by Kenneth |
 | **07.1a** | [Navigable architecture documentation](#navigable-architecture-documentation-071a). No code | **Accepted by Kenneth on 2026-12-31** |
 | **07.2** | `async with` for the runtime, ADR 0014 | **Implemented and accepted by Kenneth on 2026-12-31** |
-| **07.3** | Recorded overrides in the evaluation | 07.1a accepted, D4 |
+| **07.3** | Recorded overrides in the evaluation | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.4** | Four fields and the filter `run` | D5 |
 | **07.5** | *Execution* and the division into views | D6 |
 | **07.6** | *Performance* | 07.4, 07.5 |
@@ -397,6 +398,7 @@ During the work, only affected tests run. One full regression runs before a push
 - **Checked by scripts:** that each diagram can be parsed, that each link to a line leads to the named code, that each excerpt equals the source, and that each identifier of a box is in its table. **These scripts are not in the repository,** so nothing notices yet if a later change makes a reference wrong.
 - **Executed for 07.1a:** the example for programs, with the real `NexusRuntime` and without HTTP, device or model.
 - **Tested for 07.2:** start and stop, each case of a failed start, an error and a cancellation in the block, a second entry, the server and the evaluation, and the example as published. Four defects were put into the code on purpose, and the tests found each. The affected suites ran, 785 tests. **The full regression, the browser tests and a live Nexus did not.**
+- **Tested for 07.3:** with a scripted model only, the whole command included. Seven defects were put into the code on purpose, and the tests found each. The stored snapshot was read and compared, and not changed. **No live evaluation was run,** so no real result has the new fields yet.
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
 - **Not done:** no test, no regression, no live inference and no evaluation was run. No diagram was checked by observing a running Nexus.

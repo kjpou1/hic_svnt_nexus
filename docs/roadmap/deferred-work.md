@@ -426,7 +426,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **To do in the evaluation:**
   - Score what the user gets in the end, also if the conversation answers. Today only the decision of the router counts there.
   - Decide what is right for an **undecided** request, such as *into English or Italian*: both languages, a question, or no translation. Keep it apart from an **explicit exclusion**, where the excluded language is wrong in any case.
-  - Record that the runner turned `LLMRouter` on.
+  - ~~Record that the runner turned `LLMRouter` on.~~ Done with checkpoint 07.3 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#c2-recorded-configuration-of-an-evaluation-g1-g2).
   - Then run it again, and decide about a first baseline.
 - **Order:** the expectations and the scoring first, and only then corrections of Nexus. Otherwise nobody can show that they help.
 - **Reconsider:** with the next work on evaluation, or before a skill that acts, because a request that was declined must not act through another way ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)).
