@@ -92,7 +92,7 @@ LLMRouter ── validated decision, with the call_id ────────�
 **Known credentials are removed from the stored copy when the line is written:** every key that the configuration names, and common forms of others (`sk-…`, `Bearer …`, tokens of GitHub, AWS, Slack and LangSmith, JSON Web Tokens, private keys). Each is replaced by `[secret removed]`, and `secrets_removed` counts them. **If it is not 0, the text is not exactly what was sent,** the page says so, and that is the only change ever made to it. If it is 0, the text is stored character for character.
 
 - **Only the copy is changed:** never what the model is sent, and never the answer that the user gets.
-- **JSON is read string by string, by its meaning,** since 2026-12-31. A key can be written with escapes in many ways, and replacing across an escape could make the JSON invalid. Only a string that had a credential is written anew. *Found by the independent code review.*
+- **JSON is read string by string, by its meaning,** since 2026-12-31. A key can be written with escapes in many ways, and replacing across an escape could make the JSON invalid. Only a string that had a credential is written anew. *Found by the [independent code review](../specifications/milestone-06-code-review.md#1-credential-redaction).*
 - **Voice turns use the same function,** also since 2026-12-31. Older ones say `null`: nobody looked.
 
 **This is a second line of defence, and no guarantee.**
@@ -130,7 +130,7 @@ LLMRouter ── validated decision, with the call_id ────────�
 - **Each line says `contains_conversation_text` for itself.** `inspected: null` means that nothing is stored about the content of that request, or not any more. Without the third button, there is no such field.
 - **Nothing new is stored, and there is no new way to read it.** The records are those on the page. The content comes from `GET /api/inference/runs/{run_id}`, with its rules: this computer, this page, the retention, and nothing after *Clear history*.
 - **If the history cannot be read, nothing is copied,** and the page says why. A copy with gaps would look like requests without content.
-- **Limits:** the page lists at most the newest 200 requests, and the button says *the newest 200 of …* if there are more. With content, the requests are read one after the other, which takes longer the more is stored. A copy does not expire, and Nexus cannot delete it.
+- **Limits:** the page lists at most the newest 200 requests, and the button says *the newest 200 of …* if there are more. With content, the requests are read one after the other: 200 took 4.8 s with 10 MB stored and 23 s with 50 MB, [measured with invented data](../specifications/milestone-06-code-review.md#4-copying-many-requests). [D26](../roadmap/deferred-work.md#d26-copying-many-requests-at-once) has a possible improvement. A copy does not expire, and Nexus cannot delete it.
 
 ## Alternatives
 

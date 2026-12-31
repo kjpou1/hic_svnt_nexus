@@ -40,6 +40,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
 | [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
+| [D26. Copying many requests at once](#d26-copying-many-requests-at-once) | Known limitation; measured, deferred by Kenneth |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 and T2. Unsupervised tasks, and a type error in tests](#test-maintenance) | Test maintenance |
 
@@ -402,6 +403,14 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **It must not depend on diagnostic retention.** [Stored model calls](../adr/0013-inference-observability-and-diagnostics.md) are off by default, expire, and are there to explain a run. Repeating has to work without them, and must not be a reason to keep more.
 - **To settle in its specification:** where the last answer comes from. A skill sees the earlier turns of its conversation in `RunContext.history`, but only as written text. Language, voice and the separate spoken wording are not in it. Also: what to repeat after an interrupted or failed answer, and whether *repeat it slower* or *in Italian* belongs to it.
 - **Reconsider:** after Milestone 06.
+
+## D26. Copying many requests at once
+
+- **State:** known limitation, measured on 2026-12-31 after the [independent code review](../specifications/milestone-06-code-review.md#4-copying-many-requests). Kenneth decided to change nothing now.
+- **Finding:** *Copy the listed requests as JSONL with stored model calls* asks for each request by itself, and each answer reads the whole history. 200 requests took 4.8 s with the default limit of 10 MB, and 23 s with the largest of 50 MB.
+- **Possible improvement:** one endpoint that takes the identifiers of the listed runs and finds all of them in a single pass. One pass over 50 MB took 0.10 to 0.15 s in the same measurement. No index and no other storage are needed. It must have the same rules of access as `GET /api/inference/runs/{run_id}`, and a limit for the size of its answer.
+- **Not known:** whether every browser still accepts a copy to the clipboard after 23 s. 7 s was tried and worked in all three.
+- **Reconsider:** when somebody waits for a copy, or raises the limit of the history.
 
 ## Follow-up investigations
 

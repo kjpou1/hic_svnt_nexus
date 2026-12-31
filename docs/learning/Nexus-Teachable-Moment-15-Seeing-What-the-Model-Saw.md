@@ -154,6 +154,8 @@ The answer is kept the same way: as it arrived, before `json.loads`. If an answe
 
 A trap in the detail: in JSON, a line break is written as `\n`. So a key at the start of a line follows the *letter* n, and a pattern that waits for the beginning of a word misses it. The tests try each form of key both as text and within JSON.
 
+**What a review found:** the second line read JSON as if it were ordinary text. But `sk\u002d0123…` and `sk-0123…` are the same string for every program that reads JSON, and only the second was recognized. The other way round, the `n` of a line break `\n` could be taken for the first letter of a key, and replacing it broke the JSON. **Look at what a text means, and not at how it is written.** Now each string is decoded first ([review](../specifications/milestone-06-code-review.md#1-credential-redaction)).
+
 ### Left out, not cut
 
 A body may be too large for a record. A cut one looks complete to a hurried reader, who then concludes that the model never saw the last message. So it is left out as a whole, and the record has its size. **A gap that is named is better than a truth that is half.**
