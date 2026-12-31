@@ -51,8 +51,18 @@ def log_record(record: RequestRecord) -> None:
             record.language_policy,
             _describe(record.response_language),
         )
-    if record.model_call is not None:
-        _log_call("Model call of run", record, record.model_call)
+    for call in (*record.earlier_model_calls, record.model_call):
+        if call is not None:
+            _log_call("Model call of run", record, call)
+    for tool in record.tool_calls:
+        _LOGGER.info(
+            "Tool call of run %s: tool=%s outcome=%s reason=%s elapsed_s=%s",
+            record.run_id,
+            _describe(tool.name),
+            tool.outcome,
+            tool.reason,
+            _describe(tool.seconds),
+        )
     _LOGGER.info("Run %s: %s after %.3fs", record.run_id, _OUTCOMES[record.outcome], record.seconds)
 
 

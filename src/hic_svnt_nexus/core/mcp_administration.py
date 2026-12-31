@@ -1,7 +1,7 @@
 """Managing the MCP servers of ``mcp.toml`` while Nexus runs; see ADR 0015.
 
-Independent of the settings: another file, another version, another activation. **Only
-``McpAdministration.discover`` contacts a server.** This module decides whether it may be
+Independent of the settings: another file, another version, another activation. **A server is
+contacted only by ``discover``, by the Lab, and for a chat with permitted tools.** This module decides whether it may be
 contacted, and ``integrations/mcp`` does it.
 
 A server belongs to an *association*: its name, its address, its kind of access and the variable
@@ -12,12 +12,13 @@ server and the permissions of its tools do not count until somebody confirms the
 import asyncio
 import logging
 import os
+import time
 import tomllib
-from collections.abc import Callable, Coroutine, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import tomlkit
 from pydantic import TypeAdapter, ValidationError
@@ -46,6 +47,7 @@ from hic_svnt_nexus.core.config_files import (
     write_backup,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.tools.contract import Tool, ToolDefinition, ToolError, ToolResult
 from hic_svnt_nexus.integrations.mcp.contact import (
     AccessDeniedError,
     ContactError,
@@ -56,6 +58,10 @@ from hic_svnt_nexus.integrations.mcp.servers import Contact, Discovery, McpServe
 _LOGGER = logging.getLogger(__name__)
 
 FILE_NAME = "mcp.toml"
+# How long a message waits for a server that has not yet said which tools it has, and how long
+# after that no other message asks it.
+_AGENT_DISCOVERY_TIMEOUT = 10.0
+_ASK_AGAIN_SECONDS = 60.0
 _NEW_FILE = """\
 # MCP servers of Hic Svnt Nexus. The Settings page writes this file; see mcp.example.toml.
 # Never put keys in this file. They belong into .env, and only their names stand here.
@@ -103,7 +109,7 @@ class ServerEntry:
 
 @dataclass(frozen=True, slots=True)
 class Permission:
-    """A tool that an agent may use, once there is agentic execution."""
+    """A tool that an agent may use."""
 
     tool: str
     # ``changed`` and ``missing``: by the last discovery. ``unconfirmed``: written by hand.
@@ -221,6 +227,10 @@ class McpAdministration:
         self._active = self._start()
         # The one way to the tools, for the page, the Lab and later the agent.
         self.servers = McpServers(self._get_access)
+        # When an agent may ask a server again that did not say which tools it has.
+        self._ask_again: dict[tuple[str, str | None], float] = {}
+        self._agent_discovery = asyncio.Lock()
+        runtime.agent_tools = self
 
     def _start(self) -> _Active:
         """Use the file as it is. A defect turns MCP off, and never stops Nexus."""
@@ -362,6 +372,56 @@ class McpAdministration:
             await self.servers.discover(name)
         return await self.state()
 
+    # For agents
+
+    def permitted(self, name: str) -> Mapping[str, str]:
+        """The tools of a server that an agent may use now, with their agreed fingerprints."""
+        active = self._active
+        server = active.config.servers.get(name)
+        if active.problem or server is None or not server.enabled or not server.is_confirmed(name):
+            return {}
+        agreed = server.tools.fingerprints
+        return {tool: agreed[tool] for tool in server.tools.include if agreed.get(tool)}
+
+    def has_tools(self) -> bool:
+        return any(self.permitted(name) for name in self._active.config.servers)
+
+    async def offer(self) -> Sequence[Tool]:
+        """Return the permitted tools, as far as their servers still describe them that way.
+
+        A server is asked for its tools if nobody has done that since Nexus started. That says
+        nothing about the conversation.
+        """
+        tools: list[Tool] = []
+        for name in tuple(self._active.config.servers):
+            if not self.permitted(name):
+                continue
+            if self.servers.discovery(name) is None:
+                await self._discover_for_agents(name)
+            for tool, fingerprint in self.permitted(name).items():
+                try:
+                    found = self.servers.tool(name, tool, fingerprint)
+                except ToolError as err:
+                    _LOGGER.warning("A tool of %s is not offered to agents: %s", name, err.code)
+                    continue
+                tools.append(_AgentTool(self, name, tool, fingerprint, found))
+        return tools
+
+    async def _discover_for_agents(self, name: str) -> None:
+        try:
+            async with asyncio.timeout(_AGENT_DISCOVERY_TIMEOUT), self._agent_discovery:
+                server = self._active.config.servers.get(name)
+                if server is None or self.servers.discovery(name) is not None:
+                    return
+                key, now = (name, server.association), time.monotonic()
+                if now < self._ask_again.get(key, 0):
+                    return
+                # A server that does not answer must not delay each message.
+                self._ask_again[key] = now + _ASK_AGAIN_SECONDS
+                await self.servers.discover(name)
+        except (ContactError, AccessDeniedError, TimeoutError) as err:
+            _LOGGER.warning("%s did not say which tools it has: %s", name, type(err).__name__)
+
     # Changing
 
     async def add(self, file: str | None, name: str, entry: ServerEntry) -> McpState:
@@ -458,7 +518,7 @@ class McpAdministration:
         """Permit a tool for an agent, or withdraw that with ``None``.
 
         ``fingerprint`` is of the definition that the person has read. It must be the one of
-        the last discovery. **Nothing uses this yet.**
+        the last discovery. From then on, the chat may use the tool without asking anybody.
         """
 
         def change(config: McpConfig) -> _Change:
@@ -800,3 +860,46 @@ def _without_empty(document: dict[str, Any]) -> dict[str, Any]:
     if document.get("servers"):
         return document
     return {name: value for name, value in document.items() if name != "servers"}
+
+
+@dataclass(frozen=True, slots=True)
+class _AgentTool:
+    """A permitted tool as a model gets it. It is called in the same way as in the Lab.
+
+    The model sees only the arguments that the tool requires. The others are often many, and
+    may cost more or bring more than a small model can read. The server uses its defaults.
+    """
+
+    _administration: McpAdministration
+    _server: str
+    _name: str
+    _fingerprint: str
+    _tool: Tool
+
+    @property
+    def definition(self) -> ToolDefinition:
+        whole = self._tool.definition
+        properties, required = _read_arguments(whole.input_schema)
+        if not required:
+            return whole
+        needed = {name: properties[name] for name in required if name in properties}
+        return replace(whole, input_schema={**whole.input_schema, "properties": needed})
+
+    async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
+        # Somebody may have withdrawn the permission since the run began.
+        if self._administration.permitted(self._server).get(self._name) != self._fingerprint:
+            raise ToolError("not_authorized")
+        _, required = _read_arguments(self._tool.definition.input_schema)
+        extra = [name for name in arguments if name not in required] if required else []
+        if extra:
+            # Without the names, which are of the model.
+            raise ToolError("invalid_arguments", (("an argument", "is not known"),))
+        return await self._tool.execute(arguments)
+
+
+def _read_arguments(schema: Mapping[str, object]) -> tuple[Mapping[str, object], list[str]]:
+    properties, required = schema.get("properties"), schema.get("required")
+    return (
+        cast(dict[str, object], properties) if isinstance(properties, dict) else {},
+        cast(list[str], required) if isinstance(required, list) else [],
+    )

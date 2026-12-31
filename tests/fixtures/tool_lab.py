@@ -12,6 +12,7 @@ from httpx import AsyncClient, Response
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import SettingsSource
+from hic_svnt_nexus.core.mcp_administration import McpAdministration
 
 KEY = "tvly-0123456789-secret"
 RUN = "/api/lab/tool-call"
@@ -24,6 +25,7 @@ class Lab:
     server: ScriptedMcpServer
     folder: Path
     url: str
+    administration: McpAdministration
 
     async def discover(self, name: str = "search") -> dict[str, Any]:
         await self.nexus.post(f"{SERVER}/discover", json={})
@@ -42,9 +44,10 @@ async def open_lab(folder: Path, config_text: str = "") -> AsyncGenerator[Lab]:
     config.write_text(config_text)
     env.write_text(f"WEB_KEY={KEY}\n")
     source = SettingsSource(config, env)
+    app = create_app(source.load(), env, source)
     async with (
         scripted_server() as server,
-        serving(create_app(source.load(), env, source)) as url,
+        serving(app) as url,
         AsyncClient(base_url=url) as nexus,
     ):
         entry = {"url": server.url, "auth": "bearer", "api_key_env": "WEB_KEY"}
@@ -54,4 +57,4 @@ async def open_lab(folder: Path, config_text: str = "") -> AsyncGenerator[Lab]:
         origin = state["servers"][0]["origin"]
         body = {"file": state["file"], "origin": origin, "api_key_env": "WEB_KEY"}
         assert (await nexus.post(f"{SERVER}/enable", json=body)).is_success
-        yield Lab(nexus, server, folder, url)
+        yield Lab(nexus, server, folder, url, app.state.mcp)

@@ -61,11 +61,17 @@ class GenerationPolicy:
     # Added to the system prompt if the client knows the language of the message.
     language_instructions: Mapping[str, str] = field(default_factory=dict[str, str])
     prompt_name: str = "conversation"
+    # A fact for this run, such as the date, and its fixed wording before anything is filled in.
+    fact: str = ""
+    fact_wording: str = ""
 
     @property
     def identity(self) -> PromptIdentity:
         return PromptIdentity.of(
-            self.prompt_name, self.system_prompt, *self.language_instructions.values()
+            self.prompt_name,
+            self.system_prompt,
+            *self.language_instructions.values(),
+            *([self.fact_wording] if self.fact_wording else []),
         )
 
 
@@ -73,6 +79,9 @@ def build_request(context: RunContext, policy: GenerationPolicy) -> InferenceReq
     """Combine the system prompt, earlier turns and the current message."""
     instruction = policy.language_instructions.get(context.language or "")
     prompt = f"{policy.system_prompt} {instruction}" if instruction else policy.system_prompt
+    if policy.fact:
+        # After everything that is the same for all runs.
+        prompt = f"{prompt}\n\n{policy.fact}"
     messages = [Message("system", prompt)]
     for turn in select_history(context.history, policy.max_history_characters):
         messages += Message("user", turn.user), Message("assistant", turn.assistant)

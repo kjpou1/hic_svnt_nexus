@@ -181,7 +181,7 @@ The runtime is **created before** the application and stored in `app.state.runti
 
 One HTTP client is created for all inference and speech services, then the adapters:
 
-[`core/runtime.py:97-99`](../../src/hic_svnt_nexus/core/runtime.py#L97-L99), [`core/runtime.py:104-111`](../../src/hic_svnt_nexus/core/runtime.py#L104-L111)
+[`core/runtime.py:140-142`](../../src/hic_svnt_nexus/core/runtime.py#L140-L142), [`core/runtime.py:147-154`](../../src/hic_svnt_nexus/core/runtime.py#L147-L154)
 
 ```python
 profile = _check_inference(settings) if settings.inference.enabled else None
@@ -200,7 +200,7 @@ if profile is not None or settings.voice.stt or settings.voice.tts:
 
 Then the parts of the harness:
 
-[`core/runtime.py:95`](../../src/hic_svnt_nexus/core/runtime.py#L95), [`core/runtime.py:115-117`](../../src/hic_svnt_nexus/core/runtime.py#L115-L117)
+[`core/runtime.py:138`](../../src/hic_svnt_nexus/core/runtime.py#L138), [`core/runtime.py:158-160`](../../src/hic_svnt_nexus/core/runtime.py#L158-L160)
 
 ```python
 self.skills = SkillRegistry([DateTimeSkill(assistant.timezone), TranslationSkill()])
@@ -223,7 +223,7 @@ if settings.routing.llm.enabled:
     routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
 ```
 
-`_create_llm_router()` gives the second router the **same provider** as the conversation, and every registered skill that describes its arguments: [`_create_llm_router`](../../src/hic_svnt_nexus/core/runtime.py#L454). It is off by default.
+`_create_llm_router()` gives the second router the **same provider** as the conversation, and every registered skill that describes its arguments: [`_create_llm_router`](../../src/hic_svnt_nexus/core/runtime.py#L520). It is off by default.
 
 ### 1.4 The two engines
 
@@ -256,7 +256,7 @@ self.text_engine = create_engine(generation=_generation_policy(settings.inferenc
 
 The second engine is created directly in the constructor call of the voice pipeline:
 
-[`core/runtime.py:153-168`](../../src/hic_svnt_nexus/core/runtime.py#L153-L168)
+[`core/runtime.py:211-228`](../../src/hic_svnt_nexus/core/runtime.py#L211-L228)
 
 ```python
 self._voice: VoicePipeline | None = None
@@ -281,7 +281,7 @@ if settings.voice.enabled:
 
 The policies:
 
-[`core/runtime.py:519-530`](../../src/hic_svnt_nexus/core/runtime.py#L519-L530)
+[`core/runtime.py:585-616`](../../src/hic_svnt_nexus/core/runtime.py#L585-L616)
 
 ```python
 def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
@@ -300,10 +300,10 @@ def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
 
 | Field of `GenerationPolicy` | Text | Voice |
 | --- | --- | --- |
-| `system_prompt` | `inference.system_prompt` from the settings, by default [`CHAT`](../../src/hic_svnt_nexus/core/prompts.py#L16) | Fixed: [`_VOICE_GENERATION`](../../src/hic_svnt_nexus/core/runtime.py#L69), with the text from [`VOICE`](../../src/hic_svnt_nexus/core/prompts.py#L18) |
+| `system_prompt` | `inference.system_prompt` from the settings, by default [`CHAT`](../../src/hic_svnt_nexus/core/prompts.py#L21) | Fixed: [`_VOICE_GENERATION`](../../src/hic_svnt_nexus/core/runtime.py#L89), with the text from [`VOICE`](../../src/hic_svnt_nexus/core/prompts.py#L28) |
 | `max_output_tokens` | From the settings, 1024 by default | 80 |
 | `max_history_characters` | From the settings | The same setting |
-| `language_instructions` | None | English, Italian, Spanish: [`VOICE_LANGUAGES`](../../src/hic_svnt_nexus/core/prompts.py#L21) |
+| `language_instructions` | None | English, Italian, Spanish: [`VOICE_LANGUAGES`](../../src/hic_svnt_nexus/core/prompts.py#L31) |
 | `prompt_name`, for the records | `conversation.chat`, or `conversation.custom` | `conversation.voice` |
 
 **Everything else about both engines is the same,** also the policies for the language of a skill, the observer and the inspection.
@@ -321,7 +321,7 @@ def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
 | --- | --- | --- | --- |
 | Runtime, then device adapter | `DeviceManager.__init__()` | runtime → `WyomingSession()` for each device | configurations and `accept` → sessions |
 
-[`core/runtime.py:169-174`](../../src/hic_svnt_nexus/core/runtime.py#L169-L174)
+[`core/runtime.py:229-234`](../../src/hic_svnt_nexus/core/runtime.py#L229-L234)
 
 ```python
 self.devices = DeviceManager(
@@ -351,7 +351,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 The runtime does the rest itself, for the server as for a program:
 
-[`core/runtime.py:206-218`](../../src/hic_svnt_nexus/core/runtime.py#L206-L218)
+[`core/runtime.py:272-284`](../../src/hic_svnt_nexus/core/runtime.py#L272-L284)
 
 ```python
 # Outside the cleanup, which would otherwise stop a runtime that is already in use.
@@ -373,7 +373,7 @@ At the end of the block, `__aexit__()` calls `stop()`. Why the check stands befo
 
 `start()` begins the background work. For voice, that is one supervised worker for each device:
 
-[`core/runtime.py:242-254`](../../src/hic_svnt_nexus/core/runtime.py#L242-L254)
+[`core/runtime.py:308-320`](../../src/hic_svnt_nexus/core/runtime.py#L308-L320)
 
 ```python
 for writer in self._record_writers:
@@ -391,7 +391,7 @@ if self._voice is not None:
 self.devices.start()
 ```
 
-`stop()` goes in the opposite direction, and its order is deliberate ([`core/runtime.py:257-288`](../../src/hic_svnt_nexus/core/runtime.py#L257-L288)): voice turns first, while devices are still connected; then the supervised tasks; then the HTTP client; and storage last, so that the turns that were just ended are stored too.
+`stop()` goes in the opposite direction, and its order is deliberate ([`core/runtime.py:323-354`](../../src/hic_svnt_nexus/core/runtime.py#L323-L354)): voice turns first, while devices are still connected; then the supervised tasks; then the HTTP client; and storage last, so that the turns that were just ended are stored too.
 
 ### 1.8 Shared or separate
 
@@ -420,7 +420,7 @@ self.devices.start()
 | --- | --- | --- | --- |
 | Text pipeline, browser part | `submit()` | form event → `Conversation.send()` | text → `{kind, text}` |
 
-[`frontend/js/chat/chat.js:175-187`](../../frontend/js/chat/chat.js#L175-L187)
+[`frontend/js/chat/chat.js:190-202`](../../frontend/js/chat/chat.js#L190-L202)
 
 ```javascript
 async function submit(text) {
@@ -466,7 +466,7 @@ for await (const event of validated(events, this.#id)) {
 
 **The browser decides which conversation a message belongs to.** The backend remembers no "current chat". For voice, the pipeline does this ([3.7](#37-choosing-the-conversation)).
 
-`validated()` ([`frontend/js/chat/events.js:22-44`](../../frontend/js/chat/events.js#L22-L44)) refuses events that are malformed, out of order or from another run.
+`validated()` ([`frontend/js/chat/events.js:24-46`](../../frontend/js/chat/events.js#L24-L46)) refuses events that are malformed, out of order or from another run.
 
 ### 2.3 The request over HTTP
 
@@ -590,7 +590,7 @@ Each event becomes one line as soon as it exists. Two events lose fields that th
 | --- | --- | --- | --- |
 | Text pipeline, browser part | `addEvent()`, `showOutcome()` | `Conversation.send()` → DOM | event → visible text |
 
-[`frontend/js/chat/chat.js:151-173`](../../frontend/js/chat/chat.js#L151-L173)
+[`frontend/js/chat/chat.js:164-188`](../../frontend/js/chat/chat.js#L164-L188)
 
 ```javascript
 function addEvent(exchange, event) {
@@ -1072,7 +1072,7 @@ The same steps as a diagram, with an identifier for each: [inside the harness](.
 | --- | --- | --- | --- |
 | Harness | `AgentEngine.open_run()`, `._admit()` | either pipeline, or a program → `ConversationStore.claim()` | `RunRequest` → `AsyncGenerator[RunEvent]` |
 
-[`harness/engine.py:200`](../../src/hic_svnt_nexus/harness/engine.py#L200), [`harness/engine.py:206-212`](../../src/hic_svnt_nexus/harness/engine.py#L206-L212), [`harness/engine.py:213-234`](../../src/hic_svnt_nexus/harness/engine.py#L213-L234)
+[`harness/engine.py:209`](../../src/hic_svnt_nexus/harness/engine.py#L209), [`harness/engine.py:215-221`](../../src/hic_svnt_nexus/harness/engine.py#L215-L221), [`harness/engine.py:222-243`](../../src/hic_svnt_nexus/harness/engine.py#L222-L243)
 
 ```python
 async def open_run(self, request: RunRequest) -> AsyncGenerator[AsyncGenerator[RunEvent]]:
@@ -1115,7 +1115,7 @@ Entering checks the message and claims the conversation. Leaving releases it, wh
 | --- | --- | --- | --- |
 | Harness | `AgentEngine._execute()`, `._route()` | `open_run()` → `CompositeRouter.route()` | `RunContext` → `RouteDecision` |
 
-[`harness/engine.py:259-273`](../../src/hic_svnt_nexus/harness/engine.py#L259-L273)
+[`harness/engine.py:268-282`](../../src/hic_svnt_nexus/harness/engine.py#L268-L282)
 
 ```python
 run_id, clock = context.run_id, recording.clock
@@ -1135,9 +1135,9 @@ try:
             response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
 ```
 
-`call` is the decision of the router: a `SkillCall`, or the name of a reason why there is none. **The `if` divides the paths.** [`_may_converse()`](../../src/hic_svnt_nexus/harness/engine.py#L395) then decides what a reason means:
+`call` is the decision of the router: a `SkillCall`, or the name of a reason why there is none. **The `if` divides the paths.** [`_may_converse()`](../../src/hic_svnt_nexus/harness/engine.py#L431) then decides what a reason means:
 
-[`harness/engine.py:397-406`](../../src/hic_svnt_nexus/harness/engine.py#L397-L406)
+[`harness/engine.py:433-442`](../../src/hic_svnt_nexus/harness/engine.py#L433-L442)
 
 ```python
 match reason:
@@ -1161,12 +1161,12 @@ match reason:
 | 3 | The English rule for `time` matches the **whole** text | [`PhraseRouter.route`](../../src/hic_svnt_nexus/harness/router.py#L133), [`PHRASES`](../../src/hic_svnt_nexus/skills/datetime/phrases.py#L54) | Harness, with phrases of the skill |
 | 4 | The result is `SkillCall("datetime", {"query": "time"}, "en")`. The chain stops: `stopped_selected` | [`_Language.rule`](../../src/hic_svnt_nexus/skills/datetime/phrases.py#L23) | Skill |
 | 5 | The language policy of the skill is asked. `automatic` leaves it to the phrase, so it is English | [`LanguagePolicy.resolve`](../../src/hic_svnt_nexus/harness/policies.py#L29) | Harness, with the policy from the runtime |
-| 6 | `SkillStarted` | [`harness/engine.py:325`](../../src/hic_svnt_nexus/harness/engine.py#L325) | Harness |
-| 7 | The registry finds the skill, which gets a copy of the arguments, and a context with the response language | [`AgentEngine._execute_skill`](../../src/hic_svnt_nexus/harness/engine.py#L366) | Harness |
-| 8 | `DateTimeSkill.execute()` returns a text to read, its language, and a text to listen to | [`DateTimeSkill.execute`](../../src/hic_svnt_nexus/skills/datetime/skill.py#L45) | Skill |
-| 9 | `SkillFinished`, then the shared end | [`harness/engine.py:338`](../../src/hic_svnt_nexus/harness/engine.py#L338) | Harness |
+| 6 | `SkillStarted` | [`harness/engine.py:328`](../../src/hic_svnt_nexus/harness/engine.py#L328) | Harness |
+| 7 | The registry finds the skill, which gets a copy of the arguments, and a context with the response language | [`AgentEngine._execute_skill`](../../src/hic_svnt_nexus/harness/engine.py#L402) | Harness |
+| 8 | `DateTimeSkill.execute()` returns a text to read, its language, and a text to listen to | [`DateTimeSkill.execute`](../../src/hic_svnt_nexus/skills/datetime/skill.py#L44) | Skill |
+| 9 | `SkillFinished`, then the shared end | [`harness/engine.py:341`](../../src/hic_svnt_nexus/harness/engine.py#L341) | Harness |
 
-[`harness/engine.py:325-341`](../../src/hic_svnt_nexus/harness/engine.py#L325-L341)
+[`harness/engine.py:328-344`](../../src/hic_svnt_nexus/harness/engine.py#L328-L344)
 
 ```python
 yield SkillStarted(run_id, call.skill, policy.mode, language)
@@ -1197,15 +1197,15 @@ Matching the whole text is deliberate: "What time is it in Tokyo?" does not matc
 | # | What happens | Source | Belongs to |
 | --- | --- | --- | --- |
 | 1 | No phrase matches: `no_match`. **If `routing.llm` is on, a model is asked next,** and is expected to say `general_question`, which is `no_match` too | [`CompositeRouter.route`](../../src/hic_svnt_nexus/harness/router.py#L168), [`LLMRouter.route`](../../src/hic_svnt_nexus/harness/llm_router.py#L73) | Harness |
-| 2 | `build_request()` makes the request from policy, history and message | [`build_request`](../../src/hic_svnt_nexus/harness/generation.py#L72) | Harness |
+| 2 | `build_request()` makes the request from policy, history and message | [`build_request`](../../src/hic_svnt_nexus/harness/generation.py#L78) | Harness |
 | 3 | `OllamaProvider.stream()` takes a place, or raises `busy` | [`inference/llm/ollama.py:113-115`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L113-L115) | Adapter |
-| 4 | `InferenceStarted` becomes `ModelStarted` | [`harness/generation.py:215`](../../src/hic_svnt_nexus/harness/generation.py#L215) | Harness |
+| 4 | `InferenceStarted` becomes `ModelStarted` | [`harness/generation.py:224`](../../src/hic_svnt_nexus/harness/generation.py#L224) | Harness |
 | 5 | `POST /api/chat`; each line of the answer becomes a `TextDelta` | [`inference/llm/ollama.py:136-156`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L136-L156) | Adapter |
-| 6 | Each `TextDelta` becomes an `AnswerDelta` | [`harness/generation.py:218`](../../src/hic_svnt_nexus/harness/generation.py#L218) | Harness |
+| 6 | Each `TextDelta` becomes an `AnswerDelta` | [`harness/generation.py:227`](../../src/hic_svnt_nexus/harness/generation.py#L227) | Harness |
 | 7 | `InferenceFinished`, after the place was given back | [`inference/llm/ollama.py:183`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L183) | Adapter |
-| 8 | The answer must be complete and not empty | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L236) | Harness |
+| 8 | The answer must be complete and not empty | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L245) | Harness |
 
-[`harness/generation.py:72-80`](../../src/hic_svnt_nexus/harness/generation.py#L72-L80)
+[`harness/generation.py:78-89`](../../src/hic_svnt_nexus/harness/generation.py#L78-L89)
 
 ```python
 def build_request(context: RunContext, policy: GenerationPolicy) -> InferenceRequest:
@@ -1231,9 +1231,9 @@ This needs `routing.llm`, because no phrase matches. Two calls of a model belong
 | --- | --- | --- | --- |
 | 1 | `LLMRouter` asks the model for one JSON object with a skill and its arguments | [`LLMRouter._build_request`](../../src/hic_svnt_nexus/harness/llm_router.py#L120) | Harness |
 | 2 | Code checks the answer. A missing argument or a text that is not in the request is refused | [`LLMRouter._read`](../../src/hic_svnt_nexus/harness/llm_router.py#L131) | Harness |
-| 3 | The engine gives the skill its access to the model, `context.model` | [`SkillModelAccess`](../../src/hic_svnt_nexus/harness/generation.py#L282) | Harness |
-| 4 | The skill understands the name of the language, and asks the model once | [`TranslationSkill.execute`](../../src/hic_svnt_nexus/skills/translation/skill.py#L118) | Skill |
-| 5 | The answer names its language and says that the skill chose it, so voice speaks Italian | [`harness/engine.py:335`](../../src/hic_svnt_nexus/harness/engine.py#L335) | Harness |
+| 3 | The engine gives the skill its access to the model, `context.model` | [`SkillModelAccess`](../../src/hic_svnt_nexus/harness/generation.py#L291) | Harness |
+| 4 | The skill understands the name of the language, and asks the model once | [`TranslationSkill.execute`](../../src/hic_svnt_nexus/skills/translation/skill.py#L114) | Skill |
+| 5 | The answer names its language and says that the skill chose it, so voice speaks Italian | [`harness/engine.py:338`](../../src/hic_svnt_nexus/harness/engine.py#L338) | Harness |
 
 The [architecture](../architecture.md#one-request-from-routing-to-execution) has this as a sequence diagram.
 
@@ -1243,7 +1243,7 @@ The [architecture](../architecture.md#one-request-from-routing-to-execution) has
 | --- | --- | --- | --- |
 | Harness | `AgentEngine._execute()` | → `ConversationLease.commit()` → consumer | `AssistantResponse` → `RunCompleted` |
 
-[`harness/engine.py:342-361`](../../src/hic_svnt_nexus/harness/engine.py#L342-L361)
+[`harness/engine.py:345-364`](../../src/hic_svnt_nexus/harness/engine.py#L345-L364)
 
 ```python
     # Completion boundary. Nothing may await between here and the
@@ -1285,7 +1285,7 @@ Nothing waits between storing the turn and the final event, so a cancellation co
 | --- | --- | --- | --- |
 | Harness → observability | `_Recording.finish()`, `AgentEngine._report()`, `NexusRuntime._observe()` | `open_run()` → observer | what was noted during the run → `RunRecord` |
 
-[`core/runtime.py:290-295`](../../src/hic_svnt_nexus/core/runtime.py#L290-L295)
+[`core/runtime.py:356-361`](../../src/hic_svnt_nexus/core/runtime.py#L356-L361)
 
 ```python
 def _observe(self, record: RequestRecord) -> None:
@@ -1296,7 +1296,7 @@ def _observe(self, record: RequestRecord) -> None:
         log_record(record)
 ```
 
-A failure in a writer cannot change the result of the request: [`_report()`](../../src/hic_svnt_nexus/harness/engine.py#L247) catches and logs it.
+A failure in a writer cannot change the result of the request: [`_report()`](../../src/hic_svnt_nexus/harness/engine.py#L256) catches and logs it.
 
 
 ### 4.8 Contracts and implementations
@@ -1308,7 +1308,7 @@ A failure in a writer cannot change the result of the request: [`_report()`](../
 | `Skill` | [`Skill`](../../src/hic_svnt_nexus/harness/skill.py#L40) | `DateTimeSkill`, `TranslationSkill` | Runtime |
 | `ConversationStore`, `ConversationLease` | [`ConversationStore`](../../src/hic_svnt_nexus/harness/context.py#L108), [`ConversationLease`](../../src/hic_svnt_nexus/harness/context.py#L93) | `InMemoryConversationStore`, `_Lease` | Runtime |
 | `InferenceProvider` | [`InferenceProvider`](../../src/hic_svnt_nexus/harness/inference.py#L208) | `OllamaProvider` | Runtime |
-| `RunObserver` | [`RunObserver`](../../src/hic_svnt_nexus/harness/records.py#L168) | `NexusRuntime._observe` | Runtime |
+| `RunObserver` | [`RunObserver`](../../src/hic_svnt_nexus/harness/records.py#L207) | `NexusRuntime._observe` | Runtime |
 | `RunInspector` | [`RunInspector`](../../src/hic_svnt_nexus/harness/inspection.py#L59) | `_StoredRun` of the `DiagnosticStore` | Runtime |
 | `SkillModel` | [`SkillModel`](../../src/hic_svnt_nexus/harness/prompts.py#L40) | `SkillModelAccess` | Engine |
 | `VoiceRequest` | [`VoiceRequest`](../../src/hic_svnt_nexus/devices/base.py#L149) | `_Request` | Device adapter |
@@ -1343,9 +1343,9 @@ Speech detection and the conversion of audio have no `await`. They run on the ev
 | --- | --- | --- |
 | One for each HTTP request | Uvicorn | Until the response has ended |
 | One more for sending a streamed response | Starlette | The same |
-| `event-log`, `device-history` | [`core/runtime.py:245-246`](../../src/hic_svnt_nexus/core/runtime.py#L245-L246) | As long as Nexus runs |
-| `speech-capabilities`, if synthesis is configured | [`core/runtime.py:248`](../../src/hic_svnt_nexus/core/runtime.py#L248) | As long as Nexus runs |
-| `voice:<device>`, the worker | [`core/runtime.py:251`](../../src/hic_svnt_nexus/core/runtime.py#L251) | As long as Nexus runs |
+| `event-log`, `device-history` | [`core/runtime.py:311-312`](../../src/hic_svnt_nexus/core/runtime.py#L311-L312) | As long as Nexus runs |
+| `speech-capabilities`, if synthesis is configured | [`core/runtime.py:314`](../../src/hic_svnt_nexus/core/runtime.py#L314) | As long as Nexus runs |
+| `voice:<device>`, the worker | [`core/runtime.py:317`](../../src/hic_svnt_nexus/core/runtime.py#L317) | As long as Nexus runs |
 | `device:<device>`, the session | [`devices/manager.py:30-33`](../../src/hic_svnt_nexus/devices/manager.py#L30-L33) | As long as Nexus runs |
 | `<device>:reader`, `heartbeat`, `voice`, `watch` | [`devices/wyoming/session.py:257-265`](../../src/hic_svnt_nexus/devices/wyoming/session.py#L257-L265) | One connection |
 | `voice-turn:<device>` | [`voice/pipeline.py:394-396`](../../src/hic_svnt_nexus/voice/pipeline.py#L394-L396) | One voice turn |
@@ -1396,7 +1396,7 @@ Cancelling a task raises `CancelledError` at the `await` where it stands. It the
 | `OllamaProvider.stream()` | Closes the HTTP response and gives back its place: [`inference/llm/ollama.py:161-164`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L161-L164), [`inference/llm/ollama.py:181-182`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L181-L182) |
 | `ModelCall.events()` | Records the measurements. For a router, it also tells the engine, because the decision will never arrive |
 | `AgentEngine._execute()` | Stores nothing. `except Exception` does not catch `CancelledError` |
-| `AgentEngine.open_run()` | Releases the conversation and reports a run that was `cancelled`: [`harness/engine.py:230-234`](../../src/hic_svnt_nexus/harness/engine.py#L230-L234) |
+| `AgentEngine.open_run()` | Releases the conversation and reports a run that was `cancelled`: [`harness/engine.py:239-243`](../../src/hic_svnt_nexus/harness/engine.py#L239-L243) |
 | Pipeline | See below |
 
 | Cause | How it reaches the run |
@@ -1406,7 +1406,7 @@ Cancelling a task raises `CancelledError` at the `await` where it stands. It the
 | 25 s are over | `asyncio.timeout` cancels the current step → the run is cancelled → the pipeline plays the tone |
 | Nexus stops | `VoicePipeline.stop()` cancels turns; Uvicorn gives open requests 5 s |
 
-`_limit()` distinguishes a cancelled **run** from something that was cancelled **inside** a skill ([`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L374)). Only the second one is a failure of the skill.
+`_limit()` distinguishes a cancelled **run** from something that was cancelled **inside** a skill ([`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410)). Only the second one is a failure of the skill.
 
 A turn that ignores its cancellation blocks its device: new requests get an error until it has ended ([`voice/pipeline.py:405-410`](../../src/hic_svnt_nexus/voice/pipeline.py#L405-L410)). So a device never has two turns at work.
 
@@ -1462,7 +1462,7 @@ A turn that ignores its cancellation blocks its device: new requests get an erro
 | --- | --- |
 | Both create a `RunRequest` and loop over events | A few lines each, with different purposes |
 | Both handle "not found" and "busy" | Different reactions: an HTTP status, or a new conversation and the tone |
-| English failure sentences in [`_FAILURE_MESSAGES`](../../src/hic_svnt_nexus/harness/engine.py#L75) and [`FIXED_REPLIES`](../../src/hic_svnt_nexus/voice/texts.py#L13) | Similar texts in two places. Voice needs three languages. They can drift apart |
+| English failure sentences in [`_FAILURE_MESSAGES`](../../src/hic_svnt_nexus/harness/engine.py#L77) and [`FIXED_REPLIES`](../../src/hic_svnt_nexus/voice/texts.py#L13) | Similar texts in two places. Voice needs three languages. They can drift apart |
 | All conversations in use | The browser gets a clear 503. Voice reports `internal_error`, because `_ask()` does not handle `ConversationLimitError`. It needs every conversation, 100 by default, to be busy at the same moment |
 
 ### 6.4 What tests enforce

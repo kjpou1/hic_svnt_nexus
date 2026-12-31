@@ -16,7 +16,7 @@ Translation needs a model with a narrow prompt of its own. It must not need a ch
 
 - **Why:** whoever wants to know what Nexus tells a model should find it in one place, without reading the code that runs it.
 - **The owner still decides.** [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py) and the `prompt.py` of a skill name each file, its order and its values. No folder is loaded as a whole.
-- **What skills declare for routing stays with the skill,** because prompt, schema and check are generated from it.
+- **What skills declare for routing stays with the skill,** because prompt, schema and check are generated from it. *Since 2026-12-31, by decision of Kenneth, its descriptions are files too, in `prompts/skills/`. Names, order and values stay in `skill.py`.*
 - **One function, `load_prompt(name)`, and no registry.** Each text has one user, who knows its name when the code is written. Nothing looks prompts up at run time, replaces them or chooses between versions. Identity, fingerprint and diagnostics exist already. *To be reconsidered* if a prompt has to be chosen or changed while Nexus runs.
 - **Read when a module is imported,** so a missing file stops Nexus at its start.
 - *Until 2026-12-31:* Python modules with nothing but texts, one beside each owner. That needs no loading and no packaging, but the texts stood in several places.

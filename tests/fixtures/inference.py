@@ -34,11 +34,14 @@ class ScriptedProvider:
         # last event. This does not model when an adapter releases its admission slot.
         self.active = 0
 
+    def _next_script(self) -> Sequence[InferenceEvent | InferenceError | Pause]:
+        return self._script
+
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
         self.requests.append(request)
         self.active += 1
         try:
-            for step in self._script:
+            for step in self._next_script():
                 if isinstance(step, Pause):
                     step.entered.set()
                     await step.open.wait()
@@ -49,6 +52,17 @@ class ScriptedProvider:
                     yield step
         finally:
             self.active -= 1
+
+
+class RoundsProvider(ScriptedProvider):
+    """Replays another script for each request. One request too many fails."""
+
+    def __init__(self, *rounds: Sequence[InferenceEvent | InferenceError | Pause]) -> None:
+        super().__init__()
+        self.rounds = list(rounds)
+
+    def _next_script(self) -> Sequence[InferenceEvent | InferenceError | Pause]:
+        return self.rounds.pop(0)
 
 
 def check_finished_stream(events: Sequence[object]) -> None:

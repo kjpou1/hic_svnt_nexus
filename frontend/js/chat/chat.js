@@ -10,6 +10,14 @@ const OUTCOMES = {
   unknown: ["Result unknown", "bad"],
 };
 
+const TOOL_OUTCOMES = {
+  completed: "answered",
+  reported_error: "reported an error",
+  not_executed: "was not executed",
+  failed: "gave no usable answer",
+  unknown: "gave no answer, and may have been executed",
+};
+
 // How close to the end, in pixels, still counts as reading the newest text.
 const NEAR_END = 80;
 
@@ -33,6 +41,11 @@ function describeEvent(event) {
       return `Skill ${event.skill} finished in ${(event.seconds * 1000).toFixed(1)} ms`;
     case "model_started":
       return `Model ${event.model} started`;
+    case "tool_started":
+      // What leaves Nexus now, so that nobody has to guess it.
+      return `Calling ${event.tool} with ${JSON.stringify(event.arguments)}`;
+    case "tool_finished":
+      return `${event.tool ?? "Unknown tool"}: ${TOOL_OUTCOMES[event.outcome] ?? event.outcome} (${event.seconds.toFixed(1)} s)`;
     case "run_completed":
       return "Run completed";
     case "run_failed":
@@ -154,6 +167,8 @@ function addEvent(exchange, event) {
     exchange.draft.append(event.text);
     return;
   }
+  // The model said this before it used a tool, so it was not the answer.
+  if (event.type === "tool_started" || event.type === "tool_finished") exchange.draft.textContent = "";
   const item = document.createElement("li");
   item.textContent = describeEvent(event);
   if (event.run_id) item.title = `Run ${event.run_id}`;

@@ -7,6 +7,7 @@ from typing import Literal
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.events import RunFailure
 from hic_svnt_nexus.harness.skill import Argument, SkillResult
+from hic_svnt_nexus.prompts import load_prompt
 from hic_svnt_nexus.skills.translation.prompt import build_prompt
 
 NAME = "translation"
@@ -101,18 +102,13 @@ class TranslationSkill:
 
     name = NAME
     decides_language: Literal[True] = True
-    description = (
-        "Says given words or sentences in another language. Not for questions about a language "
-        "itself."
-    )
+    # What a model reads to choose this skill. How to translate is in ``prompt.py``.
+    description = load_prompt("skills/translation/description")
     arguments = (
-        Argument("text", "Which exact words should be translated? Without quotation marks."),
+        Argument("text", load_prompt("skills/translation/text")),
         # A text and not a choice: offered a list, the model took one of it for any other
         # language (EXP-021). A name that does not stand in the request is refused by the router.
-        Argument(
-            "target_language",
-            "Into which language? Its name, as the user wrote it. Null if the user names none.",
-        ),
+        Argument("target_language", load_prompt("skills/translation/target-language")),
     )
 
     async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:

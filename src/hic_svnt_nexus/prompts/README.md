@@ -18,10 +18,18 @@ prompts/conversation/abilities.md ┴─► core/prompts.py ─► harness ─�
 | [conversation/system.md](conversation/system.md) | Who Nexus is in the written chat. `inference.system_prompt` can replace the whole instruction | [core/prompts.py](../core/prompts.py) |
 | [conversation/voice-system.md](conversation/voice-system.md) | The same for spoken answers | [core/prompts.py](../core/prompts.py) |
 | [conversation/abilities.md](conversation/abilities.md) | What the model cannot do. Follows both of them | [core/prompts.py](../core/prompts.py) |
+| [conversation/tools.md](conversation/tools.md) | Replaces `abilities.md` in a run that has [tools](../harness/loop.py): when to use one, and when to answer directly | [core/prompts.py](../core/prompts.py) |
+| [conversation/web-search.md](conversation/web-search.md) | Follows `tools.md` if one of the tools of the run searches the web | [core/prompts.py](../core/prompts.py) |
+| [conversation/today.md](conversation/today.md) | The date. Only together with `web-search.md`, at the end | [core/runtime.py](../core/runtime.py) |
 | [conversation/voice-language.md](conversation/voice-language.md) | Added if speech recognition knows the language | [core/prompts.py](../core/prompts.py), [harness/generation.py](../harness/generation.py) |
 | [routing/system.md](routing/system.md) | How to choose a skill | [core/prompts.py](../core/prompts.py), [harness/routing_prompt.py](../harness/routing_prompt.py) |
 | [routing/request-language.md](routing/request-language.md) | The question about the language of the request | The same |
-| [routing/labels/](routing/labels/) | What each label without a skill means. The file has the name of the label | The same |
+| [routing/labels/](routing/labels/) | What each label without a skill means. The file has the name of the label. `general_question_with_tools` replaces `general_question` for the chat while tools are permitted | The same |
+| [skills/datetime/description.md](skills/datetime/description.md) | **For routing:** when to choose date and time. The skill itself asks no model | [skills/datetime/skill.py](../skills/datetime/skill.py) |
+| [skills/datetime/query.md](skills/datetime/query.md) | Its argument | The same |
+| [skills/datetime/query-time.md](skills/datetime/query-time.md), [skills/datetime/query-date.md](skills/datetime/query-date.md), [skills/datetime/query-weekday.md](skills/datetime/query-weekday.md) | The values of the argument | The same |
+| [skills/translation/description.md](skills/translation/description.md) | **For routing:** when to choose translation | [skills/translation/skill.py](../skills/translation/skill.py) |
+| [skills/translation/text.md](skills/translation/text.md), [skills/translation/target-language.md](skills/translation/target-language.md) | Its arguments | The same |
 | [skills/translation/system.md](skills/translation/system.md) | How to translate | [skills/translation/prompt.py](../skills/translation/prompt.py) |
 | [skills/translation/user.md](skills/translation/user.md) | The frame around the text of the user | [skills/translation/prompt.py](../skills/translation/prompt.py) |
 
@@ -75,9 +83,8 @@ Add a file with a name that says what it is, such as `abilities.md`, and load it
 
 ## What is not here
 
-- **What a skill says about itself for routing:** its `description` and `arguments` are in its `skill.py`. The [prompt](../harness/routing_prompt.py), the schema and the check of the answer are generated from them, together with the words that connect the lists, such as `Labels:` and `One of:`.
+- **Which arguments and values a skill has,** and their names, are in its `skill.py`; only their descriptions are here. The [prompt](../harness/routing_prompt.py), the schema and the check of the answer are generated from both, together with the words that connect the lists, such as `Labels:` and `One of:`.
 - **Values** such as the names of languages, and everything that a user said.
-- Skills without a folder here, such as `datetime`, ask no model.
 
 ## Rules
 

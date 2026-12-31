@@ -204,7 +204,7 @@ async def show_tools(
 async def change_permission(
     name: str, request: Request, administration: Administration
 ) -> dict[str, Any]:
-    """Permit a tool for an agent, or withdraw it. It has no effect before there is one."""
+    """Permit a tool for agents, or withdraw it. The chat uses it without asking anybody."""
     body = await read_json_body(request, _Permit, _MAX_BYTES)
     return await _attempt(administration.permit(body.file, name, body.tool, body.fingerprint))
 

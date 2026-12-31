@@ -22,5 +22,5 @@ type = "bearer"                 # Or "none", without api_key_env.
 api_key_env = "TAVILY_API_KEY"  # A name in .env. The process environment is not asked.
 
 # [servers.tavily.tools]
-# include = []                  # Tools that an agent may use. No effect yet. Permit them on the
+# include = []                  # Tools that the chat may use without asking. Permit them on the
                                 # page: without the fingerprint that it writes, a name does not count.

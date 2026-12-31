@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31, revised the same day  
 **Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.8 (a) is accepted, the others to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it. B1, B3, B4 and a new [order](#order) were approved on 2026-12-31, and are recorded in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md). 08.8 (a), the provider contract for tools, was accepted on the same day. No run offers a tool.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it. B1, B3, B4 and a new [order](#order) were approved on 2026-12-31, and are recorded in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md). 08.8 (a), the provider contract for tools, was accepted on the same day. Then Kenneth asked for a working chat with tools first, before the remaining checkpoints: see [the first version](#the-first-version-in-the-chat).** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -156,18 +156,18 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 
 | Subject | Verified | Source |
 |---|---|---|
-| **Engine** | One pass. It creates no tasks: a run lives in the task that reads its events. Nothing awaits between the commit and the last event | [engine.py](../../src/hic_svnt_nexus/harness/engine.py#L256) |
-| **Who may converse** | `no_match`, `uncertain` and `ambiguous` reach the model alike. Harmless only because it has no tools | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L395) |
-| **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L102), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L211) |
+| **Engine** | One pass. It creates no tasks: a run lives in the task that reads its events. Nothing awaits between the commit and the last event | [engine.py](../../src/hic_svnt_nexus/harness/engine.py#L265) |
+| **Who may converse** | `no_match`, `uncertain` and `ambiguous` reach the model alike. Harmless only because it has no tools | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L431) |
+| **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L111), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L220) |
 | **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L100), [options](../../src/hic_svnt_nexus/harness/inference.py#L78) |
 | **Ollama adapter** | The only adapter. Refused `tool_calls` as `unsupported_response`, and since 08.8 (a) only if no tools were offered, drops thinking, takes `think` from the profile | [`_read_message`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L257), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L336) |
-| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L407) |
+| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L473) |
 | **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L105) |
 | **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L77) |
 | **History** | `Turn` holds the words of the user and the answer, nothing else | [context.py](../../src/hic_svnt_nexus/harness/context.py#L59) |
-| **Limits** | `step_timeout` for routing and skills, `overall_timeout` for one invocation, 25 s for a voice turn. **Nothing limits a run as a whole** | [`_limit`](../../src/hic_svnt_nexus/harness/engine.py#L374), [pipeline.py](../../src/hic_svnt_nexus/voice/pipeline.py#L68) |
-| **Voice** | At most 80 tokens for an answer. A fixed reply for each failure code, found by the code | [runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L69), [`_reply`](../../src/hic_svnt_nexus/voice/pipeline.py#L648) |
-| **Records** | One `model_call` for each run, besides those of routers. No content | [`RunRecord`](../../src/hic_svnt_nexus/harness/records.py#L112) |
+| **Limits** | `step_timeout` for routing and skills, `overall_timeout` for one invocation, 25 s for a voice turn. **Nothing limits a run as a whole** | [`_limit`](../../src/hic_svnt_nexus/harness/engine.py#L410), [pipeline.py](../../src/hic_svnt_nexus/voice/pipeline.py#L68) |
+| **Voice** | At most 80 tokens for an answer. A fixed reply for each failure code, found by the code | [runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L89), [`_reply`](../../src/hic_svnt_nexus/voice/pipeline.py#L648) |
+| **Records** | One `model_call` for each run, besides those of routers. No content | [`RunRecord`](../../src/hic_svnt_nexus/harness/records.py#L147) |
 | **Content** | Only in the optional local diagnostics | [inspection.py](../../src/hic_svnt_nexus/harness/inspection.py#L59), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) |
 | **Prompt** | Chat and voice share the sentence *You have no tools and no access to the internet ...* | [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md) |
 | **HTTP logs** | Loggers of HTTPX and HTTPCore are silenced by name, because they can contain content | [client.py](../../src/hic_svnt_nexus/inference/client.py#L18) |
@@ -180,18 +180,18 @@ New in this version, because phase 1 builds on them:
 
 | Subject | Verified | Consequence for MCP |
 |---|---|---|
-| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L97)) | Phase 1 needs no model |
+| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L140)) | Phase 1 needs no model |
 | **Saving settings** | Compares a hash, checks a temporary copy as the next start would, keeps a backup, replaces the file at once ([`_save`](../../src/hic_svnt_nexus/core/administration.py#L525)) | Reuse it. There should be one place for settings |
 | **What the page can change** | A fixed list of single settings ([`EDITABLE`](../../src/hic_svnt_nexus/core/administration.py#L119)). Sections can be added and removed only for voices of languages | **Adding a server is a new ability** |
 | **Rule for addresses** | *No address outside loopback can be saved* ([settings page](settings-page.md#9-protection-and-records)) | **Forbids a remote server today** |
 | **Access without login** | A limited exception for voice, speech services, skills and routing, on this computer only ([decision 1](settings-page.md#12-decisions)). The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) otherwise demands authentication before settings in a browser | **Needs an extension of the exception, or a login** |
 | **Protection of routes** | Loopback client, loopback `Host`, own `Origin`, `application/json` ([dependencies.py](../../src/hic_svnt_nexus/backend/dependencies.py#L34)) | Reuse for all MCP routes. It holds without inference and with `--lan` |
 | **Keys** | Settings name a variable, never the key. The page only learns *available* or *missing*. The variable is read when it is needed | Same rule. A new key needs no restart to be found |
-| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L130), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
+| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L181), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
 | **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
 | **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L168)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
-| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L258)) | Where the tool contract lives is a decision |
+| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L259)) | Where the tool contract lives is a decision |
 | **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
 ## What EXP-019 established
@@ -1348,6 +1348,22 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 ---
 
 # G. Checkpoints and acceptance
+
+## The first version in the chat
+
+**Kenneth decided on 2026-12-31 to build a working chat with tools before the rest of 08.8 (b) to 08.11.** Built, tested with scripted models and servers of our own, and not yet accepted. What the parts below propose still applies to what is missing.
+
+| | First version |
+|---|---|
+| **Who gets tools** | Only the browser chat, and only for `no_match`. Not voice, scripts or evaluations |
+| **Which tools** | Those that a person has permitted, with unchanged definition. The model sees only their required arguments |
+| **Limits of a run** | 3 rounds with tools, 3 calls, 60 s, 5000 characters of results. Then one round without tools |
+| **Security** | After the first result, nothing more is offered, because a page could make the model send something outside |
+| **Place at the model** | Free while a tool runs. A later round waits up to 15 s for it (B6) |
+| **Prompt** | Built from the tools of the run, with advice for web search if there is one |
+| **Records** | Every model call and tool call, without arguments and results. Diagnostics hold only the first request of a run with tools |
+
+**Missing:** the display in Activity of several model calls and of tools, their export to LangSmith, costs, native tools, and any measurement of how reliably the model uses tools.
 
 ## Order
 

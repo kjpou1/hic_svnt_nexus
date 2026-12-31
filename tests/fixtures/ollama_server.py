@@ -27,6 +27,8 @@ class OllamaServer:
         self.repeat = repeat
         self.headers = headers
         self.reason = "stop"
+        # Messages of the assistant that answer the next requests, before ``pieces`` do.
+        self.messages: list[dict[str, object]] = []
         self.url = ""
         self.requests: list[dict[str, Any]] = []
         # The same, exactly as they arrived.
@@ -64,7 +66,12 @@ class OllamaServer:
         if self.headers is not None:
             await _hold(self.headers)
         writer.write(HEAD)
-        for _ in range(self.repeat):
+        special = self.messages.pop(0) if self.messages else None
+        if special is not None:
+            _write(
+                writer, {"message": {"role": "assistant", "content": ""} | special, "done": False}
+            )
+        for _ in range(0 if special else self.repeat):
             for piece in self.pieces:
                 if isinstance(piece, Pause):
                     await _hold(piece)

@@ -11,7 +11,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
-| **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned, with a [proposed scope](#proposed-scope). No specification yet, and not begun |
+| **08 — Tools, Tool Registry and Agentic Execution Loop** | In progress: [specification](specifications/milestone-08-agentic-execution.md) |
 
 ## Milestone 07
 
@@ -29,7 +29,7 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 
 ### Proposed scope
 
-**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) says what is approved and built.** Registration, discovery and manual calls of MCP tools are. For agentic execution, only the [contract between harness and model](adr/0016-tool-calls-and-bounded-agentic-execution.md) exists: no run offers a tool to a model.
+**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) says what is approved and built.** Registration, discovery and manual calls of MCP tools are. Agentic execution has a [first version in the chat](specifications/milestone-08-agentic-execution.md#the-first-version-in-the-chat).
 
 **Order, decided by Kenneth on 2026-12-31: MCP first.** Registration in the frontend, discovery and a manual call in the Lab come before the agentic loop, and work without a model. The numbers below are no order.
 

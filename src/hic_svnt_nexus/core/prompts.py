@@ -5,7 +5,12 @@ records, and what was measured with the earlier one no longer applies. The descr
 skills belong to the skills.
 """
 
+import re
+from collections.abc import Iterable
+from dataclasses import replace
+
 from hic_svnt_nexus.harness.routing_prompt import NoSkill, RoutingPolicy
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition
 from hic_svnt_nexus.prompts import load_prompt
 
 _LANGUAGES = {"en": "English", "it": "Italian", "es": "Spanish"}
@@ -14,6 +19,11 @@ _LANGUAGES = {"en": "English", "it": "Italian", "es": "Spanish"}
 # dates (EXP-019). It must be true for the runs that get it.
 ABILITIES = load_prompt("conversation/abilities")
 CHAT = f"{load_prompt('conversation/system')} {ABILITIES}"
+# Instead of ABILITIES, for runs that have tools: see ``describe_abilities``.
+_TOOLS = load_prompt("conversation/tools")
+_WEB_SEARCH = load_prompt("conversation/web-search")
+# Otherwise, a model searches for the news of the year in which it was trained.
+TODAY = load_prompt("conversation/today")
 # An answer is heard and not read, and each character takes time to be spoken.
 VOICE = f"{load_prompt('conversation/voice-system')} {ABILITIES}"
 # Otherwise, a model may stay with the language of earlier turns.
@@ -35,3 +45,45 @@ ROUTING = RoutingPolicy(
     language_question=load_prompt("routing/request-language"),
     languages=_LANGUAGES,
 )
+# For the chat, while tools are permitted: otherwise, a request to look something up could be
+# called an unsupported action, and would never reach them.
+ROUTING_WITH_TOOLS = replace(
+    ROUTING,
+    no_skill={
+        **ROUTING.no_skill,
+        "general_question": NoSkill(
+            "no_match", load_prompt("routing/labels/general_question_with_tools")
+        ),
+    },
+)
+
+
+def describe_abilities(tools: Iterable[ToolDefinition]) -> str:
+    """Say what a model can do in a run with these tools, and nothing that it cannot do."""
+    offered = tuple(tools)
+    if not offered:
+        return ABILITIES
+    parts = [_TOOLS]
+    if can_search_web(offered):
+        parts.append(_WEB_SEARCH)
+    return "\n\n".join(parts)
+
+
+def adapt_to_tools(prompt: str, tools: Iterable[ToolDefinition]) -> str:
+    """Replace the usual abilities in ``prompt``, which may also be one of the user."""
+    offered = tuple(tools)
+    if not offered:
+        return prompt
+    return f"{prompt.removesuffix(ABILITIES).rstrip()}\n\n{describe_abilities(offered)}"
+
+
+def can_search_web(tools: Iterable[ToolDefinition]) -> bool:
+    """Judge by the words of each tool, because none has to say what kind it is.
+
+    A wrong guess changes only the advice. What the tool may do does not depend on it.
+    """
+    return any(
+        "search" in re.split(r"[^a-z0-9]+", tool.name.lower())
+        and re.search(r"\b(web|internet)\b", tool.description.lower())
+        for tool in tools
+    )

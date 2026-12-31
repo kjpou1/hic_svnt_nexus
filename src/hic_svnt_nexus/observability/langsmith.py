@@ -18,6 +18,9 @@ from hic_svnt_nexus.core.config import ConfigurationError, LangSmithConfig
 
 # Not configurable: records may only go to the European service.
 ENDPOINT = "https://eu.api.smith.langchain.com"
+# Nobody has decided that the languages may leave this computer, and the names of tools show
+# which services somebody uses. The model call is sent as a step of its own.
+_KEPT_HERE = ("model_call", "language", "earlier_model_calls", "tool_calls")
 KEY_PREFIX = "lsv2_tr_"
 """Of keys that can submit traces and read nothing."""
 
@@ -85,8 +88,7 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     failure = None
     if record["outcome"] != "completed":
         failure = record["failure"] or record["outcome"]
-    # The languages stay here: nobody has decided that they may leave this computer.
-    details = {n: value for n, value in record.items() if n not in ("model_call", "language")}
+    details = {n: value for n, value in record.items() if n not in _KEPT_HERE}
     root = _run(
         trace, "request", "chain", started_at, measured["seconds"], details | thread, failure
     )

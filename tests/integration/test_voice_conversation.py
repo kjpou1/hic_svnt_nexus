@@ -374,8 +374,11 @@ async def test_both_engines_share_everything_but_their_policy(
         runtime = nexus.runtime
         assert runtime._voice is not None
         text, voice = runtime.text_engine, runtime._voice._engine
-        for shared in ("_router", "_skills", "_conversations", "_provider"):
+        for shared in ("_skills", "_conversations", "_provider"):
             assert getattr(text, shared) is getattr(voice, shared)
+        # Tools are only for the chat.
+        assert text._tool_access is not None
+        assert voice._tool_access is None
         await nexus.say("Tell me a story")
         await eventually(lambda: "Voice turn on test: answered" in caplog.text)
         conversation = runtime._voice._devices["test"].conversation

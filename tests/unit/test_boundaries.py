@@ -139,6 +139,7 @@ def test_what_was_said_reaches_few_places_only() -> None:
         # What models are sent and answer. No record, no log and no exporter is among them.
         "hic_svnt_nexus.harness.inspection": {
             "harness/engine.py",
+            "harness/loop.py",
             "harness/generation.py",
             "harness/llm_router.py",
             "harness/context.py",

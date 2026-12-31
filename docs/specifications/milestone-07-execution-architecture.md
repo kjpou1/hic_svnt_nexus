@@ -89,7 +89,7 @@ Checked by comparing the settings before and after `prepare_settings`:
 | Needed | There? | Where |
 |---|---|---|
 | Order and result of each router | Yes | `route.attempts` |
-| Start of each attempt | **Can be calculated:** start of routing plus the duration of earlier attempts. The export to LangSmith does this in [`to_runs`](../../src/hic_svnt_nexus/observability/langsmith.py#L71) | |
+| Start of each attempt | **Can be calculated:** start of routing plus the duration of earlier attempts. The export to LangSmith does this in [`to_runs`](../../src/hic_svnt_nexus/observability/langsmith.py#L74) | |
 | Start of a routing call | Same. **Its own offset counts from its attempt,** unlike all other offsets | `attempt.model_call` |
 | Start and duration of skill, conversation call and routing | Yes | `measured_by_nexus` |
 | Whether the answer was an answer | Yes, **since 07.4** | `response` |

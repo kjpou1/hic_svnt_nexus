@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Awaitable
+from collections.abc import AsyncGenerator, Awaitable, Sequence
 from contextlib import aclosing, asynccontextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
@@ -34,12 +34,12 @@ from hic_svnt_nexus.harness.events import (
 )
 from hic_svnt_nexus.harness.generation import (
     GenerationPolicy,
-    ModelCall,
     SkillModelAccess,
     build_request,
 )
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
 from hic_svnt_nexus.harness.inspection import BeginInspection
+from hic_svnt_nexus.harness.loop import AgentLoop, ToolAccess
 from hic_svnt_nexus.harness.policies import (
     Choose,
     LanguageMode,
@@ -58,6 +58,7 @@ from hic_svnt_nexus.harness.records import (
     RunObserver,
     RunRecord,
     StepRecord,
+    ToolCallRecord,
 )
 from hic_svnt_nexus.harness.router import (
     RouteAttempt,
@@ -67,6 +68,7 @@ from hic_svnt_nexus.harness.router import (
     Unrouted,
 )
 from hic_svnt_nexus.harness.skill import SkillCall, SkillLookup, SkillResult
+from hic_svnt_nexus.harness.tools.contract import Tool
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,6 +108,8 @@ class _Recording:
     route_calls: list[ModelCallRecord] = field(default_factory=list[ModelCallRecord])
     skill: StepRecord | None = None
     model_call: ModelCallRecord | None = None
+    earlier_model_calls: tuple[ModelCallRecord, ...] = ()
+    tool_calls: tuple[ToolCallRecord, ...] = ()
     language_policy: LanguageMode | None = None
     language_policy_source: PolicySource | None = None
     routed_language: str | None = None
@@ -138,6 +142,8 @@ class _Recording:
             interrupted_route_calls=() if self.route_outcome else tuple(self.route_calls),
             skill=self.skill,
             model_call=self.model_call,
+            earlier_model_calls=self.earlier_model_calls,
+            tool_calls=self.tool_calls,
             request_language=self.request.language,
             language_policy=self.language_policy,
             response_language=self.response_language,
@@ -152,7 +158,8 @@ class AgentEngine:
     """Runs requests: route, then execute one skill or ask the model, and respond.
 
     The router alone chooses the skill. If it chooses none, its reason decides whether the
-    model is asked, which can only answer with text and never execute anything. A router or
+    model is asked. It can use the tools of ``tool_access``, but only for a request that matched
+    nothing: one that is uncertain or ambiguous must never lead to an action. A router or
     skill that fails does not lead to it, and neither does a request that the router knows to
     be unsupported. Without a provider, requests for the model are answered as unsupported.
     With one, ``generation`` is needed, and a skill may ask the model once, with a prompt of
@@ -181,6 +188,7 @@ class AgentEngine:
         inspection: BeginInspection = lambda: None,
         language_policies: LanguagePolicies = answer_like_the_question,
         choose: Choose = choose_randomly,
+        tool_access: ToolAccess | None = None,
     ) -> None:
         if provider is not None and generation is None:
             raise ValueError("an engine with a provider needs a generation policy")
@@ -195,6 +203,7 @@ class AgentEngine:
         self._begin_inspection = inspection
         self._language_policies = language_policies
         self._choose = choose
+        self._tool_access = tool_access
 
     @asynccontextmanager
     async def open_run(self, request: RunRequest) -> AsyncGenerator[AsyncGenerator[RunEvent]]:
@@ -272,25 +281,19 @@ class AgentEngine:
                 if not _may_converse(call) or self._provider is None:
                     response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
                 else:
-                    assert self._generation is not None  # Checked with the provider.
-                    model_call = ModelCall(
-                        self._provider,
-                        build_request(context, self._generation),
-                        run_id,
-                        clock,
-                        "conversation",
-                        history_turns=len(context.history),
-                        prompt=self._generation.identity,
-                        inspector=context.inspector,
-                    )
+                    tools = await self._offer_tools() if call == "no_match" else ()
+                    loop = self._create_loop(self._provider, context, clock, tools)
                     try:
-                        async with aclosing(model_call.events()) as events:
+                        async with aclosing(loop.events()) as events:
                             async for event in events:
                                 yield event
                     finally:
-                        recording.model_call = model_call.record
+                        if loop.model_calls:
+                            *earlier, recording.model_call = loop.model_calls
+                            recording.earlier_model_calls = tuple(earlier)
+                        recording.tool_calls = tuple(loop.tool_calls)
                     # The provider has released its resources by now.
-                    response = AssistantResponse(model_call.answer, "answered")
+                    response = AssistantResponse(loop.answer, "answered")
             else:
                 policy = self._language_policies(call.skill)
                 # The matched phrase is surer of its language than speech recognition.
@@ -359,6 +362,39 @@ class AgentEngine:
         recording.terminal = terminal
         yield terminal
         recording.terminal_event_consumed = True
+
+    async def _offer_tools(self) -> Sequence[Tool]:
+        if self._tool_access is None:
+            return ()
+        try:
+            async with asyncio.timeout(self._step_timeout):
+                return tuple(await self._tool_access.offer())
+        except Exception as err:  # noqa: BLE001 -- a conversation is possible without tools
+            _LOGGER.warning("No tools are available: %s", type(err).__name__)
+            return ()
+
+    def _create_loop(
+        self,
+        provider: InferenceProvider,
+        context: RunContext,
+        clock: RunClock,
+        tools: Sequence[Tool],
+    ) -> AgentLoop:
+        policy, access = self._generation, self._tool_access
+        assert policy is not None  # Checked with the provider.
+        if tools and access is not None:
+            policy = access.generation(tools)
+        return AgentLoop(
+            provider,
+            build_request(context, policy),
+            context.run_id,
+            clock,
+            tools,
+            access.limits if access else None,
+            history_turns=len(context.history),
+            prompt=policy.identity,
+            inspector=context.inspector,
+        )
 
     async def _route(self, context: RunContext) -> RouteDecision:
         return await self._limit(self._router.route(context), "internal_error")

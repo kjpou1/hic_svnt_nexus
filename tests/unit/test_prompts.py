@@ -1,7 +1,9 @@
 """Properties of the texts that Nexus gives to a model. Whether they work is an evaluation."""
 
 import ast
+from collections.abc import Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -9,12 +11,27 @@ import pytest
 
 from hic_svnt_nexus.core import prompts
 from hic_svnt_nexus.core.config import InferenceConfig
-from hic_svnt_nexus.core.runtime import _generation_policy, _voice_policy
+from hic_svnt_nexus.core.runtime import _generation_policy, _tool_policy, _voice_policy
 from hic_svnt_nexus.harness.routing_prompt import RoutingPrompt
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolResult
 from hic_svnt_nexus.prompts import load_prompt
+from hic_svnt_nexus.skills.datetime.clock import LocalClock
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.translation.prompt import build_prompt
 from hic_svnt_nexus.skills.translation.skill import TranslationSkill
+
+OTHER = ToolDefinition("home__lights", "Lists the lights.", {})
+CLOCK = LocalClock(ZoneInfo("Europe/Rome"), lambda: datetime(2026, 12, 31, 23, 20, tzinfo=UTC))
+SEARCH = ToolDefinition("tavily__tavily_search", "Search the web for current information.", {})
+
+
+class ScriptedTool:
+    def __init__(self, definition: ToolDefinition) -> None:
+        self.definition = definition
+
+    async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
+        raise AssertionError
+
 
 PACKAGE = Path(__file__).parents[2] / "src/hic_svnt_nexus"
 FILES = PACKAGE / "prompts"
@@ -26,12 +43,15 @@ def test_every_prompt_is_the_one_that_was_tried() -> None:
     identities = [
         _generation_policy(InferenceConfig()).identity,
         _voice_policy(InferenceConfig()).identity,
+        _tool_policy(InferenceConfig(), CLOCK, [ScriptedTool(SEARCH)]).identity,
         RoutingPrompt.build(skills, prompts.ROUTING).identity,
         build_prompt("x", "it").identity,
     ]
     assert {identity.name: identity.fingerprint for identity in identities} == {
         "conversation.chat": "ddd27b447c04",
         "conversation.voice": "c7ccd2a0aed7",
+        # Not evaluated yet.
+        "conversation.chat.tools": "29d637b88caf",
         "routing": "eb26efe1d83f",
         "translation": "0f7ac7f6e0be",
     }
@@ -101,3 +121,56 @@ def test_languages_are_a_part_of_the_identity() -> None:
     policy = _voice_policy(InferenceConfig())
     changed = replace(policy, language_instructions={"en": "Answer in English."})
     assert changed.identity != policy.identity
+
+
+def test_abilities_follow_the_tools_of_the_run() -> None:
+    assert prompts.describe_abilities([]) == prompts.ABILITIES
+    assert prompts.adapt_to_tools(prompts.CHAT, []) == prompts.CHAT
+    other = prompts.describe_abilities([OTHER])
+    both = prompts.describe_abilities([OTHER, SEARCH])
+    assert "You can use the tools" in other
+    # Only if there is one.
+    assert "searches the web" not in other
+    assert both.startswith(other)
+    assert "searches the web" in both
+
+
+@pytest.mark.parametrize("prompt", [prompts.CHAT, prompts.VOICE, "You are a pirate."])
+def test_runs_with_tools_are_not_told_that_there_are_none(prompt: str) -> None:
+    # With the usual sentence, the model called nothing (EXP-019).
+    adapted = prompts.adapt_to_tools(prompt, [SEARCH])
+    assert "You have no tools" not in adapted
+    # Who Nexus is, how it answers and in which language stay as they are.
+    assert adapted.startswith(prompt.removesuffix(prompts.ABILITIES).rstrip() + "\n\n")
+
+
+@pytest.mark.parametrize(
+    ("name", "description"),
+    [
+        ("mail__search", "Searches your mail."),
+        ("web__research", "Writes a report from the web."),
+        ("web__extract", "Reads pages of the web."),
+    ],
+)
+def test_no_other_tool_is_called_a_web_search(name: str, description: str) -> None:
+    text = prompts.describe_abilities([ToolDefinition(name, description, {})])
+    assert "searches the web" not in text
+
+
+def test_the_date_comes_only_with_a_web_search_and_is_no_part_of_the_fingerprint() -> None:
+    inference = InferenceConfig()
+    policy = _tool_policy(inference, CLOCK, [ScriptedTool(SEARCH)])
+    # In the zone of the user, where it is already the next year.
+    assert policy.fact.startswith("Today is Friday, 01 January 2027.")
+    assert "You do not know the time of day." in policy.fact
+    later = LocalClock(ZoneInfo("Europe/Rome"), lambda: datetime(2027, 5, 1, tzinfo=UTC))
+    assert _tool_policy(inference, later, [ScriptedTool(SEARCH)]).identity == policy.identity
+    assert replace(policy, fact_wording="It is {date}.").identity != policy.identity
+    assert _tool_policy(inference, CLOCK, [ScriptedTool(OTHER)]).fact == ""
+
+
+def test_only_one_label_differs_while_tools_are_permitted() -> None:
+    usual, with_tools = prompts.ROUTING.no_skill, prompts.ROUTING_WITH_TOOLS.no_skill
+    assert list(usual) == list(with_tools)
+    assert [name for name in usual if usual[name] != with_tools[name]] == ["general_question"]
+    assert with_tools["general_question"].outcome == "no_match"

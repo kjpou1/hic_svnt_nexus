@@ -11,7 +11,7 @@ What the agent harness offers to whoever wants to use it: the request, the event
 | Ask Nexus from a browser or over HTTP | `POST /api/conversations/{id}/messages`. **It has no authentication.** Why it is a stream: [ADR 0001](../adr/0001-http-streaming-for-conversations.md) |
 | Ask Nexus from Python, without a server | `NexusRuntime.text_engine`, as below |
 | Measure the quality of answers | The same way, see [evals](../../evals/README.md) |
-| Test the engine alone | [`AgentEngine`](../../src/hic_svnt_nexus/harness/engine.py#L151) with scripted parts, as in `tests/unit/test_engine.py` |
+| Test the engine alone | [`AgentEngine`](../../src/hic_svnt_nexus/harness/engine.py#L157) with scripted parts, as in `tests/unit/test_engine.py` |
 | Ask only the model, without skills and routing | `scripts/inference_probe.py`. This is not the harness |
 | Use the voice engine | Only through a device. It has no other way in |
 
@@ -62,7 +62,7 @@ asyncio.run(main())
 
 ### The lifecycle
 
-`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L204) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L220). The server uses the same.
+`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L270) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L286). The server uses the same.
 
 | Case | What happens |
 | --- | --- |
@@ -75,7 +75,7 @@ asyncio.run(main())
 
 **End your runs before the block ends.** Stopping the runtime closes the connection to the model, and does not wait for runs in other tasks.
 
-[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L234) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L257) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
+[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L300) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L323) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
 
 ## The request
 
@@ -92,17 +92,17 @@ asyncio.run(main())
 
 ## The events
 
-[`RunEvent`](../../src/hic_svnt_nexus/harness/events.py#L114) is one of these. **The last event is `RunCompleted` or `RunFailed`,** unless the run was cancelled.
+[`RunEvent`](../../src/hic_svnt_nexus/harness/events.py#L141) is one of these. **The last event is `RunCompleted` or `RunFailed`,** unless the run was cancelled.
 
 | Event | When | Holds |
 | --- | --- | --- |
-| [`RunStarted`](../../src/hic_svnt_nexus/harness/events.py#L47) | First | `run_id` |
-| [`SkillStarted`](../../src/hic_svnt_nexus/harness/events.py#L54) | A skill was chosen | Its name, the language policy, the language |
-| [`SkillFinished`](../../src/hic_svnt_nexus/harness/events.py#L64) | The skill succeeded | Its duration |
-| [`ModelStarted`](../../src/hic_svnt_nexus/harness/events.py#L74) | The model answers a conversation | Provider and model |
-| [`AnswerDelta`](../../src/hic_svnt_nexus/harness/events.py#L84) | A piece of this answer | Text, **still provisional** |
-| [`RunCompleted`](../../src/hic_svnt_nexus/harness/events.py#L96) | The turn is committed | [`AssistantResponse`](../../src/hic_svnt_nexus/harness/events.py#L34) |
-| [`RunFailed`](../../src/hic_svnt_nexus/harness/events.py#L105) | The run failed | A code, and a text that may be shown |
+| [`RunStarted`](../../src/hic_svnt_nexus/harness/events.py#L48) | First | `run_id` |
+| [`SkillStarted`](../../src/hic_svnt_nexus/harness/events.py#L55) | A skill was chosen | Its name, the language policy, the language |
+| [`SkillFinished`](../../src/hic_svnt_nexus/harness/events.py#L65) | The skill succeeded | Its duration |
+| [`ModelStarted`](../../src/hic_svnt_nexus/harness/events.py#L75) | The model answers a conversation | Provider and model |
+| [`AnswerDelta`](../../src/hic_svnt_nexus/harness/events.py#L85) | A piece of this answer | Text, **still provisional** |
+| [`RunCompleted`](../../src/hic_svnt_nexus/harness/events.py#L123) | The turn is committed | [`AssistantResponse`](../../src/hic_svnt_nexus/harness/events.py#L35) |
+| [`RunFailed`](../../src/hic_svnt_nexus/harness/events.py#L132) | The run failed | A code, and a text that may be shown |
 
 **When a router or a skill asks a model, this model call sends no events.** It is only in the record. The skill itself does send `SkillStarted` and `SkillFinished`.
 
@@ -116,20 +116,20 @@ asyncio.run(main())
 | Nobody could answer | Has the turn, which a model never sees again | `RunCompleted`, outcome `unsupported` | **`completed`**, `response` is `unsupported` |
 | Failed | Unchanged | `RunFailed` | `failed`, with the code |
 | Cancelled | Unchanged, or has the turn if it was committed already | None, or already sent | `cancelled`, or `completed` |
-| Refused | Untouched | None. `open_run()` raises an error | [`RefusedRequest`](../../src/hic_svnt_nexus/harness/records.py#L156), without a `run_id` |
+| Refused | Untouched | None. `open_run()` raises an error | [`RefusedRequest`](../../src/hic_svnt_nexus/harness/records.py#L195), without a `run_id` |
 
 | Code | Cause | Raised in |
 | --- | --- | --- |
-| `routing_failed` | A router did not work, such as `LLMRouter` without a usable answer | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L395) |
-| `skill_failed` | A skill raised an error | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L374) |
-| `timeout` | Routing or a skill needed longer than `step_timeout`, or the model longer than its limits | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L374), [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
+| `routing_failed` | A router did not work, such as `LLMRouter` without a usable answer | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L431) |
+| `skill_failed` | A skill raised an error | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410) |
+| `timeout` | Routing or a skill needed longer than `step_timeout`, or the model longer than its limits | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410), [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
 | `model_busy`, `model_unavailable`, `model_failed` | The provider refused, could not be reached, or gave nothing usable | [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
-| `answer_truncated` | The model reached its limit of tokens | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L236) |
-| `internal_error` | A defect, for example in a router. Details are in the log only | [`AgentEngine._execute`](../../src/hic_svnt_nexus/harness/engine.py#L256) |
+| `answer_truncated` | The model reached its limit of tokens | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L245) |
+| `internal_error` | A defect, for example in a router. Details are in the log only | [`AgentEngine._execute`](../../src/hic_svnt_nexus/harness/engine.py#L265) |
 
 | Refusal | Raised in | HTTP status |
 | --- | --- | --- |
-| [`InvalidRequestError`](../../src/hic_svnt_nexus/harness/context.py#L29) | [`AgentEngine._admit`](../../src/hic_svnt_nexus/harness/engine.py#L236) | 422 |
+| [`InvalidRequestError`](../../src/hic_svnt_nexus/harness/context.py#L29) | [`AgentEngine._admit`](../../src/hic_svnt_nexus/harness/engine.py#L245) | 422 |
 | [`ConversationNotFoundError`](../../src/hic_svnt_nexus/harness/context.py#L33) | [`InMemoryConversationStore.claim`](../../src/hic_svnt_nexus/memory/conversations.py#L63) | 404 |
 | [`ConversationBusyError`](../../src/hic_svnt_nexus/harness/context.py#L37) | [`InMemoryConversationStore.claim`](../../src/hic_svnt_nexus/memory/conversations.py#L63) | 409 |
 
@@ -150,12 +150,12 @@ asyncio.run(main())
 
 | Object | Lives | Owner |
 | --- | --- | --- |
-| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L81) |
+| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L124) |
 | Conversation | Until it is discarded because the store is full, or the process ends | Store |
 | Lease | One run. Releasing it twice does no harm | Engine, [`ConversationLease`](../../src/hic_svnt_nexus/harness/context.py#L93) |
 | [`RunContext`](../../src/hic_svnt_nexus/harness/context.py#L68) | One run. Never changed: a skill gets a changed copy | Engine |
-| [`ModelCall`](../../src/hic_svnt_nexus/harness/generation.py#L102) | One question to a model | Whoever asks |
-| [`SkillModelAccess`](../../src/hic_svnt_nexus/harness/generation.py#L282) | One execution of a skill, and one call | Engine |
+| [`ModelCall`](../../src/hic_svnt_nexus/harness/generation.py#L111) | One question to a model | Whoever asks |
+| [`SkillModelAccess`](../../src/hic_svnt_nexus/harness/generation.py#L291) | One execution of a skill, and one call | Engine |
 
 ## Rules for changes
 

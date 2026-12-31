@@ -58,6 +58,8 @@ Neither source, as far as we read it, measures how often a model really uses a t
 
 ## 5. How Nexus handles it today
 
+*Since 2026-12-31, this is true only for runs without tools. In a run of the chat that has some, [`describe_abilities`](../../src/hic_svnt_nexus/core/prompts.py) writes this part from the tools that the run really has.*
+
 The sentence stands once, in [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md), and chat and voice both end with it. *Until 06.4 it stood twice, and nothing would have noticed if one had been lost. Now a test does.* It is true, because three other places make it so: the request type has no tools, the adapter refuses tool calls, and the engine makes one model call. **Nothing connects the sentence with these facts.** Whoever changes one of them has to remember it.
 
 Date and time still work, in another way: the router recognizes the phrase, and a skill answers without a model. A question it does not recognize, such as *Is it past noon yet?*, goes to the model, which says that it cannot know.
@@ -148,9 +150,9 @@ Built in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md
 
 | Question | Answer |
 |---|---|
-| Who composes the statement about abilities? | **Nobody yet: it is one fixed sentence,** in [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md), shared by chat and voice. It is true, because no run has a tool. Deriving it from what a run really has is worth it when there is something to derive, in Milestone 08 |
+| Who composes the statement about abilities? | **Nobody yet: it is one fixed sentence,** in [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md), shared by chat and voice. It is true, because no run has a tool. Deriving it from what a run really has is worth it when there is something to derive, in Milestone 08. **Built there on 2026-12-31** |
 | What does it say without tools? | The same as before, word for word. It moved, and was not reworded |
-| Which request needs the present moment? | **None gets it.** Date and time stay deterministic. The place for such a fact is agreed and [empty](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md#8-the-accepted-design), because the moment turned honest answers into wrong calculations |
+| Which request needs the present moment? | **None gets it.** Date and time stay deterministic. The place for such a fact is agreed and [empty](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md#8-the-accepted-design), because the moment turned honest answers into wrong calculations. *Since 2026-12-31, a run that can search the web gets the date, and is told that it does not know the time* |
 | Permanent tools, thinking, other models? | Deferred to [Milestone 08](../roadmap/deferred-work.md#d22-agentic-tool-execution) by Kenneth on 2026-12-30 |
 
 **A limit that stays:** `inference.system_prompt` replaces the whole text of the chat, and this sentence with it.
@@ -175,7 +177,7 @@ Built in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md
 | Comparing denial, silence and description | **Independent.** The question came from our own prompt |
 | Counting call, arguments, use and success separately | **Decided by Kenneth** before the experiment |
 | Telling the moment instead of offering a clock | **Independent.** The idea came from the result of EXP-019. Chapter 4 of the book lists "environment info" in the dynamic part, which fits it |
-| Deriving the statement from the abilities of the run | **Not decided.** Chapter 8 of the book would support it |
+| Deriving the statement from the abilities of the run | **Built in Milestone 08.** Chapter 8 of the book supports it. The rules when to search, and when not, follow the `system.txt` of the course |
 
 ## 11. Knowledge check
 

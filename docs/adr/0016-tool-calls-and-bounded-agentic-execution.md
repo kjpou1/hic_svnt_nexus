@@ -1,6 +1,6 @@
 # ADR 0016: tool calls between harness and model, and bounded agentic execution
 
-Status: accepted. Decisions 1 to 4 were approved by Kenneth Pouncey on 2026-12-31, as B1, B3 and B4 of [Milestone 08](../specifications/milestone-08-agentic-execution.md#can-wait-until-the-agentic-phase), with conditions for the contract. **Checkpoint 08.8 (a) implements decision 4 and was accepted on the same day. Decisions 1 to 3 are not implemented. No run of Nexus offers a tool to a model.**
+Status: accepted. Decisions 1 to 4 were approved by Kenneth Pouncey on 2026-12-31, as B1, B3 and B4 of [Milestone 08](../specifications/milestone-08-agentic-execution.md#can-wait-until-the-agentic-phase), with conditions for the contract. **Checkpoint 08.8 (a) implements decision 4 and was accepted on the same day. Decisions 1 to 3 followed on the same day, in a first version for the browser chat: [`harness/loop.py`](../../src/hic_svnt_nexus/harness/loop.py).** Its limits are in `LoopLimits`. There are no native tools yet, so [`McpAdministration.offer`](../../src/hic_svnt_nexus/core/mcp_administration.py) takes the place of the registry: it gives each run the tools that a person has permitted.
 
 ## Context
 

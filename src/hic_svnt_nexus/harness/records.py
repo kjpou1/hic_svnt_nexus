@@ -22,12 +22,27 @@ from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinish
 from hic_svnt_nexus.harness.policies import LanguageMode
 from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.router import RouteAttempt, RouteOutcome
+from hic_svnt_nexus.harness.tools.contract import ToolErrorCode
 
 RunOutcome = Literal["completed", "failed", "cancelled"]
 ModelOutcome = (
     InferenceErrorCode | Literal["completed", "cancelled", "internal_cancellation", "defect"]
 )
 CallPurpose = Literal["routing", "conversation", "skill"]
+ToolOutcome = Literal[
+    "completed",
+    # The tool answered with an error.
+    "reported_error",
+    # It has not run, and ``reason`` says why.
+    "not_executed",
+    # It was contacted, and gave no usable answer.
+    "failed",
+    # It may have run, such as after a cancellation.
+    "unknown",
+]
+ToolReason = (
+    ToolErrorCode | Literal["unknown_tool", "limit_reached", "repeated", "cancelled", "defect"]
+)
 RefusalReason = Literal["invalid_request", "conversation_not_found", "conversation_busy"]
 
 
@@ -102,6 +117,26 @@ class ModelCallRecord:
         return self.reported.usage
 
 
+@dataclass(frozen=True, slots=True)
+class ToolCallRecord:
+    """A model asked for a tool. Neither arguments nor results are here."""
+
+    # Made by Nexus. The one of the service could be any text.
+    call_id: str
+    # The model calls that asked for it, and that were first given its result, if any.
+    requested_by: str
+    # None if the model invented it.
+    name: str | None
+    outcome: ToolOutcome
+    reason: ToolReason | None = None
+    # None if it did not begin.
+    offset_seconds: float | None = None
+    seconds: float | None = None
+    # Whether the model got only the beginning of the result.
+    truncated: bool = False
+    result_sent_to: str | None = None
+
+
 PolicySource = Literal["settings", "default"]
 ResponseLanguageSource = Literal["policy", "router", "request", "skill"]
 """What decided: the policy of the skill, the language of the message according to the router
@@ -127,7 +162,8 @@ class RunRecord:
     terminal_event_consumed: bool
     route: StepRecord | None
     skill: StepRecord | None
-    # Of the answer, or of the skill if there is one. It then lies within ``skill``.
+    # Of the answer, or of the skill if there is one. It then lies within ``skill``. The last
+    # one if the model used tools.
     model_call: ModelCallRecord | None
     # Of the message, if the client knows it.
     request_language: str | None = None
@@ -150,6 +186,9 @@ class RunRecord:
     # What routers asked models if routing never returned, such as after a cancellation.
     # Otherwise empty, because the attempts have their calls.
     interrupted_route_calls: tuple[ModelCallRecord, ...] = ()
+    # Those before ``model_call``, and what they asked for. Both in their order.
+    earlier_model_calls: tuple[ModelCallRecord, ...] = ()
+    tool_calls: tuple[ToolCallRecord, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
