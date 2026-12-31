@@ -300,6 +300,28 @@ def test_outcome_narrows_the_list_but_not_the_summary(path: Path) -> None:
     assert refused.record.reason == "conversation_busy"
 
 
+def test_client_applies_to_everything(path: Path) -> None:
+    records = [run(1, -60), replace(run(2, -30), client_id=ClientId("donkey"))]
+    refused = replace(refusal(-10), client_id=ClientId("donkey"))
+    result = evaluate(path, *records, refused, client="donkey")
+    assert result.summary is not None
+    assert (result.summary.total, result.matching) == (2, 2)
+    assert {item.record.client_id for item in result.requests} == {"donkey"}
+    # Whatever the filters, all are offered.
+    assert result.clients == sorted({"donkey", records[0].client_id})
+    assert evaluate(path, *records, client="unknown").matching == 0
+
+
+def test_client_run_and_range_are_not_confused(path: Path) -> None:
+    records = [replace(run(n, -60 * n), client_id=ClientId("donkey")) for n in (1, 2, 3)]
+    since = NOW - timedelta(seconds=150)
+    result = evaluate(path, *records, run(4, -30), client="donkey", since=since)
+    assert result.matching == 2
+    wanted = records[0].run_id
+    assert evaluate(path, *records, client="donkey", run=wanted).matching == 1
+    assert evaluate(path, *records, client="http", run=wanted).matching == 0
+
+
 def test_model_and_period_apply_to_everything(path: Path) -> None:
     other = replace(CALL, model="other")
     records = [run(1, -7200), run(2, -60, model_call=other), run(3, -30, model_call=None)]
@@ -326,6 +348,70 @@ def test_conversation_is_not_passed_on(path: Path) -> None:
 
 
 # Routing
+
+
+@pytest.mark.parametrize(
+    ("outcome", "response"),
+    [
+        ("completed", "answered"),
+        ("completed", "unsupported"),
+        ("failed", None),
+        ("cancelled", None),
+    ],
+)
+def test_response_tells_an_answer_from_the_sentence_that_there_is_none(
+    path: Path, outcome: Any, response: Any
+) -> None:
+    failure = "timeout" if outcome == "failed" else None
+    result = evaluate(path, run(1, outcome=outcome, response=response, failure=failure))
+    [found] = result.model_dump(mode="json")["requests"]
+    assert (found["record"]["outcome"], found["record"]["response"]) == (outcome, response)
+    # The totals count as before.
+    assert result.summary is not None
+    assert result.summary.completed == (outcome == "completed")
+
+
+def measured(result: Activity) -> tuple[object, object, object]:
+    [found] = result.model_dump(mode="json")["requests"]
+    call = found["record"]["model_call"]["measured_by_nexus"]
+    held = found["record"]["measured_by_nexus"]["conversation_held_seconds"]
+    return held, call["delivery_seconds"], call["delivery_before_first_text_seconds"]
+
+
+def test_times_of_delivery_are_passed_on_and_zero_is_a_measurement(path: Path) -> None:
+    assert measured(evaluate(path, run(1))) == (2.4, 0.25, 0.0)
+    # Cancelled before any text arrived, and nobody was slow.
+    call = replace(
+        CALL,
+        outcome="cancelled",
+        first_text_seconds=None,
+        delivery_seconds=0.0,
+        delivery_before_first_text_seconds=None,
+        reported=None,
+    )
+    stopped = run(1, outcome="cancelled", response=None, model_call=call)
+    assert measured(evaluate(path, replace(stopped, conversation_held_seconds=0.0))) == (
+        0.0,
+        0.0,
+        None,
+    )
+
+
+def test_records_without_these_fields_are_read_and_say_unknown(path: Path) -> None:
+    stored = json.loads(line(run(1)))
+    del stored["response"]
+    del stored["measured_by_nexus"]["conversation_held_seconds"]
+    for name in ("delivery_seconds", "delivery_before_first_text_seconds"):
+        del stored["model_call"]["measured_by_nexus"][name]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    result = summarize(reading, period="all", model=None, outcome=None, now=NOW)
+    assert measured(result) == (None, None, None)
+    [found] = result.model_dump(mode="json")["requests"]
+    # Present and null, so that a client can say that it is not recorded.
+    assert found["record"]["response"] is None
+    assert "response" in found["record"]
 
 
 def route_of(result: Activity) -> dict[str, Any]:
@@ -546,6 +632,32 @@ def test_refused_requests_after_inactivity_are_a_group_of_their_own(path: Path) 
     result = evaluate(path, run(1, 0, 1), refusal(31), refusal(50), run(2, 55, 1), refusal(56))
     assert groups(result) == [0, 31, 31, 55, 55]
     assert groups(evaluate(path, refusal(0), refusal(29), refusal(59))) == [0, 0, 59]
+
+
+def test_a_range_of_time_narrows_the_period(path: Path) -> None:
+    records = [run(n, n * 60) for n in range(5)]
+    since, until = records[1].started_at, records[3].started_at
+    result = evaluate(path, *records, since=since, until=until)
+    assert result.matching == 3  # With both ends.
+    assert result.summary is not None
+    assert result.summary.total == 3
+    assert result.coverage is not None
+    assert result.coverage.period_start == since
+    now = records[4].started_at + timedelta(minutes=58)
+    # The later beginning counts.
+    assert evaluate(path, *records, period="1h", since=since, now=now).matching == 3
+    assert evaluate(path, *records, until=since).matching == 2
+
+
+def test_a_run_is_found_by_how_it_begins(path: Path) -> None:
+    requests = [replace(run(n, n), run_id=RunId(name * 16)) for n, name in ((1, "ab"), (2, "cd"))]
+    for wanted in ("ab" * 16, "aba"):
+        result = evaluate(path, *requests, refusal(3), run=wanted)
+        assert [item.record.started_at for item in result.requests] == [requests[0].started_at]
+        # As with an outcome, the summary stays.
+        assert result.summary is not None
+        assert (result.matching, result.summary.total) == (1, 3)
+    assert evaluate(path, *requests, run="ba").matching == 0
 
 
 def test_filters_do_not_divide_groups(path: Path) -> None:

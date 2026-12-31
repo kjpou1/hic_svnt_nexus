@@ -40,6 +40,7 @@ Async generators were already proposed in `AGENTS.md`; the book supported that c
 - **Checked on 2026-12-28:** the README and the names of the files, for the [study progress](learning/agent-harness-engineering.md). The repository has no list of lessons. Its README speaks of nine chapters, while the notes name a section 10, so its numbers may not be those of the curriculum.
 - **Read on 2026-12-29,** at `0a71804`, in parts: the loop, configuration, tools, compaction, memory, subagents and sandbox in `harness/`, and the notes of lessons 2.4 and 9.4. The lectures were not seen. Its numbers of lessons seem to be one lower than the sections of the curriculum [assumption]. See the [study record](learning/agent-harness-engineering.md).
 - **Read on 2026-12-30,** at the same commit, for Milestone 06: the note of lesson 2.4 again, the prompts `system.txt`, `subagent.txt` and `compaction.txt`, and how `agent.py`, `subagents.py` and `compactor.py` load them.
+- **Read on 2026-12-31,** at the same commit, for [workspaces and isolation](learning/agent-harness-engineering.md#14-workspaces-and-isolation): `tools/filesystem.py`, `tools/bash.py`, `sandbox/` and `config.py` in `harness/`, and the notes of lessons 2.4, 3.3, 3.5 and 4.3. Other files were only searched for the words. The lectures were not seen, and nothing was executed.
 - **License:** GitHub detects none. Do not copy its code.
 
 ## Model inference

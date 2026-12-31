@@ -153,7 +153,7 @@ A chain with one element is not needed for its decision. It gives the step its n
 - **No text, no arguments, no choice of skill in an attempt.** The skill is recorded already.
 - **No confidence.** Numbers of different models do not mean the same, and the first lesson of the lab is that confidence is not the ability to refuse. Each router turns its own number into a result.
 - The fields are additional. Old records stay readable, and `schema_version` stays 1. They also reach the optional export to LangSmith.
-- **The details of a request on the Activity page** have a section *Routing*: the outcome, the skill if one was selected, and each router in order with its outcome, its duration and why the chain went on or stopped. Added by Kenneth at the review. The API first dropped the new fields, because it passes on only what it names.
+- **The details of a request on the Activity page** have a section *Routing*, in the view *Diagnostics*: the outcome, the skill if one was selected, and each router in order with its outcome, its duration and why the chain went on or stopped. Added by Kenneth at the review. The API first dropped the new fields, because it passes on only what it names.
 - **Three kinds of not knowing stay apart.** `attempts` is `null` in the API for a record from before this change, and the page says so. It is empty if no attempt was recorded. `outcome` is `null` if routing ended without a decision.
 - *Limitation:* if routing exceeds 30 s, is cancelled or has a defect, there is no decision and no attempts, only the time as today.
 

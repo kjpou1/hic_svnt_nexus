@@ -18,6 +18,7 @@ import {
 } from "./format.js";
 import { forgetInspections } from "./inspect.js";
 import { createRequestsExport } from "./requests-export.js";
+import { onRunChange, setRun, wantedRun } from "./run-search.js";
 import { createTimeline } from "./timeline.js";
 
 const POLL_INTERVAL_MS = 5000;
@@ -32,7 +33,11 @@ const state = element("activity-state");
 const problem = element("activity-problem");
 const updated = element("activity-updated");
 const period = element("activity-period");
+const custom = element("activity-custom");
+const from = element("activity-from");
+const to = element("activity-to");
 const model = element("activity-model");
+const client = element("activity-client");
 const outcome = element("activity-outcome");
 const rows = element("activity-rows");
 const detail = element("activity-detail");
@@ -122,6 +127,12 @@ function modelCell(cell, record) {
   if (secondary.textContent) cell.append(" ", secondary);
 }
 
+function createSmall(text) {
+  const small = document.createElement("small");
+  small.textContent = text;
+  return small;
+}
+
 function createRow(record) {
   const row = document.createElement("tr");
   row.dataset.key = keyOf(record);
@@ -141,6 +152,7 @@ function createRow(record) {
       label.dataset.outcome = outcomeOf(record);
       label.textContent = outcomeOf(record);
       cell.append(label);
+      if (record.response === "unsupported") cell.append(" ", createSmall("not answered"));
     } else if (column.id === "model") {
       modelCell(cell, record);
     } else {
@@ -202,12 +214,13 @@ const findRun = (id) => activity?.requests.map(({ record }) => record).find((r) 
 /** From a voice turn. A filter may hide the request, so without it, all are listed. */
 async function showRun({ id, onMissing }) {
   if (!findRun(id)) {
-    const before = [period.querySelector(":checked"), model.value, outcome.value];
+    const before = [period.querySelector(":checked"), model.value, client.value, outcome.value, wantedRun()];
     clearFilters();
     await refresh();
     if (!findRun(id)) {
       before[0].checked = true;
-      [, model.value, outcome.value] = before;
+      [, model.value, client.value, outcome.value] = before;
+      setRun(before[4]);
       onMissing();
       refresh();
       return;
@@ -325,9 +338,18 @@ function renderSummary({ summary }) {
   });
 }
 
+const chosenPeriod = () => period.querySelector(":checked").value;
+
+function describePeriod() {
+  if (wantedRun()) return PERIODS.all;
+  if (chosenPeriod() !== "custom") return PERIODS[chosenPeriod()];
+  const parts = [["from", from.value], ["to", to.value]];
+  return parts.map(([name, value]) => (value ? `${name} ${shortDateTime(value)}` : "")).filter(Boolean).join(" ") || PERIODS.all;
+}
+
 /** Keep what was asked for apart from what the numbers are based on. */
 function renderCoverage({ coverage }) {
-  const parts = [`Selected: ${PERIODS[period.querySelector(":checked").value]}.`];
+  const parts = [`Selected: ${describePeriod()}.`];
   if (coverage.oldest) {
     parts.push(
       `Read: ${plural(coverage.records_read, "record")}, ` +
@@ -368,6 +390,18 @@ function renderModels({ models }) {
   model.dataset.options = serialized;
   model.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
   model.value = chosen;
+}
+
+function renderClients({ clients = [] }) {
+  const chosen = client.value;
+  // A chosen client stays available, even if its records have been replaced.
+  const names = new Set(chosen ? [...clients, chosen] : clients);
+  const serialized = JSON.stringify([...names]);
+  if (client.dataset.options === serialized) return;
+  client.dataset.options = serialized;
+  const options = [...names].map((name) => new Option(name === "http" ? "Browser (http)" : name, name));
+  client.replaceChildren(new Option("All", ""), ...options);
+  client.value = chosen;
 }
 
 // States without data
@@ -443,12 +477,13 @@ function render(answer) {
   delete content.dataset.stale;
   renderCoverage(answer);
   // The start of the period moves with every answer.
-  const serialized = JSON.stringify([answer.summary, answer.models, answer.matching, answer.requests]);
+  const serialized = JSON.stringify([answer.summary, answer.models, answer.clients, answer.matching, answer.requests]);
   if (serialized === rendered) return;
   rendered = serialized;
 
   renderSummary(answer);
   renderModels(answer);
+  renderClients(answer);
   const none = answer.requests.length === 0;
   element("activity-none").hidden = !none;
   element("activity-timeline").hidden = none;
@@ -465,8 +500,15 @@ function render(answer) {
 }
 
 function filters() {
-  const parameters = { period: period.querySelector(":checked").value };
+  if (wantedRun()) return { period: "all", run: wantedRun() };
+  const parameters = { period: chosenPeriod() };
+  if (parameters.period === "custom") {
+    parameters.period = "all";
+    if (from.value) parameters.from = new Date(from.value).toISOString();
+    if (to.value) parameters.to = new Date(to.value).toISOString();
+  }
   if (outcome.value) parameters.outcome = outcome.value;
+  if (client.value) parameters.client = client.value;
   if (model.value === "none") parameters.model = "";
   else if (model.value.startsWith("=")) parameters.model = model.value.slice(1);
   return parameters;
@@ -477,6 +519,7 @@ let timer;
 let request = new AbortController();
 
 async function refresh() {
+  custom.hidden = chosenPeriod() !== "custom";
   clearTimeout(timer);
   request.abort();
   const { signal } = (request = new AbortController());
@@ -498,13 +541,21 @@ async function refresh() {
   timer = setTimeout(refresh, POLL_INTERVAL_MS);
 }
 
-for (const control of [period, model, outcome]) control.addEventListener("change", refresh);
+for (const control of [period, from, to, model, client, outcome]) control.addEventListener("change", refresh);
 element("activity-refresh").addEventListener("click", refresh);
 function clearFilters() {
   period.querySelector('[value="all"]').checked = true;
   model.value = ALL_MODELS;
+  client.value = "";
   outcome.value = "";
+  setRun("");
 }
+
+onRunChange(() => {
+  // They do not apply meanwhile, but are kept.
+  for (const control of [period, from, to, model, client, outcome]) control.disabled = Boolean(wantedRun());
+  refresh();
+});
 
 element("activity-reset").addEventListener("click", () => {
   clearFilters();

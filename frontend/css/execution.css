@@ -1,0 +1,255 @@
+/* The views of a request, and the flowchart of what happened. */
+
+.detail-tabs {
+  position: sticky;
+  /* Below the names of the copy buttons. */
+  z-index: 1;
+  /* The padding of the scrolling element around it. */
+  top: -0.875rem;
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.detail-tabs button {
+  margin-bottom: -1px;
+  padding: 0.5rem clamp(0.3rem, 2.4vw, 0.75rem);
+  border-bottom: 2px solid #0000;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.detail-tabs button:hover {
+  color: var(--text);
+}
+
+.detail-tabs [aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.detail-tabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+.detail-view {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* The tabs are in front of what is scrolled to. */
+.detail-view :is(section, .call-details) {
+  scroll-margin-top: 3.5rem;
+}
+
+.detail-view [data-found] {
+  outline: 2px solid var(--accent);
+  outline-offset: 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.execution {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.flow-status:empty {
+  display: none;
+}
+
+.flow-status {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+/* Boxes in one column, each with an arrow from the one above. */
+
+.flow {
+  --arrow: 1.375rem;
+  --line: light-dark(#8b99a3, #6b7a84);
+  width: 100%;
+  max-width: 26rem;
+  margin-inline: auto;
+}
+
+.flow > li {
+  position: relative;
+}
+
+.flow > li + li,
+.flow .flow > li:first-child {
+  padding-top: var(--arrow);
+}
+
+.flow > li + li::before,
+.flow .flow > li:first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: calc(var(--arrow) - 0.35rem);
+  background: var(--line);
+}
+
+.flow > li + li::after,
+.flow .flow > li:first-child::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--arrow) - 0.5rem);
+  left: calc(50% - 0.3rem);
+  border: 0.3rem solid #0000;
+  border-top: 0.45rem solid var(--line);
+  border-bottom: 0;
+}
+
+/* The state is also a word and an icon in each box. */
+
+.flow [data-state] {
+  --state: var(--muted);
+}
+
+.flow [data-state="done"] {
+  --state: var(--good);
+}
+
+.flow [data-state="decision"] {
+  --state: light-dark(#1f5fbf, #7fb2ff);
+}
+
+.flow :is([data-state="unsupported"], [data-state="rejected"], [data-state="cancelled"]) {
+  --state: var(--pending);
+}
+
+.flow [data-state="failed"] {
+  --state: var(--bad);
+}
+
+.flow-node {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid color-mix(in srgb, var(--state) 55%, var(--border));
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  background: color-mix(in srgb, var(--state) 7%, var(--surface));
+}
+
+.flow-node > svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  stroke-width: 2.25;
+  color: var(--state);
+}
+
+.flow-node strong {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.flow-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.flow-result {
+  grid-column: 2 / -1;
+  font-size: 0.8rem;
+  color: color-mix(in srgb, var(--state) 80%, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.flow [data-state="unmatched"] > .flow-node,
+.flow [data-state="unknown"] > .flow-node {
+  border-style: dashed;
+  background: var(--surface);
+}
+
+/* A decision is not a piece of work, and has no time of its own. */
+.flow :is([data-state="decision"], [data-state="unsupported"], [data-state="rejected"], [data-state="failed"]) > .flow-node {
+  background: color-mix(in srgb, var(--state) 14%, var(--surface));
+}
+
+.flow [data-state="decision"] > .flow-node {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.flow [data-terminal] > .flow-node {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding-inline: 1.1rem;
+  border-radius: 1.5rem;
+}
+
+.flow [data-terminal]:not([data-state="start"]) > .flow-node {
+  border-width: 2px;
+  background: color-mix(in srgb, var(--state) 16%, var(--surface));
+}
+
+/* What asked a model leads to its measurements. */
+.flow-call {
+  display: flex;
+  grid-column: 2 / -1;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--stage-model) 45%, var(--border));
+  border-radius: 0.45rem;
+  font-size: 0.8rem;
+  text-align: start;
+  background: color-mix(in srgb, var(--stage-model) 9%, var(--surface));
+}
+
+.flow-call:hover {
+  border-color: var(--stage-model);
+}
+
+.flow-call span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.flow-open {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--stage-model);
+}
+
+.flow-open::after {
+  content: " ›";
+}
+
+/* What happened within the harness, during a voice turn. */
+.flow-group > .flow-node {
+  border-bottom: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
+  background: color-mix(in srgb, var(--state) 7%, var(--surface));
+}
+
+.flow-group > .flow {
+  max-width: none;
+  padding: 0 0.625rem 0.75rem;
+  border: 1.5px solid color-mix(in srgb, var(--state) 55%, var(--border));
+  border-top: 0;
+  border-radius: 0 0 0.75rem 0.75rem;
+  background: color-mix(in srgb, var(--state) 3%, var(--surface));
+}
+
+.voice-turns .flow {
+  margin: 0.5rem 0 1rem;
+}
+
+.voice-turns .flow .flow {
+  margin: 0;
+}

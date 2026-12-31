@@ -70,6 +70,7 @@ async def test_only_this_computer_and_this_page() -> None:
             assert (await session.get(DIAGNOSTICS)).status_code == 403
             assert (await session.get(TURNS)).status_code == 403
             assert (await session.get(f"{TURNS}/{'a' * 32}")).status_code == 403
+            assert (await session.get(TURNS, params={"run": "a" * 32})).status_code == 403
             assert (await session.post(f"{DIAGNOSTICS}/clear")).status_code == 403
     session, _ = client(settings)
     async with session:
@@ -124,6 +125,7 @@ async def test_stored_turns_are_for_this_page_only_and_the_list_has_no_text() ->
     async with session:
         # Without a thread, nothing can be read, and an empty list would be wrong.
         assert (await session.get(TURNS)).status_code == 503
+        assert (await session.get(TURNS, params={"run": "a" * 32})).status_code == 503
         runtime.diagnostics.configure(DiagnosticsPolicy(enabled=True))
         runtime.diagnostics.start()
         stored = runtime.diagnostics.begin(unused)
@@ -142,9 +144,13 @@ async def test_stored_turns_are_for_this_page_only_and_the_list_has_no_text() ->
         later = {"from": (datetime.now(UTC) + timedelta(hours=1)).isoformat()}
         assert (await session.get(TURNS, params=later)).json()["matching"] == 0
         assert (await session.get(TURNS, params={"from": "yesterday"})).status_code == 422
+        for run in ("", "a" * 31, "A" * 32, f"{'a' * 32}\n", "../nexus"):
+            assert (await session.get(TURNS, params={"run": run})).status_code == 422
         assert (await session.get(f"{TURNS}/{'b' * 32}")).status_code == 404
         assert (await session.get(f"{TURNS}/..%2Fnexus")).status_code in (404, 422)
         foreign = {"Origin": "http://evil.example"}
         for url in (TURNS, f"{TURNS}/{turn_id}"):
             assert (await session.get(url, headers=foreign)).status_code == 403
+        linked = await session.get(TURNS, params={"run": "a" * 32}, headers=foreign)
+        assert linked.status_code == 403
         await runtime.diagnostics.stop()

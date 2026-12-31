@@ -1,6 +1,7 @@
 """Import rules that keep the harness reusable outside Nexus."""
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -180,6 +181,13 @@ def test_only_the_runtime_provides_engines() -> None:
     }
     # The pipeline is given its engine, and needs only the type.
     assert users == {"core/runtime.py", "voice/pipeline.py"}
+
+
+def test_the_lifecycle_of_the_runtime_is_written_once() -> None:
+    """Whoever creates a runtime uses ``async with``, which also handles a failed start."""
+    files = [*PACKAGE.rglob("*.py"), *(PACKAGE.parents[1] / "scripts").glob("*.py")]
+    calls = re.compile(r"\bruntime\.(start|stop)\(")
+    assert not [file.name for file in files if calls.search(file.read_text(encoding="utf-8"))]
 
 
 def test_engine_knows_no_kind_of_router() -> None:

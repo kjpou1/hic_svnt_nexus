@@ -4,7 +4,9 @@
 import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
 import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
+import { createTurnFlow } from "./execution.js";
 import { createListExport, createTurnExport, describeRemoved } from "./export.js";
+import { onRunChange, wantedRun } from "./run-search.js";
 import {
   OUTCOMES,
   createStages,
@@ -69,6 +71,7 @@ setChoices(choices.outcome, [
 ]);
 
 function filters() {
+  if (wantedRun()) return { run_prefix: wantedRun() };
   const wanted = {};
   for (const [name, select] of Object.entries(choices)) if (select.value) wanted[name] = select.value;
   if (period.value === "custom") {
@@ -80,7 +83,7 @@ function filters() {
   return wanted;
 }
 
-const isFiltered = () => Boolean(period.value || Object.values(choices).some(({ value }) => value));
+const isFiltered = () => Boolean(wantedRun() || period.value || Object.values(choices).some(({ value }) => value));
 
 // Configurations
 
@@ -142,7 +145,7 @@ function createDetail(detail) {
       return item;
     }),
   );
-  const parts = [createTurnExport(detail), stages, facts, values, moments];
+  const parts = [createTurnExport(detail), createTurnFlow(turn.record), stages, facts, values, moments];
   if (turn.shortened.length) {
     const cut = document.createElement("p");
     cut.textContent = `Cut because of its length: ${turn.shortened.join(", ")}`;
@@ -257,7 +260,9 @@ function render({ turns, matching, devices, reasons, configurations, skipped_lin
     matching
       ? ""
       : devices.length || isFiltered()
-        ? "No stored turn matches these filters."
+        ? wantedRun()
+          ? "No stored voice turn belongs to this run."
+          : "No stored turn matches these filters."
         : status.enabled
           ? "Nothing is stored yet. Each voice turn appears here when it has ended."
           : "Nothing is stored. To find out later why a request got no answer, turn on “Store voice turns” in Settings.",
@@ -359,6 +364,11 @@ for (const control of [period, from, to, order, ...Object.values(choices)]) {
     reload();
   });
 }
+onRunChange(() => {
+  // They do not apply meanwhile, but are kept.
+  for (const control of [period, from, to, ...Object.values(choices)]) control.disabled = Boolean(wantedRun());
+  reload();
+});
 element("activity-refresh").addEventListener("click", reload);
 addEventListener("hashchange", refresh);
 document.addEventListener("visibilitychange", refresh);

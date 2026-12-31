@@ -121,6 +121,20 @@ h3 + .setting {
   width: 7rem;
 }
 
+.setting-value > input[type="range"] {
+  flex: 1;
+  align-self: center;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+/* As wide as "100%", so that the slider keeps its length. */
+.setting-value > output {
+  min-width: 3.2rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .setting[data-draft] .setting-value > :is(input, select),
 .setting-value[data-draft] > :is(input, select) {
   border-color: var(--accent);

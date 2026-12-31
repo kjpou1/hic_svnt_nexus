@@ -1,7 +1,22 @@
-// Words for how a request was routed.
+// Words for how a request was routed, and why it failed.
 
 import { languageName } from "../shared/languages.js";
 import { UNKNOWN } from "./format.js";
+
+// Why a run failed, or why a request was refused.
+export const FAILURES = {
+  routing_failed: "Routing failed",
+  skill_failed: "The skill failed",
+  timeout: "A step took too long",
+  internal_error: "Internal error",
+  model_busy: "The model was busy",
+  model_unavailable: "The model was unavailable",
+  model_failed: "The model gave no usable answer",
+  answer_truncated: "The answer reached the token limit",
+  invalid_request: "The message was not acceptable",
+  conversation_not_found: "The conversation was unknown",
+  conversation_busy: "The conversation was busy",
+};
 
 // What a router, or all of them together, found.
 export const ROUTES = {

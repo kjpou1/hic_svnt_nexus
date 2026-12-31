@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="css/overview.css">
     <link rel="stylesheet" href="css/activity.css">
     <link rel="stylesheet" href="css/voice.css">
+    <link rel="stylesheet" href="css/execution.css">
+    <link rel="stylesheet" href="css/performance.css">
     <link rel="stylesheet" href="css/lab.css">
     <link rel="stylesheet" href="css/settings.css">
     <!-- Not a module, so that the chosen theme applies before the first paint. -->
@@ -37,6 +39,11 @@
       <symbol id="icon-json" viewBox="0 0 24 24"><path d="M9 4H8a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1"/></symbol>
       <symbol id="icon-csv" viewBox="0 0 24 24"><path d="M4 5h16v14H4ZM4 10h16M4 14.5h16M10 5v14"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+      <symbol id="icon-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/></symbol>
+      <symbol id="icon-unknown" viewBox="0 0 24 24"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18.5h.01"/></symbol>
+      <symbol id="icon-decision" viewBox="0 0 24 24"><path d="m12 4 8 8-8 8-8-8Z"/></symbol>
       <symbol id="icon-previous" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
       <symbol id="icon-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
       <symbol id="icon-device" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7h.01"/></symbol>
@@ -132,10 +139,15 @@
         <header class="console-header">
           <h1 id="activity-heading">Activity</h1>
           <p id="activity-updated" class="note"></p>
+          <div class="choice run-search">
+            <label for="activity-run">Find run</label>
+            <input id="activity-run" type="search" placeholder="Run ID" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="activity-run-hint">
+          </div>
           <button id="activity-refresh" class="quiet-button" type="button">
             <svg aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh
           </button>
         </header>
+        <p id="activity-run-hint" class="note run-hint" role="status"></p>
         <p id="activity-problem" class="notice" role="status" hidden></p>
 
         <section id="voice-trace" class="panel voice-trace" aria-labelledby="voice-heading">
@@ -231,10 +243,21 @@
               <label><input type="radio" name="period" value="24h" checked>24 hours</label>
               <label><input type="radio" name="period" value="7d">7 days</label>
               <label><input type="radio" name="period" value="all">All</label>
+              <label><input type="radio" name="period" value="custom">Custom</label>
             </fieldset>
+            <div id="activity-custom" class="choice" hidden>
+              <label for="activity-from">From</label>
+              <input id="activity-from" type="datetime-local" aria-label="From, for requests">
+              <label for="activity-to">To</label>
+              <input id="activity-to" type="datetime-local" aria-label="To, for requests">
+            </div>
             <div class="choice">
               <label for="activity-model">Model</label>
               <select id="activity-model"></select>
+            </div>
+            <div class="choice">
+              <label for="activity-client">Client</label>
+              <select id="activity-client"><option value="">All</option></select>
             </div>
             <div class="choice" title="Narrows the timeline and the table, but not the summary">
               <label for="activity-outcome">Outcome</label>

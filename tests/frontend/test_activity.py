@@ -252,6 +252,98 @@ async def test_filters(open_activity: Opener) -> None:
     await expect(activity.rows).to_have_count(7)
 
 
+async def test_client_filter(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    voice = {"client_id": ClientId("donkey")}
+    records = [run("aaaa0000", now, 1), run("bbbb0000", now, 1, **voice)]
+    activity = await open_activity([*records, run("cccc0000", now, 1, **voice)])
+    await expect(activity.rows).to_have_count(3)
+    client = activity.page.get_by_label("Client", exact=True)
+    await expect(client.locator("option")).to_have_text(["All", "donkey", "test"])
+    await client.select_option("donkey")
+    await expect(activity.rows).to_have_count(2)
+    await expect(activity.bars).to_have_count(2)
+    # As with the model, the summary describes the same requests.
+    await expect(activity.summary.nth(0)).to_contain_text("2 completed")
+    # The choice stays with every refresh, also for the copies, which take the listed ones.
+    await activity.refresh()
+    await expect(client).to_have_value("donkey")
+    await activity.page.get_by_label("Outcome", exact=True).select_option("Failed")
+    await activity.page.get_by_role("button", name="Show all requests").click()
+    await expect(activity.rows).to_have_count(3)
+    await expect(client).to_have_value("")
+
+
+async def test_custom_range_of_time(open_activity: Opener) -> None:
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    ages = (1, 48, 72)
+    activity = await open_activity(
+        [run(f"{age:02}", now - timedelta(hours=age), 1) for age in ages]
+    )
+    page = activity.page
+    await expect(activity.rows).to_have_count(1)
+    start, end = page.locator("#activity-from"), page.locator("#activity-to")
+    await expect(start).to_be_hidden()
+    await page.get_by_text("Custom", exact=True).click()
+    await expect(activity.rows).to_have_count(3)  # Without limits yet.
+
+    def local(hours: int) -> str:
+        return (now - timedelta(hours=hours)).astimezone().strftime("%Y-%m-%dT%H:%M")
+
+    await start.fill(local(50))
+    await expect(activity.rows).to_have_count(2)
+    await end.fill(local(47))
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.rows).to_contain_text("48000000")
+    await expect(activity.summary.first).to_contain_text("1")
+    await expect(page.locator("#activity-coverage")).to_contain_text("Selected: from ")
+    await page.get_by_text("7 days", exact=True).click()
+    await expect(start).to_be_hidden()
+    await expect(activity.rows).to_have_count(3)
+
+
+async def test_client_range_and_run_work_together(open_activity: Opener) -> None:
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    voice = {"client_id": ClientId("donkey")}
+    activity = await open_activity(
+        [
+            run("aaaa0000", now - timedelta(hours=1), 1),
+            run("bbbb0000", now - timedelta(hours=1), 1, **voice),
+            run("cccc0000", now - timedelta(hours=48), 1, **voice),
+        ]
+    )
+    page = activity.page
+    client = page.get_by_label("Client", exact=True)
+    await client.select_option("donkey")
+    await page.get_by_text("Custom", exact=True).click()
+    await expect(activity.rows).to_have_count(2)
+    start = (now - timedelta(hours=2)).astimezone().strftime("%Y-%m-%dT%H:%M")
+    await page.locator("#activity-from").fill(start)
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.rows).to_contain_text("bbbb0000")
+    # A run is found whatever the filters, which do not apply meanwhile and come back.
+    await page.locator("#activity-run").fill("aaaa")
+    await expect(activity.rows).to_contain_text("aaaa0000")
+    await expect(client).to_be_disabled()
+    await page.locator("#activity-run").fill("")
+    await expect(activity.rows).to_contain_text("bbbb0000")
+    await expect(client).to_be_enabled()
+    await expect(client).to_have_value("donkey")
+
+
+@pytest.mark.parametrize("width", [1600, 1100, 390, 320])
+async def test_all_filters_fit(open_activity: Opener, width: int) -> None:
+    activity = await open_activity(examples(), width=width)
+    await activity.page.get_by_text("Custom", exact=True).click()
+    await expect(activity.page.locator("#activity-to")).to_be_visible()
+    assert await activity.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    outside = await activity.page.locator(".toolbar").evaluate(
+        "e => [...e.querySelectorAll('input:not([type=radio]), select')].filter(x => "
+        "x.getBoundingClientRect().right > e.getBoundingClientRect().right + 1).map(x => x.id)"
+    )
+    assert outside == []
+
+
 async def test_sorting_keeps_unknown_values_last(open_activity: Opener) -> None:
     activity = await open_activity(examples())
     await expect(activity.rows).to_have_count(7)
@@ -772,6 +864,51 @@ async def test_routing_and_language_are_columns_of_the_table(open_activity: Open
     assert "[object" not in table
 
 
+async def test_copies_have_the_response_and_tell_zero_from_unknown(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    slow = replace(CALL, delivery_seconds=0.8, delivery_before_first_text_seconds=0.0)
+    unknown = replace(CALL, delivery_seconds=None, delivery_before_first_text_seconds=None)
+    activity = await open_activity(
+        [
+            run("aaaa0000", now, 2.5, model_call=slow, conversation_held_seconds=2.4),
+            run(
+                "bbbb0000",
+                now + timedelta(seconds=1),
+                0.0,
+                model_call=None,
+                conversation_held_seconds=0.0,
+                response="unsupported",
+            ),
+            # As in a record that does not have them.
+            run(
+                "cccc0000",
+                now + timedelta(seconds=2),
+                2.5,
+                model_call=unknown,
+                conversation_held_seconds=None,
+                response=None,
+            ),
+        ]
+    )
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 3 requests as CSV")
+    names = (
+        "response",
+        "conversation_held_seconds",
+        "model_call_delivery_seconds",
+        "model_call_delivery_before_first_text_seconds",
+    )
+    rows = {row["run_id"][0]: row for row in csv.DictReader(io.StringIO(table))}
+    assert [rows["a"][name] for name in names] == ["answered", "2.4", "0.8", "0"]
+    assert [rows["b"][name] for name in names] == ["unsupported", "0", "", ""]
+    assert [rows["c"][name] for name in names] == ["", "", "", ""]
+
+    lines = await copied(activity, JSONL_NAME, "Copied 3 requests as JSONL")
+    requests = [json.loads(line)["request"] for line in lines.splitlines()]
+    held = [each["measured_by_nexus"]["conversation_held_seconds"] for each in requests]
+    assert held == [None, 0, 2.4]
+
+
 async def test_copies_name_a_skill_that_chose_the_language_of_the_request(
     open_activity: Opener,
 ) -> None:
@@ -828,6 +965,88 @@ async def test_stored_calls_are_copied_only_when_asked_for(open_activity: Opener
         assert not any(
             json.loads(line)["contains_conversation_text"] for line in lines.splitlines()
         )
+
+
+async def test_one_request_is_copied_from_its_details(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        page = activity.page
+        await simulate_clipboard(page)
+        await ask(activity, QUESTION)
+        asked: list[str] = []
+        page.on("request", lambda request: asked.append(request.url))
+        await activity.rows.first.get_by_role("button").click()
+        group = activity.detail.get_by_role("group", name="Copy this request")
+        as_json = group.get_by_role("button", name="Copy as JSON")
+        status = group.get_by_role("status")
+
+        await group.get_by_role("button", name="as CSV").click()
+        await expect(status).to_have_text("Copied as CSV")
+        table = await page.evaluate("window.copy")
+        [row] = csv.DictReader(io.StringIO(table))
+        assert row["contains_conversation_text"] == "false"
+        assert "adesso" not in table
+        # Only a click on the other button asks for what was said.
+        assert not [url for url in asked if "/api/inference" in url]
+
+        await as_json.click()
+        await expect(status).to_have_text("Copied as JSON, with what was said")
+        found = json.loads(await page.evaluate("window.copy"))
+        assert found["contains_conversation_text"] is True
+        assert found["request"]["run_id"] == found["inspected"]["run_id"] == row["run_id"]
+        assert found["inspected"]["calls"][0]["answer"] == DECISION
+        assert "adesso" not in await activity.detail.inner_text()
+
+        await activity.runtime.diagnostics.clear()
+        await as_json.click()
+        await expect(status).to_have_text("Copied as JSON, but nothing that was said is stored")
+        found = json.loads(await page.evaluate("window.copy"))
+        assert (found["contains_conversation_text"], found["inspected"]) == (False, None)
+
+
+async def test_a_refused_request_is_copied_from_its_details(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await simulate_clipboard(activity.page)
+    await activity.page.locator("#activity-outcome").select_option("refused")
+    await expect(activity.rows).to_have_count(1)
+    await activity.rows.first.get_by_role("button").click()
+    group = activity.detail.get_by_role("group", name="Copy this request")
+    await group.get_by_role("button", name="Copy as JSON").click()
+    await expect(group.get_by_role("status")).to_contain_text("nothing that was said is stored")
+    found = json.loads(await activity.page.evaluate("window.copy"))
+    assert found["request"]["kind"] == "refused_request"
+
+
+@pytest.mark.parametrize("width", [1600, 390, 320])
+async def test_copies_of_one_request_are_there_in_every_view(
+    open_activity: Opener, width: int
+) -> None:
+    activity = await open_activity(examples(), width=width)
+    await simulate_clipboard(activity.page)
+    await activity.row("bbbb0001").click()
+    group = activity.detail.get_by_role("group", name="Copy this request")
+    as_json = group.get_by_role("button", name="Copy as JSON with stored model calls")
+    as_csv = group.get_by_role("button", name="Copy measurements as CSV")
+    for name in ("Diagnostics", "Execution", "Performance", "Diagnostics"):
+        await activity.detail.get_by_role("tab", name=name).click()
+        # One pair for all views, and not a copy in each.
+        await expect(group).to_have_count(1)
+        assert await group.evaluate("e => !e.closest('[role=tabpanel]')")
+        for button, form in ((as_json, "as JSON"), (as_csv, "as CSV")):
+            await expect(button).to_be_in_viewport(ratio=1)
+            await activity.page.evaluate("window.copy = ''")
+            await button.click()
+            await expect(group.get_by_role("status")).to_contain_text(f"Copied {form}")
+            assert "bbbb0001" in await activity.page.evaluate("window.copy")
+    # The names of the buttons are readable in front of the tabs.
+    await as_csv.hover()
+    tip = await as_csv.evaluate(
+        "e => { const s = getComputedStyle(e, '::after'); return [s.content, s.zIndex]; }"
+    )
+    tabs = await activity.detail.get_by_role("tablist").evaluate("e => getComputedStyle(e).zIndex")
+    assert tip[0] == '"Copy measurements as CSV, without what was said"'
+    assert int(tip[1]) > int(tabs)
+    assert await activity.detail.evaluate("e => e.scrollWidth <= e.clientWidth")
 
 
 async def test_requests_keep_their_room_below_many_voice_turns(open_activity: Opener) -> None:

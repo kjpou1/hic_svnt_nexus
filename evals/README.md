@@ -17,7 +17,7 @@ These judge **how the real model behaves**. Software tests in [`tests/`](../test
 - `uv sync`, and a `config/nexus.toml` with an active `ollama_native` profile.
 - Ollama runs on this computer, and has the model. **Hosted models are refused,** also those that a local Ollama passes on.
 - Nobody uses Nexus or Ollama meanwhile. Otherwise the times are wrong, and requests may fail. A running Nexus need not be stopped.
-- `LLMRouter` is turned on for the evaluation only. Devices, voice and LangSmith are off, and the private records in `data/` are not used.
+- `LLMRouter` is turned on for the evaluation only. Devices, voice and LangSmith are off, and the private records in `data/` are not used. **Each result lists these changes,** see [below](#the-configuration-in-a-result).
 
 ### Run it
 
@@ -73,10 +73,28 @@ The program judges only what it can know:
 
 Each run writes two files with the time and the commit in their name, and never replaces one:
 
-- **`.jsonl`, for programs.** The first line describes the configuration: model with digest, Ollama version, settings, commit, whether files had changed, and a hash of each dataset. Then one line for each request: `case`, `verdict`, `reason` and `found`, which has the decision of each router, the raw answer, checked arguments, translation, languages and their source, times, and for each model call its prompt fingerprint. The last line, `end`, has the totals and all fingerprints. **Without it, the evaluation did not finish,** and the file is refused as a baseline.
+- **`.jsonl`, for programs.** The first line describes the configuration: model with digest, Ollama version, settings, [what the evaluation has changed](#the-configuration-in-a-result), commit, whether files had changed, and a hash of each dataset. Then one line for each request: `case`, `verdict`, `reason` and `found`, which has the decision of each router, the raw answer, checked arguments, translation, languages and their source, times, and for each model call its prompt fingerprint. The last line, `end`, has the totals and all fingerprints. **Without it, the evaluation did not finish,** and the file is refused as a baseline.
 - **`.md`, for people.** The same as a summary, with failures, times, what a person has to judge, and the comparison.
 
 **The baseline** is a copy of an approved `.jsonl` as `benchmarks/translation/baseline.jsonl`. Only a person decides that; the script never writes it. **There is none yet,** by decision of Kenneth on 2026-12-31: the scoring of conversation answers comes first ([D27](../docs/roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation)). To compare with the [snapshot of that day](benchmarks/translation/README.md) all the same, name its file with `--baseline`, and say that it is no approved baseline.
+
+### The configuration in a result
+
+An evaluation does not run with the configuration of Nexus as it is. The first line of a result, and the report, say what differs:
+
+| Field | Content |
+|---|---|
+| `entry_point` | `text_engine`: the engine of the written chat, called from Python and without HTTP. So a result says nothing about HTTP, the page, speech or the voice engine |
+| `overrides` | Every setting that the evaluation sets, with `configured`, `used`, `reason`, and `changed`. **`changed: false` means that the configuration agreed already,** and that the evaluation would have insisted |
+| `effective` | The settings that were used and can influence an answer, such as limits of output and history, the languages, and the language policy of each skill |
+| `settings` | As before: the active profile without its address, and the time limits of routing and of a step |
+
+- **The list is calculated,** by comparing the settings before and after. If something was changed without a reason in `REASONS`, the evaluation ends with exit code 2 before it asks the model anything.
+- **Results are committed to Git, so private values are never written.** Only the settings in [`PERMITTED`](../scripts/evaluation_settings.py) have their value: numbers, switches and fixed words. For all others there is `withheld`, or `none` or `defaults` if that is all there is to know. This holds for addresses, devices, paths, voices, the time zone, and the names of profiles and keys.
+- **The system prompt is named by its fingerprint,** the same as in the records of model calls.
+- **Older results** have no such fields, and stay as they are. The format is still 1. A comparison says `not recorded -> recorded` once for each field, and does not guess.
+
+**With a new setting,** a test fails until somebody decides whether the results have to name it.
 
 ### Rules
 

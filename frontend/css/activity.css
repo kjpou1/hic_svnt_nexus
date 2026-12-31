@@ -26,6 +26,42 @@
   line-height: 1.2;
 }
 
+.run-search {
+  white-space: nowrap;
+}
+
+/* A line of its own below the heading. */
+@media (max-width: 48rem) {
+  .console-header:has(.run-search) {
+    flex-wrap: wrap;
+  }
+
+  #activity-custom:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    flex: 1 1 100%;
+  }
+
+  .run-search {
+    order: 1;
+    width: 100%;
+  }
+
+  .run-search > #activity-run {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+.run-hint {
+  text-align: right;
+}
+
+.run-hint:empty {
+  display: none;
+}
+
 .console .notice {
   margin: 0;
 }
@@ -227,7 +263,17 @@
   color: var(--muted);
 }
 
-.choice select {
+.choice[hidden] {
+  display: none;
+}
+
+#activity-custom {
+  flex-wrap: wrap;
+}
+
+.choice select,
+#activity-custom input,
+#activity-run {
   max-width: 14rem;
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--border);
@@ -823,6 +869,11 @@
   /* If there is less, because of many voice turns above, the page scrolls after all. */
   .workspace {
     min-height: 28rem;
+  }
+
+  /* A flowchart needs more height than the table does. */
+  .workspace:has(> .detail[open]:not(:modal)) {
+    min-height: min(56rem, 100dvh - 2.5rem);
   }
 
   .workspace-main {

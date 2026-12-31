@@ -1,5 +1,6 @@
 /** What the page calls the settings. Limits and defaults come from the backend. */
 
+import { percent } from "../activity/format.js";
 import { languageName } from "../shared/languages.js";
 
 export const GROUPS = [
@@ -25,6 +26,7 @@ const SETTINGS = {
   "voice.min_language_probability": [
     "Recognition confidence",
     "The Donkey stays quiet below this, because speech recognition invents words for sounds. Lower it if real requests are ignored.",
+    "%",
   ],
   "voice.listening.end_silence": [
     "End of a request",
@@ -33,12 +35,12 @@ const SETTINGS = {
   ],
   "voice.listening.lead_in": [
     "Lead-in",
-    "Speech that ends before this may be only the wake sound, so Nexus waits for more. The Donkey begins with 0.8 s of silence, so 0.8 or less turns this off, and a pause after the wake word may then cut you off.",
+    "Speech that ends before this, counted from the start of the recording, may be only the wake sound, so Nexus waits for more. Recordings of the Donkey start with 0.8 s of silence, which is unrelated to “End of a request”. So 0.8 or less turns this off, and a pause after the wake word may then cut you off.",
     "s",
   ],
   "voice.listening.lead_in_pause": [
     "Pause after the lead-in",
-    "How long your request may then take to follow. Together with the lead-in, at most 4.5 s.",
+    "How long your request may then take to follow. Together with the lead-in, at most 4.5 s, so raising one may lower the other. Works only if it is longer than “End of a request”.",
     "s",
   ],
   "voice.diagnostics.enabled": [
@@ -123,6 +125,8 @@ export const explanationOf = (path) => describe(path)?.[1] ?? "";
 // The configuration gives all durations in seconds.
 const DURATION = /(timeout|delay|interval|capture_limit)$/;
 export const unitOf = (path) => describe(path)?.[2] ?? (DURATION.test(path) ? "s" : "");
+/** From 0 to 1 in the configuration, and a percentage on the page. */
+export const isShare = (path) => unitOf(path) === "%";
 export const languageOf = languageName;
 
 /** The heading of a setting within its group; "" for those that need none. */
@@ -151,6 +155,7 @@ export function describeValue(path, value) {
   if (MODES[policy]) return MODES[policy][value] ?? value;
   if (path === "voice.languages" || policy === "languages") return value.map(languageOf).join(", ") || "None";
   if (Array.isArray(value)) return value.join(", ") || "None";
+  if (isShare(path)) return percent(value);
   return `${value} ${unitOf(path)}`.trim();
 }
 

@@ -1,6 +1,6 @@
 # Agent harness engineering: our study record
 
-**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`.
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`. **Added on 2026-12-31:** [workspaces and isolation](#14-workspaces-and-isolation), and what [Milestone 07](../handoffs/milestone07.md) taught about [observability](#10-observability) and [evaluation](#11-evaluation), at `fd6b0a6`.
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
@@ -50,6 +50,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | 11 | [Evaluation](#11-evaluation) | Prototype, for routing and translation only | Independent |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
 | 13 | [Prompt construction](#13-prompt-construction) | Validated for chat, voice, routing and one skill | Partly adapted, partly independent |
+| 14 | [Workspaces and isolation](#14-workspaces-and-isolation) | **Pending** | Not started |
 
 **Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
 
@@ -101,7 +102,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
 - **Since 06.4:** a skill can ask the model [once for each run](../adr/0011-prompts-and-model-access-for-skills.md), with a prompt of its own and without the history. **Adapted** from chapter 8, where agents with one task see only what it needs. [Teachable Moment 12](Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md) explains it.
 - **Limits:** two kinds of arguments, no skill with side effects, and one skill that asks the model.
-- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3.
+- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3. **Before an MCP client:** chapter 15, *MCP — The Universal Tool Protocol*, first *Tool Wrapping*, *Connection Management*, *Timeout Architecture* and *Apply This*. Planned by Kenneth on 2026-12-31, and **not read yet.**
 
 ## 5. Model inference
 
@@ -154,7 +155,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Relation:** not started.
 - **Learned:** "You have no tools" in our prompt is a soft limit. That the engine cannot call one is the hard limit.
 - **Limits:** this is required before the first skill with side effects.
-- **To study:** chapter 6, *The Permission System*; lesson 4.5 and course chapter 5. Open question: how does somebody confirm an action by *voice*, and who was it?
+- **To study:** chapter 6, *The Permission System*; lesson 4.5 and course chapter 5. Open question: how does somebody confirm an action by *voice*, and who was it? Where an action takes place is a question of its own: see [workspaces and isolation](#14-workspaces-and-isolation).
 
 ## 10. Observability
 
@@ -168,6 +169,11 @@ It connects what we study with what Nexus really does. Details stay where they a
   - The time of an event is not the time of its storage, and a retention is only as exact as the unit that is deleted.
   - A task in the background fails silently unless somebody asks it.
 - **Since 2026-12-31:** each model call has an identifier, a purpose and the fingerprints of its prompt and schema, and a router says why it refused an answer. A cancelled call of a router is not lost any more; see [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md).
+- **From Milestone 07,** when a request became a picture:
+  - **Nested times must not be added.** In a stored evaluation, that gave up to twice the real duration. A tree, in which each part shows only its own time, adds up to the whole.
+  - **A slow reader looks like a slow model,** unless the time that it held the answer is measured separately.
+  - **Completed is not answered, and the layers can disagree.** A request can be complete in the harness while the voice pipeline refuses its answer as too long. A view has to say who decided what. Ours mixed them up at first, and [our first correction](../specifications/milestone-07-code-review.md#3-the-voice-pipeline-is-blamed-for-the-harness) did so again.
+  - **"Not recorded" is a result.** Each guess in a trace would later be read as a fact.
 - **Limits:** [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs) and [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - **To study:** course chapter 9, about what a trace has to show once there is a loop.
 
@@ -181,7 +187,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** "played" is not "right", and good results with synthetic voices did not predict the household. From the first evaluation, in [Teachable Moment 16](Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md):
   - 126 of 126 checks were right, and 7 answers still had a language that the dataset forbids. The router had rightly chosen no skill, and the conversation translated by itself.
   - A baseline records what happened, with its failures. It certifies nothing.
-- **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. How callers enter the harness is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), after Milestone 06.
+- **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. Since Milestone 07, a result also says [what the runner has changed](../../evals/README.md#the-configuration-in-a-result), because a result without its configuration cannot be repeated.
 - **To study:** lesson 9.4 completely. The repeatable set that is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)) also needs conversations and context, and should exist before the loop, so that its effect can be seen.
 
 ## 12. Subagents and coordination
@@ -222,6 +228,33 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Teachable Moments:** [the list of the milestone](../specifications/milestone-06-prompt-architecture.md#12-learning-deliverables). Number 13 is deferred.
 - **To study:** how the statement about abilities follows from the tools of a run, with Milestone 08.
 
+## 14. Workspaces and isolation
+
+- **Principle:** every file has an owner. Only the owner decides how long it lives, and whoever cleans up has to know what is their own.
+- **Three things that sound alike:**
+
+| | It is | Kind of limit |
+|---|---|---|
+| **Workspace** | A place where the files of a task belong | A convention |
+| **Isolation of runtimes and data** | Each runtime has its own storage, or agreed rules for a shared one | A rule in our code. It prevents accidents |
+| **Sandbox** | Limits from outside that code cannot cross, even if it tries | A hard limit, as far as it is really enforced |
+
+- **Course:** it builds all three, one after the other.
+  - **Workspace:** one folder, `workspace/`, defined in one place ([config.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/config.py)). The knowledge base lies outside it on purpose, so that it survives when the workspace is emptied.
+  - **Filesystem abstraction:** the model gets `read`, `write`, `list`, `mkdir` and `delete`, and no real paths. Each path is resolved first, and refused if it leaves the workspace ([filesystem.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/tools/filesystem.py)). In the words of lesson 2.4, that is a hard limit, but **only for these tools.**
+  - **A shell goes around it.** Lesson 4.3 starts each command in the workspace, and its note says that all operations then stay there. **We read that differently:** the current folder is only where a command begins, and `cat /etc/passwd` works from everywhere. Lists of allowed commands help little if `python` is on them.
+  - **Sandbox:** chapter 5 moves the shell into a container, with only the workspace mounted ([docker_sandbox.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/sandbox/docker_sandbox.py)). The code sets no limit for network, memory or processes, and no other user. The workspace itself can still be changed or emptied.
+- **Book:** not searched for this yet.
+- **Nexus:** **no workspace and no sandbox.** Configuration, `.env` and `data/` are found relative to the folder in which it was started, so the folder decides about the data, and nobody checks who else uses it.
+- **Learned on 2026-12-31,** from [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14): an example for programs was meant to be harmless. In a test with invented files, it was started in a folder with older diagnostics and deleted them, although it stored nothing itself. No real data was lost.
+  - **Cleaning up is an action with side effects.** It needed no tool, no model and no attacker, only two runtimes with one folder.
+  - **"Old" is not "mine".** The store knew the age and the size of the files, and not whose they were.
+  - **The course has the same gap in another place.** At its start, the sandbox removes all containers whose name begins with `agent-harness-`, as leftovers. A second session would so remove the container of a first one that is still running. *Concluded from the code, and not tried.*
+  - **A sandbox would not have helped by itself.** With `data/` handed into it, the files would have been deleted just the same. First comes the question of ownership, and then the wall.
+  - The example and the evaluation now use a temporary folder. That is a workspace by convention, and enforces nothing.
+- **Relation:** not started. No solution is approved.
+- **To study before Milestone 08:** course chapters 3 and 5 as lectures; chapter 6 of the book, for permissions, and a search of the book for sandboxes; what macOS and a Raspberry Pi can enforce. The questions are in the [roadmap](../roadmap.md#workspace-isolation-and-sandboxing). **It comes before the first tool for files or commands.**
+
 ## Application infrastructure
 
 Good engineering, but not the engineering of an agent. **The test:** would it still be needed if the harness were replaced? The [architecture](../architecture.md#who-owns-what) shows who owns what.
@@ -249,8 +282,9 @@ In this order, as a proposal:
 1. ~~Prompt construction (13), with a small evaluation (11)~~: done with Milestone 06.
 2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 08.
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
-4. **Permissions (9):** before any action with side effects.
-5. **Memory (8):** after a decision about people and privacy.
+4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
+5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. After our own tool contract (4), and before the MCP client of [Milestone 08](../roadmap.md#proposed-scope).
+6. **Memory (8):** after a decision about people and privacy.
 
 ## Maintaining this document
 

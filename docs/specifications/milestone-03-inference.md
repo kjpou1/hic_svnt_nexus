@@ -1296,18 +1296,22 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 | Parameter | Values | Applies to |
 | --- | --- | --- |
 | `period` | `1h`, `24h` (default), `7d`, `all`; by the start of the request | Summary and list |
+| `from`, `to` | Times with a time zone; both narrow the period further, by the start of the request. The page sends them with `all` for *Custom* | Summary and list |
 | `model` | A name; empty for requests without a model | Summary and list |
+| `client` | `http` for a browser, or the name of a device. Since checkpoint 07.5 of Milestone 07 | Summary and list |
 | `outcome` | `completed`, `failed`, `cancelled`, `refused` | List only: a completion rate among failures would mean nothing |
+| `run` | The identifier of a run, or how it begins | List only |
 
 | Field | Content |
 | --- | --- |
 | `storage` | `ok`, `empty`, `damaged` (there are lines, but no readable record), `disabled` or `unavailable` |
 | `summary` | Counts, averages and token totals, each with the number of requests or calls behind it |
 | `coverage` | What was read, as opposed to what was asked for; see below |
-| `models` | All names in the records that were read |
+| `models`, `clients` | All names in the records that were read |
 | `matching`, `requests` | How many match, and the newest 200 of them, each with its `group` |
 
 - **Unknown is never zero.** A total or average without any known value is `null`.
+- **Since checkpoint 07.4 of Milestone 07,** a request also has `response`, `conversation_held_seconds`, `delivery_seconds` and `delivery_before_first_text_seconds`. They were stored before, and not passed on. See [what they mean](milestone-07-execution-architecture.md#c3-data-for-the-page-g6-g7-g8).
 - **Tokens** come only from verified usage. The page shows for each count how many calls it is based on, because these need not be the same calls. The cache hit rate uses only calls that reported both input and cached input.
 - **Completion rate:** completed requests among all, including cancelled and refused ones. Decided by Kenneth.
 - **First text** in the summary and the table counts from the start of the request, so it includes routing. The record counts from the start of the model call.
@@ -1329,7 +1333,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 
 Summary, filters, timeline, sortable table, and details beside them, or above them on small screens. It asks every 5 s while it is visible. The selection survives a refresh, even if the request leaves the list. If a refresh fails, the last data stays and is marked.
 
-The timeline shows one group at a time, because a request of 4 s would be invisible in 24 hours. The details keep what Nexus measured apart from what the provider reported. Since Milestone 06, they also show [how the request was routed](milestone-06-routing-design.md#6-composition-and-records). Reported durations have no position in time, because the provider does not say when each began. Another stage, such as speech recognition, would be an entry in `STAGES` in `js/activity/detail.js`, once records hold it.
+The timeline shows one group at a time, because a request of 4 s would be invisible in 24 hours. The details keep what Nexus measured apart from what the provider reported. Since Milestone 06, they also show [how the request was routed](milestone-06-routing-design.md#6-composition-and-records). Reported durations have no position in time, because the provider does not say when each began. Since checkpoint 07.5 of Milestone 07, all of this is in the view *Diagnostics*, and *Execution* has [a flowchart of what happened](milestone-07-execution-architecture.md#c4-three-views-of-a-request). Another stage, such as speech recognition, would be an entry in `STAGES` in `js/activity/detail.js`, once records hold it.
 
 The scripts of the frontend are now in one folder for each page, and `shared/`, as Kenneth asked during the implementation.
 

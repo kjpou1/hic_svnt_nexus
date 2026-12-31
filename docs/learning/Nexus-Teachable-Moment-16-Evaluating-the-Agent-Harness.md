@@ -248,9 +248,9 @@ No better prompt for the router and no better model for translation would have s
 
 Building it raised a question that we had not asked. The browser reaches the harness through HTTP, and the Donkey through the voice pipeline. **The runner constructs `NexusRuntime` itself,** uses its text engine, and skips HTTP. That is a legitimate way to evaluate. But it also **turns `LLMRouter` on,** which is off by default, and turns devices, voice and exports off.
 
-So "the real Nexus" needs a footnote: the real path, in a configuration that the runner has chosen. The guide says so. **The result files do not yet:** they record the limits of routing, but not that the runner had turned it on.
+So "the real Nexus" needs a footnote: the real path, in a configuration that the runner has chosen. The guide says so. **The result files do not yet:** they record the limits of routing, but not that the runner had turned it on. *Since checkpoint 07.3 of Milestone 07, a result lists [everything that the runner has set](../../evals/README.md#the-configuration-in-a-result), with a reason.*
 
-[Issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10) has the larger question: which execution paths does Nexus have, where does each caller enter, and which of its settings does an evaluation change? **This work is deferred until after Milestone 06.** It does not make this evaluation invalid.
+[Issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10) has the larger question: which execution paths does Nexus have, where does each caller enter, and which of its settings does an evaluation change? **This work was deferred until after Milestone 06,** and done in [Milestone 07](../specifications/milestone-07-execution-architecture.md). It does not make this evaluation invalid.
 
 ## 7. What our sources say
 

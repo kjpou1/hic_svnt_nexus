@@ -42,6 +42,11 @@ class TurnFilter:
     outcome: str | None = None
     reason: str | None = None
     configuration: str | None = None
+    # The turn that led to this run. All others are ignored, also in what does not depend on
+    # the filters, so that the answer is about this turn only.
+    run_id: str | None = None
+    # How the identifier of the run begins, or all of it. A filter like the others above.
+    run_prefix: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,8 +188,10 @@ def search(
         except (ValueError, TypeError, KeyError):
             skipped += 1
             continue
-        earliest = min(earliest or turn.recorded_at, turn.recorded_at)
         record = turn.record
+        if wanted.run_id not in (None, record.run_id):
+            continue
+        earliest = min(earliest or turn.recorded_at, turn.recorded_at)
         devices.add(record.device_id)
         if record.failure:
             reasons.add(record.failure)
@@ -200,6 +207,10 @@ def search(
             not _has_outcome(record, wanted.outcome)
             or wanted.reason not in (None, record.failure)
             or wanted.configuration not in (None, turn.configuration)
+            or (
+                wanted.run_prefix is not None
+                and not (record.run_id or "").startswith(wanted.run_prefix)
+            )
         ):
             continue
         matching += 1
