@@ -107,6 +107,21 @@ LLMRouter ── validated decision, with the call_id ────────�
 - **Forgotten** when it is hidden, when the details close or show another request, and when another page of Nexus is opened. Not when the browser shows another tab, so that somebody can compare.
 - **The export is a copy to the clipboard,** as JSON, of the request record with all its calls, decisions and the voice turn if it is stored. It begins with `contains_conversation_text: true`, and the button says so.
 
+## Copying the listed requests
+
+*Added on 2026-12-31, at Kenneth's request, like the copies of the listed voice turns.* Above the table of requests, for exactly those that the filters list:
+
+| Button | Has | What was said |
+|---|---|---|
+| **JSONL** | The record of each request, complete as the API gives it: routing attempts, offered skills, model calls, skill, times, language | Never |
+| **CSV** | The same as columns, one row for each request. Only verified token counts. Interrupted routing calls only by their `call_id` | Never |
+| **JSONL with stored model calls** | Also `inspected`, in the form of the copy in the details: submitted bodies, raw answers, validated decisions, and the voice turn if it is stored | If it is stored |
+
+- **Each line says `contains_conversation_text` for itself.** `inspected: null` means that nothing is stored about the content of that request, or not any more. Without the third button, there is no such field.
+- **Nothing new is stored, and there is no new way to read it.** The records are those on the page. The content comes from `GET /api/inference/runs/{run_id}`, with its rules: this computer, this page, the retention, and nothing after *Clear history*.
+- **If the history cannot be read, nothing is copied,** and the page says why. A copy with gaps would look like requests without content.
+- **Limits:** the page lists at most the newest 200 requests, and the button says *the newest 200 of …* if there are more. With content, the requests are read one after the other, which takes longer the more is stored. A copy does not expire, and Nexus cannot delete it.
+
 ## Alternatives
 
 - **Text in the request records,** removed again for LangSmith: rejected in ADR 0008 already. One forgotten filter would be enough.

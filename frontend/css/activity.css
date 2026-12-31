@@ -392,6 +392,10 @@
   container-type: inline-size;
 }
 
+.requests > .voice-export {
+  padding: 0 1rem;
+}
+
 .table-scroll {
   flex: 1;
   overflow: auto;

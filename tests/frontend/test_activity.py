@@ -1,5 +1,7 @@
 """The activity page, with records from a temporary file."""
 
+import csv
+import io
 import json
 import re
 from collections.abc import AsyncGenerator, Callable, Sequence
@@ -676,6 +678,118 @@ async def test_calls_of_one_request_are_inspected_apart(open_activity: Opener) -
         calls = copied["inspected"]["calls"]
         assert [call["submitted"].encode() for call in calls] == ollama.bodies
         assert copied["request"]["run_id"] == copied["inspected"]["run_id"]
+
+
+async def simulate_clipboard(page: Page) -> None:
+    """Replace the clipboard: each browser has other permissions, and it is shared."""
+    await page.evaluate(
+        """() => {
+          window.copy = "";
+          navigator.clipboard.writeText = async (text) => { window.copy = text; };
+          window.ClipboardItem = class { constructor(items) { this.items = items; } };
+          navigator.clipboard.write = async ([{ items }]) => {
+            window.copy = await (await items["text/plain"]).text();
+          };
+        }"""
+    )
+
+
+JSONL_NAME = "Copy the listed requests as JSONL, without what was said"
+CSV_NAME = "Copy the listed requests as CSV, without what was said"
+CONTENT_NAME = "Copy the listed requests as JSONL with stored model calls, with what was said"
+
+
+async def copied(activity: ActivityPage, name: str, feedback: str) -> str:
+    await activity.page.get_by_role("button", name=name, exact=True).click()
+    status = activity.page.locator("#activity-requests .voice-export [role=status]")
+    await expect(status).to_have_text(feedback)
+    return await activity.page.evaluate("window.copy")
+
+
+async def test_listed_requests_are_copied_without_what_was_said(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await simulate_clipboard(activity.page)
+    asked: list[str] = []
+    activity.page.on("request", lambda request: asked.append(request.url))
+    shown = await activity.rows.count()
+    lines = await copied(activity, JSONL_NAME, f"Copied {shown} requests as JSONL")
+    found = [json.loads(line) for line in lines.splitlines()]
+    assert len(found) == shown
+    assert not any(line["contains_conversation_text"] for line in found)
+    answer = await activity.page.evaluate("async () => (await fetch('/api/activity')).json()")
+    assert [line["request"] for line in found] == [each["record"] for each in answer["requests"]]
+
+    # As filtered, and also the ones that never ran.
+    await activity.page.locator("#activity-outcome").select_option("refused")
+    await expect(activity.rows).to_have_count(1)
+    [line] = (await copied(activity, JSONL_NAME, "Copied 1 request as JSONL")).splitlines()
+    assert json.loads(line)["request"]["kind"] == "refused_request"
+    table = await copied(activity, CSV_NAME, "Copied 1 request as CSV")
+    [row] = csv.DictReader(io.StringIO(table))
+    assert (row["kind"], row["contains_conversation_text"]) == ("refused_request", "false")
+    assert not [url for url in asked if "/api/inference" in url]
+
+
+async def test_routing_and_language_are_columns_of_the_table(open_activity: Opener) -> None:
+    offered = (OfferedSkill("datetime", ("query",)),)
+    call = replace(CALL, reported=REPORT)
+    attempts = (
+        RouteAttempt("phrases", "no_match", 0.01, "continued_no_match"),
+        RouteAttempt("local", "selected", 0.4, "stopped_selected", call, offered),
+    )
+    record = routed("selected", *attempts, **SPOKEN)
+    activity = await open_activity([record])
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 1 request as CSV")
+    [row] = csv.DictReader(io.StringIO(table))
+    assert row["router_phrases_outcome"] == "no_match"
+    assert (row["router_local_outcome"], row["router_local_offered"]) == ("selected", "datetime")
+    assert row["router_local_call_input_tokens"] == "1200"
+    assert (row["language_request"], row["language_response"]) == ("en", "it")
+    assert row["language_response_source"] == "policy"
+    assert "[object" not in table
+
+
+async def test_stored_calls_are_copied_only_when_asked_for(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await simulate_clipboard(activity.page)
+        await ask(activity, QUESTION)
+        # Without a model, so there is nothing to ask for.
+        await ask(activity, "What time is it?")
+        for name, form in ((JSONL_NAME, "JSONL"), (CSV_NAME, "CSV")):
+            text = await copied(activity, name, f"Copied 2 requests as {form}")
+            assert "adesso" not in text
+
+        feedback = "Copied 2 requests as JSONL, 1 of them with what was said"
+        lines = await copied(activity, CONTENT_NAME, feedback)
+        phrase, asked = [json.loads(line) for line in lines.splitlines()]
+        assert (phrase["contains_conversation_text"], phrase["inspected"]) == (False, None)
+        assert asked["contains_conversation_text"] is True
+        # Request, call and decision are joined by their identifiers.
+        [call], [decision] = asked["inspected"]["calls"], asked["inspected"]["decisions"]
+        attempt = asked["request"]["measured_by_nexus"]["route"]["attempts"][-1]
+        assert asked["request"]["run_id"] == asked["inspected"]["run_id"]
+        assert attempt["model_call"]["call_id"] == call["call_id"] == decision["call_id"]
+        assert (call["submitted"].encode(), call["answer"]) == (ollama.bodies[0], DECISION)
+        assert (decision["skill"], decision["arguments"]) == ("datetime", {"query": "time"})
+
+        # A history that cannot be read is no request without content.
+        await activity.page.route(
+            "**/api/inference/runs/*",
+            lambda route: route.fulfill(status=503, json={"detail": "The history cannot be read"}),
+        )
+        await copied(activity, CONTENT_NAME, "Not copied: The history cannot be read")
+        await activity.page.unroute("**/api/inference/runs/*")
+
+        # After it was deleted, the records are still copied.
+        await activity.runtime.diagnostics.clear()
+        feedback = "Copied 2 requests as JSONL, 0 of them with what was said"
+        lines = await copied(activity, CONTENT_NAME, feedback)
+        assert "adesso" not in lines
+        assert not any(
+            json.loads(line)["contains_conversation_text"] for line in lines.splitlines()
+        )
 
 
 async def test_requests_keep_their_room_below_many_voice_turns(open_activity: Opener) -> None:

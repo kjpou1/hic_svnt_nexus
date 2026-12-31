@@ -17,6 +17,7 @@ import {
   verifiedUsage,
 } from "./format.js";
 import { forgetInspections } from "./inspect.js";
+import { createRequestsExport } from "./requests-export.js";
 import { createTimeline } from "./timeline.js";
 
 const POLL_INTERVAL_MS = 5000;
@@ -517,4 +518,7 @@ addEventListener("hashchange", () => {
 });
 document.addEventListener("visibilitychange", refresh);
 createHeaders();
+element("activity-requests")
+  .querySelector(".table-scroll")
+  .before(createRequestsExport(() => ({ records: activity.requests.map(({ record }) => record), matching: activity.matching })));
 refresh();

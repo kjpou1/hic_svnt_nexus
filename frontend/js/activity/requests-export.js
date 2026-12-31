@@ -1,0 +1,109 @@
+// Copies of the listed requests. The records are on the page already and hold nothing that was
+// said. What models were sent and answered is asked for only by the button that says so, from
+// the same place as in the details, and is not kept here.
+
+import { ApiError, getInspectedRun } from "../shared/api.js";
+import { createCopyButtons, rowsAsCsv } from "./export.js";
+import { plural } from "./format.js";
+
+const asLines = (values) => values.map((value) => `${JSON.stringify(value)}\n`).join("");
+
+/** All model calls of a request that its record names, in any part of it. */
+function callsOf({ measured_by_nexus: measured, model_call: answer }) {
+  const route = measured?.route;
+  const routing = (route?.attempts ?? []).map(({ model_call: call }) => call);
+  return [...routing, ...(route?.interrupted_model_calls ?? []), answer].filter(Boolean);
+}
+
+/** What is stored about the content of a request, or `null` if there is nothing (any more). */
+async function inspect(record) {
+  // Without a call, there is nothing to ask for. Earlier records do not name theirs.
+  if (!callsOf(record).some(({ call_id: id }) => id)) return null;
+  try {
+    return await getInspectedRun(record.run_id);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** One request in each line, in the form of the copy in its details. */
+async function withContent(records) {
+  const lines = [];
+  // One after the other: Nexus reads its files anew for each, beside its other work.
+  for (const record of records) {
+    const inspected = await inspect(record);
+    lines.push({ contains_conversation_text: inspected !== null, request: record, inspected });
+  }
+  return lines;
+}
+
+const withoutContent = (records) =>
+  records.map((record) => ({ contains_conversation_text: false, request: record }));
+
+// CSV
+
+const prefixed = (prefix, values) =>
+  Object.entries(values).map(([name, value]) => [`${prefix}_${name}`, value]);
+
+function flattenCall(prefix, call) {
+  if (!call) return [];
+  const { prompt, measured_by_nexus: measured, reported_by_service: report, ...rest } = call;
+  return prefixed(prefix, {
+    ...rest,
+    prompt: prompt?.name,
+    prompt_fingerprint: prompt?.fingerprint,
+    ...measured,
+    usage_verified: report?.verified,
+    // Unverified numbers would look like all others in a table.
+    ...report?.verified_usage,
+    ...Object.fromEntries(prefixed("service", report?.timings ?? {})),
+  });
+}
+
+function flattenAttempt({ router, model_call: call, offered, ...rest }) {
+  const prefix = `router_${router ?? "unnamed"}`;
+  return [
+    ...prefixed(prefix, { ...rest, offered: offered.map(({ name }) => name).join(" ") }),
+    ...flattenCall(`${prefix}_call`, call),
+  ];
+}
+
+function flatten({ measured_by_nexus: measured, language, model_call: call, ...rest }) {
+  const { route, skill } = measured ?? {};
+  return Object.fromEntries([
+    ["contains_conversation_text", false],
+    ...Object.entries(rest),
+    ["seconds", measured?.seconds],
+    ["route_outcome", route?.outcome],
+    ["route_seconds", route?.seconds],
+    ["skill", skill?.name],
+    ["skill_offset_seconds", skill?.offset_seconds],
+    ["skill_seconds", skill?.seconds],
+    ...prefixed("language", language ?? {}),
+    ...(route?.attempts ?? []).flatMap(flattenAttempt),
+    ["interrupted_call_ids", (route?.interrupted_model_calls ?? []).map(({ call_id: id }) => id).join(" ")],
+    ...flattenCall("model_call", call),
+  ]);
+}
+
+/** `getList` returns the records on the page, and how many match the filters. */
+export function createRequestsExport(getList) {
+  const count = ({ records, matching }) =>
+    matching > records.length ? `the newest ${records.length} of ${matching} requests` : plural(records.length, "request");
+  const create = (name, format) => () => {
+    const list = getList();
+    return [format(list.records), `${count(list)} as ${name}`];
+  };
+  const createWithContent = async () => {
+    const list = getList();
+    const lines = await withContent(list.records);
+    const found = lines.filter(({ inspected }) => inspected).length;
+    return [asLines(lines), `${count(list)} as JSONL, ${found} of them with what was said`];
+  };
+  return createCopyButtons("Copy the listed requests", "Copies the listed requests. Only the last button includes what was said, if it is stored.", [
+    { icon: "json", name: "Copy the listed requests as JSONL, without what was said", create: create("JSONL", (records) => asLines(withoutContent(records))) },
+    { icon: "csv", name: "Copy the listed requests as CSV, without what was said", create: create("CSV", (records) => rowsAsCsv(records.map(flatten))) },
+    { icon: "text", name: "Copy the listed requests as JSONL with stored model calls, with what was said", create: createWithContent },
+  ]);
+}
