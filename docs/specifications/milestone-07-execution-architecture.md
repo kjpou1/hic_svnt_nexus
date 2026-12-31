@@ -1,8 +1,8 @@
 # Milestone 07 — Execution Architecture and Reusable Entry Points
 
 **Date:** 2026-12-31  
-**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow, 07.6 performance  
-**Status:** **07.1a and 07.2 to 07.5 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **07.6 is implemented and waits for the review by Kenneth.** 07.7 has not begun.  
+**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow, 07.6 performance, 07.7 validation and closure  
+**Status:** **07.1a and 07.2 to 07.6 are accepted, with the [merge of the other branch](#integration-with-featuresettings-and-activity-controls), and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **07.7 waits for the code review, a live check and the final approval, all by Kenneth.** Not merged into `main`; issue #10 is open. [Handoff](../handoffs/milestone07.md), [code review](milestone-07-code-review.md)  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -254,6 +254,7 @@ flowchart TD
 
 - **Copies of one request** as JSON and as CSV are above the views, so that all of them have it. The code is from `6f816b0` on the branch `feature/settings-and-activity-controls`, unchanged, because this branch began before it. Since the [merge](#integration-with-featuresettings-and-activity-controls), it is the same code on both.
 - **The routing decision has a box of its own,** as in the design that Kenneth supplied for 07.5. It has no duration, because it is not a piece of work.
+- **The box *Harness* of a voice request separates two things** (corrected in 07.7): what became of the request, by its own record, and what the voice pipeline made of it, with its reason. An answer can be complete in the harness and still be too long to be spoken. A reason that is not recorded is called that.
 - **The end is always one box:** *Answered*, *Not answered*, *Failed*, *Cancelled* or *Refused*. A request that completed without an answer says *Not answered* here, and *not answered* in the table.
 - **A voice request has its harness steps within the box *Harness*.** A model call is within its step, and says that its time is a part of it. So nothing invites to add them up.
 - **The order is *Diagnostics*, *Execution*, *Performance*, and each request begins with *Diagnostics*,** whatever view was open for the last one. Kenneth decided this on 2026-12-31 during the review of 07.5, instead of *Execution* first ([D6](#d-decisions)). It keeps the way of working that exists, and the new views are one click away.
@@ -376,8 +377,8 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.3** | Recorded overrides in the evaluation | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.5** | *Execution*, the division into views, and the filter by client | **Implemented, and accepted by Kenneth on 2026-12-31 after a visual review** |
-| **07.6** | *Performance* | **Implemented, waits for the review by Kenneth** |
-| **07.7** | Regression, live check by Kenneth, documentation, handoff | All |
+| **07.6** | *Performance* | **Implemented and accepted by Kenneth on 2026-12-31** |
+| **07.7** | Regression, [code review](milestone-07-code-review.md) by Kenneth, documentation, [handoff](../handoffs/milestone07.md), live check by Kenneth | **Open:** the code review, the live check and the final approval, all by Kenneth |
 
 07.2 and 07.3 do not depend on 07.4 to 07.6.
 
@@ -444,16 +445,31 @@ Nine files had conflicts. What was decided:
 
 ## The milestone is accepted when
 
-- [ ] The [architecture documentation](#navigable-architecture-documentation-071a) is accepted, and still matches the code at the end of the milestone.
-- [ ] A new reader finds each entry point, and which one to use.
-- [ ] A program can ask Nexus without HTTP and hardware, as documented, and a test does exactly that.
-- [ ] A result file names every setting that the runner has changed, and holds nothing private.
-- [ ] *Execution* is a flowchart, shows only what was recorded, for all cases above, and never presents an unanswered request as answered.
-- [ ] *Performance* has summary, duration bars, distribution and waterfall. It counts no time twice, keeps measured and reported times apart, and marks each start that was not measured.
-- [ ] From a request of the Donkey, its voice turn can be reached, if it is stored.
-- [ ] Request records, exports, access rules and the switches for content are unchanged.
-- [x] The [integration of the other branch](#integration-with-featuresettings-and-activity-controls) is decided by Kenneth and done, or postponed explicitly.
-- [ ] Kenneth has checked one request each from the browser and the Donkey.
+Checked in 07.7. **The last three are for Kenneth.**
+
+| | Criterion | Evidence |
+|---|---|---|
+| [x] | The [architecture documentation](#navigable-architecture-documentation-071a) is accepted, and still matches the code at the end of the milestone | Accepted with 07.1a. All links to lines, excerpts, identifiers and diagrams were checked again on the integrated code: none is wrong |
+| [x] | A new reader finds each entry point, and which one to use | [Execution entry points](../architecture.md#2-execution-entry-points) |
+| [x] | A program can ask Nexus without HTTP and hardware, as documented, and a test does exactly that | `tests/integration/test_runtime_lifecycle.py` runs the published example |
+| [x] | A result file names every setting that the runner has changed, and holds nothing private | `tests/unit/test_evaluation_settings.py`, and the [evaluation of `157be9d`](../../evals/benchmarks/translation/20261231T115423Z-157be9d.md) with the real model |
+| [x] | *Execution* is a flowchart, shows only what was recorded, for all cases above, and never presents an unanswered request as answered | `tests/frontend/test_execution.py`, with the corrections of the [review](milestone-07-code-review.md) |
+| [x] | *Performance* has summary, duration bars, distribution and waterfall. It counts no time twice, keeps measured and reported times apart, and marks each start that was not measured | The same file |
+| [x] | From a request of the Donkey, its voice turn can be reached, if it is stored | Tests with a simulated Donkey |
+| [x] | Request records, access rules and the switches for content are unchanged. **The copies have one more field,** `conversation_held_seconds`, and there are copies of a single request | The existing tests, and the difference to `main` |
+| [x] | The [integration of the other branch](#integration-with-featuresettings-and-activity-controls) is decided by Kenneth and done, or postponed explicitly | Merged as `63c3f04`, accepted by Kenneth |
+| [ ] | **Kenneth has reviewed the code** | Open. [What was found before](milestone-07-code-review.md) |
+| [ ] | **Kenneth has checked one request each from the browser and the Donkey** | Open. All tests of the views use invented records |
+| [ ] | **Final approval by Kenneth,** then the merge into `main` and the end of issue #10 | Open |
+
+## Final regression
+
+| Revision | Python | Browser tests (Chromium, Firefox, WebKit) | Static checks |
+|---|---|---|---|
+| `63c3f04`, before the corrections of the review | 2598 passed | 804 passed | Clean, except for the known error T2 |
+| **`fd6b0a6`, final** | **2598 passed** | **Still running when this was written** | **Clean,** also for the browser tests: [T2](../roadmap/deferred-work.md#test-maintenance) is corrected |
+
+In the finished runs, none failed and none was skipped. After `fd6b0a6`, only documents were changed. **Not part of it:** a live evaluation, and the real Donkey.
 
 ## Risks
 
@@ -477,4 +493,5 @@ Nine files had conflicts. What was decided:
 - **Tested for 07.6:** that the parts of the distribution are together the whole, for eight kinds of request and a voice turn, with nested calls counted once. Also times that do not fit, small differences of the clocks, a slow client, missing times, interrupted calls, unverified reports and a missing turn, at 1600, 390 and 320 pixels. Seven defects were put into the calculation on purpose. The tests found six, and the seventh, a wrong start of a second router, after a test was added for it. **No request of a real Donkey was used.**
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
-- **Not done:** no test, no regression, no live inference and no evaluation was run. No diagram was checked by observing a running Nexus.
+- **Checked in 07.7:** the [full regression](#final-regression) and [reviews by Claude](milestone-07-code-review.md), which found a defect of *Execution* and three in its corrections. **The independent review by Kenneth is open.**
+- **Not done:** no diagram was checked by observing a running Nexus.

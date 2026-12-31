@@ -1,6 +1,6 @@
 # Agent harness engineering: our study record
 
-**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`. **Added on 2026-12-31:** [workspaces and isolation](#14-workspaces-and-isolation).
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`. **Added on 2026-12-31:** [workspaces and isolation](#14-workspaces-and-isolation), and what [Milestone 07](../handoffs/milestone07.md) taught about [observability](#10-observability) and [evaluation](#11-evaluation), at `fd6b0a6`.
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
@@ -102,7 +102,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
 - **Since 06.4:** a skill can ask the model [once for each run](../adr/0011-prompts-and-model-access-for-skills.md), with a prompt of its own and without the history. **Adapted** from chapter 8, where agents with one task see only what it needs. [Teachable Moment 12](Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md) explains it.
 - **Limits:** two kinds of arguments, no skill with side effects, and one skill that asks the model.
-- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3.
+- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3. **Before an MCP client:** chapter 15, *MCP — The Universal Tool Protocol*, first *Tool Wrapping*, *Connection Management*, *Timeout Architecture* and *Apply This*. Planned by Kenneth on 2026-12-31, and **not read yet.**
 
 ## 5. Model inference
 
@@ -169,6 +169,11 @@ It connects what we study with what Nexus really does. Details stay where they a
   - The time of an event is not the time of its storage, and a retention is only as exact as the unit that is deleted.
   - A task in the background fails silently unless somebody asks it.
 - **Since 2026-12-31:** each model call has an identifier, a purpose and the fingerprints of its prompt and schema, and a router says why it refused an answer. A cancelled call of a router is not lost any more; see [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md).
+- **From Milestone 07,** when a request became a picture:
+  - **Nested times must not be added.** In a stored evaluation, that gave up to twice the real duration. A tree, in which each part shows only its own time, adds up to the whole.
+  - **A slow reader looks like a slow model,** unless the time that it held the answer is measured separately.
+  - **Completed is not answered, and the layers can disagree.** A request can be complete in the harness while the voice pipeline refuses its answer as too long. A view has to say who decided what. Ours mixed them up at first, and [our first correction](../specifications/milestone-07-code-review.md#3-the-voice-pipeline-is-blamed-for-the-harness) did so again.
+  - **"Not recorded" is a result.** Each guess in a trace would later be read as a fact.
 - **Limits:** [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs) and [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - **To study:** course chapter 9, about what a trace has to show once there is a loop.
 
@@ -182,7 +187,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** "played" is not "right", and good results with synthetic voices did not predict the household. From the first evaluation, in [Teachable Moment 16](Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md):
   - 126 of 126 checks were right, and 7 answers still had a language that the dataset forbids. The router had rightly chosen no skill, and the conversation translated by itself.
   - A baseline records what happened, with its failures. It certifies nothing.
-- **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. How callers enter the harness is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), after Milestone 06.
+- **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. Since Milestone 07, a result also says [what the runner has changed](../../evals/README.md#the-configuration-in-a-result), because a result without its configuration cannot be repeated.
 - **To study:** lesson 9.4 completely. The repeatable set that is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)) also needs conversations and context, and should exist before the loop, so that its effect can be seen.
 
 ## 12. Subagents and coordination
@@ -278,7 +283,8 @@ In this order, as a proposal:
 2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 08.
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
 4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
-5. **Memory (8):** after a decision about people and privacy.
+5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. After our own tool contract (4), and before the MCP client of [Milestone 08](../roadmap.md#proposed-scope).
+6. **Memory (8):** after a decision about people and privacy.
 
 ## Maintaining this document
 

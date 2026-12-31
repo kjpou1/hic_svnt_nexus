@@ -2,7 +2,7 @@
 
 **A map of what is built.** Open a diagram, find a box, and follow its identifier in the table below it to the code. Proposals are marked as such.
 
-*Checked against the source on 2026-12-31, after checkpoint 07.6. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
+*Checked against the source on 2026-12-31, for the closure of Milestone 07, at `fd6b0a6`. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
 
 | Question | Go to |
 | --- | --- |
@@ -911,6 +911,19 @@ flowchart LR
 - **A voice turn has a record of its own,** [`VoiceTurnRecord`](../src/hic_svnt_nexus/voice/models.py#L57). It names its run with `run_id`. The record of the run does not name the turn. **From the request to its turn:** `GET /api/voice/turns?run=<run_id>` finds it, without what was said, if voice turns are stored.
 - **Where records go:** [`NexusRuntime._observe`](../src/hic_svnt_nexus/core/runtime.py#L288) gives them to the file ([`JsonlWriter`](../src/hic_svnt_nexus/observability/jsonl.py#L296)), to LangSmith ([`LangSmithExporter`](../src/hic_svnt_nexus/observability/langsmith.py#L25)) and to the log ([`log_record`](../src/hic_svnt_nexus/observability/log.py#L23)). The Activity page reads the file through [`ActivityLog`](../src/hic_svnt_nexus/observability/activity.py#L431). Inspected calls and decisions go to [`DiagnosticStore`](../src/hic_svnt_nexus/observability/diagnostics.py#L226) only.
 - **To read both together:** `GET /api/inference/runs/{run_id}` returns the stored calls and decisions of a run, and the Activity page finds the right ones by `call_id`. It can also [copy the listed requests](adr/0013-inference-observability-and-diagnostics.md#copying-the-listed-requests), with or without that content.
+
+### How a request is shown
+
+The page derives everything from these records. **It asks for nothing that was said,** unless somebody clicks *Inspect* or a copy that says so.
+
+| View | Derived by | Drawn by |
+|---|---|---|
+| *Diagnostics* | | [`renderDetail`](../frontend/js/activity/detail.js) |
+| *Execution*: what happened | [`traceRequest`, `traceTurn`](../frontend/js/activity/trace.js) | [execution.js](../frontend/js/activity/execution.js) |
+| *Performance*: where the time went | [`measure`](../frontend/js/activity/timing.js) | [performance.js](../frontend/js/activity/performance.js) |
+
+- **The voice turn of a request** is looked for by [`createTurnLookup`](../frontend/js/activity/turn-lookup.js) with `run`. *Find run* uses `run_prefix`, which is a filter and takes the beginning of an identifier ([run-search.js](../frontend/js/activity/run-search.js)).
+- **For a voice request, two parts can judge differently.** The harness may complete an answer that the voice pipeline then refuses as too long. The view shows both.
 
 ## How a prompt reaches a model
 

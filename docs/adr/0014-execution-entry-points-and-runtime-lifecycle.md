@@ -1,6 +1,6 @@
 # ADR 0014: execution entry points and the lifecycle of the runtime
 
-Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as D1 to D4 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#d-decisions). **All four are implemented.** This record was accepted with checkpoint 07.2 on the same day. Decision 4 followed with checkpoint 07.3, also accepted on that day.
+Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as D1 to D4 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#d-decisions). **All four are implemented.** This record was accepted with checkpoint 07.2 on the same day. Decision 4 followed with checkpoint 07.3, also accepted on that day. **Confirmed at the closure of the milestone:** nothing that was built later needed another entry point, a pipeline or a result object.
 
 ## Context
 
@@ -64,6 +64,8 @@ The head of a result has three more fields: the entry point, every setting that 
 - A program needs no knowledge of the lifecycle, and cannot forget the cleanup.
 - **If `start()` gets a new component, `stop()` must cope with it being absent or half started.** That was true for the server before, and now matters for every caller.
 - **A runtime still uses files relative to the current folder,** and deletes old diagnostics there, also if it stores none: [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). So a program needs a [folder of its own](../components/execution.md#using-it-from-a-program). The context manager does not change that.
+
+- **The views *Execution* and *Performance* confirm decision 3.** They are drawn from the records that exist, without a new measurement. Only fields that were stored already are passed on.
 
 ## Reconsider when
 

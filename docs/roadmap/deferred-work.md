@@ -43,9 +43,9 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D26. Copying many requests at once](#d26-copying-many-requests-at-once) | Known limitation; measured, deferred by Kenneth |
 | [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
 | [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
-| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | Planned as Milestone 07; issue #10 |
+| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | **Delivered** with Milestone 07; issue #10 waits for the final approval |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
-| [T1 and T2. Unsupervised tasks, and a type error in tests](#test-maintenance) | Test maintenance |
+| [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
 ## Blockers that are not deferred
 
@@ -367,6 +367,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. No specification, and nothing is authorized or built.
 - **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
 - **Added by Kenneth on 2026-12-31:** [workspace isolation and sandboxing](../roadmap.md#workspace-isolation-and-sandboxing), because of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is investigated before any tool for files or commands. No solution is approved.
+- **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is a candidate to be investigated, and not an approved provider.
 - **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and gaps G7 to G10 in the same document.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
 - **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
@@ -443,7 +444,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **State:** planned by Kenneth on 2026-12-31 as **Milestone 07, Execution Architecture and Reusable Entry Points,** and **resumed** on the same day: see the [specification](../specifications/milestone-07-execution-architecture.md). It is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
 - **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
 - **Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction.
-- **Reconsider:** no longer deferred.
+- **Delivered on 2026-12-31:** see the [handoff](../handoffs/milestone07.md). The issue is closed only after the final approval by Kenneth.
 
 ## Follow-up investigations
 
@@ -475,7 +476,14 @@ The live investigations of stage 03.2B.4 are concluded, but left three questions
 | **Source** | Checks of composable routing, 2026-12-30. Exists since `b8a352b` |
 | **Finding** | `uv run --group browser pyright -p tests/frontend` reports one error in `tests/frontend/test_settings.py`, line 396 on 2026-12-31: `post_data_json` may be `None`. The ordinary `uv run pyright` does not cover this folder. **The test itself passes** |
 | **To do** | Check for `None` before the value is kept |
-| **Reconsider** | With the next change to this file |
+| **State** | **Corrected on 2026-12-31** with `1e0f176`. Playwright returns `None` for a request without a body. The test now requires one, which it did silently before. Pyright has no finding in this folder any more |
+
+| Item | T3. Disabled filters in Firefox after a reload |
+| --- | --- |
+| **Source** | [Review by Claude for Milestone 07](../specifications/milestone-07-code-review.md#2-disabled-filters-in-firefox), 2026-12-31 |
+| **Finding** | *Find run* disables the other filters, and Firefox might restore that after a reload. **Not reproduced** in three browsers, with a control |
+| **Decision** | No change for something that nobody has seen |
+| **Reconsider** | If filters are ever disabled while the field *Find run* is empty |
 
 ## Maintaining this register
 

@@ -10,8 +10,8 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 04 — Voice | Closed on 2026-12-29. [Handoff](handoffs/milestone04.md) |
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
-| **07 — Execution Architecture and Reusable Entry Points** | **Begun on 2026-12-31.** The audit, the decisions and the architecture documentation are accepted. [Specification](specifications/milestone-07-execution-architecture.md) |
-| **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned, with [workspace isolation and sandboxing](#workspace-isolation-and-sandboxing). No specification yet |
+| **07 — Execution Architecture and Reusable Entry Points** | **Complete on 2026-12-31, and waits for the code review and the final approval by Kenneth,** and the merge into `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
+| **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned, with a [proposed scope](#proposed-scope). No specification yet, and not begun |
 
 ## Milestone 07
 
@@ -21,9 +21,28 @@ It addresses [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in
 
 **Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction, because a reusable execution architecture [exists already](architecture.md#2-execution-entry-points).
 
+**Delivered:** the navigable [architecture](architecture.md), one way to start and stop the runtime, evaluations that record their configuration, and the views *Execution* and *Performance* of a request. What stays open is in the [handoff](handoffs/milestone07.md#5-known-limitations).
+
 ## Milestone 08
 
 Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-work.md#d22-agentic-tool-execution).
+
+### Proposed scope
+
+**Proposed by Kenneth on 2026-12-31. There is no specification, no design is approved, and nothing is built.**
+
+| | Subject | State |
+|---|---|---|
+| 1 | [Workspace isolation and sandboxing](#workspace-isolation-and-sandboxing) | Investigated before any tool for files or commands |
+| 2 | **Native tool contract and registry:** how Nexus describes, finds and calls its own tools | Proposed |
+| 3 | **Bounded agentic loop:** the model may call tools repeatedly, up to a limit | Proposed. [EXP-019](learning/experiments/EXP-019-Tool-Calling.md) has to be considered: without thinking, the present model called a needed tool in only 33 of 60 runs |
+| 4 | **MCP client:** use tools of external servers, through the same contract | Proposed |
+| 5 | **Web search,** as the first external tool that is really useful | Proposed |
+| 6 | **Evaluation and observability of tool execution** | Proposed |
+
+**Tavily MCP is a candidate to be investigated for web search, and not an approved provider.** A search sends words of the user to a service outside, so it needs an explicit configuration and a decision about privacy first ([AGENTS.md](../AGENTS.md)).
+
+**To study:** chapter 15 of our book, *MCP — The Universal Tool Protocol*; see the [study record](learning/agent-harness-engineering.md#what-to-study-next).
 
 ### Workspace isolation and sandboxing
 
