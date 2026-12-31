@@ -50,6 +50,9 @@ class Skill(Protocol):
         ``context.response_language``, unless that is ``None``. Any exception
         fails the run, including a ``CancelledError`` from an operation that was
         cancelled inside the skill. Cancellation of the run must propagate.
+
+        A skill that needs a model asks ``context.model``. If that is ``None``, it raises
+        ``RunFailure("model_unavailable")``.
         """
         ...
 

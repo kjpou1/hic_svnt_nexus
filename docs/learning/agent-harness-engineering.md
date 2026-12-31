@@ -98,7 +98,8 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **A trap in the words:** a *skill* in chapter 12 is a text that teaches the model something. **A skill in Nexus is code, and closer to what both sources call a tool.**
 - **Learned:** the same skill serves text and voice without a change, because it knows neither.
 - **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
-- **Limits:** two kinds of arguments, no skill with side effects.
+- **Since 06.4:** a skill can ask the model [once for each run](../adr/0011-prompts-and-model-access-for-skills.md), with a prompt of its own and without the history. **Adapted** from chapter 8, where agents with one task see only what it needs. [Teachable Moment 12](Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md) explains it.
+- **Limits:** two kinds of arguments, no skill with side effects, and no real skill that asks the model yet.
 - **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3.
 
 ## 5. Model inference

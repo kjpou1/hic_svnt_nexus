@@ -21,6 +21,7 @@ from fixtures.satellite import eventually
 
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
     CompletionReason,
     InferenceEvent,
@@ -30,7 +31,8 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
-from hic_svnt_nexus.harness.records import PromptIdentity, RefusedRequest, StepRecord
+from hic_svnt_nexus.harness.prompts import PromptIdentity
+from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord
 from hic_svnt_nexus.harness.router import PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
@@ -228,6 +230,7 @@ async def test_values_of_a_defective_provider_are_not_stored(
             SkillRegistry(),
             store,
             provider=ScriptedProvider(*script),
+            generation=GenerationPolicy("Be brief."),
             observer=writer,
         )
         async with engine.open_run(RunRequest(store.create(), ClientId("http"), SECRET)) as events:

@@ -1,6 +1,6 @@
 # Milestone 06: Prompt Architecture and Model-Assisted Skills
 
-**Status:** scope and order **set by Kenneth on 2026-12-30.** [EXP-018](../learning/experiments/EXP-018-Translation.md) with its follow-up and [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md) have run; the judgments of Kenneth and Irene on EXP-018 are open. **The application code so far is [composable routing](milestone-06-routing-design.md) and [`LLMRouter`](milestone-06-llm-router-design.md), which is off by default.** The prompt architecture and the model access for skills need a design that Kenneth approves before anything is implemented.
+**Status:** scope and order **set by Kenneth on 2026-12-30.** [EXP-018](../learning/experiments/EXP-018-Translation.md) with its follow-up and [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md) have run; the judgments of Kenneth and Irene on EXP-018 are open. **The application code so far is [composable routing](milestone-06-routing-design.md) and [`LLMRouter`](milestone-06-llm-router-design.md), which is off by default.** **Since then also** the [prompts with an owner and an identity, and the model access for skills](../adr/0011-prompts-and-model-access-for-skills.md). Translation is not implemented.
 **Until 2026-12-30** this was *Tool Calling, Translation and Harness Evaluation*. Permanent tool execution moved to [Milestone 07](#11-moved-to-milestone-07).
 **Code baseline:** `3eb2c01` (`main`), branch `feature/prompt-architecture`.
 
@@ -53,7 +53,7 @@ A skill of Nexus is code, and has nothing to do with the instruction bundles of 
 | `LocalClock` | Reads the moment, and knows no words. A tool can use it without a second calculation |
 | `scripts/inference_probe.py`, `inference_capture.py` | Profile, client and capture of real responses for experiments |
 
-### Prompts today
+### Prompts before this milestone
 
 | | Chat | Voice |
 |---|---|---|
@@ -105,7 +105,7 @@ Everything that Milestone 05 [demands to keep](../handoffs/milestone05.md#2-how-
 
 ## 5. Prompt architecture
 
-**Not designed yet.** This section has the requirements, what is known, and the questions for checkpoint 06.3. The design becomes an ADR.
+**Designed in the [design for prompts](milestone-06-prompt-design.md) and decided in [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md).** This section has the requirements, and what was known and asked before.
 
 ### Requirements
 
@@ -333,10 +333,10 @@ By Kenneth, 2026-12-30:
 | **06.0** | This specification | Scope accepted |
 | **06.1** | Complete the evaluation of EXP-018 | Measured, with the follow-up. **Judgments open** |
 | **06.2** | Complete the investigation EXP-019 | **Done, and accepted by Kenneth as an experimental result on 2026-12-30.** The criterion for needed calls is missed. Followed by EXP-020, accepted on the same day |
-| **06.3** | Investigate and design the prompt architecture, with the model access for skills. ADR | **Proposed:** [design](milestone-06-prompt-design.md). Needs approval before 06.4 |
+| **06.3** | Investigate and design the prompt architecture, with the model access for skills. ADR | [Design](milestone-06-prompt-design.md), [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) |
 | **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **implemented and accepted on 2026-12-30.** The full regression suite is pending until the milestone is accepted. [ADR 0010](../adr/0010-composable-routing.md) |
 | **06.3c** | A router that asks the local model to choose from a closed list, off by default. Added by Kenneth | [Design](milestone-06-llm-router-design.md) revised by Kenneth and **implemented, tested live and accepted on 2026-12-30.** [ADR 0012](../adr/0012-model-assisted-routing.md) |
-| **06.4** | Integrate it into chat and voice | |
+| **06.4** | Integrate it into chat and voice, with the model access for skills | **Implemented on 2026-12-30.** Accepted on 2026-12-31. [Results](milestone-06-prompt-design.md#13-implementation) |
 | **06.5** | Translation as the first model-assisted skill | |
 | **06.6** | Evaluation, regression, test with the Donkey, review, closure | |
 
@@ -364,7 +364,7 @@ By Kenneth, 2026-12-30:
 | 14 | Routing | Composable infrastructure, without changing behaviour. No decision model, no live inference, no hosted dependency. The lab's results are not awaited. Accepted with the [decisions R-A to R-E](milestone-06-routing-design.md#12-decisions) |
 | 15 | Learning | Significant concepts and decisions become Teachable Moments, **while the work goes on** and not at the end. See [section 12](#12-learning-deliverables) |
 
-**Next:** the rest of the [design for prompts](milestone-06-prompt-design.md) and the model access for skills, as far as translation needs them.
+**Next:** inference observability, and then translation. It needs [two decisions](milestone-06-prompt-design.md#14-what-translation-still-needs).
 
 Decisions 2 and 3 go into the ADR of that design.
 
@@ -394,8 +394,8 @@ Prompt architecture is a core subject of agent harness engineering, so this mile
 |---|---|---|---|---|
 | **[09](../learning/Nexus-Teachable-Moment-09-Instructions-and-Data.md)** | **Instructions and data.** Why a model obeys a text, and what can hold a boundary | 06.1 | 06.5 | Begun, with the follow-up. The accepted design is open |
 | **[10](../learning/Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md)** | **What a prompt says about abilities.** Tools described to a model, and statements that must be true for the run | 06.2 | 06.4 | Begun. The accepted design is open |
-| **[11](../learning/Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md)** | **A prompt is built, not written.** Ownership, parts, static and dynamic, channels, caching, versions | 06.2 | 06.4 | Begun: order and caching |
-| **12** | **A skill that asks the model.** Narrow prompts and bounded access | 06.3 | 06.5 | |
+| **[11](../learning/Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md)** | **A prompt is built, not written.** Ownership, parts, static and dynamic, channels, caching, versions | 06.2 | 06.4 | Order and caching, ownership and identity |
+| **[12](../learning/Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md)** | **A skill that asks the model.** Narrow prompts and bounded access | 06.4 | 06.5 | Begun. The first real skill is open |
 | **13** | **Is the new prompt better?** Versions, test sets, programs and people as judges, and what a number does not show | 06.1, after the judgments | 06.6 | |
 | **[14](../learning/Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md)** | **From an utterance to a skill.** Intent, slots, rejection and layers of routing. Added by Kenneth | 06.2 | 06.5 | Begun, with the live test of `LLMRouter`. Refers to the separate `decision-routing-lab` |
 

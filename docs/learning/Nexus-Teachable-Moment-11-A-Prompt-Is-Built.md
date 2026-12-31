@@ -3,7 +3,7 @@
 **Date:** 2026-12-30  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
 **Checkpoint:** begun before 06.3, with the evidence of 06.2 and EXP-020  
-**Status:** Living learning document. **Begun: order and caching.** Ownership, parts, channels and versions follow with the design. **[Section 8](#8-the-accepted-design) is open.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
+**Status:** Living learning document. **Order and caching, and since 06.4 ownership and identity.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
 
 **Kind of evidence:** cache and time measurements in [EXP-019](experiments/EXP-019-Tool-Calling.md#6-what-the-definitions-add) and [EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md#4-what-a-changing-minute-costs), the source code of Ollama 0.40.21, and our own code. Hypotheses are marked.
 
@@ -119,12 +119,18 @@ Eleven requests in a row, each a minute later, with a history of about 1000 toke
 
 ## 8. The accepted design
 
-**Open,** for checkpoint 06.3:
+Implemented in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md). The questions that this section asked before, and their answers:
 
-- Which parts exist, who owns them, and in which order do they stand?
-- Is there one place for all that depends on the run, and is it before or behind the history?
-- How does the code make a costly change visible to its author?
-- How is a version recorded, if a prompt is put together from parts?
+| Question | Answer |
+|---|---|
+| Which parts exist, and who owns them? | **Fewer than we thought.** Identity and style are one sentence for voice, so only the sentence about abilities is shared. Texts belong to [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py), or to a skill. The harness orders them and knows no text |
+| Where does stand what depends on the run? | The sentence for the language stays before the history. A place behind it is agreed for facts that change often, and **empty** |
+| How does a costly change become visible? | By the tokens from the cache in each record. *The live test of `LLMRouter` showed one: [the conversation reused nothing](../specifications/milestone-06-llm-router-design.md#13-live-verification) after a call of the router* |
+| How is a version recorded? | As a name and a **fingerprint:** 12 characters computed from the fixed texts |
+
+**Why a fingerprint and no number?** A number is a promise: whoever changes the text will raise it. A fingerprint needs no promise. The price is that it does not say which of two is newer. Git knows that.
+
+**And only of the fixed texts.** A checksum of what a user wrote would look harmless. But whoever has a guess can compute it too, and compare. So the words of a user never go into it.
 
 ## 9. Rules that follow
 

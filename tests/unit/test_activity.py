@@ -15,7 +15,7 @@ from fixtures.records import CALL, NOW, RUN
 from hic_svnt_nexus.core.config import JsonlConfig
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
-from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord
+from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord, StepRecord
 from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability import activity
 from hic_svnt_nexus.observability.activity import (
@@ -391,6 +391,13 @@ def test_model_call_of_a_router_is_shown_and_in_no_total(path: Path) -> None:
     assert report["verified_usage"]["input_tokens"] == 600
     assert result.summary is not None
     assert result.summary.input.tokens == 30
+
+
+def test_text_of_a_skill_is_not_visible_before_its_end(path: Path) -> None:
+    result = evaluate(path, run(1, skill=StepRecord("datetime", 0.1, 2.1)))
+    assert result.summary is not None
+    assert (result.summary.model_calls, result.summary.input.tokens) == (1, 30)
+    assert result.summary.first_text.requests == 0
 
 
 def test_attempts_from_before_routers_asked_models_are_read(path: Path) -> None:

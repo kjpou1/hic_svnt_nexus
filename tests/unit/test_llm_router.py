@@ -23,7 +23,9 @@ from hic_svnt_nexus.harness.context import (
 )
 from hic_svnt_nexus.harness.engine import UNSUPPORTED_TEXT, AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed, SkillStarted
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
+    GenerationOptions,
     InferenceError,
     InferenceErrorCode,
     InferenceEvent,
@@ -34,6 +36,7 @@ from hic_svnt_nexus.harness.inference import (
     TokenUsage,
 )
 from hic_svnt_nexus.harness.llm_router import LLMRouter, RoutingPolicy
+from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
 from hic_svnt_nexus.harness.skill import Argument, DescribedSkill, SkillCall, SkillResult
@@ -65,6 +68,18 @@ class Translation:
     async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:
         self.calls.append((arguments, context))
         return SkillResult("Buongiorno", context.response_language)
+
+
+class AssistedTranslation(Translation):
+    """The same with a prompt of its own, as ``TranslationSkill`` will ask the model."""
+
+    async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:
+        assert context.model is not None
+        system = f"Translate into {LANGUAGES[str(arguments['target_language'])]}."
+        identity = PromptIdentity.of("translation", "Translate into {language}.")
+        prompt = SkillPrompt(identity, system, str(arguments["text"]), GenerationOptions(50))
+        text = await context.model.generate(prompt)
+        return SkillResult(text, str(arguments["target_language"]))
 
 
 class Plain:
@@ -350,6 +365,7 @@ class Nexus:
             SkillRegistry(skills),
             store,
             provider=self.conversation_model,
+            generation=GenerationPolicy("Be brief."),
             observer=self.records.append,
         )
 
@@ -380,6 +396,25 @@ async def test_new_skill_needs_no_change_of_engine_or_router() -> None:
     assert nexus.conversation_model.requests == []
 
 
+async def test_model_assisted_skill_needs_no_change_of_engine_or_router() -> None:
+    reply = answer("translation", "en", text="Good morning", target_language="it", tone=None)
+    nexus = Nexus(model(reply), DATETIME, AssistedTranslation())
+    completed = (await nexus.ask("Translate Good morning into Italian"))[-1]
+    assert isinstance(completed, RunCompleted)
+    # In the language of the translation, so that the right voice speaks it.
+    assert completed.response.language == nexus.record.response_language == "it"
+    [request] = nexus.conversation_model.requests
+    assert [message.content for message in request.messages] == [
+        "Translate into Italian.",
+        "Good morning",
+    ]
+    routed, assisted = nexus.record.route_attempts[-1].model_call, nexus.record.model_call
+    assert routed is not None
+    assert assisted is not None
+    prompts = [call.prompt.name for call in (routed, assisted) if call.prompt]
+    assert prompts == ["routing", "translation"]
+
+
 async def test_phrases_still_need_no_model() -> None:
     routing = model(answer("general_question"))
     skill = Translation()
@@ -401,7 +436,8 @@ async def test_both_model_calls_are_recorded_apart() -> None:
     assert asked.model_call.prompt.name == "routing"
     assert nexus.record.model_call is not None
     assert nexus.record.model_call is not asked.model_call
-    assert nexus.record.model_call.prompt is None
+    assert nexus.record.model_call.prompt is not None
+    assert nexus.record.model_call.prompt.name == "conversation"
 
 
 @pytest.mark.parametrize("label", ["ambiguous", "uncertain"])

@@ -21,7 +21,8 @@ from hic_svnt_nexus.harness.inference import (
     InferenceRequest,
     Message,
 )
-from hic_svnt_nexus.harness.records import PromptIdentity, RunClock
+from hic_svnt_nexus.harness.prompts import PromptIdentity
+from hic_svnt_nexus.harness.records import RunClock
 from hic_svnt_nexus.harness.router import RouteDecision, Unrouted
 from hic_svnt_nexus.harness.skill import Argument, DescribedSkill, SkillCall
 

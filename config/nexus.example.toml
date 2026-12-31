@@ -113,7 +113,8 @@ active_profile = "ollama"
 # The values shown are the defaults.
 # max_output_tokens = 1024      # counted by the service, not pieces of text
 # max_history_characters = 4000 # earlier turns sent along; 0 sends none
-# system_prompt = "..."         # replaces the built-in instructions
+# system_prompt = "..."         # replaces the built-in instructions of the chat, also the
+#                               # sentence that keeps the model from inventing the time
 
 [inference.profiles.ollama]     # lowercase letters, digits and single "_"
 provider = "ollama"

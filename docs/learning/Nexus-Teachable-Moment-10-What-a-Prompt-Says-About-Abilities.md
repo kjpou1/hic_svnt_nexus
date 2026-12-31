@@ -58,7 +58,7 @@ Neither source, as far as we read it, measures how often a model really uses a t
 
 ## 5. How Nexus handles it today
 
-The sentence stands twice, in `DEFAULT_SYSTEM_PROMPT` ([generation.py](../../src/hic_svnt_nexus/harness/generation.py)) and in `_VOICE_GENERATION` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py)). It is true, because three other places make it so: the request type has no tools, the adapter refuses tool calls, and the engine makes one model call. **Nothing connects the sentence with these facts.** Whoever changes one of them has to remember it.
+The sentence stands once, as `ABILITIES` in [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py), and chat and voice both end with it. *Until 06.4 it stood twice, and nothing would have noticed if one had been lost. Now a test does.* It is true, because three other places make it so: the request type has no tools, the adapter refuses tool calls, and the engine makes one model call. **Nothing connects the sentence with these facts.** Whoever changes one of them has to remember it.
 
 Date and time still work, in another way: the router recognizes the phrase, and a skill answers without a model. A question it does not recognize, such as *Is it past noon yet?*, goes to the model, which says that it cannot know.
 

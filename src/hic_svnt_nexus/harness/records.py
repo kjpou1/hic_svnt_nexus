@@ -4,7 +4,6 @@ No record holds text of the conversation. Durations are in seconds and measured 
 Nexus, except for what is under ``ModelCallRecord.reported``.
 """
 
-import hashlib
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from hic_svnt_nexus.harness.context import ClientId, ConversationId, Outcome, Ru
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.policies import LanguageMode
+from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.router import RouteAttempt, RouteOutcome
 
 RunOutcome = Literal["completed", "failed", "cancelled"]
@@ -54,20 +54,6 @@ class RunClock:
 
 
 @dataclass(frozen=True, slots=True)
-class PromptIdentity:
-    """Which prompt it was, without its text."""
-
-    name: str
-    # Of its fixed texts only, never of anything that a user said.
-    fingerprint: str
-
-    @classmethod
-    def of(cls, name: str, *texts: str) -> Self:
-        content = "\0".join(texts).encode()
-        return cls(name, hashlib.sha256(content).hexdigest()[:12])
-
-
-@dataclass(frozen=True, slots=True)
 class ModelCallRecord:
     """One invocation of a provider, however it ended."""
 
@@ -93,7 +79,7 @@ class ModelCallRecord:
     # Whether the stream that carried the report also ended as the protocol requires.
     # It says nothing about whether the service counted correctly.
     report_verified: bool
-    # Unknown for the prompts that have no name yet.
+    # Unknown in calls from before prompts had names.
     prompt: PromptIdentity | None = None
 
     @property
@@ -123,10 +109,12 @@ class RunRecord:
     terminal_event_consumed: bool
     route: StepRecord | None
     skill: StepRecord | None
+    # Of the answer, or of the skill if there is one. It then lies within ``skill``.
     model_call: ModelCallRecord | None
     # Of the message, if the client knows it.
     request_language: str | None = None
-    # How the language of the answer was decided, and which it is. Only for skills.
+    # How the language of the answer was decided, and which it is. Only for skills. A skill
+    # may have a reason of its own for another one, and then the record names that.
     language_policy: LanguageMode | None = None
     response_language: str | None = None
     # As the router decided, whatever was done then: a request may be answered by the model

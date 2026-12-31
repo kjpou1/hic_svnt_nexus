@@ -52,7 +52,11 @@ const STAGES = [
     label: (step) => `Skill ${step.name ?? ""}`,
     of: (record) => record.measured_by_nexus.skill,
   },
-  { id: "model", label: () => "Model call", of: (record) => record.model_call?.measured_by_nexus },
+  {
+    id: "model",
+    label: (_, record) => (record.measured_by_nexus.skill ? "Model call, within the skill" : "Model call"),
+    of: (record) => record.model_call?.measured_by_nexus,
+  },
 ];
 
 function create(tag, className, text) {
@@ -110,7 +114,7 @@ function stages(record) {
     const row = create("li");
     const track = create("span", "track");
     row.dataset.stage = id;
-    row.append(create("span", "", label(step)), create("span", "value", duration(step.seconds)), track);
+    row.append(create("span", "", label(step, record)), create("span", "value", duration(step.seconds)), track);
     if (total && step.offset_seconds !== null && step.seconds !== null) {
       const share = (seconds) => `${Math.min(100, (seconds / total) * 100)}%`;
       const bar = create("span", "bar");
@@ -250,7 +254,7 @@ export function renderDetail(body, record) {
   const routed = record.measured_by_nexus.route?.attempts?.some((attempt) => attempt.model_call);
   const measured = [
     ["Total duration", duration(record.measured_by_nexus.seconds)],
-    ...(call ? [["First visible text", duration(firstTextSeconds(record))]] : []),
+    ...(call && !record.measured_by_nexus.skill ? [["First visible text", duration(firstTextSeconds(record))]] : []),
   ];
   body.replaceChildren(
     status,

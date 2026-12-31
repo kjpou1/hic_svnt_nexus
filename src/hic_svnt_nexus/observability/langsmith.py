@@ -140,10 +140,10 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
                     key=f"route-{number}",
                 )
             begins_after += attempt["seconds"] or 0
-    if skill := measured["skill"]:
-        add(skill["name"], "tool", skill, {})
+    # A skill asks the model itself, so its call is a part of it.
+    answering = add(skill["name"], "tool", skill, {}) if (skill := measured["skill"]) else root
     if call:
-        add_call(call)
+        add_call(call, parent=answering)
     return runs
 
 

@@ -364,6 +364,17 @@ async def test_model_call_of_a_router_is_shown_apart(open_activity: Opener) -> N
     await expect(activity.detail).to_contain_text("No model was called for the answer.")
 
 
+async def test_model_call_of_a_skill_is_shown_within_it(open_activity: Opener) -> None:
+    attempt = RouteAttempt("small", "selected", 0.4, "stopped_selected")
+    skill = StepRecord("datetime", 0.4, 2.05)
+    call = replace(CALL, offset_seconds=0.41)
+    activity = await open_activity([routed("selected", attempt, skill=skill, model_call=call)])
+    await routing_of(activity)
+    await expect(activity.detail).to_contain_text("Model call, within the skill")
+    await expect(activity.detail).to_contain_text("Input tokens")
+    await expect(activity.detail).not_to_contain_text("First visible text")
+
+
 async def test_failed_model_call_of_a_router(open_activity: Opener) -> None:
     asked = replace(CALL, outcome="timeout", reported=None, report_verified=False)
     attempt = RouteAttempt("small", "failed", 10.0, "stopped_by_policy", asked)

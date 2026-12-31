@@ -22,18 +22,8 @@ from hic_svnt_nexus.harness.inference import (
     Message,
     TextDelta,
 )
-from hic_svnt_nexus.harness.records import (
-    ModelCallRecord,
-    ModelOutcome,
-    PromptIdentity,
-    RunClock,
-)
-
-DEFAULT_SYSTEM_PROMPT = (
-    "You are Nexus, a personal assistant. Answer concisely, in the language of the user. "
-    "Say so when you do not know something. You have no tools and no access to the "
-    "internet, to devices or to live information such as the current time."
-)
+from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
+from hic_svnt_nexus.harness.records import ModelCallRecord, ModelOutcome, RunClock
 
 _FAILURES: dict[InferenceErrorCode, FailureCode] = {
     "busy": "model_busy",
@@ -51,15 +41,22 @@ _FAILURES: dict[InferenceErrorCode, FailureCode] = {
 
 @dataclass(frozen=True, slots=True)
 class GenerationPolicy:
-    """What every model call has in common, and its limits."""
+    """What every answer to a conversation has in common, and its limits."""
 
-    system_prompt: str = DEFAULT_SYSTEM_PROMPT
+    system_prompt: str
     # Tokens are counted by the service. A text delta may hold several, or none may show.
     max_output_tokens: int = 1024
     # Characters, because the harness cannot count tokens.
     max_history_characters: int = 4000
     # Added to the system prompt if the client knows the language of the message.
     language_instructions: Mapping[str, str] = field(default_factory=dict[str, str])
+    prompt_name: str = "conversation"
+
+    @property
+    def identity(self) -> PromptIdentity:
+        return PromptIdentity.of(
+            self.prompt_name, self.system_prompt, *self.language_instructions.values()
+        )
 
 
 def build_request(context: RunContext, policy: GenerationPolicy) -> InferenceRequest:
@@ -221,3 +218,45 @@ class ModelCall:
             report_verified=outcome == "completed",
             prompt=self._prompt,
         )
+
+
+class SkillModelAccess:
+    """Lets one skill ask the model once; a ``SkillModel``. Do not reuse it.
+
+    The skill sees neither the provider nor its configuration. The limits are enforced here,
+    because a call that outlives its skill would outlive the lease of the conversation too.
+    """
+
+    def __init__(self, provider: InferenceProvider, run_id: RunId, clock: RunClock) -> None:
+        """Belongs to the current task, which has to execute the skill."""
+        self._provider = provider
+        self._run_id = run_id
+        self._clock = clock
+        self._task = asyncio.current_task()
+        self._usable = True
+        self._record: ModelCallRecord | None = None
+
+    @property
+    def record(self) -> ModelCallRecord | None:
+        """The measurements; ``None`` if the model was not asked."""
+        return self._record
+
+    async def generate(self, prompt: SkillPrompt) -> str:
+        if not self._usable or asyncio.current_task() is not self._task:
+            raise RuntimeError("a skill may ask the model once, in its own task, until it returns")
+        self._usable = False
+        request = InferenceRequest(
+            (Message("system", prompt.system), Message("user", prompt.user)), prompt.options
+        )
+        call = ModelCall(self._provider, request, self._run_id, self._clock, prompt=prompt.identity)
+        try:
+            async with aclosing(call.events()) as events:
+                async for _ in events:
+                    pass
+        finally:
+            self._record = call.record
+        return call.answer
+
+    def close(self) -> None:
+        """Refuse every later call."""
+        self._usable = False

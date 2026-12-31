@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal, NewType, Protocol
 
+from hic_svnt_nexus.harness.prompts import SkillModel
+
 ClientId = NewType("ClientId", str)
 ConversationId = NewType("ConversationId", str)
 RunId = NewType("RunId", str)
@@ -67,6 +69,8 @@ class RunContext:
     response_language: str | None = None
     """The language that a skill has to answer in. Resolved once, just before the skill is
     executed, and ``None`` until then or if nothing decides it."""
+    model: SkillModel | None = None
+    """For the skill that is executed, and nobody else. ``None`` without inference."""
 
 
 class ConversationLease(Protocol):

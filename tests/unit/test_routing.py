@@ -24,6 +24,7 @@ from hic_svnt_nexus.harness.events import (
     RunFailed,
     SkillStarted,
 )
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceStarted, TextDelta
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import (
@@ -243,6 +244,7 @@ class Harness:
             self.store,
             step_timeout=step_timeout,
             provider=self.provider if model else None,
+            generation=GenerationPolicy("Be brief."),
             observer=self.records.append,
         )
 

@@ -42,6 +42,7 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
+from hic_svnt_nexus.core.prompts import CHAT
 from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.policies import LanguageMode
 from hic_svnt_nexus.voice.policies import VoiceMode
@@ -262,7 +263,7 @@ def _is_local_form(host: str) -> bool:
         return "." not in host or host.endswith((".local", ".home.arpa"))
 
 
-_GENERATION = GenerationPolicy()
+_GENERATION = GenerationPolicy(CHAT)
 
 
 class InferenceConfig(_ConfigModel):

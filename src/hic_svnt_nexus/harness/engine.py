@@ -32,7 +32,12 @@ from hic_svnt_nexus.harness.events import (
     SkillFinished,
     SkillStarted,
 )
-from hic_svnt_nexus.harness.generation import GenerationPolicy, ModelCall, build_request
+from hic_svnt_nexus.harness.generation import (
+    GenerationPolicy,
+    ModelCall,
+    SkillModelAccess,
+    build_request,
+)
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
 from hic_svnt_nexus.harness.policies import (
     Choose,
@@ -137,6 +142,8 @@ class AgentEngine:
     model is asked, which can only answer with text and never execute anything. A router or
     skill that fails does not lead to it, and neither does a request that the router knows to
     be unsupported. Without a provider, requests for the model are answered as unsupported.
+    With one, ``generation`` is needed, and a skill may ask the model once, with a prompt of
+    its own; see ``SkillModel``.
 
     The engine creates no tasks. A run executes in the task that consumes its
     events, and cancelling that task cancels the run.
@@ -160,13 +167,15 @@ class AgentEngine:
         language_policies: LanguagePolicies = answer_like_the_question,
         choose: Choose = choose_randomly,
     ) -> None:
+        if provider is not None and generation is None:
+            raise ValueError("an engine with a provider needs a generation policy")
         self._router = router
         self._skills = skills
         self._conversations = conversations
         self._step_timeout = step_timeout
         self._max_text_length = max_text_length
         self._provider = provider
-        self._generation = generation or GenerationPolicy()
+        self._generation = generation
         self._observer = observer
         self._language_policies = language_policies
         self._choose = choose
@@ -245,12 +254,14 @@ class AgentEngine:
                 if not _may_converse(call) or self._provider is None:
                     response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
                 else:
+                    assert self._generation is not None  # Checked with the provider.
                     model_call = ModelCall(
                         self._provider,
                         build_request(context, self._generation),
                         run_id,
                         clock,
                         history_turns=len(context.history),
+                        prompt=self._generation.identity,
                     )
                     try:
                         async with aclosing(model_call.events()) as events:
@@ -264,7 +275,9 @@ class AgentEngine:
                 policy = self._language_policies(call.skill)
                 # The matched phrase is surer of its language than speech recognition.
                 language = policy.resolve(self._choose) or call.language or context.language
-                context = replace(context, response_language=language)
+                provider = self._provider
+                model = None if provider is None else SkillModelAccess(provider, run_id, clock)
+                context = replace(context, response_language=language, model=model)
                 recording.language_policy = policy.mode
                 recording.response_language = language
                 yield SkillStarted(run_id, call.skill, policy.mode, language)
@@ -273,6 +286,11 @@ class AgentEngine:
                     result = await self._execute_skill(call, context)
                 finally:
                     recording.skill = clock.step(call.skill, began)
+                    if model is not None:
+                        model.close()
+                        recording.model_call = model.record
+                # A skill may have a reason for another one, such as a translation.
+                recording.response_language = result.language or language
                 yield SkillFinished(run_id, call.skill, recording.skill.seconds)
                 response = AssistantResponse(
                     result.text, "answered", call.skill, result.language, result.spoken_text
@@ -322,6 +340,9 @@ class AgentEngine:
             if task is None or task.cancelling():
                 raise
             raise RunFailure(failure) from err
+        except RunFailure:
+            # The model could not answer a skill, and the reason is known.
+            raise
         except Exception as err:
             # A step may also raise a TimeoutError of its own.
             raise RunFailure("timeout" if limit.expired() else failure) from err

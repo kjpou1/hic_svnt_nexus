@@ -519,7 +519,12 @@ def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
         unrecognized=len(records) - sum(counts.values()),
         completion_rate=counts["completed"] / len(records) if records else None,
         duration=Average.of(run.measured_by_nexus.seconds for run in runs),
-        first_text=Average.of(_first_text(call) for call in calls),
+        # What a skill gets from the model is not shown as it arrives.
+        first_text=Average.of(
+            _first_text(run.model_call)
+            for run in runs
+            if run.model_call and not run.measured_by_nexus.skill
+        ),
         model_calls=len(calls),
         input=TokenTotal.of(usage.input_tokens for usage in usages),
         output=TokenTotal.of(usage.output_tokens for usage in usages),

@@ -19,6 +19,7 @@ from hic_svnt_nexus.core.config import AssistantConfig, BackendConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
     InferenceError,
     InferenceEvent,
@@ -152,7 +153,11 @@ class Backend:
         """Answer unmatched messages with ``script``, as if by a model."""
         provider = ScriptedProvider(InferenceStarted("local", "scripted"), *script)
         self.runtime.text_engine = AgentEngine(
-            FirstWordRouter(), self._skills, self.runtime.conversations, provider=provider
+            FirstWordRouter(),
+            self._skills,
+            self.runtime.conversations,
+            provider=provider,
+            generation=GenerationPolicy("Be brief."),
         )
         return provider
 

@@ -145,6 +145,14 @@ def test_model_call_of_a_router_is_a_part_of_routing(service: LangSmithServer) -
     assert (round(start, 3), round(end, 3)) == (0.3, 0.7)
 
 
+def test_model_call_of_a_skill_is_a_part_of_the_skill(service: LangSmithServer) -> None:
+    send(replace(RECORD, skill=StepRecord("datetime", 0.1, 2.2)))
+    [skill] = service.named("datetime")
+    [model] = service.named("small")
+    assert model["parent_run_id"] == skill["id"]
+    assert model["dotted_order"].startswith(skill["dotted_order"] + ".")
+
+
 def test_unverified_usage_is_not_counted(service: LangSmithServer) -> None:
     call = replace(CALL, outcome="invalid_response", report_verified=False)
     send(replace(RECORD, outcome="failed", failure="model_failed", model_call=call))

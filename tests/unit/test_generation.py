@@ -191,7 +191,9 @@ async def test_failing_router_makes_no_model_call() -> None:
 
     provider = ScriptedProvider(STARTED, TextDelta("no"), STOP)
     chat = Chat(provider)
-    chat.engine = AgentEngine(BrokenRouter(), SkillRegistry(), chat.store, provider=provider)
+    chat.engine = AgentEngine(
+        BrokenRouter(), SkillRegistry(), chat.store, provider=provider, generation=POLICY
+    )
     assert failure(await chat.ask()) == "internal_error"
     assert provider.requests == []
 

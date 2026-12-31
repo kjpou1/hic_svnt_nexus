@@ -1,8 +1,8 @@
-# Milestone 06 — Design proposal for prompts and model-assisted skills
+# Milestone 06 — Design for prompts and model-assisted skills
 
 **Date:** 2026-12-30  
 **Checkpoint:** 06.3, **for discussion with Kenneth**  
-**Status:** **Decisions [A and D](#12-decisions-for-kenneth) approved by Kenneth on 2026-12-30,** and used first by [`LLMRouter`](milestone-06-llm-router-design.md). **The rest is a proposal and not implemented.** Names and signatures are sketches. After approval, the decisions go into ADR 0011.
+**Status:** **Decisions [A and D](#12-decisions-for-kenneth) approved by Kenneth on 2026-12-30,** and used first by [`LLMRouter`](milestone-06-llm-router-design.md). **Implemented on 2026-12-30** after Kenneth's instruction to proceed with what translation needs, see [section 13](#13-implementation). [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) has the decisions. Sections 1 to 12 are the proposal as it was written.
 
 It answers the [questions of the specification](milestone-06-prompt-architecture.md#questions-for-the-design). What was fixed before stays fixed: the model access is a bounded capability in the `RunContext`, an explicit target is never overridden, and tools belong to Milestone 07.
 
@@ -178,3 +178,45 @@ ADR 0011 is written before 06.4a. No dependency is added, the provider contract 
 | **E** | What does `inference.system_prompt` replace? | The same as today ([9](#9-settings)) |
 
 **C is the most important one.** It is a new contract inside the harness, and Milestone 07 will build on it. The others are easy to change later.
+
+## 13. Implementation
+
+**2026-12-30, awaiting Kenneth's review.** B and E need no code, because everything stays as it is. **C was implemented as recommended.**
+
+| Step | Result |
+|---|---|
+| **06.4a** Texts | In [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py), the sentence about abilities once. **All requests are the same as before,** compared in 20 combinations of channel, language and setting |
+| **06.4b** Identity | `conversation.chat`, `conversation.voice`, `conversation.custom` and `routing`, in the file and in LangSmith |
+| **06.4c** Access | `context.model`, for each run and only for the skill |
+
+**Differences from the proposal:**
+
+- `SkillPrompt` has the `GenerationOptions` of the provider contract instead of a limit and a temperature. Translation needs a seed too, and a second list of options would repeat the first.
+- **Only the task that executes the skill may ask.** Otherwise a call could go on after the conversation was released.
+- **The language that a skill gives its result counts in the record.** Voice did this already.
+- **Activity:** the call is named *within the skill*. A skill has no *first visible text*, because its text appears at the end.
+- An engine with a provider needs a policy. The harness has no text to fall back to.
+
+| Check | Result |
+|---|---|
+| Affected Python tests | **1361 passed** |
+| Activity and chat in Chromium | **79 passed** |
+| Twelve defects put in on purpose | All found |
+| Routing by a model *and* a model-assisted translation skill, made for the test | Works **without a change of `AgentEngine` or `LLMRouter`** |
+
+**Not run:** the full regression suite, other browsers, and any live inference.
+
+The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new place. Their requests and results are unchanged.
+
+## 14. What translation still needs
+
+Engine and router are complete for it. Open is only what belongs to the skill:
+
+| | Question | Recommendation |
+|---|---|---|
+| **T-A** | Which prompt? | **V6 of [EXP-018](../learning/experiments/EXP-018-Translation.md):** the text between marks, the task repeated behind it, temperature 0, no penalty. It carried out none of the texts, and the program objected to none of its translations. The shorter prompt was never tested with ordinary sentences. *The judgments of Kenneth and Irene can still change this* |
+| **T-B** | How is it found? | **By `LLMRouter` only.** Phrases with slots were planned before it existed. They would be a second way to find the same arguments, for each language. *Consequence:* without `routing.llm`, the conversation answers such requests as today |
+
+**Already decided,** and to be built with the skill: only the automatic language policy, and every other one is refused when saving, reloading and starting.
+
+**Known risks:** the model may invent a target language that nobody named, and code cannot see that. And the label `general_question` mentions translating, so its text may have to change. Both are for the live test.

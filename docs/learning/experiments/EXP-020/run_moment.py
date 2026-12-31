@@ -43,7 +43,7 @@ sys.path.append(str(Path(__file__).parent.parent / "EXP-018"))
 import run_translation as first
 
 from hic_svnt_nexus.core.config import DEFAULT_CONFIG_FILE, InferenceProfile, is_loopback
-from hic_svnt_nexus.harness.generation import DEFAULT_SYSTEM_PROMPT
+from hic_svnt_nexus.core.prompts import CHAT as DEFAULT_SYSTEM_PROMPT
 from hic_svnt_nexus.harness.inference import GenerationOptions, InferenceRequest, Message
 
 ZONE = ZoneInfo("Europe/Rome")
