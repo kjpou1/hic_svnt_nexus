@@ -684,8 +684,8 @@ async def test_harness_failure_is_not_blamed_on_the_voice_pipeline(
         ("e", "Request failed · the model cannot be reached"),
         (
             "d",
-            "Request completed without an answer · "
-            "no skill can do this, or no model is configured to answer",
+            "Request completed without an answer · no skill can do this, "
+            + "or no model is configured to answer",
         ),
     ):
         await view.open(letter)
