@@ -118,25 +118,32 @@ A model evaluated using one set of capabilities, prompts and arguments must be e
 
 Compare local approaches for selecting a capability and rejecting unsupported requests.
 
+One question came from [Experiment 019](#8-experiment-019--native-tool-calling), where Qwen3.5-9B made only 33 of 60 required tool calls with the best of three prompts. Can the same model recognize the right action when it must choose from a closed list and answer in constrained JSON?
+
 The development experiments used:
 
 - English, Italian and Spanish requests.
 - Six candidate tools.
 - An Apple M2 Max.
 - A common pilot set of 120 requests.
+- A calibration set of 276 requests, which was not used to write the regex rules.
+
+The Italian and Spanish requests had not yet been reviewed by native speakers.
 
 ### Development results
 
-| Router                   | Pilot mean score | Calibration mean score | Median latency |
-| ------------------------ | ---------------: | ---------------------: | -------------: |
-| Perplexity Decider Flash |            98.1% |                  99.1% |         376 ms |
-| Clef-Flash               |            97.2% |                  98.2% |       1,025 ms |
-| Qwen3.5-9B               |            94.4% |                  95.9% |         401 ms |
-| Regex                    |            94.4% |                  80.2% |   Not measured |
-| Liquid d1-2B             |            89.8% |                  96.5% |         102 ms |
-| Qwen3.5-4B               |            82.4% |                  96.5% |         260 ms |
-| GLiNER2.5-multi-Decide   |            79.6% |                  78.4% |          82 ms |
-| Semantic Router / MiniLM |            74.1% |           Not measured |           3 ms |
+| Router                   | Pilot mean score | Calibration mean score | Median latency |  p99 latency |
+| ------------------------ | ---------------: | ---------------------: | -------------: | -----------: |
+| Perplexity Decider Flash |            98.1% |                  99.1% |         376 ms |       548 ms |
+| Clef-Flash               |            97.2% |                  98.2% |       1,025 ms |     1,225 ms |
+| Qwen3.5-9B               |            94.4% |                  95.9% |         401 ms |       791 ms |
+| Regex                    |            94.4% |                  80.2% |   Not measured | Not measured |
+| Liquid d1-2B             |            89.8% |                  96.5% |         102 ms |       112 ms |
+| Qwen3.5-4B               |            82.4% |                  96.5% |         260 ms |       677 ms |
+| GLiNER2.5-multi-Decide   |            79.6% |                  78.4% |          82 ms | Not recorded |
+| Semantic Router / MiniLM |            74.1% |           Not measured |           3 ms | Not recorded |
+
+The latency is for choosing the intent only. GLiNER ran on the CPU.
 
 These figures are development results, not a final ranking.
 
@@ -168,6 +175,16 @@ Under Ollama, their memory rose during hundreds of requests, fell and rose again
 
 The methods of measurement differ. Perplexity's first value is resident memory and its highest is the peak reported by MLX. The peak of Qwen3.5-9B comes from the later Experiment 002.
 
+For planning, budget approximately 20 GB for sustained use of Qwen3.5-9B under the tested Ollama configuration. Three figures must be distinguished:
+
+| Qwen3.5-9B                                   |          Size |
+| -------------------------------------------- | ------------: |
+| Download                                     |        7.6 GB |
+| Memory after the first request               | 7.7 to 8.0 GB |
+| Highest measured memory during sustained use |       20.4 GB |
+
+The recommendation follows from the last figure. It was measured on one Apple M2 Max, and other configurations may differ. The report does not name the version of Ollama for this reading.
+
 ### Unsupported action rejection
 
 | Model                    | Incorrect tool selections on 159 unsupported requests |
@@ -180,6 +197,37 @@ The methods of measurement differ. Perplexity's first value is resident memory a
 
 Thresholds improved rejection for some decision models, but the thresholds were selected using development data.
 
+### Strengths and weaknesses of the simpler approaches
+
+| Approach                 | What worked                                                   | Why it was not sufficient alone                          |
+| ------------------------ | ------------------------------------------------------------- | -------------------------------------------------------- |
+| Regex                    | On calibration data, no tool for any request that needed none | Missed 57 of 144 tool requests on calibration data       |
+| Semantic Router / MiniLM | By far the fastest measured                                   | Selected the right tool for only 34 of 54 pilot requests |
+| GLiNER2.5-multi-Decide   | Fast                                                          | Rejected only 2 of 18 near misses                        |
+
+A near miss mentions the subject of a tool but asks for something that the tool cannot do. GLiNER matched the subject rather than the action.
+
+The regex rules of the laboratory are not the phrases of Nexus. The phrases were checked separately, with other questions: they recognized 6 of 12 authored questions that need the clock, and matched none of 32 that they should not. See [Teachable Moment 14](Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md#5-what-we-measured). The two results must not be combined or compared.
+
+### Constrained selection with Qwen3.5-9B
+
+Qwen3.5-9B selected the right tool for 48 of 54 pilot requests and 134 of 144 calibration requests.
+
+This shows that the model can make the distinction. It does not explain why native tool calling failed, and it is [not a direct comparison](#evidence-and-limitations).
+
+### Complete list or shortlist
+
+Experiment 002 investigated whether a preselected list of tools helps Qwen3.5-9B.
+
+| 50 tools                    | Right tool | Median latency |
+| --------------------------- | ---------: | -------------: |
+| Complete list               |    189/198 |         453 ms |
+| The five most similar tools |    158/198 |         636 ms |
+
+The shortlist was less accurate. It was also slower once the prompt was cached, because a changing list cannot be reused. A smaller test with 100 tools agreed.
+
+This is not a universal rule. The experiment used short descriptions, one model, one server and a simple retriever. For a single request without a cached prompt, the shortlist was faster.
+
 ### Findings
 
 - Specialised decision models can produce competitive classification results.
@@ -187,6 +235,26 @@ Thresholds improved rejection for some decision models, but the thresholds were 
 - Correctly selecting a capability is different from correctly rejecting an unsupported action.
 - A confidence score is not automatically a reliable basis for escalation.
 - Differences of a few percentage points were not sufficient to establish a definitive winner.
+- At the tested scale, a complete and unchanging list of tools was better than a shortlist.
+
+### What this meant for Nexus
+
+Sections [9](#9-why-qwen35-9b-was-selected) and [10](#10-why-composable-routing-was-chosen) explain the decisions. This section adds what the experiments contributed.
+
+- PhraseRouter remains the first routing stage. A request that it recognizes needs no model.
+- LLMRouter is off by default until its decisions have been evaluated. When it is enabled, it receives the requests that no phrase matches.
+- LLMRouter is not tied to a model. It uses the model that is configured for conversation, which was already Qwen3.5-9B. No separate routing model or inference runtime was needed.
+- It offers all skills that declare arguments, in a prompt that is built once. There is no shortlist.
+- The answer of the model is a proposal. LLMRouter checks its form, the skill and the arguments against the skill declarations before it creates a SkillCall. An argument that is free text must also appear in the request.
+- This cannot detect every error. A wrong value from a list of choices looks valid. See [ADR 0012](../adr/0012-model-assisted-routing.md).
+
+The shared model has a possible cost: routing and conversation can displace each other's cached prompt. The laboratory did not test this. In a [live test of Nexus](../specifications/milestone-06-llm-router-design.md#13-live-verification), one conversation reused no cached tokens after a routing call, although it had earlier turns. The cause was not proven.
+
+### Still unknown
+
+- The results in conversations with several turns. LLMRouter does not see earlier turns.
+- How much routing and conversation slow each other down.
+- Whether low confidence can reliably decide when to ask a stronger model. Qwen3.5-9B provides no confidence score.
 
 Source: `decision-routing-lab/results/leaderboard.md` and the reports of Experiments 001 and 002.
 
@@ -210,6 +278,10 @@ The experiment used 41 authored requests in three languages, producing 123 evalu
 | Perplexity Decider Flash |                               84% |        2,009 ms |          830 ms |
 | Qwen3.5-4B               |                               81% |          886 ms |          891 ms |
 | Liquid d1-2B             |                               74% |          408 ms |          169 ms |
+
+Qwen3.5-9B achieved the highest combined intent-and-argument accuracy of the tested one-call configurations, with 109 of 123 requests. With two calls, the same model reached 112 of 123, a difference too small to be reliable.
+
+It was not superior in every category. Perplexity Decider Flash was better with numbers, 6 of 6 against 4 of 6, and with requests that lacked a detail, 10 of 15 against 8 of 15.
 
 Clef-Flash could not produce free-text arguments and was unsuitable for general argument extraction.
 
