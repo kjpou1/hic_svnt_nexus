@@ -141,6 +141,10 @@ A problem in 1 to 3 leaves the active configuration untouched.
 | Observability | `observability` | Read |
 | Advanced | `backend` | Read |
 
+- **Recognition confidence is a slider in percent,** in steps of 1 %. The file keeps the number from 0 to 1.
+- **The arrows of a field in seconds move it by 0.1 s.** Values between can still be typed and saved.
+- **The lead-in and its pause share 4.5 s.** Once a field is left with a value that exceeds this, the page lowers the other one, as a draft. The backend still checks the sum.
+- **A pause that is not longer than the end silence has no effect,** because both count from the same silence. The page says so, and allows it.
 - **`voice.enabled` is not editable.** It belongs to the [privacy gate](milestone-04-voice.md#privacy), and stays a deliberate change of the file.
 - **A reference voice is chosen as a pair, by name:** each `name.wav` in `assets/` or `assets/voice-references/` with a `name.txt` beside it. The browser neither gets nor sends a path, the recording or its words. A voice elsewhere is shown as "custom".
 - Read-only groups become editable group by group, each with its own decision about protection.

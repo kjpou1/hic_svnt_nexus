@@ -169,6 +169,95 @@ async def test_save_then_reload(view: SettingsPage) -> None:
     assert view.runtime.tuning.limits.end_silence == 600
 
 
+async def test_confidence_is_a_slider(view: SettingsPage) -> None:
+    slider = view.page.get_by_role("slider", name="Recognition confidence")
+    row = view.row("voice.min_language_probability")
+    await expect(slider).to_have_value("0.85")
+    await expect(row.locator("output")).to_have_text("85%")
+    await slider.press("ArrowDown")
+    await expect(slider).to_have_value("0.84")
+    await expect(slider).to_have_attribute("aria-valuetext", "84%")
+    await expect(row.locator("output")).to_have_text("84%")
+    await expect(view.status).to_have_text("1 unsaved change")
+    await slider.press("ArrowUp")  # Back to what is saved is no change.
+    await view.expect_enabled()
+
+    await slider.fill("0.6")
+    await expect(row).to_contain_text("saved: 85%")
+    await view.button("Save and Reload").click()
+    await expect(view.result).to_contain_text("as revision 2")
+    await expect(row.locator("output")).to_have_text("60%")
+    assert view.runtime.tuning.min_language_probability == 0.6
+    saved = tomllib.loads(view.config.read_text())["voice"]
+    assert saved["min_language_probability"] == 0.6
+
+    # A value from an editor is shown as it is.
+    view.replace("min_language_probability = 0.6", "min_language_probability = 0.625")
+    await expect(row.locator("output")).to_have_text("62.5%")
+    await expect(view.status).to_have_text("Reload available")
+
+
+async def test_arrows_move_seconds_by_a_tenth(view: SettingsPage) -> None:
+    await view.end.press("ArrowDown")
+    await expect(view.end).to_have_value("0.7")
+    await view.end.press("ArrowUp")
+    await expect(view.end).to_have_value("0.8")
+    limit = view.page.get_by_label("Speech recognition: time limit")
+    await limit.press("ArrowDown")
+    await expect(limit).to_have_value("9.9")
+    await view.button("Discard").click()
+
+    # What lies between two steps can still be typed, but the limits hold.
+    await view.end.fill("0.85")
+    await view.button("Save").click()
+    await expect(view.result).to_have_text("Saved.")
+    assert view.config.read_text() == CONFIG.replace("= 0.8 ", "= 0.85 ")
+    await view.end.press("ArrowDown")
+    await expect(view.end).to_have_value("0.8")
+    await view.end.fill("3.05")
+    await view.button("Save").click()
+    await expect(view.status).to_have_text("1 unsaved change")
+    assert view.config.read_text() == CONFIG.replace("= 0.8 ", "= 0.85 ")
+
+
+async def test_lead_in_and_pause_share_their_limit(view: SettingsPage) -> None:
+    lead_in = view.page.get_by_label("Lead-in", exact=True)
+    pause = view.page.get_by_label("Pause after the lead-in")
+    await lead_in.fill("2.5")
+    await lead_in.blur()
+    await expect(pause).to_have_value("2")  # Just fits.
+    await expect(view.status).to_have_text("1 unsaved change")
+    await lead_in.fill("3")
+    await expect(pause).to_have_value("2")  # Not while typing.
+    await lead_in.blur()
+    await expect(pause).to_have_value("1.5")
+    await expect(view.row("voice.listening.lead_in_pause")).to_contain_text("saved: 2 s")
+    await pause.fill("4")
+    await view.button("Save").click()  # Leaving the field is enough.
+    await expect(view.result).to_have_text("Saved.")
+    await expect(lead_in).to_have_value("0.5")
+    saved = tomllib.loads(view.config.read_text())["voice"]["listening"]
+    assert saved == {"end_silence": 0.8, "lead_in": 0.5, "lead_in_pause": 4}
+
+    # What is refused anyway changes nothing else.
+    await lead_in.fill("9")
+    await lead_in.blur()
+    await expect(pause).to_have_value("4")
+
+
+async def test_pause_without_effect_is_told(view: SettingsPage) -> None:
+    row = view.row("voice.listening.lead_in_pause")
+    await expect(row).not_to_contain_text("Has no effect")
+    await view.end.fill("2")
+    await expect(row).to_contain_text("Has no effect")
+    await view.end.fill("1.9")
+    await expect(row).not_to_contain_text("Has no effect")
+    await view.page.get_by_label("Pause after the lead-in").fill("0")
+    await expect(row).to_contain_text("Has no effect")
+    await view.button("Save").click()  # It is allowed.
+    await expect(view.result).to_have_text("Saved.")
+
+
 async def test_routing_by_a_model_is_turned_on(view: SettingsPage) -> None:
     box = view.page.get_by_label("Let the model choose skills")
     await expect(box).to_be_visible()
@@ -261,8 +350,11 @@ async def test_refused_values(view: SettingsPage) -> None:
     await view.end.fill("9")
     await view.button("Save").click()  # The browser knows the limit.
     await view.end.fill("0.6")
-    await view.page.get_by_label("Lead-in", exact=True).fill("3")
-    await view.page.get_by_label("Pause after the lead-in").fill("3")
+    # The page itself would lower one of them, so the backend is asked without that.
+    for name in ("Lead-in", "Pause after the lead-in"):
+        await view.page.get_by_label(name, exact=True).evaluate(
+            "input => { input.value = 3; input.dispatchEvent(new Event('input')); }"
+        )
     await view.button("Save and Reload").click()
     problem = "“Lead-in” and “Pause after the lead-in” must not exceed 4.5 seconds together"
     await expect(view.result).to_have_text(f"Nothing was saved. {problem}")
