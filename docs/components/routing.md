@@ -151,24 +151,10 @@ Relevant source:
 The following is a simplified representation of the current composition:
 
 ```python
-routes = [
-    RouteStep(
-        "phrases",
-        PhraseRouter(PHRASES)
-    )
-]
+routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
 
 if settings.routing.llm.enabled:
-    routes.append(
-        RouteStep(
-            "llm",
-            _create_llm_router(
-                settings,
-                provider,
-                self.skills
-            )
-        )
-    )
+    routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
 
 router = CompositeRouter(routes)
 ```
@@ -243,12 +229,7 @@ Every routing strategy implements the same protocol:
 
 ```python
 class Router(Protocol):
-
-    async def route(
-        self,
-        context: RunContext
-    ) -> RouteDecision:
-        ...
+    async def route(self, context: RunContext) -> RouteDecision: ...
 ```
 
 The router receives a RunContext and returns a RouteDecision.
@@ -266,13 +247,7 @@ A routing decision contains either a SkillCall or a named reason why no skill wa
 The following is a simplified representation of the contract:
 
 ```python
-type Unrouted = Literal[
-    "no_match",
-    "unsupported",
-    "uncertain",
-    "ambiguous",
-    "failed"
-]
+type Unrouted = Literal["no_match", "unsupported", "uncertain", "ambiguous", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,11 +261,7 @@ The implementation also supports model-call records, offered skills and validati
 A successful skill selection may contain:
 
 ```python
-SkillCall(
-    "datetime",
-    {"query": "time"},
-    "en"
-)
+SkillCall("datetime", {"query": "time"}, "en")
 ```
 
 An unsuccessful selection may contain:
@@ -384,7 +355,6 @@ Conceptually:
 
 ```python
 for step in self._steps:
-
     decision = await step.router.route(context)
 
     # Determine the continuation policy.
@@ -439,7 +409,6 @@ This allows the same router to participate in different routing chains.
 ```python
 @dataclass(frozen=True, slots=True)
 class RouteStep:
-
     name: str
     router: Router
 
@@ -578,11 +547,7 @@ What time is it?
 Result:
 
 ```python
-SkillCall(
-    "datetime",
-    {"query": "time"},
-    "en"
-)
+SkillCall("datetime", {"query": "time"}, "en")
 ```
 
 No language model is required.
@@ -990,11 +955,7 @@ For example:
 
 ```python
 class DecisionModelRouter:
-
-    async def route(
-        self,
-        context: RunContext
-    ) -> RouteDecision:
+    async def route(self, context: RunContext) -> RouteDecision:
 
         # Classify the request.
         # Extract and validate arguments.
@@ -1007,24 +968,11 @@ The runtime could then compose the following hypothetical chain:
 
 ```python
 routes = [
+    RouteStep("phrases", PhraseRouter(...)),
     RouteStep(
-        "phrases",
-        PhraseRouter(...)
+        "decision_model", DecisionModelRouter(...), passes_on=frozenset({"uncertain", "ambiguous"})
     ),
-
-    RouteStep(
-        "decision_model",
-        DecisionModelRouter(...),
-        passes_on=frozenset({
-            "uncertain",
-            "ambiguous"
-        })
-    ),
-
-    RouteStep(
-        "llm",
-        LLMRouter(...)
-    )
+    RouteStep("llm", LLMRouter(...)),
 ]
 ```
 
