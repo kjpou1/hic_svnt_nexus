@@ -184,8 +184,10 @@ function describeOwnOutcome({ outcome, response }) {
 function describeHandling(turn, { outcome }, request) {
   if (outcome === "completed") return "";
   const reason = turn.failed_stage === "run" && turn.failure ? describeReason(turn) : "";
-  // The harness gave this reason, and the pipeline only had it spoken.
-  if (reason && turn.outcome === "failure_spoken") return reason;
+  // The harness gave this reason, and the pipeline only has it spoken. The outcome of the turn
+  // does not tell, because it is another one if the turn ends while that is played.
+  const own = request.outcome === "failed" ? request.failure : request.response === "unsupported" ? "unsupported" : null;
+  if (reason && turn.failure === own) return reason;
   // The stage only repeats how the request ended.
   if (!reason && (request.outcome === "failed" || request.response === "unsupported")) return "";
   const why = reason || (["failed", "rejected"].includes(outcome) ? "reason not recorded" : "");
@@ -214,7 +216,9 @@ function describeTurnEnd(record, request) {
       : record.failure === "unsupported"
         ? "unsupported"
         : (END_STATES[record.outcome] ?? "unknown");
-  const isOver = !["answered", "failure_spoken"].includes(record.outcome);
+  // A turn that went on after the stage did not end there. The tone only tells about the failure.
+  const last = record.stages.filter(({ name }) => name !== "tone").at(-1);
+  const isOver = !["answered", "failure_spoken"].includes(record.outcome) && (!last || last.name === record.failed_stage);
   const notes = [
     // The step says why, unless there is none.
     isOver && place ? `${request ? "The voice turn ended" : "Ended"} at ${place}` : "",

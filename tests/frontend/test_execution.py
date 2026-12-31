@@ -660,6 +660,42 @@ async def test_voice_pipeline_that_ends_a_request_says_why(
     assert "Speech synthesis" not in dict(path)
 
 
+@pytest.mark.parametrize("outcome", ["disconnected", "superseded", "stopped"])
+async def test_harness_failure_is_not_blamed_on_the_voice_pipeline(
+    view: ExecutionPage, outcome: str
+) -> None:
+    """The message about it was being played when the turn ended, so its outcome is another."""
+    donkey: dict[str, Any] = {"client_id": ClientId("donkey")}
+    ended: dict[str, Any] = {"outcome": outcome, "failed_stage": "run", "playback": "unconfirmed"}
+
+    def stages(run_outcome: Any) -> tuple[StageRecord, ...]:
+        played = replace(STAGES[4], outcome="interrupted")
+        return (*STAGES[:2], replace(STAGES[2], outcome=run_outcome), STAGES[3], played)
+
+    await view.store(
+        replace(failed_conversation("e"), **donkey),
+        unsupported("d", **donkey),
+        turns=[
+            turn("e", failure="model_unavailable", stages=stages("failed"), **ended),
+            turn("d", failure="unsupported", stages=stages("rejected"), **ended),
+        ],
+    )
+    for letter, result in (
+        ("e", "Request failed · the model cannot be reached"),
+        (
+            "d",
+            "Request completed without an answer · "
+            "no skill can do this, or no model is configured to answer",
+        ),
+    ):
+        await view.open(letter)
+        await expect(view.flow).to_contain_text("Playback")
+        box = view.steps.filter(has=view.page.get_by_text("Harness", exact=True))
+        await expect(box.locator(".flow-result")).to_have_text(result)
+        # It went on after the harness, so it did not end there.
+        await expect(view.steps.last).not_to_contain_text("Harness")
+
+
 async def test_missing_reason_of_the_voice_pipeline_is_not_invented(view: ExecutionPage) -> None:
     donkey: dict[str, Any] = {"client_id": ClientId("donkey")}
     ended: dict[str, Any] = {"outcome": "failed", "playback": "none", "response_seconds": None}
