@@ -352,6 +352,26 @@ async def test_diagnostics_are_activated_without_a_new_revision(
     assert runtime.tuning.revision == 2
 
 
+async def test_inference_diagnostics_have_a_switch_of_their_own(
+    files: Files, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    administration = files.start()
+    diagnostics = administration._runtime.diagnostics
+    name = "observability.inference_diagnostics.enabled"
+    [setting] = [s for s in (await administration.state()).settings if s.path == name]
+    assert (setting.group, setting.applies, setting.editable) == ("diagnostics", "reload", True)
+    assert (setting.active, setting.default) == (False, False)
+    assert diagnostics.begin_run() is None
+    await administration.change(await identity(administration), {name: True}, True)
+    assert diagnostics.begin_run() is not None
+    assert not diagnostics.status().enabled  # Voice turns stay as they were.
+    assert "store what models are sent and answer" in caplog.text
+    await administration.change(await identity(administration), {name: False}, True)
+    assert diagnostics.begin_run() is None
+    assert administration._runtime.tuning.revision == 1
+
+
 # Saving
 
 

@@ -33,13 +33,13 @@ from hic_svnt_nexus.harness.inference import (
 )
 from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord
-from hic_svnt_nexus.harness.router import PhraseRouter, RouteAttempt
+from hic_svnt_nexus.harness.router import OfferedSkill, PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
 from hic_svnt_nexus.skills.registry import SkillRegistry
 
 SECRET = "private words"
-NAMES = {"local", "small", "datetime", "phrases"}
+NAMES = {"local", "small", "datetime", "phrases", "query"}
 STORED = replace(
     RUN,
     run_id=RunId("a" * 32),
@@ -152,13 +152,20 @@ async def test_stored_run(tmp_path: Path) -> None:
 def test_model_call_of_a_router_is_stored_with_its_attempt() -> None:
     call = replace(CALL, prompt=PromptIdentity.of("routing", "private words"))
     attempt = RouteAttempt(
-        "phrases", "uncertain", 0.1, "chain_ended", call, ("datetime",), "missing_argument"
+        "phrases",
+        "uncertain",
+        0.1,
+        "chain_ended",
+        call,
+        (OfferedSkill("datetime", ("query",)),),
+        "missing_argument",
     )
     stored: Any = to_json(replace(STORED, route_attempts=(attempt,), model_call=None), NAMES, NOW)
     assert stored["model_call"] is None
     [kept] = stored["measured_by_nexus"]["route"]["attempts"]
     assert kept["model_call"]["reported_by_service"]["verified_usage"]["input_tokens"] == 30
-    assert (kept["offered"], kept["reason"]) == (["datetime"], "missing_argument")
+    assert kept["offered"] == [{"name": "datetime", "arguments": ["query"]}]
+    assert kept["reason"] == "missing_argument"
     prompt = kept["model_call"]["prompt"]
     assert prompt["name"] == "routing"
     assert len(prompt["fingerprint"]) == 12
@@ -282,7 +289,7 @@ def test_every_other_text_is_checked_too() -> None:
         skill=StepRecord(odd, odd, odd),
         model_call=call,
         route_outcome=odd,
-        route_attempts=(RouteAttempt(odd, odd, odd, odd, call, (odd,), odd),),
+        route_attempts=(RouteAttempt(odd, odd, odd, odd, call, (OfferedSkill(odd, (odd,)),), odd),),
         interrupted_route_calls=(call,),
     )
     for record in (run, RefusedRequest(odd, NOW, odd)):

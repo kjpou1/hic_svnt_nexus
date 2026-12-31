@@ -18,6 +18,7 @@ from hic_svnt_nexus.core.config import (
     ReferenceVoiceConfig,
     Settings,
     TextToSpeechConfig,
+    find_secrets,
     is_loopback,
     resolve_api_key,
 )
@@ -49,6 +50,7 @@ from hic_svnt_nexus.observability.devices import DeviceHistory
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy, DiagnosticStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
+from hic_svnt_nexus.observability.secrets import SecretFilter
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
@@ -117,8 +119,15 @@ class NexusRuntime:
             # The provider of the conversation, so that both share its limit.
             routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
         names = [skill.name for skill in self.skills] + [step.name for step in routes]
+        described = [skill for skill in self.skills if isinstance(skill, DescribedSkill)]
+        names += [argument.name for skill in described for argument in skill.arguments]
         self._record_writers = _create_record_writers(settings, names, env_file)
         self.activity = ActivityLog(settings.observability.jsonl)
+        self.diagnostics = DiagnosticStore(
+            create_diagnostics_policy(settings),
+            _describe_start(settings),
+            secrets=SecretFilter(find_secrets(settings, env_file)),
+        )
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(
             AgentEngine,
@@ -129,15 +138,13 @@ class NexusRuntime:
             max_text_length=assistant.max_message_length,
             provider=provider,
             observer=self._observe,
+            inspection=self.diagnostics.begin_run,
             language_policies=lambda skill: self._language_policies.get(skill, LanguagePolicy()),
         )
         self.text_engine = create_engine(generation=_generation_policy(settings.inference))
         self.device_history = DeviceHistory(device.id for device in settings.devices)
         # Off until somebody starts it.
         self.voice_trace = VoiceTrace()
-        self.diagnostics = DiagnosticStore(
-            create_diagnostics_policy(settings), _describe_start(settings)
-        )
         self._voice: VoicePipeline | None = None
         if settings.voice.enabled:
             # Checked above.
@@ -298,7 +305,10 @@ class NexusRuntime:
 def create_diagnostics_policy(settings: Settings) -> DiagnosticsPolicy:
     config = settings.voice.diagnostics
     return DiagnosticsPolicy(
-        config.enabled, timedelta(hours=config.retention_hours), config.max_megabytes * 1024 * 1024
+        config.enabled,
+        timedelta(hours=config.retention_hours),
+        config.max_megabytes * 1024 * 1024,
+        settings.observability.inference_diagnostics.enabled,
     )
 
 

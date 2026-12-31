@@ -26,12 +26,12 @@ from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
-from hic_svnt_nexus.harness.router import RouteAttempt
+from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability.jsonl import to_json
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-NAMES = {"local", "small", "large", "datetime", "phrases"}
+NAMES = {"local", "small", "large", "datetime", "phrases", "query"}
 REPORT = InferenceFinished("stop", TokenUsage(1200, 40, 900), InferenceTimings(2.2, 0.25, 0.1, 1.6))
 
 
@@ -401,7 +401,13 @@ async def test_router_call_can_be_opened(open_activity: Opener) -> None:
         answer_schema="ba9876543210",
     )
     attempt = RouteAttempt(
-        "small", "uncertain", 0.7, "chain_ended", asked, ("datetime",), "missing_argument"
+        "small",
+        "uncertain",
+        0.7,
+        "chain_ended",
+        asked,
+        (OfferedSkill("datetime", ("query",)),),
+        "missing_argument",
     )
     answer = replace(asked, purpose="conversation", answer_schema=None)
     activity = await open_activity([routed("uncertain", attempt, model_call=answer)], width=390)
@@ -411,7 +417,7 @@ async def test_router_call_can_be_opened(open_activity: Opener) -> None:
     await expect(details.get_by_text("Skills offered")).to_be_hidden()
     await details.locator("summary").click()
     for text in (
-        r"Skills offered\s*datetime",
+        r"Skills offered\s*datetime \(query\)",
         r"Purpose\s*Routing",
         r"Prompt\s*routing · 0123456789ab",
         r"Answer format\s*JSON schema · ba9876543210",

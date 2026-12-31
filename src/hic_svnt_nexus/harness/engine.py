@@ -39,6 +39,7 @@ from hic_svnt_nexus.harness.generation import (
     build_request,
 )
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
+from hic_svnt_nexus.harness.inspection import BeginInspection
 from hic_svnt_nexus.harness.policies import (
     Choose,
     LanguageMode,
@@ -154,6 +155,7 @@ class AgentEngine:
     ``language_policies`` are asked once for each execution of a skill, before it begins.
 
     ``observer`` receives one record for each request, after everything it used was released.
+    It holds no text of a conversation. ``inspection`` may ask for that, for one run at a time.
     """
 
     def __init__(
@@ -167,6 +169,7 @@ class AgentEngine:
         provider: InferenceProvider | None = None,
         generation: GenerationPolicy | None = None,
         observer: RunObserver | None = None,
+        inspection: BeginInspection = lambda: None,
         language_policies: LanguagePolicies = answer_like_the_question,
         choose: Choose = choose_randomly,
     ) -> None:
@@ -180,6 +183,7 @@ class AgentEngine:
         self._provider = provider
         self._generation = generation
         self._observer = observer
+        self._begin_inspection = inspection
         self._language_policies = language_policies
         self._choose = choose
 
@@ -210,6 +214,7 @@ class AgentEngine:
                 history=lease.history,
                 language=request.language,
                 note_model_call=recording.route_calls.append,
+                inspector=self._begin_inspection(),
             )
             async with aclosing(self._execute(context, lease, recording)) as events:
                 yield events
@@ -267,6 +272,7 @@ class AgentEngine:
                         "conversation",
                         history_turns=len(context.history),
                         prompt=self._generation.identity,
+                        inspector=context.inspector,
                     )
                     try:
                         async with aclosing(model_call.events()) as events:
@@ -281,9 +287,17 @@ class AgentEngine:
                 # The matched phrase is surer of its language than speech recognition.
                 language = policy.resolve(self._choose) or call.language or context.language
                 provider = self._provider
-                model = None if provider is None else SkillModelAccess(provider, run_id, clock)
+                model = (
+                    None
+                    if provider is None
+                    else SkillModelAccess(provider, run_id, clock, context.inspector)
+                )
                 context = replace(
-                    context, response_language=language, model=model, note_model_call=None
+                    context,
+                    response_language=language,
+                    model=model,
+                    note_model_call=None,
+                    inspector=None,
                 )
                 recording.language_policy = policy.mode
                 recording.response_language = language

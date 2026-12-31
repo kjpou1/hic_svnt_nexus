@@ -31,6 +31,7 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
+from hic_svnt_nexus.harness.inspection import InspectedCall, InspectedDecision, RunInspector
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
@@ -76,7 +77,11 @@ class AlwaysAssisted:
 
 class Nexus:
     def __init__(
-        self, provider: ScriptedProvider | None, work: Execute = ask, step_timeout: float = 5
+        self,
+        provider: ScriptedProvider | None,
+        work: Execute = ask,
+        step_timeout: float = 5,
+        inspector: RunInspector | None = None,
     ) -> None:
         self.records: list[RequestRecord] = []
         self.router = AlwaysAssisted()
@@ -89,6 +94,7 @@ class Nexus:
             provider=provider,
             generation=GenerationPolicy("You are Nexus."),
             observer=self.records.append,
+            inspection=lambda: inspector,
             language_policies=lambda _: LanguagePolicy(),
         )
         self.id = self.store.create()
@@ -152,6 +158,43 @@ async def test_call_is_recorded_within_the_skill() -> None:
     assert call.offset_seconds + call.seconds <= skill.offset_seconds + skill.seconds
     # The skill answered in another language than it was asked to.
     assert record.response_language == "it"
+
+
+class Inspector:
+    def __init__(self, *, broken: bool = False) -> None:
+        self.calls: list[InspectedCall] = []
+        self.broken = broken
+
+    def add_call(self, call: InspectedCall) -> None:
+        self.calls.append(call)
+        if self.broken:
+            raise RuntimeError
+
+    def add_decision(self, decision: InspectedDecision) -> None:
+        raise AssertionError("this router asks no model")
+
+
+async def test_call_of_a_skill_is_inspected_like_any_other() -> None:
+    inspector, seen = Inspector(), []
+
+    async def work(context: RunContext) -> str:
+        seen.append(context.inspector)
+        return await ask(context)
+
+    started = replace(STARTED, submitted=b"{the body}")
+    nexus = Nexus(ScriptedProvider(started, *ANSWER[1:]), work, inspector=inspector)
+    await nexus.ask()
+    [call] = inspector.calls
+    assert (call.submitted, call.answer) == (b"{the body}", "Buongiorno")
+    assert call.record == nexus.record.model_call
+    assert call.record.purpose == "skill"
+    assert seen == [None]  # A skill cannot see that somebody looks.
+
+
+async def test_failing_inspector_changes_nothing() -> None:
+    nexus = Nexus(ScriptedProvider(*ANSWER), inspector=Inspector(broken=True))
+    assert isinstance((await nexus.ask())[-1], RunCompleted)
+    assert len(nexus.history) == 1
 
 
 async def test_router_never_gets_the_model() -> None:

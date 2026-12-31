@@ -4,6 +4,8 @@
 **Purpose:** an engineering tool that somebody turns on deliberately, to investigate failures afterwards while Nexus is developed. It is no part of normal operation.
 **Belongs to:** checkpoint [04.3](milestone-04-conversation.md). The decision to store what was said is [ADR 0008](../adr/0008-local-diagnostic-content.md).
 
+**Since 2026-12-31,** the same files may also hold model calls, turned on separately. They share time, size and *Clear history*, see [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md). This document is about voice turns only.
+
 ## 1. Goal
 
 The Donkey does not answer a question in the morning. In the evening, Kenneth opens Activity and sees what Whisper understood, what Nexus decided and why, whether or not a page was open in the morning.

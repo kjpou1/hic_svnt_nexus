@@ -17,7 +17,7 @@ from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord, StepRecord
-from hic_svnt_nexus.harness.router import RouteAttempt
+from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability import activity
 from hic_svnt_nexus.observability.activity import (
     Activity,
@@ -410,15 +410,31 @@ def test_identity_of_a_call_is_passed_on(path: Path) -> None:
         answer_schema="0123456789ab",
     )
     attempt = RouteAttempt(
-        "small", "uncertain", 0.4, "chain_ended", call, ("other",), "missing_argument"
+        "small",
+        "uncertain",
+        0.4,
+        "chain_ended",
+        call,
+        (OfferedSkill("other", ("small",)),),
+        "missing_argument",
     )
     result = evaluate(path, run(1, route_outcome="uncertain", route_attempts=(attempt,)))
     [kept] = route_of(result)["attempts"]
-    assert (kept["offered"], kept["reason"]) == (["other"], "missing_argument")
+    assert kept["offered"] == [{"name": "other", "arguments": ["small"]}]
+    assert kept["reason"] == "missing_argument"
     asked = kept["model_call"]
     assert (asked["call_id"], asked["purpose"]) == ("c" * 32, "routing")
     assert asked["prompt"]["name"] == "conversation.chat"
     assert asked["answer_schema"] == "0123456789ab"
+
+
+def test_names_of_offered_skills_alone_are_read(path: Path) -> None:
+    attempt = RouteAttempt("small", "no_match", 0.4, "chain_ended", CALL)
+    stored: Any = to_json(run(1, route_outcome="no_match", route_attempts=(attempt,)), NAMES, NOW)
+    stored["measured_by_nexus"]["route"]["attempts"][0]["offered"] = ["other"]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    [kept] = route_of(summarize(read_records(path, 4), "all", None, None, NOW))["attempts"]
+    assert kept["offered"] == [{"name": "other", "arguments": []}]
 
 
 def test_records_from_before_calls_had_names_are_read(path: Path) -> None:

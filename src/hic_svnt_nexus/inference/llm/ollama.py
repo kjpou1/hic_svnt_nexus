@@ -117,7 +117,8 @@ class OllamaProvider:
                 headers={"Accept-Encoding": "identity"},
                 timeout=self._network_timeouts,
             )
-            yield InferenceStarted(self._provider, self._model)
+            # Credentials are refused by ``check``, so the body has none of ours.
+            yield InferenceStarted(self._provider, self._model, http_request.content)
 
             finished: InferenceFinished | None = None
             failure: InferenceErrorCode | None = None

@@ -6,6 +6,7 @@ import time
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import get_args
 from uuid import uuid4
 
@@ -24,6 +25,7 @@ from hic_svnt_nexus.harness.inference import (
     Message,
     TextDelta,
 )
+from hic_svnt_nexus.harness.inspection import InspectedCall, RunInspector, inspect
 from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt, fingerprint
 from hic_svnt_nexus.harness.records import (
     CallPurpose,
@@ -110,14 +112,17 @@ class ModelCall:
         history_turns: int = 0,
         prompt: PromptIdentity | None = None,
         on_end: Callable[[ModelCallRecord], None] | None = None,
+        inspector: RunInspector | None = None,
     ) -> None:
         """``history_turns`` are those of the conversation, sent or not. For the record.
 
-        ``on_end`` gets the record of a call that has begun, however it ends.
+        ``on_end`` gets the record of a call that has begun, however it ends, and
+        ``inspector`` what was sent and answered.
         """
         self.call_id = uuid4().hex
         self._purpose: CallPurpose = purpose
         self._on_end = on_end
+        self._inspector = inspector
         self._provider = provider
         self._request = request
         self._run_id = run_id
@@ -186,6 +191,8 @@ class ModelCall:
             self._record = self._measure(outcome, began)
             if self._on_end is not None:
                 self._on_end(self._record)
+            if self._inspector is not None:
+                inspect(self._inspector.add_call, self._show(self._record))
 
     def _accept(self, event: InferenceEvent, began: float) -> ModelStarted | AnswerDelta | None:
         """Check the position of ``event``; a provider may be defective."""
@@ -213,6 +220,15 @@ class ModelCall:
             raise RunFailure("answer_truncated")
         if not self.answer.strip():
             raise RunFailure("model_failed")
+
+    def _show(self, record: ModelCallRecord) -> InspectedCall:
+        return InspectedCall(
+            self._run_id,
+            self._clock.started_at + timedelta(seconds=record.offset_seconds),
+            record,
+            self._started and self._started.submitted,
+            self.answer,
+        )
 
     def _measure(self, outcome: ModelOutcome, began: float) -> ModelCallRecord:
         # Between the system prompt and the current message.
@@ -248,11 +264,18 @@ class SkillModelAccess:
     because a call that outlives its skill would outlive the lease of the conversation too.
     """
 
-    def __init__(self, provider: InferenceProvider, run_id: RunId, clock: RunClock) -> None:
+    def __init__(
+        self,
+        provider: InferenceProvider,
+        run_id: RunId,
+        clock: RunClock,
+        inspector: RunInspector | None = None,
+    ) -> None:
         """Belongs to the current task, which has to execute the skill."""
         self._provider = provider
         self._run_id = run_id
         self._clock = clock
+        self._inspector = inspector
         self._task = asyncio.current_task()
         self._usable = True
         self._record: ModelCallRecord | None = None
@@ -270,7 +293,13 @@ class SkillModelAccess:
             (Message("system", prompt.system), Message("user", prompt.user)), prompt.options
         )
         call = ModelCall(
-            self._provider, request, self._run_id, self._clock, "skill", prompt=prompt.identity
+            self._provider,
+            request,
+            self._run_id,
+            self._clock,
+            "skill",
+            prompt=prompt.identity,
+            inspector=self._inspector,
         )
         try:
             async with aclosing(call.events()) as events:

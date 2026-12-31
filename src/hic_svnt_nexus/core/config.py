@@ -474,11 +474,23 @@ class LangSmithConfig(_ConfigModel):
         return _check_key_name(name)
 
 
+class InferenceDiagnosticsConfig(_ConfigModel):
+    """Storage of what models are sent and answer, on this computer; see ADR 0013.
+
+    Also of what is said to a device, whether or not voice turns are stored. It shares the
+    folder, the time and the size of ``voice.diagnostics``.
+    """
+
+    enabled: bool = False
+
+
 class ObservabilityConfig(_ConfigModel):
-    """Optional destinations for request records; the log is always written."""
+    """Optional destinations for request records, and diagnostics of model calls. The log is
+    always written."""
 
     jsonl: JsonlConfig = JsonlConfig()
     langsmith: LangSmithConfig = LangSmithConfig()
+    inference_diagnostics: InferenceDiagnosticsConfig = InferenceDiagnosticsConfig()
 
 
 class Settings(BaseSettings):
@@ -627,6 +639,14 @@ def resolve_api_key(
             "the variable named by api_key_env must hold printable ASCII without spaces"
         )
     return key
+
+
+def find_secrets(settings: Settings, env_file: Path | None) -> list[str]:
+    """Return every key that the configuration names, used or not, to keep them out of files."""
+    names = {profile.api_key_env for profile in settings.inference.profiles.values()}
+    names.add(settings.observability.langsmith.api_key_env)
+    keys = [_read_variable(name, env_file) for name in names if name is not None]
+    return [key.get_secret_value() for key in keys if key]
 
 
 def _read_settings(config_file: Path, env_file: Path | None, environment: bool) -> Settings:

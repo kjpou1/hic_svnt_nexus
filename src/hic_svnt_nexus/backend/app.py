@@ -16,6 +16,7 @@ from hic_svnt_nexus.backend.routes import (
     conversations,
     devices,
     health,
+    inference,
     lab,
     voice,
 )
@@ -63,6 +64,7 @@ def create_app(
     app.include_router(devices.router, prefix="/api")
     app.include_router(conversations.router, prefix="/api")
     app.include_router(activity.router, prefix="/api")
+    app.include_router(inference.router, prefix="/api")
     app.include_router(lab.router, prefix="/api")
     app.include_router(voice.router, prefix="/api")
     app.include_router(administration.router, prefix="/api")

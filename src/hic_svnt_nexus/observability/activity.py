@@ -133,6 +133,17 @@ class ModelCall(_Stored):
     reported_by_service: ServiceReport | None
 
 
+class OfferedSkill(_Stored):
+    name: Name | None
+    arguments: list[Name | None]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_name(cls, value: object) -> object:
+        # For a short time, only names were stored.
+        return {"name": value, "arguments": []} if isinstance(value, str) else value
+
+
 class RouteAttempt(_Stored):
     """What one router found, and why the chain stopped there or went on."""
 
@@ -142,8 +153,8 @@ class RouteAttempt(_Stored):
     then: Word | None
     model_call: ModelCall | None = None
     """Of the router, whose offset counts from the start of the attempt. In no total."""
-    offered: list[Name | None] = []
-    """Skills that a model could choose from. Empty in earlier records."""
+    offered: list[OfferedSkill] = []
+    """What a model could choose from. Empty in earlier records."""
     reason: Word | None = None
     """Why the answer of a model was not accepted. Null if it was."""
 

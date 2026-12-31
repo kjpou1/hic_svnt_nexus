@@ -62,7 +62,8 @@ MAX_NUMBER = 2**53
 def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dict[str, object]:
     """Describe ``record`` with known words, numbers and generated identifiers only.
 
-    ``names`` are the configured names of providers, models and skills.
+    ``names`` are those of the configured providers and models, and of routers, skills and
+    their arguments.
     """
     common: dict[str, object] = {"schema_version": SCHEMA_VERSION, "recorded_at": now.isoformat()}
     if isinstance(record, RefusedRequest):
@@ -107,7 +108,13 @@ def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
                 "then": _known(attempt.then, get_args(ChainStep)),
                 # Of the router. The one of the answer is ``model_call`` of the run.
                 "model_call": attempt.model_call and _model_call(attempt.model_call, names),
-                "offered": [_known(name, names) for name in attempt.offered],
+                "offered": [
+                    {
+                        "name": _known(skill.name, names),
+                        "arguments": [_known(name, names) for name in skill.arguments],
+                    }
+                    for skill in attempt.offered
+                ],
                 "reason": _known(attempt.reason, get_args(RouteReason)),
             }
             for attempt in run.route_attempts

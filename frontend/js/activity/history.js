@@ -254,12 +254,12 @@ function render({ turns, matching, devices, reasons, configurations, skipped_lin
         ? "No stored turn matches these filters."
         : status.enabled
           ? "Nothing is stored yet. Each voice turn appears here when it has ended."
-          : "Nothing is stored. To find out later why a request got no answer, turn on Voice Diagnostics in Settings.",
+          : "Nothing is stored. To find out later why a request got no answer, turn on “Store voice turns” in Settings.",
   );
 }
 
 /** Always visible while something is stored, and if something could not be deleted. */
-function renderNotice({ enabled, retention_hours: hours, problem: reason, deletion_problem: undeleted }) {
+function renderNotice({ enabled, inference_enabled: inference, retention_hours: hours, problem: reason, deletion_problem: undeleted }) {
   const parts = [];
   if (enabled && reason) parts.push(`Voice diagnostics are on, but nothing is stored: ${reason}.`);
   else if (enabled) {
@@ -267,7 +267,13 @@ function renderNotice({ enabled, retention_hours: hours, problem: reason, deleti
       `Voice diagnostics are on: what is said and answered is stored on this computer for ${hours} hours.`,
     );
   }
-  if (undeleted) parts.push(`Stored turns that should be gone could not be deleted: ${undeleted}.`);
+  if (inference && reason) parts.push(`Inference diagnostics are on, but nothing is stored: ${reason}.`);
+  else if (inference) {
+    parts.push(
+      `Inference diagnostics are on: what models are sent and answer, for chats and for voice, is stored on this computer for ${hours} hours.`,
+    );
+  }
+  if (undeleted) parts.push(`Stored records that should be gone could not be deleted: ${undeleted}.`);
   setText(notice.querySelector("span"), parts.join(" "));
   notice.classList.toggle("waiting", !reason && !undeleted);
   notice.hidden = !parts.length;

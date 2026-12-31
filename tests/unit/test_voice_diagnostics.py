@@ -621,7 +621,7 @@ async def test_questions_to_a_stuck_disk_leave_room_for_records(
 
 
 def test_nothing_shows_text_by_accident() -> None:
-    write = module._Write(0, START, lambda: WORDS.encode())
+    write = module._Write("voice", 0, START, lambda: WORDS.encode())
     assert WORDS not in repr(write)
     with pytest.raises(TypeError) as caught:
         module._encode_value(Path(WORDS))

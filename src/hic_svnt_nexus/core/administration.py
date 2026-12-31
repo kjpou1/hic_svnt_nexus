@@ -26,6 +26,7 @@ from tomlkit.exceptions import TOMLKitError
 
 from hic_svnt_nexus.core.config import (
     ConfigurationError,
+    InferenceDiagnosticsConfig,
     ListeningConfig,
     LlmRoutingConfig,
     ReferenceVoiceConfig,
@@ -82,6 +83,7 @@ _GROUPS: dict[str, Group] = {
     "voice": "voice",
     "skills": "skills",
     "voice.diagnostics": "diagnostics",
+    "observability.inference_diagnostics": "diagnostics",
     "voice.stt": "speech",
     "voice.tts": "speech",
     "inference": "inference",
@@ -104,6 +106,7 @@ RELOADABLE: dict[str, tuple[type[BaseModel], str]] = {
     "voice.diagnostics.enabled": (VoiceDiagnosticsConfig, "enabled"),
     "voice.diagnostics.retention_hours": (VoiceDiagnosticsConfig, "retention_hours"),
     "voice.diagnostics.max_megabytes": (VoiceDiagnosticsConfig, "max_megabytes"),
+    "observability.inference_diagnostics.enabled": (InferenceDiagnosticsConfig, "enabled"),
 }
 EDITABLE: dict[str, tuple[type[BaseModel], str]] = RELOADABLE | {
     "voice.stt.base_url": (SpeechToTextConfig, "base_url"),
@@ -365,15 +368,25 @@ class SettingsAdministration:
             tuning.describe(),
             ", ".join(f"{name} (was {previous.values[name]})" for name in changed),
         )
-        if merged.voice.diagnostics != active.voice.diagnostics:
-            # Permitting that speech is stored is worth a line of its own.
+        # Permitting that content is stored is worth a line of its own.
+        voice_changed = merged.voice.diagnostics != active.voice.diagnostics
+        if voice_changed:
             _LOGGER.info(
                 "Voice diagnostics are %s: %s",
                 "on, and store what is said" if diagnostics.enabled else "off",
                 merged.voice.diagnostics,
             )
-            if not await self._runtime.diagnostics.settle():
-                _LOGGER.warning("The disk does not answer, and may still finish one record")
+        inference_changed = (
+            merged.observability.inference_diagnostics != active.observability.inference_diagnostics
+        )
+        if inference_changed:
+            _LOGGER.info(
+                "Inference diagnostics are %s",
+                "on, and store what models are sent and answer" if diagnostics.inference else "off",
+            )
+        changed_any = voice_changed or inference_changed
+        if changed_any and not await self._runtime.diagnostics.settle():
+            _LOGGER.warning("The disk does not answer, and may still finish one record")
         return ChangeResult(saved=False, activated=True)
 
     def _load(self, copy: Path | None = None) -> Settings:
@@ -672,7 +685,12 @@ def _with_reloadable(active: Settings, pending: Settings) -> Settings:
         voices = {name: getattr(pending.voice.tts, name) for name in names}
         update["tts"] = active.voice.tts.model_copy(update=voices)
     voice = active.voice.model_copy(update=update)
-    return active.model_copy(update={"voice": voice, "skills": pending.skills})
+    observability = active.observability.model_copy(
+        update={"inference_diagnostics": pending.observability.inference_diagnostics}
+    )
+    return active.model_copy(
+        update={"voice": voice, "skills": pending.skills, "observability": observability}
+    )
 
 
 def _find_model(path: str) -> tuple[type[BaseModel], str] | None:

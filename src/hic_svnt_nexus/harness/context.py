@@ -8,6 +8,7 @@ from hic_svnt_nexus.harness.prompts import SkillModel
 
 if TYPE_CHECKING:
     # Records name runs, so they import this module.
+    from hic_svnt_nexus.harness.inspection import RunInspector
     from hic_svnt_nexus.harness.records import ModelCallRecord
 
 ClientId = NewType("ClientId", str)
@@ -79,6 +80,9 @@ class RunContext:
     note_model_call: "Callable[[ModelCallRecord], None] | None" = None
     """For routers. ``ModelCall`` tells it about its end, so that a call is also known if the
     router never returns. A skill does not get it."""
+    inspector: "RunInspector | None" = None
+    """For routers, while somebody wants to see what models are sent. A skill does not get it,
+    because its access to the model has it."""
 
 
 class ConversationLease(Protocol):

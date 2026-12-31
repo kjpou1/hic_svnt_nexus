@@ -130,7 +130,7 @@ async def test_all_groups_are_shown(view: SettingsPage) -> None:
             "Languages and Voices",
             "Skill Response Policies",
             "Voice",
-            "Voice Diagnostics",
+            "Diagnostics",
             "Speech Services",
             "Inference",
             "Observability",
@@ -332,6 +332,21 @@ async def test_lab_names_the_settings_it_uses(view: SettingsPage) -> None:
     await expect(view.page.locator("#lab-settings")).to_have_text(
         "Uses revision 1. Saved changes are waiting for a reload. Settings"
     )
+
+
+async def test_model_calls_have_their_own_switch(view: SettingsPage) -> None:
+    state = view.page.locator("#diagnostics-state")
+    switch = view.page.get_by_label("Store model calls")
+    await expect(switch).not_to_be_checked()
+    await expect(view.page.locator("#view-settings")).to_contain_text("chats in the browser")
+    await expect(state).to_contain_text("deletes both voice turns and model calls")
+    await switch.check()
+    await view.button("Save and Reload").click()
+    await expect(state).to_contain_text("Storing model calls")
+    await view.page.get_by_role("link", name="Activity").click()
+    notice = view.page.locator("#voice-stored")
+    await expect(notice).to_contain_text("Inference diagnostics are on")
+    await expect(notice).not_to_contain_text("Voice diagnostics are on")
 
 
 async def test_diagnostics_are_turned_on_and_cleared(view: SettingsPage) -> None:

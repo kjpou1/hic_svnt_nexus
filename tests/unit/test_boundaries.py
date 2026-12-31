@@ -110,7 +110,7 @@ def test_pipeline_knows_contracts_and_no_adapters() -> None:
     assert not any("detectors" in module for module in modules)
 
 
-def test_what_was_said_reaches_two_places_only() -> None:
+def test_what_was_said_reaches_few_places_only() -> None:
     """The separation of records from content is one of types, and not of filters."""
     content = "hic_svnt_nexus.voice.content"
     trace = "hic_svnt_nexus.voice.trace"
@@ -118,11 +118,25 @@ def test_what_was_said_reaches_two_places_only() -> None:
     allowed = {
         content: {"voice/pipeline.py", "voice/trace.py", "observability/diagnostics.py"},
         trace: {"core/runtime.py"},
-        diagnostics: {"core/runtime.py", "backend/routes/voice.py"},
+        diagnostics: {
+            "core/runtime.py",
+            "backend/routes/voice.py",
+            "backend/routes/inference.py",
+        },
         "hic_svnt_nexus.observability.turn_history": {
             "observability/diagnostics.py",
+            "observability/inference_history.py",
             "backend/routes/voice.py",
         },
+        # What models are sent and answer. No record, no log and no exporter is among them.
+        "hic_svnt_nexus.harness.inspection": {
+            "harness/engine.py",
+            "harness/generation.py",
+            "harness/llm_router.py",
+            "harness/context.py",
+            "observability/diagnostics.py",
+        },
+        "hic_svnt_nexus.observability.inference_history": {"observability/diagnostics.py"},
     }
     for module, users in allowed.items():
         found = {

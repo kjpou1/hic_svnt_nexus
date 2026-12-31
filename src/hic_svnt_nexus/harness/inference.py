@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import AsyncGenerator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol, get_args
 
 MessageRole = Literal["system", "user", "assistant"]
@@ -133,6 +133,9 @@ class InferenceStarted:
 
     provider: str
     model: str
+    # The body that is about to be sent, exactly as it is, and nothing else: no address and no
+    # headers. It holds text of the conversation. None if the provider has no such body.
+    submitted: bytes | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

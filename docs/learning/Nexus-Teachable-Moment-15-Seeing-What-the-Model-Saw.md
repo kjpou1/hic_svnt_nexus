@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-31  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
-**Checkpoint:** inference observability, checkpoint 1 of 3. To be extended with checkpoints 2 and 3  
-**Status:** Living learning document. **Metadata of each model call is recorded and shown. Its content cannot be inspected yet.** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) is authoritative.
+**Checkpoint:** inference observability, checkpoints 1 and 2 of 3. To be extended with checkpoint 3  
+**Status:** Living learning document. **Metadata of each model call is recorded and shown. Its content can be stored, and read through the API. The page does not show it yet.** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) is authoritative.
 
 **Kind of evidence:** our code, tests with a scripted model, and the four live requests of [the router's test](../specifications/milestone-06-llm-router-design.md#13-live-verification). Chapters 4, 5 and 6 of the book were searched for these subjects, and the matching passages read again.
 
@@ -125,19 +125,54 @@ The first two make the route `failed`, and the last `uncertain`. A schema can pr
 
 **None of it says whether a decision was right.** A wrong skill with perfect arguments is `selected`, without any reason. That needs examples with known answers: an evaluation, and not observation.
 
-## 9. Open until checkpoints 2 and 3
+## 9. What was really sent
 
-- Showing the body that was really sent, and not one put together afterwards
-- What to do about secrets in it
-- Retention, clearing, and what an export has to say about itself
+Somebody wants to see the prompt of yesterday's request. The easy way is to build it again: the code is there, and so is the question. **That shows what the program would send now, and not what it sent.** The prompt may have changed since, and so may the history. And the adapter adds settings that the harness never sees.
 
-## 10. Knowledge check
+So the adapter hands over the bytes, at the only place where they exist:
+
+```python
+yield InferenceStarted(self._provider, self._model, http_request.content)
+```
+
+`http_request` is the object that is sent in the next step. **The test compares with the other side:** a scripted service keeps the bytes that arrived, and they have to be equal to what the API shows. A test against our own request would only prove that we copy well.
+
+The answer is kept the same way: as it arrived, before `json.loads`. If an answer is no valid JSON, that is just the one you want to see.
+
+| Kept | Why |
+|---|---|
+| Body, as bytes | What the model got |
+| Visible answer, also an unfinished one | What the model said |
+| Validated decision, with the `call_id` | What our code made of it |
+
+### Secrets: two lines of defence
+
+1. **Do not take what you do not need.** Address and headers are never handed over. That is where keys normally are.
+2. **Check what you take.** A person may paste a key into a chat, and then it is in the messages. Known keys and common forms are replaced, and counted.
+
+**The second is weaker, and it has a price:** the text is then no longer exactly what was sent. So the record says how often something was removed. And *hunter2* passes, because it looks like a word. **A filter reduces the damage. It is no permission to store.** What protects is that this is off, local and gone after a day.
+
+A trap in the detail: in JSON, a line break is written as `\n`. So a key at the start of a line follows the *letter* n, and a pattern that waits for the beginning of a word misses it. The tests try each form of key both as text and within JSON.
+
+### Left out, not cut
+
+A body may be too large for a record. A cut one looks complete to a hurried reader, who then concludes that the model never saw the last message. So it is left out as a whole, and the record has its size. **A gap that is named is better than a truth that is half.**
+
+**Sources:** these are our own decisions, continued from [ADR 0008](../adr/0008-local-diagnostic-content.md). The book does not discuss them.
+
+## 10. Open until checkpoint 3
+
+- Showing it on the page, on demand
+- What an export has to say about itself
+
+## 11. Knowledge check
 
 1. A record says `uncertain`, without a reason. Who was uncertain?
 2. Why does the engine ignore the noted calls if routing returned?
 3. Two calls have the same prompt fingerprint and different answers. What do you know?
 4. Why may `not_in_request` go to LangSmith, but not the text that was refused?
 5. The schema is enforced by the service. Which wrong answers remain?
+6. Why is it not enough to build the prompt again from the code?
 
 **Answers**
 
@@ -146,3 +181,4 @@ The first two make the route `failed`, and the last `uncertain`. A schema can pr
 3. That the fixed texts were the same. The request, the history and the settings may differ.
 4. The code tells what our program did. The text is what a person said, or what a model made of it.
 5. Everything that has the right form: the wrong skill, an invented text, a missing detail given as `null`.
+6. The prompt, the history or the settings may have changed since, and the adapter adds its own. It would show what we would send today.

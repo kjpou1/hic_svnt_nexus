@@ -65,6 +65,7 @@ A limit on concurrent generations reflects what a service can handle, so the pro
 - The ordering rules are not enforced by the types. Until 03.4, only tests check them.
 - Usage of failed or unsupported outcomes is lost. Resolve this before paid providers are used.
 - `InferenceStarted` names the configured provider and model, which may differ from what a cloud service actually used.
+- **Added on 2026-12-31:** `InferenceStarted.submitted` may hold the body of the request as sent, without address and headers. Only [inference diagnostics](0013-inference-observability-and-diagnostics.md) use it.
 - Closing a stream does not prove that the service stopped computing or billing.
 - Two providers that share one server would each apply their own limit unless they are given a shared one.
 - Tools, images and visible reasoning have no representation.

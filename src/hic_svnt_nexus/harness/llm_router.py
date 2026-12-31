@@ -21,8 +21,9 @@ from hic_svnt_nexus.harness.inference import (
     InferenceRequest,
     Message,
 )
+from hic_svnt_nexus.harness.inspection import InspectedDecision, inspect
 from hic_svnt_nexus.harness.records import ModelCallRecord, RunClock
-from hic_svnt_nexus.harness.router import RouteDecision, RouteReason, Unrouted
+from hic_svnt_nexus.harness.router import OfferedSkill, RouteDecision, RouteReason, Unrouted
 from hic_svnt_nexus.harness.routing_prompt import RoutingPolicy, RoutingPrompt
 from hic_svnt_nexus.harness.skill import DescribedSkill, SkillCall
 
@@ -55,6 +56,10 @@ class LLMRouter:
         self._policy = policy
         self._prompt = RoutingPrompt.build(skills, policy)
         self._skills = self._prompt.skills
+        self._offered = tuple(
+            OfferedSkill(name, tuple(argument.name for argument in arguments))
+            for name, arguments in self._skills.items()
+        )
         self._copies_text = any(
             argument.choices is None
             for arguments in self._skills.values()
@@ -70,6 +75,7 @@ class LLMRouter:
             "routing",
             prompt=self._prompt.identity,
             on_end=context.note_model_call,
+            inspector=context.inspector,
         )
         limit = asyncio.timeout(self._policy.timeout)
         result: SkillCall | Unrouted = "failed"
@@ -96,7 +102,14 @@ class LLMRouter:
         if reason == "timeout" and record is not None:
             # The call itself only noticed that it was cancelled.
             record = replace(record, outcome="timeout")
-        return RouteDecision(result, model_call=record, offered=tuple(self._skills), reason=reason)
+        decision = RouteDecision(result, model_call=record, offered=self._offered, reason=reason)
+        if context.inspector is not None:
+            chosen = result if isinstance(result, SkillCall) else None
+            inspect(
+                context.inspector.add_decision,
+                InspectedDecision(context.run_id, call.call_id, decision.outcome, reason, chosen),
+            )
+        return decision
 
     def _build_request(self, text: str) -> InferenceRequest:
         # A copied text has at most about as many tokens as characters.

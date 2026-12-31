@@ -1,6 +1,6 @@
 # ADR 0013: what is recorded about a model call, and what can be inspected
 
-Status: design accepted by Kenneth Pouncey, 2026-12-31, in three checkpoints. **Checkpoint 1 is implemented and accepted on the same day.** Checkpoints 2 and 3 are decided here and not built. It extends the records of [Milestone 03](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) and the diagnostics of [ADR 0008](0008-local-diagnostic-content.md).
+Status: design accepted by Kenneth Pouncey, 2026-12-31, in three checkpoints. **Checkpoint 1 is implemented and accepted on the same day. Checkpoint 2 is implemented and awaits review.** Checkpoint 3, the page and the export, is not built. It extends the records of [Milestone 03](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) and the diagnostics of [ADR 0008](0008-local-diagnostic-content.md).
 
 ## Context
 
@@ -32,7 +32,7 @@ Routing, conversation and skills all call a model through it, so nothing is reco
 
 ### 2. A router says what it offered, and why it did not accept an answer
 
-The reason is one of twelve fixed codes, such as `missing_argument`. **A code holds nothing of the answer,** so it may go wherever records go. If the model itself said *uncertain*, there is no reason: that was its answer.
+Each offered skill is listed with the names of its arguments, both from its declaration. The reason is one of twelve fixed codes, such as `missing_argument`. **A code holds nothing of the answer,** so it may go wherever records go. If the model itself said *uncertain*, there is no reason: that was its answer.
 
 ### 3. A cancelled call stays visible
 
@@ -54,8 +54,33 @@ All fields are new, so `schema_version` stays 1. The page distinguishes *not rec
 2. **The existing `DiagnosticStore`,** with its folder, retention and size limit. *Clear* deletes both kinds, and says so.
 3. **What was really sent.** Only the adapter knows it, because it adds settings of its own. So it hands over the body as submitted, and nothing is put together afterwards.
 4. **What the model really answered:** the visible text, unmodified, before anything reads it. Neither the records of the stream nor hidden thinking.
-5. **Secrets.** URL and headers are not handed over. **That alone proves nothing about the body,** so checkpoint 2 has to check the body too. A user may still type a password into a chat, which no check can recognize reliably.
+5. **Secrets.** URL and headers are not handed over. **That alone proves nothing about the body,** so the texts are checked too, see below. A user may still type a password into a chat, which no check can recognize reliably.
 6. **Never to LangSmith.** Content has types of its own, which no exporter gets.
+
+## How checkpoint 2 does it
+
+```text
+adapter ── InferenceStarted(submitted = bytes of the body) ──► ModelCall ─┐
+                                                                          ├─► RunInspector ─► DiagnosticStore
+LLMRouter ── validated decision, with the call_id ────────────────────────┘
+```
+
+- **The bytes, not a copy.** `InferenceStarted.submitted` is the content of the HTTP request that the adapter is about to send. It is optional, so the [contract of ADR 0004](0004-inference-provider-contract.md) only grows. A provider that has none leaves it out, and then nothing is shown in its place.
+- **`ModelCall` hands over each call when it ends,** also one that failed or was cancelled, with the text that had arrived. So routing, conversation and skills are alike, and the engine has no branch for any of them.
+- **The engine asks once for each run** whether somebody wants to see it. A skill does not learn that. An inspector that fails is logged and changes no result.
+- **One line for each call and each decision,** in the files of the voice turns. `GET /api/inference/runs/{run_id}` returns the calls, the decisions, and the voice turn with its device events if voice turns are stored too. It has the same access rules as the voice history: this computer, this page, `no-store`. The answer says `contains_conversation_text`.
+- **Two switches, one store.** Each has its own end: turning one off withdraws what still waits for the disk of that kind only. *Clear history* ends both and deletes everything.
+- **Too large is left out, never cut.** A record has at most 64 KiB. Beyond that, the body is left out as a whole, then the answer, and `omitted` has their sizes. A part could be taken for what was really sent.
+
+**Secrets are removed when the line is written:** every key that the configuration names, and common forms of others (`sk-…`, `Bearer …`, tokens of GitHub, AWS, Slack and LangSmith, JSON Web Tokens, private keys). `secrets_removed` counts them. **If it is not 0, the text is not exactly what was sent,** and that is the only change ever made to it.
+
+**Limits:**
+
+- Passwords and other secrets that look like words are not recognized.
+- Model calls and voice turns share one size limit, so many calls push out older voice turns earlier.
+- A call that ran into the time limit of the router is `cancelled` in its stored measurements, because that is all the call noticed. The decision beside it, and the request record, say `timeout`.
+- The validated decision has no language if the client had already given one, because then the answer of the model is not used for it.
+- What an adapter does not submit as one body cannot be shown.
 
 ## Alternatives
 

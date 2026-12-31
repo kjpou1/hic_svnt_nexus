@@ -1,7 +1,7 @@
-"""Persistent Voice Diagnostics: voice turns with what was said, on the local disk.
+"""Persistent diagnostics: voice turns and model calls with their content, on the local disk.
 
-Off by default, and apart from everything else that observes. Only here is text of a
-conversation written to a file, see ADR 0008. It must reach no log, no request record and
+Each of the two is off by default, and apart from everything else that observes. Only here is
+text of a conversation written to a file, see ADR 0008 and 0013. It must reach no log, no request record and
 no other service, so nothing else reads or imports this.
 
 Files are used by one thread only. What it waits for never concerns a voice turn.
@@ -13,17 +13,21 @@ import json
 import logging
 import re
 from collections.abc import Callable, Generator, Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 from hic_svnt_nexus.core.events import DeviceEvent
+from hic_svnt_nexus.harness.inspection import InspectedCall, InspectedDecision
 from hic_svnt_nexus.observability.background import BackgroundWriter, describe_error
+from hic_svnt_nexus.observability.inference_history import RunDetail, find_run
 from hic_svnt_nexus.observability.jsonl import append_line
+from hic_svnt_nexus.observability.secrets import SecretFilter
 from hic_svnt_nexus.observability.turn_history import (
     EVENT_MARGIN,
     SCHEMA_VERSION,
+    StoredTurn,
     TurnDetail,
     TurnFilter,
     TurnList,
@@ -49,6 +53,8 @@ _SETTLE_TIMEOUT = 2.0
 # For a record that is too large with the complete ones.
 _SHORT_TEXT_CHARACTERS = 1000
 _HOUR = timedelta(hours=1)
+Collection = Literal["voice", "inference"]
+"""What can be turned on and off by itself. Both share the files, their time and their size."""
 _NAME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}\.jsonl")
 _NAME_FORMAT = "%Y-%m-%dT%H.jsonl"
 
@@ -61,14 +67,21 @@ class DiagnosticsError(Exception):
 class DiagnosticsPolicy:
     """The settings. Replaced as a whole, and never changed."""
 
+    # Voice turns.
     enabled: bool = False
     retention: timedelta = timedelta(hours=24)
     max_bytes: int = 10 * 1024 * 1024
+    # Model calls, also those for a voice turn.
+    inference: bool = False
+
+    def collects(self, collection: Collection) -> bool:
+        return self.enabled if collection == "voice" else self.inference
 
 
 @dataclass(frozen=True, slots=True)
 class DiagnosticsStatus:
     enabled: bool
+    inference_enabled: bool
     retention_hours: int
     max_bytes: int
     used_bytes: int
@@ -161,7 +174,8 @@ def _hour_of(file: Path) -> datetime:
 
 @dataclass(frozen=True, slots=True)
 class _Write:
-    # Written only if this is still the current one.
+    collection: Collection
+    # Written only if this is still the current one of its collection.
     epoch: int
     # When it was recorded, however long it waits for the disk.
     at: datetime
@@ -195,12 +209,26 @@ class _StoredTurn:
         self._store.add_turn(self._epoch, record, texts)
 
 
+class _StoredRun:
+    """The model calls of one run; a ``RunInspector``. Each is stored when it ends."""
+
+    def __init__(self, store: "DiagnosticStore", epoch: int) -> None:
+        self._store = store
+        self._epoch = epoch
+
+    def add_call(self, call: InspectedCall) -> None:
+        self._store.add_call(self._epoch, call)
+
+    def add_decision(self, decision: InspectedDecision) -> None:
+        self._store.add_decision(self._epoch, decision)
+
+
 class DiagnosticStore:
     """The one store of a runtime; a ``ContentSink``. Use it in the event loop.
 
-    An *epoch* ends when collection is turned off, or when the history is cleared.
-    Whatever began in an earlier one is not written any more: neither a turn that is
-    still running, nor what already waits for the disk.
+    An *epoch* of a collection ends when that is turned off, and all end when the history is
+    cleared. Whatever began in an earlier one is not written any more: neither a turn or run
+    that is still going on, nor what already waits for the disk.
     """
 
     def __init__(
@@ -209,6 +237,7 @@ class DiagnosticStore:
         context: Mapping[str, object],
         *,
         folder: Path = FOLDER,
+        secrets: SecretFilter | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         check_seconds: float = CHECK_SECONDS,
     ) -> None:
@@ -217,7 +246,8 @@ class DiagnosticStore:
         self._context = dict(context)
         self._now = now
         self._files = HourlyFiles(folder)
-        self._epoch = 0
+        self._secrets = secrets or SecretFilter()
+        self._epochs: dict[Collection, int] = dict.fromkeys(get_args(Collection), 0)
         self._running = False
         # Written by the thread, and replaced as a whole.
         self._usage: tuple[int, datetime | None] = (0, None)
@@ -250,16 +280,19 @@ class DiagnosticStore:
     def configure(self, policy: DiagnosticsPolicy) -> None:
         """Use ``policy`` from now on, without waiting.
 
-        A shorter time or a smaller size deletes files. Turning it off does not, but
-        nothing is handed to the disk after this.
+        A shorter time or a smaller size deletes files. Turning a collection off does not,
+        but nothing of it is handed to the disk after this.
         """
         previous, self._policy = self._policy, policy
-        if previous.enabled and not policy.enabled:
-            self._end_epoch()
+        for collection in self._epochs:
+            if previous.collects(collection) and not policy.collects(collection):
+                self._end_epoch(collection)
         if self._running:
             self._writer.try_put(_Command(self._maintain))
         if policy.enabled and not previous.enabled:
             self._note_nexus("collection_started")
+        if policy.inference and not previous.inference:
+            self._note_nexus("inference_collection_started")
 
     async def settle(self) -> bool:
         """Wait until the disk has done what it began before, but not for long."""
@@ -273,12 +306,13 @@ class DiagnosticStore:
         return True
 
     async def clear(self) -> None:
-        """Delete the whole history, and return when it is gone.
+        """Delete the whole history of all collections, and return when it is gone.
 
         Raises ``DiagnosticsError``. After a time limit, it is still deleted as soon as
         the disk answers, before anything new is written.
         """
-        self._end_epoch()
+        for collection in self._epochs:
+            self._end_epoch(collection)
         try:
             async with asyncio.timeout(_CLEAR_TIMEOUT):
                 reason = await self._command(self._clear)
@@ -295,12 +329,13 @@ class DiagnosticStore:
         used, oldest = self._usage
         return DiagnosticsStatus(
             policy.enabled,
+            policy.inference,
             round(policy.retention / _HOUR),
             policy.max_bytes,
             used,
             oldest,
             self._writer.lost,
-            self._writer.problem if policy.enabled else None,
+            self._writer.problem if policy.enabled or policy.inference else None,
             self._deletion_problem,
             self._changes,
         )
@@ -324,15 +359,31 @@ class DiagnosticStore:
         def work() -> TurnDetail | None:
             oldest = self._now() - self._policy.retention
             turn = find_turn(self._files.read(oldest), turn_id, oldest)
-            if turn is None:
-                return None
-            record = turn.record
-            since = max(oldest, record.started_at - EVENT_MARGIN)
-            until = record.started_at + timedelta(seconds=record.seconds) + EVENT_MARGIN
-            lines = self._files.read(since, until)
-            return TurnDetail(turn, find_events(lines, record.device_id, since, until))
+            return None if turn is None else self._add_events(turn, oldest)
 
         return await self._read(work)
+
+    async def find_run(self, run_id: str) -> RunDetail | None:
+        """Return the model calls of one run with their content, and its voice turn.
+
+        Raises ``DiagnosticsError``.
+        """
+
+        def work() -> RunDetail | None:
+            oldest = self._now() - self._policy.retention
+            found = find_run(self._files.read(oldest), run_id, oldest)
+            if found is None or found.turn is None:
+                return found
+            return replace(found, events=self._add_events(found.turn, oldest).events)
+
+        return await self._read(work)
+
+    def _add_events(self, turn: StoredTurn, oldest: datetime) -> TurnDetail:
+        record = turn.record
+        since = max(oldest, record.started_at - EVENT_MARGIN)
+        until = record.started_at + timedelta(seconds=record.seconds) + EVENT_MARGIN
+        lines = self._files.read(since, until)
+        return TurnDetail(turn, find_events(lines, record.device_id, since, until))
 
     async def _read[T](self, work: Callable[[], T]) -> T:
         if self._reads >= _MAX_READS:
@@ -358,7 +409,19 @@ class DiagnosticStore:
     # Collecting
 
     def begin(self, progress: Callable[[], TurnProgress]) -> _StoredTurn | None:
-        return _StoredTurn(self, self._epoch) if self._policy.enabled else None
+        return _StoredTurn(self, self._epochs["voice"]) if self._policy.enabled else None
+
+    def begin_run(self) -> _StoredRun | None:
+        """Take part in a new run; a ``BeginInspection``."""
+        return _StoredRun(self, self._epochs["inference"]) if self._policy.inference else None
+
+    def add_call(self, epoch: int, call: InspectedCall) -> None:
+        at = self._now()
+        self._add("inference", epoch, at, lambda: self._encode_call(at, call))
+
+    def add_decision(self, epoch: int, decision: InspectedDecision) -> None:
+        at = self._now()
+        self._add("inference", epoch, at, lambda: self._encode_decision(at, decision))
 
     def add_turn(self, epoch: int, record: VoiceTurnRecord, texts: Mapping[TextName, str]) -> None:
         def describe() -> bytes:
@@ -368,7 +431,7 @@ class DiagnosticStore:
             return line
 
         at = self._now()
-        self._add(epoch, at, describe, is_turn=True)
+        self._add("voice", epoch, at, describe, is_turn=True)
 
     def add_event(self, event: DeviceEvent) -> None:
         at = self._now()
@@ -378,21 +441,40 @@ class DiagnosticStore:
             device = {"device_id": details.pop("device_id"), "type": type(event).__name__}
             return self._encode("device_event", at, device | {"details": details})
 
-        self._add(self._epoch, at, describe)
+        self._add("voice", self._epochs["voice"], at, describe)
 
     def _note_nexus(self, what: str) -> None:
         at, lost = self._now(), self._writer.lost
-        self._add(self._epoch, at, lambda: self._encode("nexus", at, {"event": what, "lost": lost}))
+        # It explains gaps in both, so either is enough.
+        collection: Collection = "voice" if self._policy.enabled else "inference"
+        self._add(
+            collection,
+            self._epochs[collection],
+            at,
+            lambda: self._encode("nexus", at, {"event": what, "lost": lost}),
+        )
 
     def _add(
-        self, epoch: int, at: datetime, describe: Callable[[], bytes], *, is_turn: bool = False
+        self,
+        collection: Collection,
+        epoch: int,
+        at: datetime,
+        describe: Callable[[], bytes],
+        *,
+        is_turn: bool = False,
     ) -> None:
-        if self._running and self._policy.enabled and epoch == self._epoch:
-            self._writer.put(_Write(epoch, at, describe, is_turn))
+        if (
+            self._running
+            and self._policy.collects(collection)
+            and epoch == self._epochs[collection]
+        ):
+            self._writer.put(_Write(collection, epoch, at, describe, is_turn))
 
-    def _end_epoch(self) -> None:
-        self._epoch += 1
-        self._writer.withdraw(lambda item: isinstance(item, _Write))
+    def _end_epoch(self, collection: Collection) -> None:
+        self._epochs[collection] += 1
+        self._writer.withdraw(
+            lambda item: isinstance(item, _Write) and item.collection == collection
+        )
 
     async def _command(
         self, run: Callable[[], None], ended: Callable[[], None] = lambda: None
@@ -430,7 +512,7 @@ class DiagnosticStore:
                 reason = describe_error(error)
             item.done(reason)
             return False
-        if item.epoch != self._epoch:
+        if item.epoch != self._epochs[item.collection]:
             return False
         line = item.describe()
         if len(line) > MAX_RECORD_BYTES:
@@ -438,7 +520,10 @@ class DiagnosticStore:
         self._maintain()
         # Again, because the disk may have taken long. If the record has expired while it
         # waited, it was promised to be gone by now.
-        if item.epoch != self._epoch or item.at < self._now() - self._policy.retention:
+        if (
+            item.epoch != self._epochs[item.collection]
+            or item.at < self._now() - self._policy.retention
+        ):
             return False
         self._files.append(line, item.at, self._policy.max_bytes)
         self._usage = self._files.usage()
@@ -502,6 +587,56 @@ class DiagnosticStore:
                 "turn": turn,
                 "texts": {name: text[:max_characters] for name, text in texts.items()},
                 "shortened": [name for name, text in texts.items() if len(text) > max_characters],
+            },
+        )
+
+    def _encode_call(self, at: datetime, call: InspectedCall) -> bytes:
+        removed = 0
+        texts: dict[str, str | None] = {"submitted": None, "answer": None}
+        if call.submitted is not None:
+            texts["submitted"], removed = self._secrets.clean(call.submitted.decode())
+        texts["answer"], more = self._secrets.clean(call.answer)
+        omitted: dict[str, int] = {}
+
+        def encode() -> bytes:
+            return self._encode(
+                "inference_call",
+                at,
+                {
+                    "run_id": call.run_id,
+                    "began_at": call.began_at,
+                    "measurements": asdict(call.record),
+                    **texts,
+                    "omitted": omitted,
+                    "secrets_removed": removed + more,
+                },
+            )
+
+        line = encode()
+        for name, text in texts.items():
+            # Left out as a whole: a part could be taken for what was really sent.
+            if len(line) > MAX_RECORD_BYTES and text is not None:
+                texts[name], omitted[name] = None, len(text.encode(errors="replace"))
+                line = encode()
+        return line
+
+    def _encode_decision(self, at: datetime, decision: InspectedDecision) -> bytes:
+        call = decision.call
+        arguments, removed = self._secrets.clean(
+            json.dumps(dict(call.arguments) if call else None, ensure_ascii=False)
+        )
+        return self._encode(
+            "route_decision",
+            at,
+            {
+                "run_id": decision.run_id,
+                "call_id": decision.call_id,
+                "outcome": decision.outcome,
+                "reason": decision.reason,
+                "skill": call and call.skill,
+                "arguments": json.loads(arguments),
+                "language": call and call.language,
+                "secrets_removed": removed,
             },
         )
 

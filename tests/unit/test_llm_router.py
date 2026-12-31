@@ -38,7 +38,7 @@ from hic_svnt_nexus.harness.inference import (
 from hic_svnt_nexus.harness.llm_router import LLMRouter
 from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
-from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
+from hic_svnt_nexus.harness.router import CompositeRouter, OfferedSkill, PhraseRouter, RouteStep
 from hic_svnt_nexus.harness.routing_prompt import RoutingPolicy
 from hic_svnt_nexus.harness.skill import Argument, DescribedSkill, SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -451,7 +451,13 @@ async def test_calls_have_names_of_their_own_and_a_purpose() -> None:
     nexus = Nexus(model(reply), DATETIME, AssistedTranslation())
     await nexus.ask("Translate Good morning into Italian")
     phrases, asked = nexus.record.route_attempts
-    assert (phrases.offered, asked.offered) == ((), ("datetime", "translation"))
+    assert (phrases.offered, asked.offered) == (
+        (),
+        (
+            OfferedSkill("datetime", ("query",)),
+            OfferedSkill("translation", ("text", "target_language", "tone")),
+        ),
+    )
     assert asked.reason is None
     routed, assisted = asked.model_call, nexus.record.model_call
     assert routed is not None

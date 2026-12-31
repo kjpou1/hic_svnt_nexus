@@ -94,7 +94,7 @@ The engine asks one `Router`. It gets a skill call, or a reason why there is non
 | **Rendered prompt:** messages, options and schema for one request | `build_request()` for a conversation, [routing_prompt.py](../src/hic_svnt_nexus/harness/routing_prompt.py) with `LLMRouter` for routing, the skill for a skill |
 | **Provider request:** what is really sent | The adapter in `inference/llm/` |
 
-Every call goes through `ModelCall`, whoever asks, and so has the same record. The [design](specifications/milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) has the rules for a new prompt.
+Every call goes through `ModelCall`, whoever asks, and so has the same record. If somebody has turned on inference diagnostics, it also hands over the submitted body and the raw answer, which stay on this computer: see [ADR 0013](adr/0013-inference-observability-and-diagnostics.md). The [design](specifications/milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) has the rules for a new prompt.
 
 ## How this is enforced
 

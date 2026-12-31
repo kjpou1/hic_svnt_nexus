@@ -59,6 +59,14 @@ another one, but there was none."""
 
 
 @dataclass(frozen=True, slots=True)
+class OfferedSkill:
+    """A skill that a model could choose, with the names of its arguments."""
+
+    name: str
+    arguments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class RouteAttempt:
     """What one router of a chain found. Holds nothing of the request."""
 
@@ -68,8 +76,8 @@ class RouteAttempt:
     then: ChainStep
     # Of the router, and never of the answer. Its offset counts from the start of the attempt.
     model_call: "ModelCallRecord | None" = None
-    # Names of the skills that a model could choose from.
-    offered: tuple[str, ...] = ()
+    # What a model could choose from.
+    offered: tuple[OfferedSkill, ...] = ()
     # None if the outcome is what the router or its model has decided.
     reason: RouteReason | None = None
 
@@ -83,7 +91,7 @@ class RouteDecision:
     attempts: tuple[RouteAttempt, ...] = ()
     # Of a single router that asked a model.
     model_call: "ModelCallRecord | None" = None
-    offered: tuple[str, ...] = ()
+    offered: tuple[OfferedSkill, ...] = ()
     reason: RouteReason | None = None
 
     @property

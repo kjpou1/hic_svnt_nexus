@@ -171,10 +171,14 @@ function callEntries({ purpose, provider, model, prompt, answer_schema: schema, 
   ];
 }
 
+/** A skill as it was offered to a model, with the arguments that the model could fill in. */
+const describeSkill = ({ name, arguments: names }) =>
+  `${name ?? "Not known"}${names.length ? ` (${names.map((n) => n ?? "not known").join(", ")})` : ""}`;
+
 /** The measurements of a router's call, for whoever opens them. */
 function routerCallDetails(call, offered) {
   const root = create("details", "call-details");
-  const skills = offered.length ? [["Skills offered", offered.map((name) => name ?? "Not known").join(", ")]] : [];
+  const skills = offered.length ? [["Skills offered", offered.map(describeSkill).join(", ")]] : [];
   root.append(
     create("summary", "", "Model call"),
     facts([
