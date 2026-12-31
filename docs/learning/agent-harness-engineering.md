@@ -1,6 +1,6 @@
 # Agent harness engineering: our study record
 
-**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`. **Added on 2026-12-31:** [workspaces and isolation](#14-workspaces-and-isolation), and what [Milestone 07](../handoffs/milestone07.md) taught about [observability](#10-observability) and [evaluation](#11-evaluation), at `fd6b0a6`.
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`. **Added on 2026-12-31:** [workspaces and isolation](#14-workspaces-and-isolation), and what [Milestone 07](../handoffs/milestone07.md) taught about [observability](#10-observability) and [evaluation](#11-evaluation), at `fd6b0a6`. Later on that day: what the first [real MCP server](experiments/EXP-022-MCP-Tavily.md) showed, at `2c3a596`, in sections 2, 4, 7, 9 and 11.
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
@@ -70,7 +70,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** the model chooses an action, the harness executes it, and the result goes back to the model, until it is done or a limit is reached.
 - **Course:** lesson 4.4. A loop with at most 25 steps. At the limit, the model must summarize without tools. An error of a tool becomes text for the model, which can correct itself.
 - **Book:** chapter 5. The same loop, with limits for every kind of retry.
-- **Nexus:** **not implemented.** `harness/loop.py`, `harness/policies.py` and `harness/tools/` are empty, and the provider contract has no tool calls.
+- **Nexus:** **not implemented.** `harness/loop.py` and `harness/policies.py` are empty, and the provider contract has no tool calls. `harness/tools/` has only the [contract](../../src/hic_svnt_nexus/harness/tools/contract.py) of a tool, which a person can use [from the Lab](#4-skills-and-tools).
 - **Relation: departed on purpose.** [ADR 0002](../adr/0002-harness-execution-architecture.md) chose one pass first. The book gives similar advice: start with a minimal loop, and add each part when its problem appears.
 - **Learned:** a stable single pass came first, with clear ends, limits and records. A loop will repeat exactly these.
 - **Measured on 2026-12-30:** [EXP-019](experiments/EXP-019-Tool-Calling.md). Without thinking, our model called a needed tool in 33 of 60 runs and mostly invented the answer otherwise. It never called without need. Two steps in the right order came almost only with thinking.
@@ -101,8 +101,12 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** the same skill serves text and voice without a change, because it knows neither.
 - **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
 - **Since 06.4:** a skill can ask the model [once for each run](../adr/0011-prompts-and-model-access-for-skills.md), with a prompt of its own and without the history. **Adapted** from chapter 8, where agents with one task see only what it needs. [Teachable Moment 12](Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md) explains it.
-- **Limits:** two kinds of arguments, no skill with side effects, and one skill that asks the model.
-- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3. **Before an MCP client:** chapter 15, *MCP — The Universal Tool Protocol*, first *Tool Wrapping*, *Connection Management*, *Timeout Architecture* and *Apply This*. Planned by Kenneth on 2026-12-31, and **not read yet.**
+- **Since Milestone 08:** a [contract for tools](../../src/hic_svnt_nexus/harness/tools/contract.py) beside the one for skills, and [one way to MCP servers](../../src/hic_svnt_nexus/integrations/mcp/servers.py). No model can use it yet. From chapter 15 it **adapts** the wrapping of a foreign tool behind the shared contract, the prefix of its name, limits for descriptions and layered time limits. It **departs** in the connection: one for each action, and no sessions that stay open.
+- **Learned from the first [real server](experiments/EXP-022-MCP-Tavily.md),** with ten calls and as preliminary evidence:
+  - **Connecting and comparing are not free.** They took more than a third of the time. The comparison is the price for calling only what somebody has read. Whether connections should be kept is a question for a loop with several calls, and not answered by this.
+  - **Execution can be examined without a model.** The Lab uses the production way, so a later failure of an agent can be divided: did the model choose wrongly, or did the tool fail? It also showed an error that our own test server had not, in the forms for real schemas. It proves nothing about a loop.
+- **Limits:** two kinds of arguments for skills, no skill with side effects, and one skill that asks the model.
+- **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3. Chapter 15, *MCP — The Universal Tool Protocol*, was [read for the specification](../references.md#claude-code-from-source) of Milestone 08 on 2026-12-31. Kenneth planned to study it, first *Tool Wrapping*, *Connection Management*, *Timeout Architecture* and *Apply This*; whether that is done is not recorded here.
 
 ## 5. Model inference
 
@@ -134,6 +138,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Nexus:** `select_history` in [generation.py](../../src/hic_svnt_nexus/harness/generation.py) sends the latest whole turns within 4000 characters. `memory/context_builder.py` is empty.
 - **Relation: independent.** It resembles the lightest layer of the book. Nothing is summarized, and characters are counted instead of tokens.
 - **Learned:** small local context makes this urgent earlier than in the sources, which work with much larger windows.
+- **From the first [real tool](experiments/EXP-022-MCP-Tavily.md):** a question with a short answer brought 28 001 bytes, and ten answers had 5 to 30 KB. A run of ours has room for [about 1550 tokens](../specifications/milestone-08-agentic-execution.md#for-agentic-execution) for all calls and results, by estimate. Bytes are no tokens, and those were not measured. Still, chapter 6 is confirmed for us: **a budget for each result comes before the first tool in a loop,** and not after.
 - **Limits:** facts were lost in a long live conversation, and the cause is not established.
 - **To study first:** lesson 7.2, chapter 5 *Four Compression Layers*, and chapter 17. **Mandatory for Milestone 03** ([D2](../roadmap/deferred-work.md#d2-advanced-context-management)).
 
@@ -151,7 +156,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** the harness, and not the model, decides what may be done and where it runs.
 - **Course:** lesson 2.4 separates soft limits in the prompt from hard ones in code. Lesson 4.5 has lists of allowed and forbidden commands, and chapter 5 a container.
 - **Book:** chapters 1 and 6. Several modes of permission and a fixed order of checks.
-- **Nexus:** **no permissions and no sandbox,** and nothing that needs them yet: one skill reads the clock, and the other translates a text. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
+- **Nexus:** **no permissions for the model and no sandbox,** and nothing that needs them yet: one skill reads the clock, and the other translates a text. Since Milestone 08, a server of tools has to be enabled and confirmed by a person, and that is checked again before each call. A permission for agents can be set, and has no effect yet. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
 - **Relation:** not started.
 - **Learned:** "You have no tools" in our prompt is a soft limit. That the engine cannot call one is the hard limit.
 - **Limits:** this is required before the first skill with side effects.
@@ -187,6 +192,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** "played" is not "right", and good results with synthetic voices did not predict the household. From the first evaluation, in [Teachable Moment 16](Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md):
   - 126 of 126 checks were right, and 7 answers still had a language that the dataset forbids. The router had rightly chosen no skill, and the conversation translated by itself.
   - A baseline records what happened, with its failures. It certifies nothing.
+- **A tool that succeeds can still be wrong.** In [EXP-022](experiments/EXP-022-MCP-Tavily.md#3-observed), a search for the time in Tokyo passed, and returned a page with a time five days old. `is_error` says only that the tool ran. An evaluation has to judge three things separately: was the right tool chosen, did it run, and is the answer true? For the present time, the right tool is a clock.
 - **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. Since Milestone 07, a result also says [what the runner has changed](../../evals/README.md#the-configuration-in-a-result), because a result without its configuration cannot be repeated.
 - **To study:** lesson 9.4 completely. The repeatable set that is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)) also needs conversations and context, and should exist before the loop, so that its effect can be seen.
 
@@ -283,7 +289,7 @@ In this order, as a proposal:
 2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 08.
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
 4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
-5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. **Now first,** because Milestone 08 begins with [MCP and without a model](../roadmap.md#proposed-scope). Read on 2026-12-31 for its specification.
+5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. **Now first,** because Milestone 08 begins with [MCP and without a model](../roadmap.md#proposed-scope). Read on 2026-12-31 for its specification, and [first used](#4-skills-and-tools) with a real server on the same day.
 6. **Memory (8):** after a decision about people and privacy.
 
 ## Maintaining this document

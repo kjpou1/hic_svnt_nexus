@@ -738,7 +738,7 @@ sequenceDiagram
 | **[Privacy](https://www.tavily.com/privacy)** | May use parts of queries to improve its answers, and passes some on to other search indexes | **Use invented, harmless queries in the experiment** |
 | **Price** | 1000 credits free each month, a basic search costs 1 | See [paid use](#c6-authorization) |
 
-**EXP-022, proposed.** Questions, with criteria set before:
+**[EXP-022](../learning/experiments/EXP-022-MCP-Tavily.md), planned.** Ten calls by Kenneth on 2026-12-31 are recorded there as **preliminary evidence.** They answer none of these questions completely, and change nothing in this plan. Questions, with criteria set before:
 
 1. Which protocol version is negotiated, and does the fallback work?
 2. What do connection, discovery, comparison and call cost in time?
@@ -1191,7 +1191,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 |---|---|
 | **Gain** | No background task, no reconnecting, and *Disable* or a new address has nothing old to replace |
 | **Price** | Each action waits for a connection, and with older servers for a handshake |
-| **Measured** | On this computer, median of 30 calls: about 2 ms for a connection, 1 to 2 ms to compare, 1 ms for the call. **A server on the internet will take much longer,** which EXP-022 measures |
+| **Measured** | On this computer, median of 30 calls: about 2 ms for a connection, 1 to 2 ms to compare, 1 ms for the call. **A server on the internet takes much longer:** in [nine first calls](../learning/experiments/EXP-022-MCP-Tavily.md#2-measurements), 0.34 s to connect and 0.14 s to compare, 37 % of the total |
 | **Reconsider** | If the measured time is too long for a loop. Then only the inside of `integrations/mcp/` changes |
 
 ### A11. Tavily, with or without a key
@@ -1511,7 +1511,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 ## Open questions
 
-1. Which protocol version does Tavily's server speak today? Its documentation points to the older one.
+1. ~~Which protocol version does Tavily's server speak today?~~ `2026-07-28`, seen on [2026-12-31](../learning/experiments/EXP-022-MCP-Tavily.md#3-observed). Its documentation points to the older one.
 2. Does Tavily's remote server check the key when it is contacted, or only when a tool is called?
 3. ~~Do the compiled packages of the SDK exist for the Raspberry Pi?~~ Yes, for 64-bit Linux, checked on 2026-12-31. Not installed there.
 4. What does a second runtime do that finds the lock: end, or run without storage?
@@ -1519,7 +1519,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 6. Does Ollama count thinking towards `num_predict` in every case? EXP-019 suggests it with one run.
 7. Which requests for a search does `LLMRouter` call *unsupported*? (G18)
 8. How does a person agree to an action by voice?
-9. Does Tavily's remote server send structured results, and do its schemas fit the published ones?
+9. Does Tavily's remote server send structured results? Its schemas [differ from the published ones](#controls-made-from-a-schema).
 
 ---
 
