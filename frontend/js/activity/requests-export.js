@@ -75,6 +75,7 @@ function flatten({ measured_by_nexus: measured, language, model_call: call, ...r
     ["contains_conversation_text", false],
     ...Object.entries(rest),
     ["seconds", measured?.seconds],
+    ["conversation_held_seconds", measured?.conversation_held_seconds],
     ["route_outcome", route?.outcome],
     ["route_seconds", route?.seconds],
     ["skill", skill?.name],

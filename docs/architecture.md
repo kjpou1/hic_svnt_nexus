@@ -2,7 +2,7 @@
 
 **A map of what is built.** Open a diagram, find a box, and follow its identifier in the table below it to the code. Proposals are marked as such.
 
-*Checked against the source on 2026-12-31, after checkpoint 07.3. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
+*Checked against the source on 2026-12-31, after checkpoint 07.4. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
 
 | Question | Go to |
 | --- | --- |
@@ -908,8 +908,8 @@ flowchart LR
 
 - **An attempt has the outcome, and neither the chosen skill nor its arguments.** The executed skill is in `RunRecord.skill`. The arguments are only in `InspectedDecision`, and only if the answer was accepted.
 - **After a timeout of the router,** the attempt and the decision say `timeout`, and the inspected call says `cancelled`, because that is all the call noticed.
-- **A voice turn has a record of its own,** [`VoiceTurnRecord`](../src/hic_svnt_nexus/voice/models.py#L57). It names its run with `run_id`. The record of the run does not name the turn.
-- **Where records go:** [`NexusRuntime._observe`](../src/hic_svnt_nexus/core/runtime.py#L288) gives them to the file ([`JsonlWriter`](../src/hic_svnt_nexus/observability/jsonl.py#L296)), to LangSmith ([`LangSmithExporter`](../src/hic_svnt_nexus/observability/langsmith.py#L25)) and to the log ([`log_record`](../src/hic_svnt_nexus/observability/log.py#L23)). The Activity page reads the file through [`ActivityLog`](../src/hic_svnt_nexus/observability/activity.py#L418). Inspected calls and decisions go to [`DiagnosticStore`](../src/hic_svnt_nexus/observability/diagnostics.py#L226) only.
+- **A voice turn has a record of its own,** [`VoiceTurnRecord`](../src/hic_svnt_nexus/voice/models.py#L57). It names its run with `run_id`. The record of the run does not name the turn. **From the request to its turn:** `GET /api/voice/turns?run=<run_id>` finds it, without what was said, if voice turns are stored.
+- **Where records go:** [`NexusRuntime._observe`](../src/hic_svnt_nexus/core/runtime.py#L288) gives them to the file ([`JsonlWriter`](../src/hic_svnt_nexus/observability/jsonl.py#L296)), to LangSmith ([`LangSmithExporter`](../src/hic_svnt_nexus/observability/langsmith.py#L25)) and to the log ([`log_record`](../src/hic_svnt_nexus/observability/log.py#L23)). The Activity page reads the file through [`ActivityLog`](../src/hic_svnt_nexus/observability/activity.py#L429). Inspected calls and decisions go to [`DiagnosticStore`](../src/hic_svnt_nexus/observability/diagnostics.py#L226) only.
 - **To read both together:** `GET /api/inference/runs/{run_id}` returns the stored calls and decisions of a run, and the Activity page finds the right ones by `call_id`. It can also [copy the listed requests](adr/0013-inference-observability-and-diagnostics.md#copying-the-listed-requests), with or without that content.
 
 ## How a prompt reaches a model

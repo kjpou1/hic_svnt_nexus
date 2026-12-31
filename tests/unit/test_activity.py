@@ -328,6 +328,70 @@ def test_conversation_is_not_passed_on(path: Path) -> None:
 # Routing
 
 
+@pytest.mark.parametrize(
+    ("outcome", "response"),
+    [
+        ("completed", "answered"),
+        ("completed", "unsupported"),
+        ("failed", None),
+        ("cancelled", None),
+    ],
+)
+def test_response_tells_an_answer_from_the_sentence_that_there_is_none(
+    path: Path, outcome: Any, response: Any
+) -> None:
+    failure = "timeout" if outcome == "failed" else None
+    result = evaluate(path, run(1, outcome=outcome, response=response, failure=failure))
+    [found] = result.model_dump(mode="json")["requests"]
+    assert (found["record"]["outcome"], found["record"]["response"]) == (outcome, response)
+    # The totals count as before.
+    assert result.summary is not None
+    assert result.summary.completed == (outcome == "completed")
+
+
+def measured(result: Activity) -> tuple[object, object, object]:
+    [found] = result.model_dump(mode="json")["requests"]
+    call = found["record"]["model_call"]["measured_by_nexus"]
+    held = found["record"]["measured_by_nexus"]["conversation_held_seconds"]
+    return held, call["delivery_seconds"], call["delivery_before_first_text_seconds"]
+
+
+def test_times_of_delivery_are_passed_on_and_zero_is_a_measurement(path: Path) -> None:
+    assert measured(evaluate(path, run(1))) == (2.4, 0.25, 0.0)
+    # Cancelled before any text arrived, and nobody was slow.
+    call = replace(
+        CALL,
+        outcome="cancelled",
+        first_text_seconds=None,
+        delivery_seconds=0.0,
+        delivery_before_first_text_seconds=None,
+        reported=None,
+    )
+    stopped = run(1, outcome="cancelled", response=None, model_call=call)
+    assert measured(evaluate(path, replace(stopped, conversation_held_seconds=0.0))) == (
+        0.0,
+        0.0,
+        None,
+    )
+
+
+def test_records_without_these_fields_are_read_and_say_unknown(path: Path) -> None:
+    stored = json.loads(line(run(1)))
+    del stored["response"]
+    del stored["measured_by_nexus"]["conversation_held_seconds"]
+    for name in ("delivery_seconds", "delivery_before_first_text_seconds"):
+        del stored["model_call"]["measured_by_nexus"][name]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    result = summarize(reading, period="all", model=None, outcome=None, now=NOW)
+    assert measured(result) == (None, None, None)
+    [found] = result.model_dump(mode="json")["requests"]
+    # Present and null, so that a client can say that it is not recorded.
+    assert found["record"]["response"] is None
+    assert "response" in found["record"]
+
+
 def route_of(result: Activity) -> dict[str, Any]:
     [request] = result.requests
     return request.model_dump(mode="json")["record"]["measured_by_nexus"]["route"]

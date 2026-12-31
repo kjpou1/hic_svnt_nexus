@@ -196,7 +196,7 @@ All with the access rules of the settings: this computer, this page, not cached.
 
 | | |
 |---|---|
-| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `expires_at` says when the first of them must disappear. `outcome` also takes `unanswered` for everything but `answered`, and `played`, `cut` or `unconfirmed` for the playback of an answer |
+| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=&run=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `expires_at` says when the first of them must disappear. `outcome` also takes `unanswered` for everything but `answered`, and `played`, `cut` or `unconfirmed` for the playback of an answer. **`run` is the identifier of a request** and finds the turn that led to it; everything in the answer is then about this turn only. If there is none, the list is empty: written in a browser, not stored, or expired |
 | `GET /api/voice/turns/{turn_id}` | One turn with its texts and the device events around it |
 | `GET /api/voice/diagnostics` | State, use, losses |
 | `POST /api/voice/diagnostics/clear` | Deletes the history |

@@ -1308,6 +1308,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 | `matching`, `requests` | How many match, and the newest 200 of them, each with its `group` |
 
 - **Unknown is never zero.** A total or average without any known value is `null`.
+- **Since checkpoint 07.4 of Milestone 07,** a request also has `response`, `conversation_held_seconds`, `delivery_seconds` and `delivery_before_first_text_seconds`. They were stored before, and not passed on. See [what they mean](milestone-07-execution-architecture.md#c3-data-for-the-page-g6-g7-g8).
 - **Tokens** come only from verified usage. The page shows for each count how many calls it is based on, because these need not be the same calls. The cache hit rate uses only calls that reported both input and cached input.
 - **Completion rate:** completed requests among all, including cancelled and refused ones. Decided by Kenneth.
 - **First text** in the summary and the table counts from the start of the request, so it includes routing. The record counts from the start of the model call.

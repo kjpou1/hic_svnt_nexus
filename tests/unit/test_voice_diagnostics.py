@@ -595,6 +595,35 @@ async def test_a_list_says_when_its_first_turn_expires(tmp_path: Path) -> None:
         assert found.expires_at == START + timedelta(hours=2)
 
 
+async def test_the_turn_of_a_run_is_found_and_nothing_about_others(tmp_path: Path) -> None:
+    run, other = "a" * 32, "b" * 32
+    async with running(tmp_path) as diagnostics:
+        diagnostics.add(turn_id="1" * 32, run_id=other, device_id="bedroom")
+        # Rejected before anybody was asked.
+        diagnostics.add(turn_id="2" * 32, run_id=None, device_id="hall", failure="timeout")
+        diagnostics.clock.pass_hours(1)
+        diagnostics.add(turn_id="3" * 32, run_id=run)
+        found = await diagnostics.store.search(TurnFilter(run_id=run))
+        assert [turn.record.turn_id for turn in found.turns] == ["3" * 32]
+        assert found.matching == 1
+        assert found.devices == ("donkey",)
+        assert [summary.turns for summary in found.configurations] == [1]
+        assert found.expires_at == START + timedelta(hours=25)
+        assert WORDS not in repr(found)
+
+        missing = await diagnostics.store.search(TurnFilter(run_id="c" * 32))
+        assert (missing.turns, missing.matching, missing.devices) == ((), 0, ())
+        assert (missing.configurations, missing.expires_at) == ((), None)
+
+        # Turned off, what was stored can still be read until it expires.
+        diagnostics.store.configure(replace(ON, enabled=False))
+        assert (await diagnostics.store.search(TurnFilter(run_id=run))).matching == 1
+        diagnostics.clock.pass_hours(24)
+        diagnostics.clock.pass_hours(1)
+        expired = await diagnostics.store.search(TurnFilter(run_id=run))
+        assert (expired.matching, expired.expires_at) == (0, None)
+
+
 async def test_one_turn_with_its_events(tmp_path: Path) -> None:
     async with running(tmp_path) as diagnostics:
         diagnostics.store.add_event(DeviceControlEvent("donkey", "too-early"))

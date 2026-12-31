@@ -76,6 +76,11 @@ class ModelMeasurements(_Stored):
     offset_seconds: Seconds | None
     seconds: Seconds | None
     first_text_seconds: Seconds | None
+    delivery_seconds: Seconds | None = None
+    """How long the consumer held events, such as for a slow client. Part of ``seconds``. Null
+    if it was not recorded; zero is a measurement."""
+    delivery_before_first_text_seconds: Seconds | None = None
+    """The part of it before the first text. Also null if no text arrived."""
     history_turns: Count | None
     history_turns_sent: Count | None
     history_characters_sent: Count | None
@@ -177,6 +182,9 @@ class RunMeasurements(_Stored):
     """Measured by Nexus."""
 
     seconds: Seconds | None
+    conversation_held_seconds: Seconds | None = None
+    """From the start until the conversation was free for the next request. Null if it was not
+    recorded."""
     route: RouteStep | None
     skill: SkillStep | None
 
@@ -202,6 +210,9 @@ class StoredRun(_Stored):
     client_id: Word
     outcome: Word | None
     failure: Word | None
+    response: Word | None = None
+    """``unsupported`` if Nexus could only say that it has no answer, although ``outcome`` is
+    ``completed``. Null for any other outcome. For a completed run, null means not recorded."""
     language: LanguageResolution | None = None
     """Null in earlier records."""
     measured_by_nexus: RunMeasurements

@@ -1,8 +1,8 @@
 # Milestone 07 — Execution Architecture and Reusable Entry Points
 
 **Date:** 2026-12-31  
-**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation  
-**Status:** **07.1a, 07.2 and 07.3 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
+**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page  
+**Status:** **07.1a, 07.2, 07.3 and 07.4 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -72,9 +72,9 @@ Checked by comparing the settings before and after `prepare_settings`:
 | **G3** | The programmatic entry point was not documented as an interface. One had to read the evaluation to find it | Medium. **Closed by 07.1a** |
 | **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L285), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
 | **G5** | The events are enough for the answer and the outcome of a run. Times, routing and model calls are only in the record, and it goes only to observers. So the evaluation waits for a file to get them | Low. It works, and one caller needs it |
-| **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L196) drops it | **High** for an honest execution flow |
-| **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium |
-| **G8** | **A request does not lead to its voice turn.** The way back exists only from the turn to the request | High for the end-to-end view |
+| **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L204) dropped it | **High** for an honest execution flow. **The API has it since 07.4,** the page not yet |
+| **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium. **The API has them since 07.4,** the page not yet |
+| **G8** | **A request does not lead to its voice turn.** The way back existed only from the turn to the request | High for the end-to-end view. **Possible since 07.4,** the page does not use it yet |
 | **G9** | Voice turns are stored only with voice diagnostics on, for 24 h by default. Without them, no end-to-end view is possible afterwards ([D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)) | A decision, see [D5](#d-decisions) |
 | **G10** | The bars in the details show route, skill and model, but not the call within routing. Nothing says what is nested | Medium |
 | **G11** | [Nexus execution flow](../learning/nexus-execution-flow.md) described `00a5651`, before Milestones 05 and 06. 34 of 104 cited passages had changed since | Medium. **Closed by 07.1a** |
@@ -92,8 +92,8 @@ Checked by comparing the settings before and after `prepare_settings`:
 | Start of each attempt | **Can be calculated:** start of routing plus the duration of earlier attempts. The export to LangSmith does this in [`to_runs`](../../src/hic_svnt_nexus/observability/langsmith.py#L71) | |
 | Start of a routing call | Same. **Its own offset counts from its attempt,** unlike all other offsets | `attempt.model_call` |
 | Start and duration of skill, conversation call and routing | Yes | `measured_by_nexus` |
-| Whether the answer was an answer | Stored, **not passed on** | `response` |
-| Time held by the client | Stored, **not passed on** | `delivery_seconds` |
+| Whether the answer was an answer | Yes, **since 07.4** | `response` |
+| Time held by the client | Yes, **since 07.4** | `delivery_seconds` |
 | Times reported by Ollama | Durations only, **without a start.** They have no place on a time axis | `reported_by_service.timings` |
 | Stages of a voice turn | Yes, if stored | `stages`, from the start of the turn |
 | A common clock for turn and run | **Can be calculated:** the run begins with the stage `run` | |
@@ -172,10 +172,24 @@ async with NexusRuntime(settings) as runtime:
 
 | Change | Size |
 |---|---|
-| `GET /api/activity` passes on `response`, `delivery_seconds`, `delivery_before_first_text_seconds` and `conversation_held_seconds` | Four optional fields that are **stored already.** Old files have them too, or say *not recorded* |
+| `GET /api/activity` passes on `response`, `delivery_seconds`, `delivery_before_first_text_seconds` and `conversation_held_seconds` | Four optional fields that are **stored already.** Old files have them too, or `null` |
 | `GET /api/voice/turns?run=<run_id>` | One filter for the list that has no texts. Same rules of access |
 
 **No new field in a request record, and `schema_version` stays 1.** The page does not use `GET /api/inference/runs/{run_id}` to find a turn, because that answer has what was said, and nobody has clicked for it.
+
+**Built in 07.4.** Both only read. What the values mean:
+
+| Field | Meaning | `null` |
+|---|---|---|
+| `response` | `answered`, or `unsupported` if Nexus could only say that it has no answer | For a run that is not `completed`: there was no response. For a completed one: not recorded |
+| `measured_by_nexus.conversation_held_seconds` | From the start until the conversation was free for the next request | Not recorded |
+| `model_call.measured_by_nexus.delivery_seconds` | How long the consumer of the events held them. **It is part of `seconds`,** and must not be added to it | Not recorded. Without a model call, `model_call` itself is `null` |
+| `model_call.measured_by_nexus.delivery_before_first_text_seconds` | The part before the first text, and so part of `first_text_seconds` | Not recorded, or no text arrived |
+
+- **0 is a measurement, `null` is not.** Older records without the fields stay readable. The copies of the Activity page have all four fields, as JSONL and as CSV, where `null` is an empty cell.
+- **The consumer is not always a browser.** For a voice turn, it is the voice pipeline, and for a call of a router it is Nexus itself. So only a request from the browser can say something about a slow client.
+- **`run` finds at most the turn of this request.** Devices, reasons, comparison and expiry in the answer are then about this turn only.
+- **An empty list has several possible reasons,** and the API does not guess: written in the browser, voice diagnostics off, expired, or cleared. The page can tell the first from `client_id`, and the second from `GET /api/voice/diagnostics`. **Expired and cleared look the same,** because what was deleted leaves no trace. If the store cannot be read, the answer is 503 and not an empty list.
 
 ## C4. Three views of a request
 
@@ -322,7 +336,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.1a** | [Navigable architecture documentation](#navigable-architecture-documentation-071a). No code | **Accepted by Kenneth on 2026-12-31** |
 | **07.2** | `async with` for the runtime, ADR 0014 | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.3** | Recorded overrides in the evaluation | **Implemented and accepted by Kenneth on 2026-12-31** |
-| **07.4** | Four fields and the filter `run` | D5 |
+| **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.5** | *Execution* and the division into views | D6 |
 | **07.6** | *Performance* | 07.4, 07.5 |
 | **07.7** | Regression, live check by Kenneth, documentation, handoff | All |
@@ -399,6 +413,7 @@ During the work, only affected tests run. One full regression runs before a push
 - **Executed for 07.1a:** the example for programs, with the real `NexusRuntime` and without HTTP, device or model.
 - **Tested for 07.2:** start and stop, each case of a failed start, an error and a cancellation in the block, a second entry, the server and the evaluation, and the example as published. Four defects were put into the code on purpose, and the tests found each. The affected suites ran, 785 tests. **The full regression, the browser tests and a live Nexus did not.**
 - **Tested for 07.3:** with a scripted model only, the whole command included. Seven defects were put into the code on purpose, and the tests found each. The stored snapshot was read and compared, and not changed. **No live evaluation was run,** so no real result has the new fields yet.
+- **Tested for 07.4:** answered, unsupported, failed, cancelled and incomplete records, records without the fields, and 0 against `null`. For the link: a turn of a simulated Donkey, a request of the browser, another run, an expired turn, storage turned off, damaged identifiers, and access from elsewhere. A test asks the page's two questions and looks for the spoken words in the answers.
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
 - **Not done:** no test, no regression, no live inference and no evaluation was run. No diagram was checked by observing a running Nexus.

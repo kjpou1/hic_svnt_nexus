@@ -772,6 +772,51 @@ async def test_routing_and_language_are_columns_of_the_table(open_activity: Open
     assert "[object" not in table
 
 
+async def test_copies_have_the_response_and_tell_zero_from_unknown(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    slow = replace(CALL, delivery_seconds=0.8, delivery_before_first_text_seconds=0.0)
+    unknown = replace(CALL, delivery_seconds=None, delivery_before_first_text_seconds=None)
+    activity = await open_activity(
+        [
+            run("aaaa0000", now, 2.5, model_call=slow, conversation_held_seconds=2.4),
+            run(
+                "bbbb0000",
+                now + timedelta(seconds=1),
+                0.0,
+                model_call=None,
+                conversation_held_seconds=0.0,
+                response="unsupported",
+            ),
+            # As in a record that does not have them.
+            run(
+                "cccc0000",
+                now + timedelta(seconds=2),
+                2.5,
+                model_call=unknown,
+                conversation_held_seconds=None,
+                response=None,
+            ),
+        ]
+    )
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 3 requests as CSV")
+    names = (
+        "response",
+        "conversation_held_seconds",
+        "model_call_delivery_seconds",
+        "model_call_delivery_before_first_text_seconds",
+    )
+    rows = {row["run_id"][0]: row for row in csv.DictReader(io.StringIO(table))}
+    assert [rows["a"][name] for name in names] == ["answered", "2.4", "0.8", "0"]
+    assert [rows["b"][name] for name in names] == ["unsupported", "0", "", ""]
+    assert [rows["c"][name] for name in names] == ["", "", "", ""]
+
+    lines = await copied(activity, JSONL_NAME, "Copied 3 requests as JSONL")
+    requests = [json.loads(line)["request"] for line in lines.splitlines()]
+    held = [each["measured_by_nexus"]["conversation_held_seconds"] for each in requests]
+    assert held == [None, 0, 2.4]
+
+
 async def test_copies_name_a_skill_that_chose_the_language_of_the_request(
     open_activity: Opener,
 ) -> None:

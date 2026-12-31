@@ -18,7 +18,9 @@ from fixtures.langsmith_server import KEY, langsmith_serving
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
 from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
+from httpx import ASGITransport, AsyncClient
 
+from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core import runtime as module
 from hic_svnt_nexus.core import speech as speech_module
 from hic_svnt_nexus.core.config import (
@@ -196,6 +198,54 @@ async def test_morning_failure_can_be_explained_in_the_evening(
     assert answered["turn"]["run_id"] in stored  # The two can be joined.
     for words in ("heure", "What day", answered["texts"]["reply"]):
         assert words not in stored + caplog.text
+
+
+async def test_a_request_leads_to_its_voice_turn_without_what_was_said(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """As the page does it: the list of requests, and then the turn of one of them."""
+    caplog.set_level(logging.INFO)
+    observability = ObservabilityConfig(jsonl=JsonlConfig(enabled=True))
+    provider = ScriptedProvider(
+        InferenceStarted("test", "model"),
+        TextDelta("Walnut reply marker."),
+        InferenceFinished("stop"),
+    )
+    async with home(monkeypatch, provider, observability=observability) as nexus:
+        nexus.runtime.diagnostics.configure(DiagnosticsPolicy(enabled=True, inference=True))
+        app = create_app(nexus.runtime.settings)
+        app.state.runtime = nexus.runtime
+        transport = ASGITransport(app, client=("127.0.0.1", 1234))
+        async with AsyncClient(transport=transport, base_url="http://localhost:8000") as http:
+            conversation = (await http.post("/api/conversations")).json()["id"]
+            written = {"text": "Tell me the zebra question marker"}
+            await http.post(f"/api/conversations/{conversation}/messages", json=written)
+            for number, text in enumerate(("Tell me about penguins", "What day is it?"), 1):
+                await nexus.say(text)
+                await eventually(
+                    lambda number=number: caplog.text.count("Voice turn on test:") == number
+                )
+            await eventually(lambda: _text(Path("data/requests.jsonl")).count("\n") == 3)
+            activity = await http.get("/api/activity")
+            skill, spoken, browser = [item["record"] for item in activity.json()["requests"]]
+            turns = [
+                await http.get("/api/voice/turns", params={"run": record["run_id"]})
+                for record in (skill, spoken, browser)
+            ]
+    assert browser["response"] == spoken["response"] == skill["response"] == "answered"
+    assert skill["model_call"] is None
+    assert spoken["model_call"]["measured_by_nexus"]["delivery_seconds"] is not None
+    assert browser["measured_by_nexus"]["conversation_held_seconds"] is not None
+    for record, answer in zip((skill, spoken), turns, strict=False):
+        [turn] = answer.json()["turns"]
+        assert turn["record"]["run_id"] == record["run_id"]
+        assert turn["record"]["outcome"] == "answered"
+        assert answer.headers["cache-control"] == "no-store"
+    # Written in the browser, so there is no turn. That is an answer, and no error.
+    assert (turns[2].status_code, turns[2].json()["matching"]) == (200, 0)
+    for answer in (activity, *turns):
+        for private in ("zebra", "penguin", "Walnut", "What day", "transcript", "submitted"):
+            assert private not in answer.text
 
 
 async def test_what_is_said_reaches_neither_request_records_nor_langsmith(
