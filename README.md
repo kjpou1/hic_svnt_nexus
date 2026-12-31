@@ -2,6 +2,8 @@
 
 **Same body. New brain. My rules.**
 
+![Comic book cover, titled Alexa Lobotomy, It's alive! A laughing scientist raises both hands behind an opened Echo Dot with a glowing brain of circuits.](docs/images/alexa-lobotomy.webp)
+
 Hic Svnt Nexus is a local-first, hardware-independent personal intelligence and orchestration platform.
 
 The project started with a simple idea: **what if we gave our Amazon Echo Dots a lobotomy, removed their dependency on Alexa, and gave them a brain of our own?**
