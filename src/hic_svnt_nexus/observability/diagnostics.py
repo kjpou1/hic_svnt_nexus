@@ -277,6 +277,10 @@ class DiagnosticStore:
         self._running = False
         await self._writer.stop()
 
+    def learn_secrets(self, keys: Iterable[str]) -> None:
+        """Keep ``keys`` out of everything that is stored from now on."""
+        self._secrets.learn(keys)
+
     def configure(self, policy: DiagnosticsPolicy) -> None:
         """Use ``policy`` from now on, without waiting.
 

@@ -61,7 +61,7 @@ flowchart TD
 | **R4** | `InMemoryConversationStore` | Class [`InMemoryConversationStore`](../src/hic_svnt_nexus/memory/conversations.py#L44), created at [`self.conversations = InMemoryConversationStore`](../src/hic_svnt_nexus/core/runtime.py#L115) | Keeps the turns, and lends a conversation to one run at a time | Runtime, `runtime.conversations` |
 | **R5** | `OllamaProvider` | Class [`OllamaProvider`](../src/hic_svnt_nexus/inference/llm/ollama.py#L51), created by [`_create_provider`](../src/hic_svnt_nexus/core/runtime.py#L462) | Calls the model, and limits how many calls run at once | Runtime. `None` without inference |
 | **R6** | `_observe` | [`NexusRuntime._observe`](../src/hic_svnt_nexus/core/runtime.py#L288) | Gives each record to the file, LangSmith and the log | Runtime |
-| **R7** | `begin_run`, `_language_policies` | [`DiagnosticStore.begin_run`](../src/hic_svnt_nexus/observability/diagnostics.py#L414), [`_create_language_policies`](../src/hic_svnt_nexus/core/runtime.py#L389) | Optional storage of what models see; the language in which a skill answers | Runtime. The only parts here that a reload can change |
+| **R7** | `begin_run`, `_language_policies` | [`DiagnosticStore.begin_run`](../src/hic_svnt_nexus/observability/diagnostics.py#L418), [`_create_language_policies`](../src/hic_svnt_nexus/core/runtime.py#L389) | Optional storage of what models see; the language in which a skill answers | Runtime. The only parts here that a reload can change |
 | **R8** | `create_engine` | [`create_engine = partial`](../src/hic_svnt_nexus/core/runtime.py#L135) | A `partial` of `AgentEngine`. Everything but the policy is fixed | A local variable of the constructor |
 | **R9** | `GenerationPolicy` for text | [`_generation_policy`](../src/hic_svnt_nexus/core/runtime.py#L517) | Prompt and limits from the settings | The text engine |
 | **R10** | `GenerationPolicy` for voice | [`_voice_policy`](../src/hic_svnt_nexus/core/runtime.py#L527), [`_VOICE_GENERATION`](../src/hic_svnt_nexus/core/runtime.py#L69) | A prompt for listening, 80 tokens, one instruction for each language | The voice engine |
@@ -205,7 +205,7 @@ flowchart TB
 
 | | What | Source | Notes |
 | --- | --- | --- | --- |
-| **E1** | Browser chat | [`sendMessage`](../frontend/js/shared/api.js#L114), [`send`](../frontend/js/chat/conversation.js#L43) | Keeps the conversation ID |
+| **E1** | Browser chat | [`sendMessage`](../frontend/js/shared/api.js#L136), [`send`](../frontend/js/chat/conversation.js#L43) | Keeps the conversation ID |
 | **E2** | Donkey | [`VoiceLink.begin`](../src/hic_svnt_nexus/devices/wyoming/voice.py#L181) → [`VoicePipeline.accept`](../src/hic_svnt_nexus/voice/pipeline.py#L316) | Connected at [`self._voice.accept if self._voice else None`](../src/hic_svnt_nexus/core/runtime.py#L171) |
 | **E3** | Evaluation runner | [`execute`](../scripts/translation_evaluation.py#L285) | Constructs its own `NexusRuntime`, with changed settings |
 | **E4** | A Python program | [Example](components/execution.md#using-it-from-a-program) | Constructs its own `NexusRuntime` |
@@ -486,7 +486,7 @@ sequenceDiagram
 | Step | Source |
 | --- | --- |
 | Command | [`main`](../src/hic_svnt_nexus/__main__.py#L21), [`_serve`](../src/hic_svnt_nexus/__main__.py#L42) |
-| Application | [`create_app`](../src/hic_svnt_nexus/backend/app.py#L42); routes find the runtime with [`get_runtime`](../src/hic_svnt_nexus/backend/dependencies.py#L14) |
+| Application | [`create_app`](../src/hic_svnt_nexus/backend/app.py#L44); routes find the runtime with [`get_runtime`](../src/hic_svnt_nexus/backend/dependencies.py#L14) |
 | Construction | [`NexusRuntime.__init__`](../src/hic_svnt_nexus/core/runtime.py#L84) |
 | Start and stop with the server | [`runtime_lifespan`](../src/hic_svnt_nexus/backend/lifespan.py#L11) |
 | Beginning and end of the block | [`NexusRuntime.__aenter__`](../src/hic_svnt_nexus/core/runtime.py#L202), [`NexusRuntime.__aexit__`](../src/hic_svnt_nexus/core/runtime.py#L218) |
@@ -536,7 +536,7 @@ sequenceDiagram
 
 | Step | Source |
 | --- | --- |
-| Page | [`submit`](../frontend/js/chat/chat.js#L175), [`send`](../frontend/js/chat/conversation.js#L43), [`sendMessage`](../frontend/js/shared/api.js#L114) |
+| Page | [`submit`](../frontend/js/chat/chat.js#L175), [`send`](../frontend/js/chat/conversation.js#L43), [`sendMessage`](../frontend/js/shared/api.js#L136) |
 | Conversation | [`create_conversation`](../src/hic_svnt_nexus/backend/routes/conversations.py#L58) |
 | Message | [`send_message`](../src/hic_svnt_nexus/backend/routes/conversations.py#L75). Its dependency [`open_run`](../src/hic_svnt_nexus/backend/routes/conversations.py#L41) runs first, so a refusal can still become a status |
 | Lines of JSON | [`_encode`](../src/hic_svnt_nexus/backend/routes/conversations.py#L92) |
@@ -629,7 +629,7 @@ sequenceDiagram
 | Changed settings | [`prepare_settings`](../scripts/translation_evaluation.py#L254) |
 | Runtime, and the loop over the cases | [`execute`](../scripts/translation_evaluation.py#L285) |
 | One request | [`ask`](../scripts/translation_evaluation.py#L313) |
-| Its record | [`_find_record`](../scripts/translation_evaluation.py#L380), [`DiagnosticStore.find_run`](../src/hic_svnt_nexus/observability/diagnostics.py#L366) |
+| Its record | [`_find_record`](../scripts/translation_evaluation.py#L380), [`DiagnosticStore.find_run`](../src/hic_svnt_nexus/observability/diagnostics.py#L370) |
 | Verdict | [`judge`](../scripts/translation_evaluation.py#L154) |
 
 How to run it, and what its results mean, is in [evals](../evals/README.md).
@@ -649,14 +649,16 @@ flowchart LR
 
 | | What | Source |
 | --- | --- | --- |
-| **C1** | Sources. Arguments win over variables, then `.env`, then the file, then defaults | [`Settings.settings_customise_sources`](../src/hic_svnt_nexus/core/config.py#L537) |
-| **C2** | Reading and checking | [`load_settings`](../src/hic_svnt_nexus/core/config.py#L556); for the server [`SettingsSource.load`](../src/hic_svnt_nexus/core/config.py#L592), which adds `--port` and `--lan` |
-| **C3** | The result | [`Settings`](../src/hic_svnt_nexus/core/config.py#L496) |
+| **C1** | Sources. Arguments win over variables, then `.env`, then the file, then defaults | [`Settings.settings_customise_sources`](../src/hic_svnt_nexus/core/config.py#L628) |
+| **C2** | Reading and checking | [`load_settings`](../src/hic_svnt_nexus/core/config.py#L647); for the server [`SettingsSource.load`](../src/hic_svnt_nexus/core/config.py#L683), which adds `--port` and `--lan` |
+| **C3** | The result | [`Settings`](../src/hic_svnt_nexus/core/config.py#L587) |
 | **C4** | Changes of the evaluation | [`prepare_settings`](../scripts/translation_evaluation.py#L254) |
 | **C5** | Checks and construction | [`check_activation`](../src/hic_svnt_nexus/core/runtime.py#L364), [`NexusRuntime.__init__`](../src/hic_svnt_nexus/core/runtime.py#L84) |
 | **C6** | Fixed until a restart | [`_create_llm_router`](../src/hic_svnt_nexus/core/runtime.py#L452), [`_create_provider`](../src/hic_svnt_nexus/core/runtime.py#L462), [`_generation_policy`](../src/hic_svnt_nexus/core/runtime.py#L517), [`_voice_policy`](../src/hic_svnt_nexus/core/runtime.py#L527) |
-| **C7** | Replaceable | [`NexusRuntime.prepare_answers`](../src/hic_svnt_nexus/core/runtime.py#L187), [`create_tuning`](../src/hic_svnt_nexus/core/speech.py#L118), [`DiagnosticStore.configure`](../src/hic_svnt_nexus/observability/diagnostics.py#L280) |
-| **C8** | Reload | [`SettingsAdministration._reload`](../src/hic_svnt_nexus/core/administration.py#L325), [`_with_reloadable`](../src/hic_svnt_nexus/core/administration.py#L681) |
+| **C7** | Replaceable | [`NexusRuntime.prepare_answers`](../src/hic_svnt_nexus/core/runtime.py#L187), [`create_tuning`](../src/hic_svnt_nexus/core/speech.py#L118), [`DiagnosticStore.configure`](../src/hic_svnt_nexus/observability/diagnostics.py#L284) |
+| **C8** | Reload | [`SettingsAdministration._reload`](../src/hic_svnt_nexus/core/administration.py#L315), [`_with_reloadable`](../src/hic_svnt_nexus/core/administration.py#L671) |
+
+**MCP servers are apart from this.** [`McpAdministration`](../src/hic_svnt_nexus/core/mcp_administration.py#L164) reads and writes `mcp.toml`, with its own version and activation, and only `nexus serve` creates one. It shares nothing with `SettingsAdministration` but the safe writing of a file, in [`config_files.py`](../src/hic_svnt_nexus/core/config_files.py). It contacts nobody. The reasons are in [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md).
 
 **Three policies with similar names:**
 

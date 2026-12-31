@@ -132,6 +132,14 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
 
+**MCP servers** have a file of their own, `config/mcp.toml`, beside `nexus.toml`. Manage them on the Settings page, under *MCP Servers*: it creates the file and saves each change at once. **This version does not connect to them yet.**
+
+- Put the key into `.env`, and only the name of its variable into the page. The page never asks for a key or shows it. Only `.env` counts here, and not the process environment.
+- `available in .env` means that there is a value, and not that the server accepts it.
+- After you change the file in an editor, press *Activate* there. If an address, the access or a variable is new or different, the page shows it and asks, and the permissions of the server's tools are withdrawn.
+
+[`config/mcp.example.toml`](config/mcp.example.toml) shows all settings; no `NEXUS_*` variable changes them. The rules are in [ADR 0015](docs/adr/0015-mcp-server-configuration-and-credential-boundaries.md).
+
 **The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
 
 **Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.

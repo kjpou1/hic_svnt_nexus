@@ -158,7 +158,7 @@ uvicorn.run(
 | --- | --- | --- | --- |
 | Runtime, then backend | `create_app()` | `_serve()` → `NexusRuntime()` | `Settings` → `FastAPI` |
 
-[`backend/app.py:50-55`](../../src/hic_svnt_nexus/backend/app.py#L50-L55), [`backend/app.py:65`](../../src/hic_svnt_nexus/backend/app.py#L65)
+[`backend/app.py:50-55`](../../src/hic_svnt_nexus/backend/app.py#L52-L57), [`backend/app.py:65`](../../src/hic_svnt_nexus/backend/app.py#L69)
 
 ```python
 runtime = NexusRuntime(settings, env_file)
@@ -474,7 +474,7 @@ for await (const event of validated(events, this.#id)) {
 | --- | --- | --- | --- |
 | Text pipeline, browser part | `sendMessage()` | `Conversation.send()` → `fetch` → `readJsonLines()` | ID, text → async generator of events |
 
-[`frontend/js/shared/api.js:114-123`](../../frontend/js/shared/api.js#L114-L123)
+[`frontend/js/shared/api.js:114-123`](../../frontend/js/shared/api.js#L136-L145)
 
 ```javascript
 export async function* sendMessage(conversationId, text, signal) {
@@ -1381,7 +1381,7 @@ Each level closes the one below it with `aclosing`, so cleaning up does not depe
 | Two Donkeys need Whisper or Qwen3-TTS at once | The second turn fails with `busy`, and the tone is played | [`inference/speech.py:55-58`](../../src/hic_svnt_nexus/inference/speech.py#L55-L58) |
 | A new wake word during a turn | The old turn is cancelled, and then the new one begins | [`voice/pipeline.py:390-411`](../../src/hic_svnt_nexus/voice/pipeline.py#L390-L411) |
 
-For `model_busy`, the browser shows a failed run. The Donkey says "The language model is busy. Try again in a moment." in the language of the turn. The limit is `max_concurrent_generations`, 1 by default ([`core/config.py:198`](../../src/hic_svnt_nexus/core/config.py#L198)). It is a limit of the **shared** provider, so two engines do not mean two generations. This is a [known limitation](../roadmap/deferred-work.md#d15-shared-access-to-the-model).
+For `model_busy`, the browser shows a failed run. The Donkey says "The language model is busy. Try again in a moment." in the language of the turn. The limit is `max_concurrent_generations`, 1 by default ([`core/config.py:198`](../../src/hic_svnt_nexus/core/config.py#L204)). It is a limit of the **shared** provider, so two engines do not mean two generations. This is a [known limitation](../roadmap/deferred-work.md#d15-shared-access-to-the-model).
 
 **A conversation is claimed, not locked.** `claim()` never waits. It returns a lease or refuses. A lease that is released twice cannot end the claim of a newer run ([`memory/conversations.py:38-41`](../../src/hic_svnt_nexus/memory/conversations.py#L38-L41)).
 

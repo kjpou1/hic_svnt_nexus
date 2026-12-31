@@ -18,10 +18,12 @@ from hic_svnt_nexus.backend.routes import (
     health,
     inference,
     lab,
+    mcp,
     voice,
 )
 from hic_svnt_nexus.core.administration import SettingsAdministration
 from hic_svnt_nexus.core.config import Settings, SettingsSource
+from hic_svnt_nexus.core.mcp_administration import McpAdministration
 from hic_svnt_nexus.core.runtime import NexusRuntime
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +55,8 @@ def create_app(
     )
     app.state.runtime = runtime
     app.state.administration = SettingsAdministration(source, runtime) if source else None
+    # Only here. A program that creates a runtime by itself has no MCP servers.
+    app.state.mcp = McpAdministration(source, runtime) if source else None
     if settings.inference.enabled:
         # Otherwise, a website could point its own name at this address and use the model
         # through the browser. The runtime has made sure that the address is local.
@@ -68,6 +72,7 @@ def create_app(
     app.include_router(lab.router, prefix="/api")
     app.include_router(voice.router, prefix="/api")
     app.include_router(administration.router, prefix="/api")
+    app.include_router(mcp.router, prefix="/api")
 
     frontend = settings.backend.frontend_dir
     if frontend.is_dir():

@@ -89,6 +89,28 @@ export const saveSettings = (file, changes, reload) =>
 /** Activate what is saved, as far as that is possible without a restart. */
 export const reloadSettings = (file) => sendSettings("/api/settings/reload", "POST", { file });
 
+/** The MCP servers that are active, and whether the file says something else. Contacts none. */
+export const getMcpServers = () => getJson("/api/mcp");
+
+const mcpServer = (name) => `/api/mcp/servers/${encodeURIComponent(name)}`;
+
+/** In each of these, `file` is the version of the file that the person has seen. */
+export const addMcpServer = (file, name, entry) =>
+  sendSettings("/api/mcp/servers", "POST", { file, name, ...entry });
+export const editMcpServer = (file, name, entry) =>
+  sendSettings(mcpServer(name), "PATCH", { file, ...entry });
+export const deleteMcpServer = (file, name) => sendSettings(mcpServer(name), "DELETE", { file });
+
+/** `origin` and `variable` are what the person has confirmed, and Nexus compares them. */
+export const enableMcpServer = (file, name, origin, variable) =>
+  sendSettings(`${mcpServer(name)}/enable`, "POST", { file, origin, api_key_env: variable });
+export const disableMcpServer = (file, name) =>
+  sendSettings(`${mcpServer(name)}/disable`, "POST", { file });
+
+/** Use the file as an editor has written it. `confirmed` has the associations by server. */
+export const activateMcpFile = (file, confirmed) =>
+  sendSettings("/api/mcp/activate", "POST", { file, confirmed });
+
 /** Speak a sentence with `voice`, and return the audio. Nothing is saved. */
 export async function previewVoice(voice) {
   const response = await request("/api/settings/voice-preview", {

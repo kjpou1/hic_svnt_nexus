@@ -1,0 +1,107 @@
+/* The MCP servers on the Settings page. */
+
+.mcp {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.mcp header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 0;
+  padding: 0;
+}
+
+.mcp :is(h2, h3, p) {
+  margin: 0;
+}
+
+.mcp-servers {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-servers:empty,
+#mcp-result:empty {
+  display: none;
+}
+
+.mcp-server,
+.mcp-form {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.mcp-server h3 {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mcp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mcp > .quiet-button,
+#mcp-activate {
+  justify-self: start;
+}
+
+.mcp .quiet-button:disabled {
+  opacity: 0.45;
+  border-color: var(--border);
+  color: inherit;
+}
+
+#mcp-unconfirmed {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+#mcp-unconfirmed:empty {
+  display: none;
+}
+
+#mcp-pending > .quiet-button {
+  margin-top: 0.5rem;
+}
+
+.mcp-form label {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 34rem;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+
+.mcp-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--raised);
+}
+
+.mcp-form input[type="number"] {
+  width: 7rem;
+}
+
+.mcp-form input:disabled {
+  opacity: 0.6;
+}

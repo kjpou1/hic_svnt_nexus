@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import stat
+import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -565,7 +566,7 @@ async def test_a_failure_while_writing_leaves_the_old_file(
         raise OSError(28, "No space left", str(files.config))
 
     name = step.split()[-1]
-    monkeypatch.setattr(module.tempfile if name == "mkstemp" else os, name, fail)
+    monkeypatch.setattr(tempfile if name == "mkstemp" else os, name, fail)
     with pytest.raises(SettingsRefusedError, match="cannot be written") as caught:
         await administration.change(seen, {END: 0.7}, True)
     assert str(files.config) not in str(caught.value)

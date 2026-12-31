@@ -1,0 +1,589 @@
+"""Managing the MCP servers of ``mcp.toml`` while Nexus runs; see ADR 0015.
+
+Independent of the settings: another file, another version, another activation. **Nothing here
+contacts a server.**
+
+A server belongs to an *association*: its name, its address, its kind of access and the variable
+of its key. The file holds a fingerprint of the one that a person has confirmed. Without it, the
+server and the permissions of its tools do not count until somebody confirms them.
+"""
+
+import asyncio
+import logging
+import os
+import tomllib
+from collections.abc import Callable, Coroutine, Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+import tomlkit
+from pydantic import TypeAdapter, ValidationError
+from tomlkit.exceptions import TOMLKitError
+
+from hic_svnt_nexus.core.config import (
+    ConfigurationError,
+    McpConfig,
+    McpServerConfig,
+    McpServerName,
+    SettingsSource,
+    create_mcp_server,
+    is_usable_key,
+    list_key_names,
+    parse_mcp_config,
+    read_mcp_keys,
+)
+from hic_svnt_nexus.core.config_files import (
+    SettingsConflictError,
+    SettingsRefusedError,
+    identify,
+    read_file,
+    remove_section,
+    set_value,
+    temporary_copy,
+    write_backup,
+)
+from hic_svnt_nexus.core.runtime import NexusRuntime
+
+_LOGGER = logging.getLogger(__name__)
+
+FILE_NAME = "mcp.toml"
+_NEW_FILE = """\
+# MCP servers of Hic Svnt Nexus. The Settings page writes this file; see mcp.example.toml.
+# Never put keys in this file. They belong into .env, and only their names stand here.
+"""
+_NAME: TypeAdapter[str] = TypeAdapter(McpServerName)
+# What a person enters for a server. All other settings have actions of their own.
+_FIELDS = ("url", "auth.type", "auth.api_key_env", "connection_timeout", "request_timeout")
+
+type Condition = Literal["current", "changed", "invalid", "unconfirmed"]
+type KeyState = Literal["not_needed", "available", "missing", "unusable", "unreadable"]
+
+
+class NotActivatedError(Exception):
+    """The file holds something that nobody has activated, so it must not be built upon."""
+
+
+class NotConfirmedError(Exception):
+    """The person has confirmed another address or variable than the one that would be used."""
+
+
+class UnknownServerError(Exception):
+    """There is no server with this name."""
+
+
+@dataclass(frozen=True, slots=True)
+class Association:
+    """Where which key is sent. It names the variable, and never holds its value."""
+
+    url: str
+    auth: str
+    api_key_env: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ServerEntry:
+    """What a person enters for a server."""
+
+    url: str
+    auth: str
+    api_key_env: str | None
+    connection_timeout: float
+    request_timeout: float
+
+
+@dataclass(frozen=True, slots=True)
+class ServerState:
+    name: str
+    url: str
+    origin: str
+    transport: str
+    auth: str
+    api_key_env: str | None
+    # Whether .env has a value. It says nothing about whether the server accepts it.
+    key: KeyState
+    connection_timeout: float
+    request_timeout: float
+    enabled: bool
+    # Without it, neither ``enabled`` nor ``permitted`` counts.
+    confirmed: bool
+    # The tools that an agent may use, once there is agentic execution.
+    permitted: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Unconfirmed:
+    """An association in the file that a person has to confirm before anything uses it."""
+
+    name: str
+    association: Association
+    # What this Nexus used until now, if it knows.
+    previous: Association | None
+    enabled: bool
+    # How many permissions of tools would be withdrawn.
+    permitted: int
+
+
+@dataclass(frozen=True, slots=True)
+class McpState:
+    # The version of the file, which each change has to name. ``None`` without a file.
+    file: str | None
+    condition: Condition
+    problem: str | None
+    unconfirmed: tuple[Unconfirmed, ...]
+    # Those that this Nexus knows, and not what an editor has written meanwhile.
+    servers: tuple[ServerState, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Active:
+    """What was activated last. Replaced as a whole."""
+
+    file: str | None = None
+    config: McpConfig = field(default_factory=McpConfig)
+    # Why the file could not be used at the start.
+    problem: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Change:
+    """What is written. Servers by name, values by their path below the server."""
+
+    added: Mapping[str, Mapping[str, object]] = field(default_factory=dict[str, Any])
+    values: Mapping[str, Mapping[str, object]] = field(default_factory=dict[str, Any])
+    deleted: tuple[str, ...] = ()
+    # Servers whose tools lose their permissions.
+    withdrawn: tuple[str, ...] = ()
+
+    @property
+    def needs_check(self) -> bool:
+        """Whether nexus.toml matters. Disabling and deleting must work in any case."""
+        changed = [values for values in self.values.values() if values != {"enabled": False}]
+        return bool(self.added or changed)
+
+
+class McpAdministration:
+    """Shows and changes the MCP servers, one change at a time."""
+
+    def __init__(self, source: SettingsSource, runtime: NexusRuntime) -> None:
+        self._source = source
+        self._runtime = runtime
+        # Beside the nexus.toml that is used, wherever that is.
+        self._path = source.config_file.with_name(FILE_NAME)
+        self._lock = asyncio.Lock()
+        self._active = self._start()
+
+    def _start(self) -> _Active:
+        """Use the file as it is. A defect turns MCP off, and never stops Nexus."""
+        try:
+            content = self._read()
+        except ConfigurationError as err:
+            _LOGGER.error("MCP is off: %s", err)
+            return _Active(problem=str(err))
+        file = _identify(content)
+        try:
+            config = self._check(content)
+        except ConfigurationError as err:
+            # Its message contains no configured values.
+            _LOGGER.error("MCP is off: %s: %s", FILE_NAME, err)
+            return _Active(file, problem=str(err))
+        if config.servers:
+            _LOGGER.info("%s MCP servers are configured. None was contacted", len(config.servers))
+        self._look_up_keys(config)
+        return _Active(file, config)
+
+    # Showing
+
+    async def state(self) -> McpState:
+        """Compare the file with what is active. Changes and contacts nothing."""
+        return await asyncio.to_thread(self._describe, self._active)
+
+    def _describe(self, active: _Active) -> McpState:
+        file, condition, problem = active.file, "current", active.problem
+        unconfirmed: tuple[Unconfirmed, ...] = ()
+        try:
+            content = self._read()
+            file = _identify(content)
+            config = self._check(content)
+        except ConfigurationError as err:
+            condition, problem = "invalid", str(err)
+        else:
+            unconfirmed = _find_unconfirmed(config, active.config)
+            if file != active.file or active.problem:
+                condition, problem = "changed", None
+            elif unconfirmed:
+                condition = "unconfirmed"
+        keys = self._look_up_keys(active.config)
+        return McpState(
+            file=file,
+            condition=condition,
+            problem=problem,
+            unconfirmed=unconfirmed,
+            servers=tuple(
+                ServerState(
+                    name=name,
+                    url=str(server.url),
+                    origin=server.origin,
+                    transport=server.transport,
+                    auth=server.auth.type,
+                    api_key_env=server.auth.api_key_env,
+                    key=keys[name],
+                    connection_timeout=server.connection_timeout,
+                    request_timeout=server.request_timeout,
+                    enabled=server.enabled,
+                    confirmed=server.is_confirmed(name),
+                    permitted=server.tools.include,
+                )
+                for name, server in active.config.servers.items()
+            ),
+        )
+
+    def _look_up_keys(self, config: McpConfig) -> dict[str, KeyState]:
+        """Whether each server has its key. Read each time, because .env may have changed."""
+        names = {server.auth.api_key_env for server in config.servers.values()}
+        try:
+            found = read_mcp_keys((name for name in names if name), self._source.env_file)
+        except ConfigurationError:
+            found = None
+        # Before anything could use them.
+        self._runtime.diagnostics.learn_secrets(
+            key.get_secret_value() for key in (found or {}).values()
+        )
+
+        def judge(name: str | None) -> KeyState:
+            if name is None:
+                return "not_needed"
+            if found is None:
+                return "unreadable"
+            if name not in found:
+                return "missing"
+            return "available" if is_usable_key(found[name]) else "unusable"
+
+        return {name: judge(server.auth.api_key_env) for name, server in config.servers.items()}
+
+    # Changing
+
+    async def add(self, file: str | None, name: str, entry: ServerEntry) -> McpState:
+        """Save a new server. It is always disabled, and has no permissions."""
+
+        def change(config: McpConfig) -> _Change:
+            try:
+                _NAME.validate_python(name)
+            except ValidationError:
+                raise SettingsRefusedError(("name", "name_form")) from None
+            if name in config.servers:
+                raise SettingsRefusedError(("name", "name_taken"))
+            server = _create(entry)
+            self._check_key_name(config, name, server)
+            values: dict[str, object] = {"enabled": False, "transport": server.transport}
+            values |= _list_values(server) | {"association": server.fingerprint(name)}
+            return _Change(added={name: values})
+
+        return await self._save("added", name, file, change)
+
+    async def edit(self, file: str | None, name: str, entry: ServerEntry) -> McpState:
+        """Save another entry. A changed association disables the server.
+
+        It also withdraws the permissions of its tools, because they were given to another one.
+        """
+
+        def change(config: McpConfig) -> _Change:
+            before, server = _find(config, name), _create(entry)
+            values = _list_values(server)
+            if server.fingerprint(name) == before.fingerprint(name):
+                return _Change(values={name: values})
+            self._check_key_name(config, name, server)
+            values |= {"enabled": False, "association": server.fingerprint(name)}
+            return _Change(values={name: values}, withdrawn=(name,))
+
+        return await self._save("edited", name, file, change)
+
+    async def delete(self, file: str | None, name: str) -> McpState:
+        """Remove a server and the permissions of its tools. Its key stays in .env."""
+
+        def change(config: McpConfig) -> _Change:
+            _find(config, name)
+            return _Change(deleted=(name,))
+
+        return await self._save("deleted", name, file, change)
+
+    async def enable(
+        self, file: str | None, name: str, origin: str, api_key_env: str | None
+    ) -> McpState:
+        """Permit contact with a server. The person has confirmed ``origin`` and variable."""
+
+        def change(config: McpConfig) -> _Change:
+            server = _find(config, name)
+            if (server.origin, server.auth.api_key_env) != (origin, api_key_env):
+                raise NotConfirmedError
+            self._check_key_name(config, name, server)
+            return _Change(values={name: {"enabled": True}})
+
+        return await self._save("enabled", name, file, change)
+
+    async def disable(self, file: str | None, name: str) -> McpState:
+        def change(config: McpConfig) -> _Change:
+            _find(config, name)
+            return _Change(values={name: {"enabled": False}})
+
+        return await self._save("disabled", name, file, change)
+
+    async def activate(self, file: str | None, confirmed: Mapping[str, Association]) -> McpState:
+        """Use the file as somebody has written it, completely or not at all.
+
+        Each association that is new or has changed must be in ``confirmed``, exactly as it is
+        in the file. The permissions of its tools are withdrawn, and are to be given again.
+        """
+
+        def work() -> _Active:
+            content = self._read()
+            if _identify(content) != file:
+                raise SettingsConflictError
+            try:
+                config = self._check(content)
+            except ConfigurationError as err:
+                raise _refuse(err) from err
+            found = _find_unconfirmed(config, self._active.config)
+            if {entry.name: entry.association for entry in found} != dict(confirmed):
+                raise NotConfirmedError
+            names = [entry.name for entry in found]
+            if not names:
+                return _Active(file, config)
+            marks = {
+                name: {"association": config.servers[name].fingerprint(name)} for name in names
+            }
+            return self._write(content, _Change(values=marks, withdrawn=tuple(names)))
+
+        return await self._alone("activated", "", work)
+
+    async def _save(
+        self, action: str, name: str, file: str | None, create: Callable[[McpConfig], _Change]
+    ) -> McpState:
+        def work() -> _Active:
+            active = self._active
+            content = self._read()
+            if _identify(content) != file:
+                raise SettingsConflictError
+            # Otherwise, this would activate what an editor has written, without a question.
+            if file != active.file or active.problem:
+                raise NotActivatedError
+            if _find_unconfirmed(active.config, active.config):
+                raise NotActivatedError
+            return self._write(content, create(active.config))
+
+        return await self._alone(action, name, work)
+
+    async def _alone(self, action: str, name: str, work: Callable[[], _Active]) -> McpState:
+        async def locked() -> None:
+            async with self._lock:
+                try:
+                    active = await asyncio.to_thread(work)
+                except Exception as err:
+                    # Without the name, which may be anything as long as nothing was saved.
+                    _LOGGER.warning("An MCP server was not %s: %s", action, type(err).__name__)
+                    raise
+                # In one step with the file: a disabled server is disabled right now.
+                self._active = active
+                _LOGGER.info(
+                    "MCP servers: %s%s, file %s",
+                    f"{name} " if name else "",
+                    action,
+                    (active.file or "none")[:12],
+                )
+
+        # A lost request must not release the lock while a thread still writes.
+        await _finish(locked())
+        return await self.state()
+
+    # The file
+
+    def _read(self) -> bytes | None:
+        # Nobody needs MCP, so a missing file is no defect. A link that leads nowhere is one.
+        if not self._path.exists() and not self._path.is_symlink():
+            return None
+        return read_file(self._path)
+
+    def _check(self, content: bytes | None) -> McpConfig:
+        """Return the content if this Nexus could use it. Raises ``ConfigurationError``."""
+        config = parse_mcp_config(content or b"")
+        used = [server.auth.api_key_env for server in config.servers.values()]
+        if any(used) and self._reserved_names().intersection(used):
+            raise ConfigurationError("a server uses a variable that nexus.toml uses too")
+        return config
+
+    def _reserved_names(self) -> set[str]:
+        """The variables whose keys belong to Nexus itself: those in use, and those saved."""
+        names = list_key_names(self._runtime.settings)
+        try:
+            return names | list_key_names(self._source.load())
+        except (ConfigurationError, FileNotFoundError):
+            pass  # Raised below, without its message, which is about another file.
+        raise ConfigurationError("nexus.toml cannot be read, so its variables are not known")
+
+    def _check_key_name(self, config: McpConfig, name: str, server: McpServerConfig) -> None:
+        variable = server.auth.api_key_env
+        if variable is None:
+            return
+        try:
+            reserved = self._reserved_names()
+        except ConfigurationError as err:
+            raise SettingsRefusedError(("api_key_env", str(err))) from err
+        if variable in reserved:
+            raise SettingsRefusedError(("api_key_env", "variable_of_nexus"))
+        others = (other for key, other in config.servers.items() if key != name)
+        if any(other.auth.api_key_env == variable for other in others):
+            raise SettingsRefusedError(("api_key_env", "variable_of_another_server"))
+
+    def _write(self, original: bytes | None, change: _Change) -> _Active:
+        """Replace the file, and return what is active from now on."""
+        path = self._path.resolve()
+        content = _edit(original, change).encode()
+        try:
+            config = self._check(content) if change.needs_check else parse_mcp_config(content)
+            with temporary_copy(path, content) as copy:
+                if self._read() != original:
+                    raise SettingsConflictError
+                if original is not None:
+                    write_backup(path, original)
+                os.replace(copy, path)
+        except ConfigurationError as err:
+            raise _refuse(err) from err
+        except OSError as err:
+            # Its message has the path.
+            reason = f"the file cannot be written: {type(err).__name__}"
+            raise SettingsRefusedError(("", reason)) from None
+        self._look_up_keys(config)
+        return _Active(_identify(content), config)
+
+
+async def _finish(work: Coroutine[Any, Any, None]) -> None:
+    await asyncio.shield(asyncio.create_task(work))
+
+
+def _identify(content: bytes | None) -> str | None:
+    return None if content is None else identify(content)
+
+
+def _refuse(error: ConfigurationError) -> SettingsRefusedError:
+    return SettingsRefusedError(*(error.problems or (("", str(error)),)))
+
+
+def _find(config: McpConfig, name: str) -> McpServerConfig:
+    if name not in config.servers:
+        raise UnknownServerError
+    return config.servers[name]
+
+
+def _associate(server: McpServerConfig) -> Association:
+    return Association(str(server.url), server.auth.type, server.auth.api_key_env)
+
+
+def _find_unconfirmed(config: McpConfig, active: McpConfig) -> tuple[Unconfirmed, ...]:
+    """Return the servers of the file whose association needs a person.
+
+    The fingerprint is missing or does not fit; or it fits, but this Nexus knows the server
+    with another association, for example because somebody has restored an old file.
+    """
+    result: list[Unconfirmed] = []
+    for name, server in config.servers.items():
+        known = active.servers.get(name)
+        previous = _associate(known) if known is not None and known.is_confirmed(name) else None
+        association = _associate(server)
+        if server.is_confirmed(name) and previous in (None, association):
+            continue
+        result.append(
+            Unconfirmed(name, association, previous, server.enabled, len(server.tools.include))
+        )
+    return tuple(result)
+
+
+def _create(entry: ServerEntry) -> McpServerConfig:
+    auth: dict[str, object] = {"type": entry.auth}
+    if entry.api_key_env is not None:
+        auth["api_key_env"] = entry.api_key_env
+    values = {
+        "url": entry.url,
+        "auth": auth,
+        "connection_timeout": entry.connection_timeout,
+        "request_timeout": entry.request_timeout,
+    }
+    try:
+        return create_mcp_server(values)
+    except ConfigurationError as err:
+        raise SettingsRefusedError(
+            *((path.removeprefix("auth."), reason) for path, reason in err.problems)
+        ) from err
+
+
+def _list_values(server: McpServerConfig) -> dict[str, object]:
+    # The address as it was understood, so that the page shows what is really used.
+    values = (
+        str(server.url),
+        server.auth.type,
+        server.auth.api_key_env,
+        server.connection_timeout,
+        server.request_timeout,
+    )
+    return dict(zip(_FIELDS, values, strict=True))
+
+
+def _edit(original: bytes | None, change: _Change) -> str:
+    """Return the file with ``change``, and everything else as it was."""
+    try:
+        text = _NEW_FILE if original is None else original.decode()
+        expected = tomllib.loads(text)
+        for name in change.deleted:
+            text = _remove(text, f"servers.{name}", ("auth", "tools"))
+            set_value(expected, f"servers.{name}", None, dict)
+        for name in change.withdrawn:
+            text = _remove(text, f"servers.{name}.tools", ())
+            set_value(expected, f"servers.{name}.tools", None, dict)
+        document = tomlkit.parse(text)
+        for path in _list_removed(change):
+            set_value(document, path, None, tomlkit.table)  # Unless it had its own section.
+        for name, values in change.values.items():
+            for path, value in values.items():
+                set_value(expected, f"servers.{name}.{path}", value, dict)
+                set_value(document, f"servers.{name}.{path}", value, tomlkit.table)
+        text = tomlkit.dumps(document)
+        for name, values in change.added.items():
+            text = _append(text, name, values)
+            for path, value in values.items():
+                if value is not None:
+                    set_value(expected, f"servers.{name}.{path}", value, dict)
+        # The library is trusted with the comments, but not with the values.
+        if _without_empty(tomllib.loads(text)) == _without_empty(expected):
+            return text
+    except (ValueError, TOMLKitError, KeyError, TypeError, AttributeError):
+        pass  # Their messages may quote the file.
+    raise SettingsRefusedError(("", "the file cannot be changed safely; edit it by hand"))
+
+
+def _list_removed(change: _Change) -> Iterable[str]:
+    yield from (f"servers.{name}" for name in change.deleted)
+    yield from (f"servers.{name}.tools" for name in change.withdrawn)
+
+
+def _remove(text: str, section: str, parts: tuple[str, ...]) -> str:
+    for name in (section, *(f"{section}.{part}" for part in parts)):
+        text = remove_section(text, name)
+    return text
+
+
+def _append(text: str, name: str, values: Mapping[str, object]) -> str:
+    """Add a server at the end, where it changes nothing before it."""
+    sections: dict[str, list[str]] = {f"servers.{name}": [], f"servers.{name}.auth": []}
+    for path, value in values.items():
+        if value is None:
+            continue
+        *parts, key = path.split(".")
+        section = ".".join(("servers", name, *parts))
+        sections[section].append(f"{key} = {tomlkit.item(value).as_string()}")
+    blocks = [f"\n[{section}]\n" + "\n".join(lines) + "\n" for section, lines in sections.items()]
+    return (text if not text or text.endswith("\n") else f"{text}\n") + "".join(blocks)
+
+
+def _without_empty(document: dict[str, Any]) -> dict[str, Any]:
+    """An empty table of servers and none mean the same, and removing may leave either."""
+    if document.get("servers"):
+        return document
+    return {name: value for name, value in document.items() if name != "servers"}

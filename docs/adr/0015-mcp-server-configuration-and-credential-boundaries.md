@@ -1,6 +1,6 @@
 # ADR 0015: MCP servers: configuration, access and credentials
 
-Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as A1 to A6 of [Milestone 08](../specifications/milestone-08-agentic-execution.md#before-the-first-implementation), A3 with a change. This record belongs to checkpoint 08.2, accepted on the same day with a clarification about [associations](#an-association-is-confirmed-also-after-a-change-by-hand). **Nothing of it is implemented yet.**
+Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as A1 to A6 of [Milestone 08](../specifications/milestone-08-agentic-execution.md#before-the-first-implementation), A3 with a change. This record belongs to checkpoint 08.2, accepted on the same day with a clarification about [associations](#an-association-is-confirmed-also-after-a-change-by-hand). **Checkpoint 08.3 implements the file, the associations and the management. Decision 4 and everything that contacts a server follow with 08.4.**
 
 ## Context
 
@@ -67,11 +67,14 @@ The page can set and change the name. **It never shows, accepts or changes a key
 
 **The association of a server is its name, address, kind of access and variable.** It decides who gets which key.
 
-- **The file holds a mark of the association that a person has confirmed,** as `association = "sha256:..."`. The page writes it when a server is added, edited or activated.
-- **An entry whose mark is missing or does not fit has a new or changed association.** Its server cannot be contacted, and its permissions do not count. This is also so after a restart, when Nexus no longer knows what was active before. Therefore the mark is in the file.
+- **The file holds a fingerprint of the association that a person has confirmed,** as `association = "sha256:..."`. Nexus writes it when a server is added, edited or activated. **It covers the name, the address, the kind of access and the name of the variable, and never the value of the key.** Another key in the same variable therefore changes nothing.
+- **A missing or different fingerprint prevents the activation until a person has confirmed the association again.** Its server cannot be contacted, and its permissions do not count. This is also so after a restart, when Nexus no longer knows what was active before. Therefore the fingerprint is in the file.
 - ***Activate* shows each such association, and asks.** The request repeats them, and the backend refuses if one is missing or differs. Known ones are shown with the old values, if this Nexus still has them.
 - **Confirming one withdraws all permissions of its tools,** in the same write. They were given to somebody else. The server stays enabled or disabled as the file says, because the question names what will be sent where.
-- The mark protects from oversight, and not from somebody who writes the file on purpose and calculates it.
+- **The fingerprint protects against accidental changes of the configuration. It is no security signature:** whoever changes the file on purpose can calculate it, and can read `.env` too.
+- An older file whose fingerprint fits is accepted at a start, because a person has confirmed it once. While Nexus runs, it is compared with the active association and shown as well.
+
+**Kenneth accepted the fingerprint on 2026-12-31 under three conditions:** what it covers, that it blocks the activation, and that it is not described as a signature. All three are above.
 
 *Alternative:* compare with the active state only. A restart between the change and the activation would lose the difference, and a permission would survive.
 

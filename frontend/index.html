@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="css/performance.css">
     <link rel="stylesheet" href="css/lab.css">
     <link rel="stylesheet" href="css/settings.css">
+    <link rel="stylesheet" href="css/mcp.css">
     <!-- Not a module, so that the chosen theme applies before the first paint. -->
     <script src="js/shared/theme.js"></script>
     <script type="module" src="js/app.js"></script>
@@ -23,6 +24,7 @@
     <script type="module" src="js/activity/history.js"></script>
     <script type="module" src="js/lab/lab.js"></script>
     <script type="module" src="js/settings/settings.js"></script>
+    <script type="module" src="js/settings/mcp.js"></script>
   </head>
   <body>
     <svg hidden>
@@ -423,9 +425,71 @@
         <p id="settings-restart" class="notice waiting" role="status" hidden></p>
         <p id="settings-unavailable" class="note" role="status"></p>
         <form id="settings-form" class="settings-form" hidden></form>
+        <section id="mcp" class="panel settings-group mcp" aria-labelledby="mcp-heading">
+          <header>
+            <h2 id="mcp-heading">MCP Servers</h2>
+            <span id="mcp-status" class="status" role="status" data-tone="pending">Unknown</span>
+          </header>
+          <p class="note">External tools for Nexus. Each change here is saved at once, in a file of its own, and is independent of Save and Reload above. This version only manages servers: it does not connect to them yet.</p>
+          <div id="mcp-pending" class="notice waiting" hidden>
+            <p id="mcp-pending-text"></p>
+            <ul id="mcp-unconfirmed"></ul>
+            <button id="mcp-activate" type="button" class="quiet-button">Activate</button>
+          </div>
+          <ul id="mcp-servers" class="mcp-servers" aria-label="MCP servers"></ul>
+          <p id="mcp-empty" class="note" hidden>No MCP servers.</p>
+          <p id="mcp-result" role="status"></p>
+          <button id="mcp-add" type="button" class="quiet-button" disabled>Add MCP server</button>
+          <form id="mcp-form" class="mcp-form" aria-labelledby="mcp-form-heading" hidden>
+            <h3 id="mcp-form-heading"></h3>
+            <label>Name
+              <input name="name" required maxlength="32" pattern="[a-z][a-z0-9]*(_[a-z0-9]+)*" autocomplete="off" spellcheck="false" aria-describedby="mcp-name-note">
+            </label>
+            <p id="mcp-name-note" class="note">Small letters, digits and single underscores. It cannot be changed later.</p>
+            <label>Address
+              <input name="url" type="url" required maxlength="2000" placeholder="https://" autocomplete="off" spellcheck="false" aria-describedby="mcp-url-note">
+            </label>
+            <p id="mcp-url-note" class="note">Of the MCP endpoint, with https. Never include a key.</p>
+            <label><span id="mcp-access-label">Access</span>
+              <select name="auth" aria-labelledby="mcp-access-label">
+                <option value="none">No key</option>
+                <option value="bearer">Key (bearer token)</option>
+              </select>
+            </label>
+            <label id="mcp-variable">Variable in .env
+              <input name="api_key_env" maxlength="200" pattern="[A-Z][A-Z0-9_]*" placeholder="TAVILY_API_KEY" autocomplete="off" spellcheck="false" aria-describedby="mcp-variable-note">
+            </label>
+            <p id="mcp-variable-note" class="note">Only the name of the variable. Put the key itself into the file .env; this page never asks for it or shows it.</p>
+            <label>Time limit to connect, in seconds
+              <input name="connection_timeout" type="number" required min="0.1" max="60" step="any">
+            </label>
+            <label>Time limit for a request, in seconds
+              <input name="request_timeout" type="number" required min="0.1" max="300" step="any">
+            </label>
+            <p id="mcp-form-warning" class="notice waiting" role="status" hidden>The address, access or variable is different. Saving disables this server and withdraws the permissions of its tools.</p>
+            <div class="mcp-actions">
+              <button type="submit" class="quiet-button">Save server</button>
+              <button id="mcp-cancel" type="button" class="quiet-button">Cancel</button>
+            </div>
+          </form>
+        </section>
       </section>
     </main>
 
+    <template id="mcp-server-template">
+      <li class="mcp-server">
+        <header>
+          <h3 data-field="name"></h3>
+          <span class="status" data-field="state"></span>
+        </header>
+        <dl class="facts" data-field="facts"></dl>
+        <div class="mcp-actions">
+          <button type="button" class="quiet-button" data-field="toggle"></button>
+          <button type="button" class="quiet-button" data-field="edit">Edit</button>
+          <button type="button" class="quiet-button" data-field="delete">Delete</button>
+        </div>
+      </li>
+    </template>
     <template id="exchange-template">
       <div class="exchange">
         <p class="message" data-field="message"></p>

@@ -1,7 +1,7 @@
 # Settings: page, saving and reload
 
 **Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below, and **accepted on 2026-12-29** after an independent review of `dc97f8f`. **S1 and S2 are implemented.** The recorded trials on the Donkey are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
-**Extended on 2026-12-31:** [section 13](#13-mcp-servers), MCP servers. Approved as boundaries in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), **and not implemented yet.** Sections 1 to 12 describe `nexus.toml` and stay valid.  
+**Extended on 2026-12-31:** [section 13](#13-mcp-servers), MCP servers. Approved as boundaries in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md). **Managing servers is implemented, and contacting them is not.** Sections 1 to 12 describe `nexus.toml` and stay valid.  
 **Changed from the second version:** a change is activated only by an explicit action, and no longer automatically. *Save* and *Reload* are separate.
 **Builds on:** the [direction of Milestone 03](milestone-03-inference.md#frontend-settings-and-persistence-direction), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) and [D4](../roadmap/deferred-work.md#d4-provider-discovery-and-settings).
 
@@ -249,7 +249,7 @@ Made by Kenneth on 2026-12-28:
 
 ## 13. MCP servers
 
-**Approved as boundaries by Kenneth on 2026-12-31, and not implemented.** The reasons are in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and the investigation in [Milestone 08](milestone-08-agentic-execution.md#c3-the-mcp-section-in-settings). Registration comes with checkpoint 08.3, and contact with servers with 08.4.
+**Approved as boundaries by Kenneth on 2026-12-31. The management of servers is implemented with checkpoint 08.3, accepted on the same day. Nothing contacts a server yet.** The reasons are in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and the investigation in [Milestone 08](milestone-08-agentic-execution.md#c3-the-mcp-section-in-settings). Contact with servers comes with 08.4.
 
 **A section of the same page with rules of its own.** It writes `mcp.toml`, beside the `nexus.toml` in use, and has no drafts in common with the other groups. *Save*, *Reload* and *Discard* above do not touch it, and it causes no conflict for them.
 
@@ -273,7 +273,7 @@ Made by Kenneth on 2026-12-28:
 
 | Subject | Words | Never |
 |---|---|---|
-| **Server** | *Disabled*, *Enabled*. After each start: *Not checked since Nexus started* | *Connected* |
+| **Server** | *Disabled*, *Enabled*. After a restart, a server without a confirmed association: *Needs confirmation*. Until 08.4: *Not contacted*. From then on, after each start: *Not checked since Nexus started* | *Connected* |
 | **Last contact** | *Answered at 14:32*, or the step that failed, with the time | A result without a time |
 | **Key** | *No key needed*, *`TAVILY_API_KEY` is available in `.env`*, *`TAVILY_API_KEY` is missing in `.env`* | *Configured*, *Valid*, *Signed in* |
 | **Sign-in** | *Not tried*, *Refused at 14:32*, *Not refused at 14:32*. **Only a successful call of a tool shows that a key works** | A conclusion from an available key or a list of tools |
@@ -282,18 +282,19 @@ Made by Kenneth on 2026-12-28:
 
 ### API
 
-**A proposal for 08.3,** to be confirmed there:
+**As implemented with 08.3.** The last contact follows with 08.4:
 
 | Route | |
 |---|---|
-| `GET /api/mcp` | Hash and state of the file, and for each server: entry, active or not, state of the key, last contact |
+| `GET /api/mcp` | Hash and condition of the file (`current`, `changed`, `unconfirmed`, `invalid`), the associations to confirm with their old values, and each active server: entry, enabled, confirmed, state of the key |
 | `POST /api/mcp/servers` | Add. Always disabled, whatever is sent |
 | `PATCH /api/mcp/servers/{name}` | Edit |
 | `DELETE /api/mcp/servers/{name}` | Delete |
 | `POST /api/mcp/servers/{name}/enable`, `/disable` | *Enable* with variable and origin, as confirmed |
 | `POST /api/mcp/activate` | Use the file as it is, with the associations that were confirmed |
 
-- Each change sends the hash of `mcp.toml` that the page showed. 409, 422 and 403 mean the same as in [section 8](#8-api).
+- Each change sends the hash of `mcp.toml` that the page showed, or `null` without a file. 422 and 403 mean the same as in [section 8](#8-api). 409 has a code: `file_changed`, `not_activated` (the file has something that has to be activated first), `not_confirmed` (another address, access or variable than confirmed) or `no_file`. 404 means an unknown server.
+- **While the file waits for *Activate*, all other actions are refused, also *Disable*.** Otherwise they would write on top of something that nobody has checked.
 - **The name of the variable is shown,** unlike `api_key_env` in section 9, because the page sets it. A value that has not the form of a name is refused and not repeated.
 
 ### Protection and records
@@ -311,18 +312,18 @@ Made by Kenneth on 2026-12-28:
 
 **For 08.3, without any contact:**
 
-- [ ] A server can be added, edited, enabled, disabled and deleted on the page. A server that counts its requests sees none, also at the start and with *Activate*.
-- [ ] A new server is disabled, also if the request asks for something else.
-- [ ] Each change of address, kind of access and variable disables the server and withdraws its permissions, in the same file that is written.
-- [ ] Enabling without the confirmation, or with another variable or origin, changes nothing.
-- [ ] A variable that is only in the environment is missing. If it is in both, the value in `.env` counts. A change of `.env` is noticed without a restart.
-- [ ] `NEXUS_*`, a name used by `nexus.toml`, also by an inactive profile, and a name of another server are refused: on the page and with *Activate*.
-- [ ] Neither page, answer, log, error nor diagnostics contain a key, also after `.env` was changed.
-- [ ] Missing, invalid, foreign and simultaneously changed files, the first save, and an error at each step of writing leave a complete file or none.
-- [ ] Drafts of the other groups survive every action, and cause no conflict. *Save* and *Reload* there change nothing here.
-- [ ] **A changed address, kind of access or variable, written by hand, is shown and has to be confirmed.** Without it, or with other values, nothing changes. Permissions are withdrawn. **The same after a restart in between,** and for a server that was renamed.
-- [ ] A script and an evaluation that create a runtime have no servers.
-- [ ] Git ignores `mcp.toml`, its backup and copies, and the tests cannot open them.
+- [x] A server can be added, edited, enabled, disabled and deleted on the page. A server that counts its requests sees none, also at the start and with *Activate*.
+- [x] A new server is disabled, also if the request asks for something else.
+- [x] Each change of address, kind of access and variable disables the server and withdraws its permissions, in the same file that is written.
+- [x] Enabling without the confirmation, or with another variable or origin, changes nothing.
+- [x] A variable that is only in the environment is missing. If it is in both, the value in `.env` counts. A change of `.env` is noticed without a restart.
+- [x] `NEXUS_*`, a name used by `nexus.toml`, also by an inactive profile, and a name of another server are refused: on the page and with *Activate*.
+- [x] Neither page, answer, log, error nor diagnostics contain a key, also after `.env` was changed.
+- [x] Missing, invalid, foreign and simultaneously changed files, the first save, and an error at each step of writing leave a complete file or none.
+- [x] Drafts of the other groups survive every action, and cause no conflict. *Save* and *Reload* there change nothing here.
+- [x] **A changed address, kind of access or variable, written by hand, is shown and has to be confirmed.** Without it, or with other values, nothing changes. Permissions are withdrawn. **The same after a restart in between,** and for a server that was renamed.
+- [x] A script and an evaluation that create a runtime have no servers.
+- [x] Git ignores `mcp.toml`, its backup and copies, and the tests cannot open them.
 
 **For 08.4, against servers of our own:**
 
