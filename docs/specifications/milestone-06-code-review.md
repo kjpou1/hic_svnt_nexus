@@ -8,6 +8,10 @@
 
 **Commit `d0f0355`.** The extraction of all static instructions into [one package](../../src/hic_svnt_nexus/prompts/README.md) passed the independent review of the source, and the check that all prompts are equal to those before. Kenneth accepted the checkpoint on 2026-12-31. [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package) has the decision.
 
+## Accepted: the routing documentation
+
+**The review of [Routing Design and Evaluation](../learning/routing-design-and-evaluation.md) is complete.** Kenneth accepted it on 2026-12-31, with `001e0a4` (charts) and `a6c0ba4` (findings of the laboratory). The last correction he asked for limits its section on live verification to the Donkey, and keeps automated browser tests apart from it. This is a review of documentation, and evaluates no routing.
+
 ## Findings
 
 | # | Finding | Severity | Verdict | Correction |

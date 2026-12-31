@@ -811,7 +811,7 @@ See [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md).
 
 ## 15. Live Verification
 
-The routing architecture was tested with the physical Donkey voice terminal and browser chat.
+The routing architecture was tested live with the physical Donkey voice terminal and the local Qwen3.5-9B model.
 
 The live verification demonstrated several execution paths.
 
@@ -823,11 +823,19 @@ The live verification demonstrated several execution paths.
 | General knowledge question      | PhraseRouter → LLMRouter | Conversation model                  |
 | Translation request             | PhraseRouter → LLMRouter | TranslationSkill and its model call |
 
-These tests established that the architecture works through the actual voice and chat pipelines.
+These tests established that the architecture works through the actual voice pipeline.
 
 They did not establish statistically reliable routing accuracy.
 
 The live tests also demonstrated why deterministic routing remains valuable: a recognized phrase avoids model routing latency entirely.
+
+### Automated browser testing is separate
+
+Automated tests exercise the chat and Activity pages in real browsers. Tests that need a routing decision from a model use a simulated Ollama server with prepared answers.
+
+They verify the software: how requests, routing decisions and errors are processed and displayed. They say nothing about the quality of the model's decisions.
+
+Routing with the real model has not been confirmed live from the browser chat.
 
 ## 16. What We Learned
 
