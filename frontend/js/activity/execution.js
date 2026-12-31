@@ -1,9 +1,9 @@
 // The flowchart of one request or voice turn. See trace.js for what it shows. It never asks for
 // anything that was said: the voice turn comes from the list, which has no texts.
 
-import { getDiagnostics, getStoredTurns } from "../shared/api.js";
 import { duration } from "./format.js";
 import { traceRequest, traceTurn } from "./trace.js";
+import { createTurnLookup } from "./turn-lookup.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
@@ -81,47 +81,14 @@ export const createTurnFlow = (record) => createFlow(traceTurn(record), "Executi
 
 const note = (text) => create("p", "note", text);
 
-/** Why there are no voice stages, as far as that can be known. */
-async function explainMissing({ client_id: client }) {
-  const { enabled } = await getDiagnostics();
-  const why = enabled
-    ? "It may still be running, or it has expired, was cleared, or was never stored."
-    : "Storing voice turns is off in Settings.";
-  return `No voice turn is stored for this request from ${client}, so its voice stages are not shown. ${why}`;
-}
-
 /** The flowchart of a request. If it did not come over HTTP, its voice turn is looked for. */
 export function createExecution(record, showCall) {
   const label = "Execution of the request";
   const chart = create("div", "", createFlow(traceRequest(record), label, showCall));
-  const status = create("div", "flow-status");
-  status.role = "status";
-  const root = create("div", "execution", status, chart);
-  if (record.kind === "refused_request") return root;
-  root.append(note("Only recorded steps are shown. The time of a model call is a part of the time of its step."));
-  if (record.client_id === "http") return root;
-
-  async function findTurn() {
-    status.replaceChildren(note("Looking for the voice turn…"));
-    let text;
-    try {
-      const { turns } = await getStoredTurns({ run: record.run_id });
-      if (turns.length) {
-        chart.replaceChildren(createFlow(traceTurn(turns[0].record, record), label, showCall));
-        status.replaceChildren();
-        return;
-      }
-      text = await explainMissing(record);
-    } catch (error) {
-      console.warn("The voice turn is not available:", error);
-      text = "The voice turn could not be looked up, so voice stages are not shown.";
-    }
-    const again = create("button", "quiet-button", "Look again");
-    again.type = "button";
-    again.addEventListener("click", findTurn);
-    status.replaceChildren(note(text), again);
-  }
-
-  findTurn();
-  return root;
+  if (record.kind === "refused_request") return create("div", "execution", chart);
+  const lookup = createTurnLookup(record, (turn) =>
+    chart.replaceChildren(createFlow(traceTurn(turn, record), label, showCall)),
+  );
+  const hint = note("Only recorded steps are shown. The time of a model call is a part of the time of its step.");
+  return create("div", "execution", lookup, chart, hint);
 }

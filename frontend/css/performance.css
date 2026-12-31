@@ -1,0 +1,190 @@
+/* Where the time of a request went. Neighbouring colours were checked for colour blindness, and
+   each part also has its name and value as text. */
+
+.console {
+  --stage-listening: light-dark(#257de0, #338ced);
+  --stage-stt: light-dark(#d1622b, #e76624);
+  --stage-tts: light-dark(#c08600, #c4920f);
+  --stage-playback: light-dark(#1b6b34, #2c8048);
+  --stage-other: light-dark(#8b99a3, #6b7a84);
+}
+
+[data-stage="listening"] {
+  --stage: var(--stage-listening);
+}
+
+[data-stage="stt"] {
+  --stage: var(--stage-stt);
+}
+
+[data-stage="tts"] {
+  --stage: var(--stage-tts);
+}
+
+:is([data-stage="playback"], [data-stage="tone"]) {
+  --stage: var(--stage-playback);
+}
+
+:is([data-stage="other"], [data-stage="held"]) {
+  --stage: var(--stage-other);
+}
+
+.performance {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.timing-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.875rem 1rem;
+  margin: 0;
+}
+
+.timing-summary dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.timing-summary dd {
+  margin: 0;
+}
+
+.timing-summary dd:not(.note) {
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.timing-summary .note {
+  font-size: 0.75rem;
+}
+
+.performance .bar {
+  min-width: 2px;
+}
+
+.distribution {
+  display: flex;
+  gap: 2px;
+  height: 1.25rem;
+  margin-bottom: 0.625rem;
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.distribution > span {
+  flex: 0 1 0;
+  min-width: 0;
+  background: var(--stage);
+}
+
+.distribution > span:hover {
+  opacity: 0.8;
+}
+
+/* Waiting is no work of Nexus. */
+:is(.distribution > [data-stage="held"], [data-stage="held"] > .swatch) {
+  background: repeating-linear-gradient(135deg, var(--stage) 0 3px, var(--surface) 3px 6px);
+}
+
+.distribution-parts {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.625rem;
+  font-size: 0.875rem;
+}
+
+.distribution-parts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 3.75rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.distribution-parts .value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.distribution-parts .value:last-child {
+  color: var(--muted);
+}
+
+.swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.2rem;
+  background: var(--stage);
+}
+
+.waterfall-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.375rem;
+  padding-bottom: 0.2rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.waterfall-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  align-items: baseline;
+  min-width: 0;
+  padding-left: calc(var(--depth) * 0.875rem);
+  overflow-wrap: anywhere;
+}
+
+.waterfall-name small {
+  color: var(--muted);
+}
+
+/* How the start is known: a solid, a dashed or a dotted edge. */
+.waterfall .bar {
+  border-left: 2px solid var(--text);
+  border-radius: 0 0.2rem 0.2rem 0;
+}
+
+.waterfall [data-basis="calculated"] .bar {
+  border-left-style: dashed;
+}
+
+.waterfall [data-basis="approximate"] .bar {
+  border-left-style: dotted;
+}
+
+.waterfall-legend {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.375rem;
+  font-size: 0.8rem;
+}
+
+.waterfall-legend li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.waterfall-legend .edge {
+  flex: none;
+  width: 0;
+  border-left: 3px solid var(--text);
+}
+
+.waterfall-legend [data-basis="calculated"] .edge {
+  border-left-style: dashed;
+}
+
+.waterfall-legend [data-basis="approximate"] .edge {
+  border-left-style: dotted;
+}
+
+.reports h4 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.85rem;
+}

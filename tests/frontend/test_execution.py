@@ -65,7 +65,7 @@ ASKED: ModelCallRecord = call("1", "routing", 0.0, 1.1)
 
 
 def llm(outcome: Any, then: Any, asked: ModelCallRecord = ASKED, reason: Any = None) -> Any:
-    return RouteAttempt("llm", outcome, 1.11, then, asked, OFFERED, reason)
+    return RouteAttempt("llm", outcome, 1.10996, then, asked, OFFERED, reason)
 
 
 def run(letter: str, seconds: float, **changes: Any) -> RunRecord:
@@ -73,6 +73,7 @@ def run(letter: str, seconds: float, **changes: Any) -> RunRecord:
     known: dict[str, Any] = {
         "started_at": datetime.now(UTC) - timedelta(minutes=1),
         "client_id": ClientId("http"),
+        "conversation_held_seconds": seconds,
         "route": StepRecord("route", 0.0, 1.11),
         "model_call": None,
     }
@@ -122,14 +123,17 @@ def unsupported(letter: str = "d", **changes: Any) -> RunRecord:
 
 def failed_conversation(letter: str = "e") -> RunRecord:
     broken = call("4", "conversation", 1.11, 5.0, outcome="unavailable", **STOPPED)
-    return conversation(letter, outcome="failed", failure="model_unavailable", model_call=broken)
+    failed: dict[str, Any] = {"outcome": "failed", "failure": "model_unavailable"}
+    record = conversation(letter, model_call=broken, **failed)
+    return replace(record, seconds=6.12, conversation_held_seconds=6.12)
 
 
 def failed_routing(letter: str = "f") -> RunRecord:
-    asked = call("5", "routing", 0.0, 10.0, outcome="cancelled", **STOPPED)
-    slow = replace(llm("failed", "stopped_by_policy", asked, "timeout"), seconds=10.0)
+    asked = call("5", "routing", 0.0, 9.99, outcome="cancelled", **STOPPED)
+    slow = replace(llm("failed", "stopped_by_policy", asked, "timeout"), seconds=9.99996)
     attempts = (NO_PHRASE, slow)
     failure: dict[str, Any] = {"outcome": "failed", "failure": "routing_failed"}
+    failure["route"] = StepRecord("route", 0.0, 10.0)
     return run(
         letter,
         10.0,
@@ -141,12 +145,14 @@ def failed_routing(letter: str = "f") -> RunRecord:
 
 def cancelled_conversation(letter: str = "1") -> RunRecord:
     stopped = call("6", "conversation", 1.11, 0.4, outcome="cancelled", **STOPPED)
-    return conversation(letter, outcome="cancelled", model_call=stopped)
+    record = conversation(letter, outcome="cancelled", model_call=stopped)
+    return replace(record, seconds=1.52, conversation_held_seconds=1.52)
 
 
 def cancelled_routing(letter: str = "2") -> RunRecord:
     stopped = call("7", "routing", 0.0, 0.5, outcome="cancelled", **STOPPED)
-    return run(letter, 0.51, outcome="cancelled", interrupted_route_calls=(stopped,))
+    route = StepRecord("route", 0.0, 0.505)
+    return run(letter, 0.51, outcome="cancelled", route=route, interrupted_route_calls=(stopped,))
 
 
 REFUSED = RefusedRequest(ClientId("http"), datetime.now(UTC), "conversation_busy")
@@ -173,7 +179,7 @@ def turn(letter: str, **changes: Any) -> VoiceTurnRecord:
         "min_language_probability": 0.85,
     }
     started = datetime.now(UTC) - timedelta(minutes=1)
-    return VoiceTurnRecord(letter * 32, "donkey", started, 18.42, **(known | changes))
+    return VoiceTurnRecord(letter * 32, "donkey", started, 18.45, **(known | changes))
 
 
 NOT_UNDERSTOOD: dict[str, Any] = {
@@ -709,13 +715,14 @@ async def test_views_are_tabs_and_begin_with_diagnostics(view: ExecutionPage) ->
     await expect(view.detail.get_by_role("tab", name="Execution")).to_be_focused()
     await expect(view.flow).to_contain_text("Playback")
     await view.page.keyboard.press("ArrowRight")
-    await expect(panel).to_contain_text("not available yet")
+    await expect(panel).to_contain_text("Distribution of measured time")
     await view.page.keyboard.press("ArrowRight")
     await expect(diagnostics).to_be_focused()
     # A view that was left is still there, and not made or asked for again.
     await view.show("Execution")
     await expect(view.flow).to_have_count(1)
-    assert len([url for url in view.asked if "run=" in url]) == 1
+    # Once for each view that shows it.
+    assert len([url for url in view.asked if "run=" in url]) == 2
     # Each request begins with Diagnostics, whatever was open for the last one.
     await view.page.locator('#activity-rows tr[data-key^="bbbbbbbb"]').click()
     await expect(diagnostics).to_have_attribute("aria-selected", "true")
@@ -778,3 +785,251 @@ async def test_flowchart_fits_its_place(view: ExecutionPage) -> None:
         assert top - bottom >= 15
         assert left >= 0
         assert right <= width
+
+
+# Performance
+
+MEASURE = """async (run) => {
+  const { measure } = await import("/js/activity/timing.js");
+  const { requests } = await (await fetch("/api/activity")).json();
+  const { turns } = await (await fetch(`/api/voice/turns?run=${run}`)).json();
+  const { record } = requests.find(({ record }) => record.run_id === run);
+  return measure(record, turns[0]?.record ?? null);
+}"""
+
+
+async def measured(view: ExecutionPage, letter: str) -> Any:
+    return await view.page.evaluate(MEASURE, letter * 32)
+
+
+async def open_performance(view: ExecutionPage, letter: str) -> Locator:
+    await view.page.locator(f'#activity-rows tr[data-key^="{letter * 8}"]').click()
+    await view.show("Performance")
+    return view.detail.get_by_role("tabpanel", name="Performance")
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        (deterministic("a"), {"route": 0.0001, "skill": 0.0003, "other": 0.0002}),
+        (translation("a"), {"route": 0.01, "skill": 0.01, "model": 1.35, "other": 0.01}),
+        (conversation("a"), {"route": 0.01, "model": 1.797, "other": 0.013}),
+        (unsupported("a"), {"route": 0.01, "model": 1.1, "other": 0.01}),
+        (failed_conversation("a"), {"route": 0.01, "model": 6.1, "other": 0.01}),
+        (failed_routing("a"), {"route": 0.01, "model": 9.99}),
+        (cancelled_conversation("a"), {"route": 0.01, "model": 1.5, "other": 0.01}),
+        (cancelled_routing("a"), {"route": 0.005, "model": 0.5, "other": 0.005}),
+    ],
+    ids=[
+        "deterministic",
+        "translation",
+        "conversation",
+        "unsupported",
+        "failed conversation",
+        "failed routing",
+        "cancelled conversation",
+        "cancelled routing",
+    ],
+)
+async def test_distribution_is_the_whole_and_counts_nothing_twice(
+    view: ExecutionPage, record: RunRecord, expected: dict[str, float]
+) -> None:
+    await view.store(record)
+    timing = await measured(view, "a")
+    parts = {part["kind"]: part["seconds"] for part in timing["distribution"]["parts"]}
+    significant = {kind: value for kind, value in parts.items() if value > 0.00006}
+    assert significant == pytest.approx(expected, abs=0.00006)
+    assert sum(parts.values()) == pytest.approx(record.seconds)
+    panel = await open_performance(view, "a")
+    # The bar is filled, also if the request took less than a millisecond.
+    widths = await panel.locator(".distribution").evaluate(
+        "e => [e.clientWidth, [...e.children].reduce((sum, x) => sum + x.offsetWidth + 2, -2)]"
+    )
+    assert widths[1] == pytest.approx(widths[0], abs=len(parts) + 1)
+    await expect(panel).not_to_contain_text("Listening")
+    await expect(panel).not_to_contain_text("Whole turn")
+
+
+async def test_performance_of_a_voice_turn(view: ExecutionPage) -> None:
+    await view.store(conversation("c", client_id=ClientId("donkey")), turns=[turn("c")])
+    timing = await measured(view, "c")
+    parts = {part["kind"]: part["seconds"] for part in timing["distribution"]["parts"]}
+    assert sum(parts.values()) == pytest.approx(18.45)
+    assert parts["model"] == pytest.approx(1.1 + 0.697)
+    # What a stage does not cover, and what the harness did beside routing and the model.
+    assert parts["other"] == pytest.approx(0.02 + 0.023)
+
+    panel = await open_performance(view, "c")
+    summary = panel.locator(".timing-summary > div")
+    await expect(summary).to_have_count(3)
+    for place, texts in enumerate(
+        (("Whole turn", "18.45 s"), ("Response latency", "5.99 s"), ("in the harness", "1.82 s"))
+    ):
+        for text in texts:
+            await expect(summary.nth(place)).to_contain_text(text)
+    await expect(summary.nth(1)).to_contain_text("not until it was heard")
+    bars = panel.locator("section", has_text="Duration of each stage").get_by_role("listitem")
+    names = [name.split("\n")[0] for name in await bars.all_inner_texts()]
+    assert names == [
+        "Listening",
+        "Speech recognition",
+        "Routing",
+        "Conversation inference",
+        "Speech synthesis",
+        "Playback",
+    ]
+    rows = panel.locator(".waterfall > li")
+    found = await rows.evaluate_all(
+        "all => all.map(e => [e.querySelector('span span').textContent, e.dataset.depth, e.dataset.basis])"
+    )
+    assert found == [
+        ["Listening", "0", "measured"],
+        ["Speech recognition", "0", "measured"],
+        ["Harness", "0", "measured"],
+        # Nobody recorded when exactly the request began within its stage.
+        ["Routing", "1", "approximate"],
+        ["PhraseRouter", "2", "approximate"],
+        ["LLMRouter", "2", "approximate"],
+        [f"Model call · {MODEL}", "3", "approximate"],
+        ["Conversation inference", "1", "approximate"],
+        ["Speech synthesis", "0", "measured"],
+        ["Playback", "0", "measured"],
+    ]
+    await expect(rows.nth(7)).to_contain_text("from 8.06 s, approximate")
+    await expect(panel.locator(".waterfall-legend")).to_contain_text("Approximate")
+    await expect(panel.locator(".waterfall-legend")).not_to_contain_text("Calculated")
+    assert not [url for url in view.asked if "/api/inference" in url or "/turns/" in url]
+
+
+async def test_starts_of_routers_are_calculated(view: ExecutionPage) -> None:
+    await view.store(translation("b"))
+    rows = (await measured(view, "b"))["rows"]
+    found = [(row["label"], row["basis"], round(row["start"], 3)) for row in rows]
+    assert found == [
+        ("Routing", "measured", 0),
+        ("PhraseRouter", "calculated", 0),
+        ("LLMRouter", "calculated", 0),
+        (f"Model call · {MODEL}", "calculated", 0),
+        ("TranslationSkill", "measured", 1.11),
+        (f"Model call · {MODEL}", "measured", 1.112),
+    ]
+
+
+async def test_a_router_begins_when_the_last_one_has_ended(view: ExecutionPage) -> None:
+    first = replace(NO_PHRASE, seconds=0.3)
+    second = replace(
+        llm("no_match", "chain_ended"), seconds=0.8, model_call=replace(ASKED, seconds=0.7)
+    )
+    await view.store(conversation("c", route_attempts=(first, second)))
+    rows = (await measured(view, "c"))["rows"]
+    assert [round(row["start"], 3) for row in rows] == [0, 0, 0.3, 0.3, 1.11]
+
+
+async def test_a_slow_client_does_not_look_like_a_slow_model(view: ExecutionPage) -> None:
+    slow = call("3", "conversation", 1.11, 2.7, delivery_seconds=2.0)
+    record = replace(conversation("c", model_call=slow), seconds=3.9)
+    await view.store(record, replace(record, run_id=RunId("d" * 32), client_id=ClientId("donkey")))
+    parts = {p["kind"]: p["seconds"] for p in (await measured(view, "c"))["distribution"]["parts"]}
+    assert (parts["held"], parts["model"]) == pytest.approx((2.0, 1.8))
+    panel = await open_performance(view, "c")
+    await expect(panel).to_contain_text("Answer held by the client")
+    # For a device, the consumer is Nexus itself.
+    parts = {p["kind"] for p in (await measured(view, "d"))["distribution"]["parts"]}
+    assert "held" not in parts
+
+
+@pytest.mark.parametrize("case", ["request", "children", "stage"])
+async def test_times_that_do_not_fit_are_not_combined(view: ExecutionPage, case: str) -> None:
+    request = conversation("c", client_id=ClientId("donkey"))
+    voice = turn("c")
+    if case == "request":
+        request = replace(request, seconds=2.5)
+    elif case == "children":
+        request = replace(request, route=StepRecord("route", 0.0, 0.5))
+    else:
+        voice = replace(voice, stages=tuple(s for s in STAGES if s.name != "run"))
+    await view.store(request, turns=[voice])
+    panel = await open_performance(view, "c")
+    await expect(panel).to_contain_text("do not fit together, so neither")
+    await expect(panel.locator(".distribution, .waterfall")).to_have_count(0)
+    # The durations by themselves are still right.
+    await expect(panel).to_contain_text("Conversation inference")
+    await expect(panel).to_contain_text("7.39 s")
+
+
+async def test_small_differences_of_clocks_are_accepted(view: ExecutionPage) -> None:
+    request = replace(conversation("c", client_id=ClientId("donkey")), seconds=1.87)
+    await view.store(request, turns=[turn("c")])
+    assert (await measured(view, "c"))["isConsistent"] is True
+
+
+async def test_missing_times_are_not_zero(view: ExecutionPage) -> None:
+    now = datetime.now(UTC)
+    whole: Any = to_json(conversation("a"), NAMES, now)
+    whole["measured_by_nexus"]["seconds"] = None
+    part: Any = to_json(deterministic("b"), NAMES, now)
+    part["measured_by_nexus"]["skill"]["seconds"] = None
+    old: Any = to_json(conversation("c"), NAMES, now)
+    for name in ("outcome", "attempts", "interrupted_model_calls"):
+        del old["measured_by_nexus"]["route"][name]
+    view.write(whole, part, old)
+    await view.store()
+    panel = await open_performance(view, "a")
+    await expect(panel).to_contain_text("The whole duration is not recorded, so neither")
+    await expect(panel.locator(".timing-summary")).to_contain_text("—")
+    panel = await open_performance(view, "b")
+    await expect(panel).to_contain_text("Not recorded, so its time is in the part around it: Date")
+    # Nothing is known about routers, and nothing is made up.
+    rows = (await measured(view, "c"))["rows"]
+    assert [row["label"] for row in rows] == ["Routing", "Conversation inference"]
+
+
+async def test_reported_times_stay_apart(view: ExecutionPage) -> None:
+    doubtful = call("3", "conversation", 1.11, 0.697, report_verified=False)
+    await view.store(conversation("c", model_call=doubtful), cancelled_routing("d"), REFUSED)
+    panel = await open_performance(view, "c")
+    reports = panel.locator(".reports")
+    await expect(reports).to_contain_text("not measured by Nexus")
+    await expect(reports.locator("h4")).to_have_text(["LLMRouter", "Conversation"])
+    await expect(reports.locator("dl").first).to_contain_text("ReportVerified")
+    await expect(reports.locator("dl").last).to_contain_text("ReportNot verified")
+    await expect(reports.locator(".bar")).to_have_count(0)
+    panel = await open_performance(view, "d")
+    # An interrupted call has a duration, and no position.
+    interrupted = panel.locator(".waterfall > li", has_text="Model call")
+    await expect(interrupted).to_contain_text("position not recorded")
+    await expect(interrupted.locator(".bar")).to_have_count(0)
+    await expect(panel).to_contain_text("The service reported no times")
+    await view.page.locator("#activity-rows tr", has_text="Refused").click()
+    await view.show("Performance")
+    await expect(view.detail).to_contain_text("refused before it ran, so nothing was measured")
+
+
+async def test_performance_says_if_the_turn_is_missing(view: ExecutionPage) -> None:
+    await view.store(conversation("c", client_id=ClientId("donkey")))
+    panel = await open_performance(view, "c")
+    await expect(panel).to_contain_text("No voice turn is stored for this request from donkey")
+    await expect(panel).to_contain_text("Conversation inference")
+    await view.store(turns=[turn("c")])
+    await panel.get_by_role("button", name="Look again").click()
+    await expect(panel).to_contain_text("Whole turn")
+
+
+@pytest.mark.parametrize("view", [1600, 390, 320], indirect=True)
+async def test_performance_fits_its_place(view: ExecutionPage) -> None:
+    await view.store(translation("c", client_id=ClientId("donkey")), turns=[turn("c")])
+    panel = await open_performance(view, "c")
+    await expect(panel).to_contain_text("Whole turn")
+    assert await view.detail.evaluate("e => e.scrollWidth <= e.clientWidth")
+    body = view.detail.locator("#detail-body")
+    assert await body.evaluate("e => e.scrollWidth <= e.clientWidth")
+    # No bar leaves its track, and no text covers another.
+    assert await panel.evaluate(
+        """e => [...e.querySelectorAll(".track .bar")].every(bar => {
+          const [b, t] = [bar, bar.parentElement].map(x => x.getBoundingClientRect());
+          return b.left >= t.left - 1 && b.right <= t.right + 4;
+        }) && [...e.querySelectorAll(".waterfall li")].every(row => {
+          const [name, value] = row.children;
+          return name.getBoundingClientRect().right <= value.getBoundingClientRect().left + 1;
+        })"""
+    )

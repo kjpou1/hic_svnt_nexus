@@ -2,7 +2,7 @@
 
 What the agent harness offers to whoever wants to use it: the request, the events, the ways a run can end, and who keeps which limit. The diagrams are in the [architecture](../architecture.md#3-inside-the-harness), and routing has [a page of its own](routing.md).
 
-*Checked against the source on 2026-12-31, after checkpoint 07.5.*
+*Checked against the source on 2026-12-31, after checkpoint 07.6.*
 
 ## Which way in?
 

@@ -1,8 +1,8 @@
 # Milestone 07 — Execution Architecture and Reusable Entry Points
 
 **Date:** 2026-12-31  
-**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow  
-**Status:** **07.1a and 07.2 to 07.5 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
+**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow, 07.6 performance  
+**Status:** **07.1a and 07.2 to 07.5 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **07.6 is implemented and waits for the review by Kenneth.** 07.7 has not begun.  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -73,7 +73,7 @@ Checked by comparing the settings before and after `prepare_settings`:
 | **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L285), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
 | **G5** | The events are enough for the answer and the outcome of a run. Times, routing and model calls are only in the record, and it goes only to observers. So the evaluation waits for a file to get them | Low. It works, and one caller needs it |
 | **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L204) dropped it | **High** for an honest execution flow. **The API has it since 07.4, the page since 07.5** |
-| **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium. **The API has them since 07.4,** the page not before 07.6 |
+| **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium. **The API has them since 07.4, the page since 07.6** |
 | **G8** | **A request does not lead to its voice turn.** The way back existed only from the turn to the request | High for the end-to-end view. **Possible since 07.4, and used by the page since 07.5** |
 | **G9** | Voice turns are stored only with voice diagnostics on, for 24 h by default. Without them, no end-to-end view is possible afterwards ([D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)) | A decision, see [D5](#d-decisions) |
 | **G10** | The bars in the details show route, skill and model, but not the call within routing. Nothing says what is nested | Medium |
@@ -193,7 +193,7 @@ async with NexusRuntime(settings) as runtime:
 
 ## C4. Three views of a request
 
-The Request details have three views. Everything that existed before stays, in *Diagnostics*. **The views and *Execution* are built in 07.5,** and *Performance* only says that it is not available yet.
+The Request details have three views. Everything that existed before stays, in *Diagnostics*. **The views and *Execution* are built in 07.5, *Performance* in 07.6.**
 
 | View | Answers | Content |
 |---|---|---|
@@ -327,6 +327,18 @@ A browser or programmatic request has no voice stages, and the view does not men
 
 **If a request came from a device and no turn is found,** the page says so: *This request came from a voice terminal. Its turn is not stored,* with the reason if it is known, such as voice diagnostics being off.
 
+### As built in 07.6
+
+[`timing.js`](../../frontend/js/activity/timing.js) calculates and draws nothing. [`performance.js`](../../frontend/js/activity/performance.js) draws, with HTML and CSS. There is no new dependency, and no change of the API.
+
+- **The distribution has one part for all model calls,** of routing, of a skill and of the conversation. So one can see at once how much of the time a model took. *Routing* and *Skill* are then only what they did beside it.
+- **Time that a browser held the answer is a part of its own,** *Held by the client*, and is taken out of the model call. A slow browser no longer looks like a slow model. For a voice turn, the consumer is Nexus itself, so this part does not exist there.
+- **The start of each bar has an edge:** solid for measured, dashed for calculated, dotted for approximate. The word is also beside the name, and a legend explains it.
+- **Every value is written as text.** The bars are not needed to read them.
+- **If times do not fit,** the summary and the durations stay, because each is right by itself. Also checked is that nothing begins before its parent, or before the step before it has ended.
+- **If a duration is not recorded,** its time stays in the part around it, and the page names it.
+- **Colours:** each stage has the same colour everywhere in this view. Neighbours were checked by a script for the common forms of colour blindness, in light and dark. Two pairs, routing with a skill or with a model, are only just far enough apart, which is acceptable because each part is also named and separated by a gap.
+
 ## C6. Not in this milestone
 
 - Issues [#11](https://github.com/kjpou1/hic_svnt_nexus/issues/11) and [#13](https://github.com/kjpou1/hic_svnt_nexus/issues/13), and everything of Milestone 08.
@@ -364,7 +376,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.3** | Recorded overrides in the evaluation | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.5** | *Execution*, the division into views, and the filter by client | **Implemented, and accepted by Kenneth on 2026-12-31 after a visual review** |
-| **07.6** | *Performance* | 07.4, 07.5 |
+| **07.6** | *Performance* | **Implemented, waits for the review by Kenneth** |
 | **07.7** | [Integration of the other branch](#integration-with-featuresettings-and-activity-controls), regression, live check by Kenneth, documentation, handoff | All |
 
 07.2 and 07.3 do not depend on 07.4 to 07.6.
@@ -471,6 +483,7 @@ Files that merge without a conflict still need a look, such as the toolbar with 
 - **Tested for 07.3:** with a scripted model only, the whole command included. Seven defects were put into the code on purpose, and the tests found each. The stored snapshot was read and compared, and not changed. **No live evaluation was run,** so no real result has the new fields yet.
 - **Tested for 07.4:** answered, unsupported, failed, cancelled and incomplete records, records without the fields, and 0 against `null`. For the link: a turn of a simulated Donkey, a request of the browser, another run, an expired turn, storage turned off, damaged identifiers, and access from elsewhere. A test asks the page's two questions and looks for the spoken words in the answers.
 - **Tested for 07.5:** in real browsers against the real backend and store, with invented records: each path of the table *Tests*, a turn that is missing, late or not readable, the way to a model call, and that the flowchart asks for nothing that was said. The layout was measured at 1600, 1100, 390 and 320 pixels, and inspected in light and dark. **No request of a real Donkey was used.**
+- **Tested for 07.6:** that the parts of the distribution are together the whole, for eight kinds of request and a voice turn, with nested calls counted once. Also times that do not fit, small differences of the clocks, a slow client, missing times, interrupted calls, unverified reports and a missing turn, at 1600, 390 and 320 pixels. Seven defects were put into the calculation on purpose. The tests found six, and the seventh, a wrong start of a second router, after a test was added for it. **No request of a real Donkey was used.**
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
 - **Not done:** no test, no regression, no live inference and no evaluation was run. No diagram was checked by observing a running Nexus.

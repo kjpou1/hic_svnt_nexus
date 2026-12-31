@@ -2,7 +2,7 @@
 
 **A map of what is built.** Open a diagram, find a box, and follow its identifier in the table below it to the code. Proposals are marked as such.
 
-*Checked against the source on 2026-12-31, after checkpoint 07.5. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
+*Checked against the source on 2026-12-31, after checkpoint 07.6. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
 
 | Question | Go to |
 | --- | --- |

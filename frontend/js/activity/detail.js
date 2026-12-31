@@ -9,6 +9,7 @@ import {
 } from "./format.js";
 import { createExecution } from "./execution.js";
 import { createInspection, forgetInspections } from "./inspect.js";
+import { createPerformance } from "./performance.js";
 import { createRequestExport } from "./requests-export.js";
 import { FAILURES, REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
 import { describe } from "../shared/dom.js";
@@ -392,8 +393,6 @@ function showPlace(place) {
   setTimeout(() => delete place.dataset.found, 2000);
 }
 
-const PERFORMANCE = "This view is not available yet. The measured times are in Execution and Diagnostics.";
-
 export function renderDetail(body, record) {
   forgetInspections();
   places.clear();
@@ -414,7 +413,7 @@ export function renderDetail(body, record) {
   views = createViews({
     diagnostics: () => diagnostics(record),
     execution: () => [createExecution(record, showCall)],
-    performance: () => [create("p", "note", PERFORMANCE)],
+    performance: () => [createPerformance(record)],
   });
   body.replaceChildren(
     status,

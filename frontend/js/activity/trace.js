@@ -14,8 +14,8 @@ import { describeOutcome, describeReason } from "./turn.js";
  */
 const step = (label, state, result, more = {}) => ({ label, state, result, calls: [], ...more });
 
-const ROUTERS = { phrases: "PhraseRouter", llm: "LLMRouter" };
-const SKILLS = { datetime: "DateTimeSkill", translation: "TranslationSkill" };
+export const ROUTERS = { phrases: "PhraseRouter", llm: "LLMRouter" };
+export const SKILLS = { datetime: "DateTimeSkill", translation: "TranslationSkill" };
 
 const DECISIONS = {
   unsupported: ["No skill can do this", "unsupported"],
@@ -141,7 +141,7 @@ export function traceRequest(record) {
   return [describeStart(record), ...run.steps, { ...describeEnd(record, run), isEnd: true }];
 }
 
-const STAGES = {
+export const VOICE_STAGES = {
   listening: "Listening",
   stt: "Speech recognition",
   run: "Harness",
@@ -165,7 +165,7 @@ function describeStage(record, { name, outcome, seconds }) {
   const [state, result] = STAGE_STATES[outcome] ?? ["unknown", words({}, outcome)];
   const played = { playback: PLAYED[record.playback], tone: PLAYED[record.failure_tone] }[name];
   const reason = record.failed_stage === name && record.failure && !played ? describeReason(record) : "";
-  return step(STAGES[name] ?? name, state, played ?? result, { seconds, note: reason });
+  return step(VOICE_STAGES[name] ?? name, state, played ?? result, { seconds, note: reason });
 }
 
 const ANSWER_STATES = { played: "done", cut: "cancelled" };
@@ -182,7 +182,7 @@ const END_STATES = {
 
 function describeTurnEnd(record) {
   const [label] = describeOutcome(record);
-  const place = STAGES[record.failed_stage];
+  const place = VOICE_STAGES[record.failed_stage];
   const state =
     record.outcome === "answered"
       ? (ANSWER_STATES[record.playback] ?? "unknown")
