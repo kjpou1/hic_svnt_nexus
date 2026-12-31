@@ -4,7 +4,7 @@ The descriptions of skills belong to the skills. Changing a text changes its fin
 the records, and what was measured with the earlier one no longer applies.
 """
 
-from hic_svnt_nexus.harness.llm_router import NoSkill, RoutingPolicy
+from hic_svnt_nexus.harness.routing_prompt import NoSkill, RoutingPolicy
 
 _LANGUAGES = {"en": "English", "it": "Italian", "es": "Spanish"}
 

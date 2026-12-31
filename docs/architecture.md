@@ -86,6 +86,16 @@ The [Experiment Lab](../src/hic_svnt_nexus/lab/README.md) is not a third pipelin
 
 The engine asks one `Router`. It gets a skill call, or a reason why there is none: `no_match`, `unsupported`, `uncertain`, `ambiguous` or `failed`. The runtime provides a `CompositeRouter`, which asks several routers in order and is a `Router` itself. **Phrases come first.** If `routing.llm` is turned on, which it is not by default, a model is asked next. It chooses among the skills that declare their arguments, and code checks its answer. The rules are in [ADR 0010](adr/0010-composable-routing.md) and [ADR 0012](adr/0012-model-assisted-routing.md).
 
+## How a prompt reaches a model
+
+| Stage | Where |
+| --- | --- |
+| **Definition:** texts without a request | [core/prompts.py](../src/hic_svnt_nexus/core/prompts.py), and each skill for itself |
+| **Rendered prompt:** messages, options and schema for one request | `build_request()` for a conversation, [routing_prompt.py](../src/hic_svnt_nexus/harness/routing_prompt.py) with `LLMRouter` for routing, the skill for a skill |
+| **Provider request:** what is really sent | The adapter in `inference/llm/` |
+
+Every call goes through `ModelCall`, whoever asks, and so has the same record. The [design](specifications/milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) has the rules for a new prompt.
+
 ## How this is enforced
 
 `tests/unit/test_boundaries.py` fails if

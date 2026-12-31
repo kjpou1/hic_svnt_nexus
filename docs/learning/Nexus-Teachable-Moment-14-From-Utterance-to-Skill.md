@@ -251,6 +251,8 @@ So the model gets a form, and has to fill it in:
 
 **Who writes the form?** My first design had a list of finished calls: *time*, *date*, *weekday*. It was simple, and right for the one skill that we have. Kenneth rejected it with one question: what happens with translation? Its text is different each time, so no list can hold it. **A design for the only example that exists is a design for that example.** Now each skill declares its arguments, and the router makes the form from them. A test proves it with a translation skill that exists only there.
 
+**This is no tool calling.** The model must choose exactly one label, writes its choice as text, and never learns what came of it. A tool is an offer that it may ignore, and its result comes back. [The two compared](../specifications/milestone-06-llm-router-design.md#constrained-classification-and-not-tool-calling), and [how the prompt is built](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md#a-second-prompt-built-from-other-parts).
+
 **Four lessons:**
 
 1. **A constrained answer is not a checked answer.** The schema shapes what the model writes. It does not make it finished or right.

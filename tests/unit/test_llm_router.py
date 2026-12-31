@@ -35,10 +35,11 @@ from hic_svnt_nexus.harness.inference import (
     TextDelta,
     TokenUsage,
 )
-from hic_svnt_nexus.harness.llm_router import LLMRouter, RoutingPolicy
+from hic_svnt_nexus.harness.llm_router import LLMRouter
 from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
+from hic_svnt_nexus.harness.routing_prompt import RoutingPolicy
 from hic_svnt_nexus.harness.skill import Argument, DescribedSkill, SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES

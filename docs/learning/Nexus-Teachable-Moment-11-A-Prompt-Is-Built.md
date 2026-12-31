@@ -132,6 +132,35 @@ Implemented in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-ski
 
 **And only of the fixed texts.** A checksum of what a user wrote would look harmless. But whoever has a guess can compute it too, and compare. So the words of a user never go into it.
 
+### A second prompt, built from other parts
+
+The prompt of the [router](../specifications/milestone-06-llm-router-design.md#3-the-request) shows the idea more clearly than that of a conversation, because **most of it is written by nobody.** [routing_prompt.py](../../src/hic_svnt_nexus/harness/routing_prompt.py) puts it together:
+
+```text
+You route requests sent to a personal assistant. …      the application says what to do
+language: In which language is …                        the application asks one question
+Labels:
+- datetime: Tells the current local time, …             THE SKILL describes itself
+  - query: What is asked for? One of: time (…), …       THE SKILL names its arguments
+- general_question: …                                   the application names what is left
+```
+
+Register a skill, and the prompt has two more lines. Nobody edits it. The same declaration also makes the schema and the check of the answer, so the three cannot contradict each other.
+
+**At first, `LLMRouter` built the text itself.** It worked. But one class then answered two questions: *what is the model told?* and *what do we do with its answer?* To read the prompt, one had to read the code for time limits. Now there are two modules, and the prompt can be printed without a model. Moving it changed nothing: before and after, all bytes of a request were the same, and the test has the complete text.
+
+**Three things are easily confused:**
+
+| | Example | Question that it answers |
+|---|---|---|
+| **Definition** | `ROUTING` and the declarations of the skills | What do we want to tell every time? |
+| **Rendered prompt** | The text above, with *Hey, what time is it?* | What do we want to tell now? |
+| **Provider request** | The JSON for Ollama, with `num_ctx` and `think` from the configuration | What was really sent? |
+
+Whoever debugs the first while the error is in the third searches for a long time. The [design](../specifications/milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) has the table for all callers.
+
+**What this did not solve.** The label `general_question` gives *translating* as an example. That was true, and helped the model. With a translation skill it becomes a contradiction *within one prompt*. **An example in a generic text is a hidden list of what the system cannot do,** and it ages without anybody noticing. We found it by reading the finished prompt as a whole, and not by reading the code. It is [open](../specifications/milestone-06-llm-router-design.md#open-conflict-examples-in-the-generic-labels), and needs a measurement.
+
 ## 9. Rules that follow
 
 **Ask first whether the part is needed at all.** The best place for a fact that this request does not need is nowhere. In EXP-020, both places had a price: before the history 2.5 s, behind it 25 instead of 15 wrong answers of 112. Kenneth therefore made *selective* context a requirement to investigate. See the [design proposal](../specifications/milestone-06-prompt-design.md#5-order-of-a-request).
@@ -148,6 +177,10 @@ Implemented in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-ski
 |---|---|
 | Static before dynamic | **The book** has it, and we knew it before this experiment. Whether Nexus follows it is not decided |
 | Looking at the order of tools | **Independent.** It came from a number that we had not expected |
+| Descriptions of the skills make prompt, schema and check | **Adapted** from chapter 6 of the book, where one schema has both jobs, and one function is the only source of all tools |
+| The order: fixed parts first, skills in a stable order | **Parallel** to chapters 4 and 6. The book sorts by name and puts built-in tools first, for the cache of its service. Ours is the order of registration |
+| Asking which job each sentence has | **The course,** lesson 2.4. Used to annotate the prompt, after it was written |
+| Three names for the stages of a prompt | **Independent.** Required by Kenneth. Chapter 9 of the book has a similar distinction: it hands on the *rendered* prompt, because rendering again could give another text |
 | Moving the moment behind the history | **Independent as an idea,** from our measurement. The book describes the same step for a list of agents |
 
 ## 11. Knowledge check

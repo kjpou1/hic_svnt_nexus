@@ -49,37 +49,130 @@ class DateTimeSkill:
 
 ## 3. The request
 
-`LLMRouter` builds the prompt and the schema from these descriptions, once at the start. The exact prompt of today:
+*Extended on 2026-12-31, when building the prompt moved from `LLMRouter` to [routing_prompt.py](../../src/hic_svnt_nexus/harness/routing_prompt.py). Prompt, schema and fingerprint stayed the same, character for character.*
+
+**It follows the [three stages](milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request) that all prompts have:** definition, rendered prompt, provider request.
+
+### Who does what
 
 ```text
-You route requests sent to a personal assistant. Choose the one label that fits the user's
-request and fill in its arguments. Copy text arguments exactly as the user wrote them. Use null
-for an argument the user did not give. Do not answer the request.
+core/prompts.py ─── instruction, language question, labels without a skill ──┐
+skills/*/skill.py ─ name, description, arguments ── SkillRegistry ──┐        │
+core/runtime.py ─── takes the skills that declare arguments ────────┴────────┤
+                                                                             ▼
+harness/routing_prompt.py   RoutingPrompt.build()   once, at the start:  system, schema, identity
+                                                                             │
+harness/llm_router.py       for each request:  + the user's words, options ──┤ InferenceRequest
+harness/generation.py       ModelCall: one call, its events and its record   │
+inference/llm/ollama.py     + model, num_ctx, think, stream ─────────────────┴► body of POST /api/chat
 
-language: In which language is the request itself written? Not a language that it only mentions.
-One of: en (English), it (Italian), es (Spanish).
-
-Labels:
-- datetime: Tells the current local time, today's date or today's day of the week. Not for ...
-  - query: What is asked for? One of: time (The current time of day), date (...), weekday (...).
-- general_question: ...
-- unsupported_action: ...
-- ambiguous: ...
-- uncertain: ...
+harness/llm_router.py  ◄── the answer: checks it, and decides
 ```
 
-The schema has one branch for each label. Every value may be `null`.
+| Module | Does | Does not |
+|---|---|---|
+| `routing_prompt.py` | Builds text and schema | Ask, wait, check or decide |
+| `llm_router.py` | Asks, limits the time, checks the answer, decides | Know a word of the prompt |
 
-- **The reference is Experiment 005 of `decision-routing-lab`:** same model, form of the prompt and the schema, instruction, temperature 0, penalty 0, 200 tokens.
+**There is no second list of skills.** The `SkillRegistry` has them, and `RoutingPrompt.skills` keeps only what they declared when the prompt was built, so that an answer is checked against exactly what the model was offered.
+
+### The system prompt, annotated
+
+Complete, as the model gets it with the skill `datetime`. `test_routing_prompt.py` compares it word for word.
+
+| | Text | Source | Job |
+|---|---|---|---|
+| **1** | `You route requests sent to a personal assistant. Choose the one label that fits the user's request and fill in its arguments. Copy text arguments exactly as the user wrote them. Use null for an argument the user did not give. Do not answer the request.` | `ROUTING.instruction` | Identity, constraints |
+| **2** | `language: In which language is the request itself written? Not a language that it only mentions. One of: en (English), it (Italian), es (Spanish).` | `ROUTING.language_question`, `.languages` | Output |
+| **3** | `Labels:` | `routing_prompt.py` | |
+| **4** | `- datetime: Tells the current local time, today's date or today's day of the week. Not for other places, other days, opening hours or calculations with dates.` | `DateTimeSkill.description` | Capabilities |
+| **5** | `  - query: What is asked for? One of: time (The current time of day), date (Today's date), weekday (Today's day of the week).` | `DateTimeSkill.arguments` | Capabilities, output |
+| **6** | `- general_question: Anything else that a conversation can answer in words, such as questions about facts, explanations, writing, translating or advice` | `ROUTING.no_skill` | Capabilities |
+| **7** | `- unsupported_action: Something that must happen outside this conversation and that no other label can do, such as buying, booking, playing music, sending messages or switching something on` | `ROUTING.no_skill` | Constraints |
+| **8** | `- ambiguous: Several labels, or several values of an argument, fit equally well, and the request does not say which one is meant` | `ROUTING.no_skill` | Constraints |
+| **9** | `- uncertain: Another label may be meant, but the request is too unclear or incomplete to tell` | `ROUTING.no_skill` | Constraints |
+
+The jobs are those of lesson 2.4 of the course. An empty line follows 1 and 2.
+
+### One declaration, three uses
+
+`Argument("query", "What is asked for?", {"time": …, "date": …, "weekday": …})` becomes
+
+| Use | With choices | Without choices, such as a text to translate |
+|---|---|---|
+| Line in the prompt | `One of: time (…), …` | Only its description |
+| Field of the schema | `{"enum": ["time", "date", "weekday", null]}` | `{"type": ["string", "null"]}` |
+| Check of the answer | Is one of them | Stands in the request, word for word |
+
+The schema is an `anyOf` with one branch for each label. This is the one for `datetime`:
+
+```json
+{"type": "object",
+ "properties": {
+   "intent": {"type": "string", "enum": ["datetime"]},
+   "language": {"enum": ["en", "it", "es", null]},
+   "arguments": {"type": "object",
+                 "properties": {"query": {"enum": ["time", "date", "weekday", null]}},
+                 "required": ["query"], "additionalProperties": false}},
+ "required": ["intent", "language", "arguments"], "additionalProperties": false}
+```
+
+The branches of the other four labels have an empty `arguments`. Each argument is `required` here, also an optional one: the model must name it, and may say `null`. **Neither prompt nor schema tells the model which arguments are optional.** No skill of today has one.
+
+### The provider request
+
+The body of `POST /api/chat`, built by the Ollama adapter. The values from the profile are examples.
+
+```json
+{"model": "qwen3.5:9b",
+ "messages": [{"role": "system", "content": "the text above"},
+              {"role": "user", "content": "Hey, what time is it?"}],
+ "stream": true,
+ "options": {"num_predict": 200, "temperature": 0, "seed": 0, "presence_penalty": 0, "num_ctx": 4096},
+ "think": false,
+ "format": {"anyOf": ["the five branches"]}}
+```
+
+| Part | From | Fixed |
+|---|---|---|
+| `messages[0]`, `format` | `RoutingPrompt` | At the start, the same for every request |
+| `messages[1]` | `RunContext.text`, without spaces at its ends | **For each request** |
+| `num_predict` | 200, and the length of the request on top if any skill copies text | **For each request** |
+| `temperature`, `seed`, `presence_penalty` | `LLMRouter` | In the code |
+| `model`, `num_ctx`, `think` | The profile in the configuration | At the start |
+| `stream` | The adapter | In the code |
+
 - **The words of the user are the user message, unchanged.** No history, no text of a channel, no clock.
-- The same beginning for every request, so that Ollama can reuse it.
-- If a skill copies texts, the limit for the answer grows with the length of the request.
+- **Everything fixed comes first,** so that Ollama can reuse it.
+- The limit of 10 s is kept by Nexus, and is no part of the request.
+- **What the model reads is still another text:** the service puts the messages into the form that the model was trained with. Nexus does not see that one.
+- The reference is Experiment 005 of `decision-routing-lab`: same model, form of prompt and schema, temperature, penalty and limit.
 
-| Part of the [prompt architecture](milestone-06-prompt-design.md) | Here |
+### The fingerprint
+
+`routing`, and the first 12 characters of SHA-256 over the system prompt, a zero byte and the schema as JSON. With `datetime` alone, it is `fdcecbd6bf0b`.
+
+| Changes it | Does not change it |
 |---|---|
-| **A.** Texts in Python modules *(approved)* | Instruction and fixed labels in [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py). Descriptions stay with the skills. The texts of chat and voice have not moved yet |
-| **D.** Name and fingerprint *(approved)* | `routing` and 12 characters over prompt and schema. **A new skill changes it.** Chat and voice have none yet |
-| **C.** Model access for skills | Open, and not used. A router gets its provider when it is built |
+| Any word of the instruction or of a label | What the user says |
+| A skill, its description, an argument, a choice | The name of the prompt |
+| The order of skills, arguments or choices | Temperature, seed, limits, `num_ctx`, `think` |
+| A language | The model |
+
+**So the same fingerprint means the same instructions, and not the same request.** The record has the model beside it. The other settings are in the detailed diagnostics of [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md). `answer_schema` in the records is a second fingerprint, of the schema alone.
+
+### Constrained classification, and not tool calling
+
+| | **Here** | **Native tool calling** (Milestone 07) |
+|---|---|---|
+| Question to the model | *Which of these labels is it?* | *Here are tools. Use one if you need it* |
+| Where skills are described | In our own text | In a field `tools`, which the service puts into the prompt |
+| Answer | Text in a given form, `message.content` | A separate field, `message.tool_calls` |
+| Must it choose? | Yes, always exactly one label, also *none of them* | No. It may simply answer |
+| Afterwards | The run acts once. The model never learns the result | The result goes back to the model, which goes on |
+| Who limits it | The schema, and then our code | The service, the form of the model, and then our code |
+
+Both can use the same declarations of the skills. Today the adapter refuses an answer with `tool_calls`, because nobody asked for one.
 
 ## 4. Two languages
 
@@ -180,7 +273,21 @@ It stays off by default until an evaluation with a set of requests, in the writt
 | Its registration | One entry in the runtime |
 | Engine, `LLMRouter`, chain, records | **Nothing** |
 
-`test_new_skill_needs_no_change_of_engine_or_router` runs an invented translation skill through both. **Perhaps** the text of `general_question` then has to be reworded, because it mentions translating. That is text and no logic, and to be seen in an evaluation.
+`test_new_skill_needs_no_change_of_engine_or_router` runs an invented translation skill through both. 
+
+### Open conflict: examples in the generic labels
+
+**To be solved before `TranslationSkill` is registered.** Two labels of `ROUTING` name examples, and an example is a claim about what Nexus has no skill for:
+
+| Label | Example | Conflicts with |
+|---|---|---|
+| `general_question` | **translating** | `TranslationSkill`, at once. The model would read two labels for the same request |
+| `unsupported_action` | buying, booking, playing music, sending messages, switching something on | Each such skill, when it comes |
+
+- **Why it is wrong in principle:** what skills can do belongs to the skills. Here, generic text says something about it, so a new skill would need a change in a place that should not know it.
+- **Why it is not changed now:** the prompt was moved and must stay the same, so that the live test still counts. Another text is another prompt, with another fingerprint.
+- **Ways out, to be compared:** remove the examples; or keep only those that can never be a skill; or say *unless another label fits*, as `unsupported_action` does already with *that no other label can do*. Without examples, the labels may become less clear to the model. That is a question for measurement.
+- **Needed for the decision: fresh requests** that were not used in the lab, EXP-019 or EXP-020, in three languages, with translations, general questions that mention languages, and actions that Nexus cannot do. It needs approval, because it is live inference.
 
 ## 12. Results on 2026-12-30
 

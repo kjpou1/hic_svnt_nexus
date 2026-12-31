@@ -337,6 +337,7 @@ By Kenneth, 2026-12-30:
 | **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **implemented and accepted on 2026-12-30.** The full regression suite is pending until the milestone is accepted. [ADR 0010](../adr/0010-composable-routing.md) |
 | **06.3c** | A router that asks the local model to choose from a closed list, off by default. Added by Kenneth | [Design](milestone-06-llm-router-design.md) revised by Kenneth and **implemented, tested live and accepted on 2026-12-30.** [ADR 0012](../adr/0012-model-assisted-routing.md) |
 | **06.4** | Integrate it into chat and voice, with the model access for skills | **Implemented on 2026-12-30.** Accepted on 2026-12-31. [Results](milestone-06-prompt-design.md#13-implementation) |
+| **06.4e** | Building the routing prompt leaves `LLMRouter`. Added by Kenneth | [Request and annotated prompt](milestone-06-llm-router-design.md#3-the-request), [three stages for all prompts](milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request). **Implemented on 2026-12-31,** awaits review. Prompt, schema and fingerprint unchanged |
 | **06.4d** | Inference observability and diagnostic inspection. Added by Kenneth | [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), in three checkpoints. **1, metadata and Activity: implemented and accepted on 2026-12-31.** 2, capture and storage, and 3, inspection and export: open |
 | **06.5** | Translation as the first model-assisted skill | |
 | **06.6** | Evaluation, regression, test with the Donkey, review, closure | |
@@ -365,7 +366,7 @@ By Kenneth, 2026-12-30:
 | 14 | Routing | Composable infrastructure, without changing behaviour. No decision model, no live inference, no hosted dependency. The lab's results are not awaited. Accepted with the [decisions R-A to R-E](milestone-06-routing-design.md#12-decisions) |
 | 15 | Learning | Significant concepts and decisions become Teachable Moments, **while the work goes on** and not at the end. See [section 12](#12-learning-deliverables) |
 
-**Next:** inference observability, and then translation. It needs [two decisions](milestone-06-prompt-design.md#14-what-translation-still-needs).
+**Next:** inference observability. Then the [examples in the generic labels](milestone-06-llm-router-design.md#open-conflict-examples-in-the-generic-labels), with fresh data, and then translation. It needs [two decisions](milestone-06-prompt-design.md#14-what-translation-still-needs).
 
 Decisions 2 and 3 go into the ADR of that design.
 

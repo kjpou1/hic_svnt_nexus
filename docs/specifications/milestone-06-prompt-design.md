@@ -219,4 +219,33 @@ Engine and router are complete for it. Open is only what belongs to the skill:
 
 **Already decided,** and to be built with the skill: only the automatic language policy, and every other one is refused when saving, reloading and starting.
 
-**Known risks:** the model may invent a target language that nobody named, and code cannot see that. And the label `general_question` mentions translating, so its text may have to change. Both are for the live test.
+**Known risks:** the model may invent a target language that nobody named, and code cannot see that. That is for the live test. And the label `general_question` mentions translating, which has to be [solved before](milestone-06-llm-router-design.md#open-conflict-examples-in-the-generic-labels).
+
+## 15. Definition, rendered prompt, provider request
+
+*Required by Kenneth on 2026-12-31, for all present and future prompts. It names what exists, and adds no framework.*
+
+| Stage | What it is | Changes with | Owner |
+|---|---|---|---|
+| **1. Definition** | Texts and rules, without a request | A change of the code or the configuration | The application, or a skill |
+| **2. Rendered prompt** | Messages, options and schema for one request: an `InferenceRequest` | Each request | The harness, or a skill |
+| **3. Provider request** | The bytes that go to the service | Also with the profile and the adapter | The adapter |
+
+| Caller | 1. Definition | 2. Rendered by | 3. Sent by |
+|---|---|---|---|
+| **Conversation** | `CHAT` or `VOICE`, in a `GenerationPolicy` | `build_request()`: language, history, message | The adapter |
+| **Routing** | `ROUTING`, and what the skills declare | `RoutingPrompt.build()` once, and `LLMRouter` for each request | The adapter |
+| **A skill** | Its own `prompt.py` | The skill, as a `SkillPrompt` | The adapter |
+| **Tool calling** *(Milestone 07)* | Its instruction, and what the skills declare | To be designed. The request will need a place for tools, which changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) | The adapter |
+
+**Rules for a new prompt:**
+
+1. Its text is in `core/prompts.py`, or with its skill. The code that puts it together has no instructions of its own.
+2. What is fixed is built once and comes first. What belongs to the request comes last.
+3. It has a `PromptIdentity`, over its fixed parts and never over the words of a user.
+4. What a skill can do is said by the skill, and nowhere else.
+5. It is sent through `ModelCall`, so that it is recorded like all others.
+
+**No common base class.** The three callers share the last stage and little before it: one has a history, one a schema, one a text to work on. A common type for the first stage would have a field for each, mostly empty. The common contract is `InferenceRequest` and `ModelCall`, and it exists. To be reconsidered when tool calling is the fourth.
+
+**Why three names?** Each answers another question. *Was the prompt changed?* Compare definitions, by their fingerprint. *What did we want to say?* Look at the rendered prompt. *What did the model get?* **Only the provider request can tell,** because the adapter adds to it. That is why [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) records the third.
