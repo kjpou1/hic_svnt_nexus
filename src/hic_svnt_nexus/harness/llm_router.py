@@ -22,8 +22,8 @@ from hic_svnt_nexus.harness.inference import (
     Message,
 )
 from hic_svnt_nexus.harness.prompts import PromptIdentity
-from hic_svnt_nexus.harness.records import RunClock
-from hic_svnt_nexus.harness.router import RouteDecision, Unrouted
+from hic_svnt_nexus.harness.records import ModelCallRecord, RunClock
+from hic_svnt_nexus.harness.router import RouteDecision, RouteReason, Unrouted
 from hic_svnt_nexus.harness.skill import Argument, DescribedSkill, SkillCall
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,7 +54,12 @@ class RoutingPolicy:
 
 
 class _Unusable(ValueError):
-    """An answer that does not have the required form. Holds nothing of the answer."""
+    """An answer that cannot be used. Holds nothing of the answer."""
+
+    def __init__(self, reason: RouteReason, outcome: Unrouted = "failed") -> None:
+        super().__init__(reason)
+        self.reason: RouteReason = reason
+        self.outcome: Unrouted = outcome
 
 
 class LLMRouter:
@@ -106,34 +111,36 @@ class LLMRouter:
             self._build_request(context.text),
             context.run_id,
             RunClock.start(),
+            "routing",
             prompt=self._identity,
+            on_end=context.note_model_call,
         )
         limit = asyncio.timeout(self._policy.timeout)
-        timed_out = False
+        result: SkillCall | Unrouted = "failed"
+        reason: RouteReason | None = None
         try:
             async with limit, aclosing(call.events()) as events:
                 async for _ in events:
                     pass
         except RunFailure as failure:
-            reason: str = failure.code
+            reason = _describe_failure(failure, call.record)
         except TimeoutError:
             # Any other one is a defect of the provider.
             if not limit.expired():
                 raise
-            timed_out, reason = True, "timeout"
+            reason = "timeout"
         else:
             try:
                 result = self._read(call.answer, context)
             except _Unusable as unusable:
-                reason = str(unusable)
-            else:
-                return RouteDecision(result, model_call=call.record)
-        _LOGGER.warning("Routing of run %s failed: %s", context.run_id, reason)
+                result, reason = unusable.outcome, unusable.reason
+        if result == "failed":
+            _LOGGER.warning("Routing of run %s failed: %s", context.run_id, reason)
         record = call.record
-        if timed_out and record is not None:
+        if reason == "timeout" and record is not None:
             # The call itself only noticed that it was cancelled.
             record = replace(record, outcome="timeout")
-        return RouteDecision("failed", model_call=record)
+        return RouteDecision(result, model_call=record, offered=tuple(self._skills), reason=reason)
 
     def _build_request(self, text: str) -> InferenceRequest:
         # A copied text has at most about as many tokens as characters.
@@ -167,18 +174,18 @@ class LLMRouter:
         try:
             content: object = json.loads(answer)
         except (ValueError, RecursionError):
-            content = None
+            raise _Unusable("invalid_json") from None
         decision = _fields(content, {"intent", "language", "arguments"})
         label, language = decision["intent"], decision["language"]
         if not isinstance(label, str):
-            raise _Unusable("the label is not a text")
+            raise _Unusable("wrong_type")
         if language is not None and not _is_one_of(language, self._policy.languages):
-            raise _Unusable("the language is unknown")
+            raise _Unusable("unknown_language")
         if label in self._policy.no_skill:
             _fields(decision["arguments"], set())
             return self._policy.no_skill[label].outcome
         if label not in self._skills:
-            raise _Unusable("the label is unknown")
+            raise _Unusable("unknown_label")
         declared = self._skills[label]
         given = _fields(decision["arguments"], {argument.name for argument in declared})
         arguments: dict[str, object] = {}
@@ -186,21 +193,28 @@ class LLMRouter:
             value = given[argument.name]
             if value is None:
                 if argument.required:
-                    return "uncertain"
+                    raise _Unusable("missing_argument", "uncertain")
                 continue
             if not isinstance(value, str):
-                raise _Unusable("an argument is not a text")
+                raise _Unusable("wrong_type")
             if argument.choices is None:
                 # Models invent missing details, or change what they copy.
                 if not value.strip() or value not in context.text:
-                    return "uncertain"
+                    raise _Unusable("not_in_request", "uncertain")
             elif value not in argument.choices:
-                raise _Unusable("an argument has an unknown value")
+                raise _Unusable("unknown_value")
             arguments[argument.name] = value
         # A client that knows the language, such as speech recognition, is not overruled.
         return SkillCall(
             label, arguments, cast(str | None, language) if context.language is None else None
         )
+
+
+def _describe_failure(failure: RunFailure, record: ModelCallRecord | None) -> RouteReason:
+    """Tell a call that failed from one that ended well without a usable text."""
+    if record is None or record.outcome != "completed":
+        return "model_call_failed"
+    return "answer_truncated" if failure.code == "answer_truncated" else "empty_answer"
 
 
 def _check(skills: Mapping[str, tuple[Argument, ...]], policy: RoutingPolicy) -> None:
@@ -239,7 +253,7 @@ def _object(properties: Mapping[str, object]) -> dict[str, object]:
 
 def _fields(value: object, names: set[str]) -> dict[str, Any]:
     if not isinstance(value, dict) or set(cast(dict[str, Any], value)) != names:
-        raise _Unusable("the answer does not have the required fields")
+        raise _Unusable("wrong_fields")
     return cast(dict[str, Any], value)
 
 

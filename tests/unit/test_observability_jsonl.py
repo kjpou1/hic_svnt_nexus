@@ -101,16 +101,22 @@ async def test_stored_run(tmp_path: Path) -> None:
                         "seconds": 0.1,
                         "then": "chain_ended",
                         "model_call": None,
+                        "offered": [],
+                        "reason": None,
                     }
                 ],
+                "interrupted_model_calls": [],
             },
             "skill": None,
         },
         "model_call": {
+            "call_id": None,
+            "purpose": None,
             "outcome": "completed",
             "provider": "local",
             "model": "small",
             "prompt": None,
+            "answer_schema": None,
             "measured_by_nexus": {
                 "offset_seconds": 0.1,
                 "seconds": 2.0,
@@ -145,11 +151,14 @@ async def test_stored_run(tmp_path: Path) -> None:
 
 def test_model_call_of_a_router_is_stored_with_its_attempt() -> None:
     call = replace(CALL, prompt=PromptIdentity.of("routing", "private words"))
-    attempt = RouteAttempt("phrases", "no_match", 0.1, "chain_ended", call)
+    attempt = RouteAttempt(
+        "phrases", "uncertain", 0.1, "chain_ended", call, ("datetime",), "missing_argument"
+    )
     stored: Any = to_json(replace(STORED, route_attempts=(attempt,), model_call=None), NAMES, NOW)
     assert stored["model_call"] is None
     [kept] = stored["measured_by_nexus"]["route"]["attempts"]
     assert kept["model_call"]["reported_by_service"]["verified_usage"]["input_tokens"] == 30
+    assert (kept["offered"], kept["reason"]) == (["datetime"], "missing_argument")
     prompt = kept["model_call"]["prompt"]
     assert prompt["name"] == "routing"
     assert len(prompt["fingerprint"]) == 12
@@ -173,7 +182,13 @@ def test_route_without_a_decision_claims_none() -> None:
     run = replace(STORED, outcome="failed", failure="timeout", route_outcome=None)
     stored: Any = to_json(replace(run, route_attempts=()), NAMES, NOW)
     route = stored["measured_by_nexus"]["route"]
-    assert route == {"offset_seconds": 0.0, "seconds": 0.1, "outcome": None, "attempts": []}
+    assert route == {
+        "offset_seconds": 0.0,
+        "seconds": 0.1,
+        "outcome": None,
+        "attempts": [],
+        "interrupted_model_calls": [],
+    }
 
 
 def test_other_requests() -> None:
@@ -243,7 +258,16 @@ async def test_values_of_a_defective_provider_are_not_stored(
 def test_every_other_text_is_checked_too() -> None:
     odd: Any = SECRET
     call = replace(
-        CALL, outcome=odd, provider=odd, model=odd, text_deltas=odd, seconds=odd, reported=None
+        CALL,
+        outcome=odd,
+        provider=odd,
+        model=odd,
+        text_deltas=odd,
+        seconds=odd,
+        reported=None,
+        call_id=odd,
+        purpose=odd,
+        answer_schema=odd,
     )
     run = replace(
         RUN,
@@ -258,7 +282,8 @@ def test_every_other_text_is_checked_too() -> None:
         skill=StepRecord(odd, odd, odd),
         model_call=call,
         route_outcome=odd,
-        route_attempts=(RouteAttempt(odd, odd, odd, odd),),
+        route_attempts=(RouteAttempt(odd, odd, odd, odd, call, (odd,), odd),),
+        interrupted_route_calls=(call,),
     )
     for record in (run, RefusedRequest(odd, NOW, odd)):
         stored = to_json(record, NAMES, NOW)

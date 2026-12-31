@@ -1102,7 +1102,8 @@ One JSON object per line, in the order in which requests end. `data/` is ignored
 | `kind` | `run` or `refused_request` |
 | `recorded_at` | When the record was handed over, in UTC |
 | `started_at`, or `refused_at` | When the run began, or the request was refused, in UTC |
-| `measured_by_nexus` | For the run and for the model call: what Nexus measured. Since Milestone 06, `route` also has the `outcome` and the `attempts`: which routers were asked, what each found, and why the chain [went on or stopped](milestone-06-routing-design.md#6-composition-and-records) |
+| `measured_by_nexus` | For the run and for the model call: what Nexus measured. Since Milestone 06, `route` also has the `outcome` and the `attempts`: which routers were asked, what each found, and why the chain [went on or stopped](milestone-06-routing-design.md#6-composition-and-records). Since [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), an attempt also has the skills that were `offered` and the `reason` why an answer was not accepted, and `interrupted_model_calls` has the calls of routing that never returned |
+| `call_id`, `purpose`, `prompt`, `answer_schema` | For each model call since Milestone 06: its identifier, what it was for, and the fingerprints of its prompt and its schema. Never their text |
 | `model_call.reported_by_service` | What the service claimed; `null` if its last record never arrived |
 | `verified`, `verified_usage`, `unverified_usage` | Only one of the two usages is ever present, so unverified counts cannot be added up by mistake. `verified` applies to `timings` too |
 

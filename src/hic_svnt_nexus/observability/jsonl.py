@@ -24,6 +24,7 @@ from hic_svnt_nexus.harness.inference import (
     TokenUsage,
 )
 from hic_svnt_nexus.harness.records import (
+    CallPurpose,
     ModelCallRecord,
     RefusalReason,
     RefusedRequest,
@@ -32,7 +33,7 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
 )
-from hic_svnt_nexus.harness.router import ChainStep, RouteOutcome
+from hic_svnt_nexus.harness.router import ChainStep, RouteOutcome, RouteReason
 from hic_svnt_nexus.observability.background import (
     QUEUE_SIZE,
     STOP_TIMEOUT,
@@ -106,8 +107,13 @@ def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
                 "then": _known(attempt.then, get_args(ChainStep)),
                 # Of the router. The one of the answer is ``model_call`` of the run.
                 "model_call": attempt.model_call and _model_call(attempt.model_call, names),
+                "offered": [_known(name, names) for name in attempt.offered],
+                "reason": _known(attempt.reason, get_args(RouteReason)),
             }
             for attempt in run.route_attempts
+        ],
+        "interrupted_model_calls": [
+            _model_call(call, names) for call in run.interrupted_route_calls
         ],
     }
 
@@ -118,6 +124,8 @@ def _step(step: StepRecord) -> dict[str, object]:
 
 def _model_call(call: ModelCallRecord, names: Collection[str]) -> dict[str, object]:
     return {
+        "call_id": call.call_id and _matching(call.call_id, _GENERATED_ID),
+        "purpose": _known(call.purpose, get_args(CallPurpose)),
         "outcome": _known(call.outcome, _MODEL_OUTCOMES),
         "provider": _known(call.provider, names),
         "model": _known(call.model, names),
@@ -126,6 +134,7 @@ def _model_call(call: ModelCallRecord, names: Collection[str]) -> dict[str, obje
             "name": _matching(call.prompt.name, _PROMPT_NAME),
             "fingerprint": _matching(call.prompt.fingerprint, _FINGERPRINT),
         },
+        "answer_schema": call.answer_schema and _matching(call.answer_schema, _FINGERPRINT),
         "measured_by_nexus": {
             "offset_seconds": _number(call.offset_seconds),
             "seconds": _number(call.seconds),

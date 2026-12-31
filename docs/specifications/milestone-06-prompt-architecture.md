@@ -337,6 +337,7 @@ By Kenneth, 2026-12-30:
 | **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **implemented and accepted on 2026-12-30.** The full regression suite is pending until the milestone is accepted. [ADR 0010](../adr/0010-composable-routing.md) |
 | **06.3c** | A router that asks the local model to choose from a closed list, off by default. Added by Kenneth | [Design](milestone-06-llm-router-design.md) revised by Kenneth and **implemented, tested live and accepted on 2026-12-30.** [ADR 0012](../adr/0012-model-assisted-routing.md) |
 | **06.4** | Integrate it into chat and voice, with the model access for skills | **Implemented on 2026-12-30.** Accepted on 2026-12-31. [Results](milestone-06-prompt-design.md#13-implementation) |
+| **06.4d** | Inference observability and diagnostic inspection. Added by Kenneth | [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), in three checkpoints. **1, metadata and Activity: implemented and accepted on 2026-12-31.** 2, capture and storage, and 3, inspection and export: open |
 | **06.5** | Translation as the first model-assisted skill | |
 | **06.6** | Evaluation, regression, test with the Donkey, review, closure | |
 
@@ -398,6 +399,7 @@ Prompt architecture is a core subject of agent harness engineering, so this mile
 | **[12](../learning/Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md)** | **A skill that asks the model.** Narrow prompts and bounded access | 06.4 | 06.5 | Begun. The first real skill is open |
 | **13** | **Is the new prompt better?** Versions, test sets, programs and people as judges, and what a number does not show | 06.1, after the judgments | 06.6 | |
 | **[14](../learning/Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md)** | **From an utterance to a skill.** Intent, slots, rejection and layers of routing. Added by Kenneth | 06.2 | 06.5 | Begun, with the live test of `LLMRouter`. Refers to the separate `decision-routing-lab` |
+| **[15](../learning/Nexus-Teachable-Moment-15-Seeing-What-the-Model-Saw.md)** | **Seeing what the model saw.** Tracing and inspection, correlation, provenance, checked answers, privacy. Added by Kenneth | 06.4d | 06.4d | Begun, with the metadata |
 
 Subjects may be joined or divided if the evidence suggests it.
 

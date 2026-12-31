@@ -123,6 +123,8 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
             "seconds": 0.1,
             "then": "chain_ended",
             "model_call": None,
+            "offered": [],
+            "reason": None,
         }
     ]
 
@@ -143,6 +145,22 @@ def test_model_call_of_a_router_is_a_part_of_routing(service: LangSmithServer) -
     # After the phrases, which came first.
     start, end = period(routing)
     assert (round(start, 3), round(end, 3)) == (0.3, 0.7)
+
+
+def test_cancelled_model_call_of_a_router_is_exported(service: LangSmithServer) -> None:
+    cancelled = replace(CALL, outcome="cancelled", reported=None, report_verified=False)
+    send(
+        replace(
+            RECORD,
+            outcome="cancelled",
+            route_outcome=None,
+            route_attempts=(),
+            interrupted_route_calls=(cancelled,),
+            model_call=None,
+        )
+    )
+    [route], [call] = service.named("route"), service.named("small")
+    assert (call["parent_run_id"], call["error"]) == (route["id"], "cancelled")
 
 
 def test_model_call_of_a_skill_is_a_part_of_the_skill(service: LangSmithServer) -> None:

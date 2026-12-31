@@ -1,11 +1,13 @@
 """Answering a request with a model: its input, its checks and its measurements."""
 
 import asyncio
+import json
 import time
-from collections.abc import AsyncGenerator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import get_args
+from uuid import uuid4
 
 from hic_svnt_nexus.harness.context import RunContext, RunId, Turn
 from hic_svnt_nexus.harness.events import AnswerDelta, FailureCode, ModelStarted, RunFailure
@@ -22,8 +24,13 @@ from hic_svnt_nexus.harness.inference import (
     Message,
     TextDelta,
 )
-from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
-from hic_svnt_nexus.harness.records import ModelCallRecord, ModelOutcome, RunClock
+from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt, fingerprint
+from hic_svnt_nexus.harness.records import (
+    CallPurpose,
+    ModelCallRecord,
+    ModelOutcome,
+    RunClock,
+)
 
 _FAILURES: dict[InferenceErrorCode, FailureCode] = {
     "busy": "model_busy",
@@ -98,11 +105,19 @@ class ModelCall:
         request: InferenceRequest,
         run_id: RunId,
         clock: RunClock,
+        purpose: CallPurpose,
         *,
         history_turns: int = 0,
         prompt: PromptIdentity | None = None,
+        on_end: Callable[[ModelCallRecord], None] | None = None,
     ) -> None:
-        """``history_turns`` are those of the conversation, sent or not. For the record."""
+        """``history_turns`` are those of the conversation, sent or not. For the record.
+
+        ``on_end`` gets the record of a call that has begun, however it ends.
+        """
+        self.call_id = uuid4().hex
+        self._purpose: CallPurpose = purpose
+        self._on_end = on_end
         self._provider = provider
         self._request = request
         self._run_id = run_id
@@ -169,6 +184,8 @@ class ModelCall:
             raise
         finally:
             self._record = self._measure(outcome, began)
+            if self._on_end is not None:
+                self._on_end(self._record)
 
     def _accept(self, event: InferenceEvent, began: float) -> ModelStarted | AnswerDelta | None:
         """Check the position of ``event``; a provider may be defective."""
@@ -200,6 +217,7 @@ class ModelCall:
     def _measure(self, outcome: ModelOutcome, began: float) -> ModelCallRecord:
         # Between the system prompt and the current message.
         history = self._request.messages[1:-1]
+        schema = self._request.answer_schema
         return ModelCallRecord(
             offset_seconds=began,
             seconds=self._clock.elapsed() - began,
@@ -217,6 +235,9 @@ class ModelCall:
             # A report may be followed by an error, or the call cancelled before its end.
             report_verified=outcome == "completed",
             prompt=self._prompt,
+            call_id=self.call_id,
+            purpose=self._purpose,
+            answer_schema=None if schema is None else fingerprint(json.dumps(schema)),
         )
 
 
@@ -248,7 +269,9 @@ class SkillModelAccess:
         request = InferenceRequest(
             (Message("system", prompt.system), Message("user", prompt.user)), prompt.options
         )
-        call = ModelCall(self._provider, request, self._run_id, self._clock, prompt=prompt.identity)
+        call = ModelCall(
+            self._provider, request, self._run_id, self._clock, "skill", prompt=prompt.identity
+        )
         try:
             async with aclosing(call.events()) as events:
                 async for _ in events:

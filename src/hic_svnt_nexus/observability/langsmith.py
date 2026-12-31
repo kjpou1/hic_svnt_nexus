@@ -127,7 +127,10 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
 
     if route := measured["route"]:
         parent = add(
-            "route", "chain", route, {name: route[name] for name in ("outcome", "attempts")}
+            "route",
+            "chain",
+            route,
+            {name: route[name] for name in ("outcome", "attempts", "interrupted_model_calls")},
         )
         # Routers are asked one after the other.
         begins_after = route["offset_seconds"] or 0
@@ -140,6 +143,14 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
                     key=f"route-{number}",
                 )
             begins_after += attempt["seconds"] or 0
+        for number, interrupted in enumerate(route["interrupted_model_calls"]):
+            # Its attempt is not known, so neither is when that began.
+            add_call(
+                interrupted,
+                parent=parent,
+                begins_after=route["offset_seconds"] or 0,
+                key=f"route-interrupted-{number}",
+            )
     # A skill asks the model itself, so its call is a part of it.
     answering = add(skill["name"], "tool", skill, {}) if (skill := measured["skill"]) else root
     if call:

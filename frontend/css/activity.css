@@ -605,6 +605,28 @@
   text-align: start;
 }
 
+.call-details {
+  grid-column: 1 / -1;
+}
+
+.call-details summary {
+  border-radius: 0.25rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.call-details summary:hover {
+  color: var(--text);
+}
+
+.call-details > :not(summary) {
+  margin-top: 0.75rem;
+}
+
+.stages .verification .note {
+  text-align: start;
+}
+
 .stages .value {
   text-align: end;
   font-variant-numeric: tabular-nums;

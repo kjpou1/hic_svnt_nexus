@@ -7,6 +7,11 @@ from typing import Protocol, Self
 from hic_svnt_nexus.harness.inference import GenerationOptions
 
 
+def fingerprint(*texts: str) -> str:
+    """Return a short name for ``texts``, which only equal ones share."""
+    return hashlib.sha256("\0".join(texts).encode()).hexdigest()[:12]
+
+
 @dataclass(frozen=True, slots=True)
 class PromptIdentity:
     """Which prompt it was, without its text."""
@@ -17,8 +22,7 @@ class PromptIdentity:
 
     @classmethod
     def of(cls, name: str, *texts: str) -> Self:
-        content = "\0".join(texts).encode()
-        return cls(name, hashlib.sha256(content).hexdigest()[:12])
+        return cls(name, fingerprint(*texts))
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,9 +1,14 @@
 """Requests, conversations and the context of a run."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, NewType, Protocol
+from typing import TYPE_CHECKING, Literal, NewType, Protocol
 
 from hic_svnt_nexus.harness.prompts import SkillModel
+
+if TYPE_CHECKING:
+    # Records name runs, so they import this module.
+    from hic_svnt_nexus.harness.records import ModelCallRecord
 
 ClientId = NewType("ClientId", str)
 ConversationId = NewType("ConversationId", str)
@@ -71,6 +76,9 @@ class RunContext:
     executed, and ``None`` until then or if nothing decides it."""
     model: SkillModel | None = None
     """For the skill that is executed, and nobody else. ``None`` without inference."""
+    note_model_call: "Callable[[ModelCallRecord], None] | None" = None
+    """For routers. ``ModelCall`` tells it about its end, so that a call is also known if the
+    router never returns. A skill does not get it."""
 
 
 class ConversationLease(Protocol):

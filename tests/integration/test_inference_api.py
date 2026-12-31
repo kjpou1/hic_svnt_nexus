@@ -358,6 +358,8 @@ async def test_each_request_is_stored_once(tmp_path: Path) -> None:
             "outcome": outcome,
             "then": then,
             "model_call": None,
+            "offered": [],
+            "reason": None,
         }
         assert route["outcome"] == outcome
     assert (truncated["outcome"], truncated["failure"]) == ("failed", "answer_truncated")

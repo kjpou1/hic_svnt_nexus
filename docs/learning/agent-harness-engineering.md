@@ -159,13 +159,14 @@ It connects what we study with what Nexus really does. Details stay where they a
 
 - **Principle:** record once how a request was processed, and let every view use that record.
 - **Course:** chapter 9. It wraps the client and each tool with LangSmith, and improves the harness from its traces.
-- **Book:** we found no chapter about it.
+- **Book:** we found no chapter about it. Chapters 4 to 6 have single passages, compared in [Teachable Moment 15](Nexus-Teachable-Moment-15-Seeing-What-the-Model-Saw.md#7-what-our-sources-say).
 - **Nexus:** [records.py](../../src/hic_svnt_nexus/harness/records.py) in the harness; log, file, Activity and an optional export in [observability/](../../src/hic_svnt_nexus/observability/).
 - **Relation: departed.** The harness knows no tracing service. It gives a record without conversation text to an observer. Words exist only in separate, local and temporary diagnostics; see [ADR 0006](../adr/0006-optional-export-to-langsmith.md) and [ADR 0008](../adr/0008-local-diagnostic-content.md).
 - **Learned:** [Teachable Moment 07](Nexus-Teachable-Moment-07-Observability.md), and [finding 7](milestone-04-engineering-findings.md#7-a-failed-conversation-could-not-be-explained). From storing what was said, also:
   - Deleting is harder than storing: waiting records and running turns would bring deleted text back.
   - The time of an event is not the time of its storage, and a retention is only as exact as the unit that is deleted.
   - A task in the background fails silently unless somebody asks it.
+- **Since 2026-12-31:** each model call has an identifier, a purpose and the fingerprints of its prompt and schema, and a router says why it refused an answer. A cancelled call of a router is not lost any more; see [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md).
 - **Limits:** [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs) and [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - **To study:** course chapter 9, about what a trace has to show once there is a loop.
 

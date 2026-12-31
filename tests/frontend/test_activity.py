@@ -24,6 +24,7 @@ from hic_svnt_nexus.core.config import (
 )
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
+from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
 from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability.jsonl import to_json
@@ -361,6 +362,9 @@ async def test_model_call_of_a_router_is_shown_apart(open_activity: Opener) -> N
     phrases, model = await (await routing_of(activity)).get_by_role("listitem").all()
     await expect(phrases).not_to_contain_text("Asked")
     await expect(model).to_contain_text("Asked large · 600 input and 14 output tokens")
+    # Stored before calls had names.
+    await model.get_by_text("Model call", exact=True).click()
+    await expect(model).not_to_contain_text("Purpose")
     await expect(activity.detail).to_contain_text("No model was called for the answer.")
 
 
@@ -386,6 +390,57 @@ async def test_failed_model_call_of_a_router(open_activity: Opener) -> None:
     await expect(activity.detail).to_contain_text("Routing failed")
 
 
+async def test_router_call_can_be_opened(open_activity: Opener) -> None:
+    asked = replace(
+        CALL,
+        seconds=0.7,
+        reported=REPORT,
+        call_id="c" * 32,
+        purpose="routing",
+        prompt=PromptIdentity("routing", "0123456789ab"),
+        answer_schema="ba9876543210",
+    )
+    attempt = RouteAttempt(
+        "small", "uncertain", 0.7, "chain_ended", asked, ("datetime",), "missing_argument"
+    )
+    answer = replace(asked, purpose="conversation", answer_schema=None)
+    activity = await open_activity([routed("uncertain", attempt, model_call=answer)], width=390)
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("left out a detail that the skill needs")
+    details = routing.locator("details")
+    await expect(details.get_by_text("Skills offered")).to_be_hidden()
+    await details.locator("summary").click()
+    for text in (
+        r"Skills offered\s*datetime",
+        r"Purpose\s*Routing",
+        r"Prompt\s*routing · 0123456789ab",
+        r"Answer format\s*JSON schema · ba9876543210",
+        r"Duration, measured by Nexus\s*700 ms",
+        r"Model loading\s*250 ms",
+        r"Prompt processing\s*100 ms",
+        r"Generation\s*1\.60 s",
+        r"Cached input\s*900",
+    ):
+        await expect(details).to_contain_text(re.compile(text))
+    assert await routing.evaluate("element => element.scrollWidth <= element.clientWidth")
+    # The call of the answer.
+    await expect(activity.detail).to_contain_text(re.compile(r"Answer format\s*Free text"))
+
+
+async def test_cancelled_routing_call_is_not_hidden(open_activity: Opener) -> None:
+    cancelled = replace(CALL, outcome="cancelled", reported=None, report_verified=False)
+    changes: dict[str, Any] = {
+        "outcome": "cancelled",
+        "model_call": None,
+        "interrupted_route_calls": (cancelled,),
+    }
+    activity = await open_activity([routed(None, **changes)])
+    routing = await routing_of(activity)
+    await expect(routing).to_contain_text("had asked a model, and ended without a decision")
+    await expect(routing).to_contain_text("Asked small · tokens not known · cancelled")
+    await expect(activity.detail).to_contain_text("No model was called for the answer.")
+
+
 async def test_routing_that_is_not_known(open_activity: Opener) -> None:
     timeout: dict[str, Any] = {"outcome": "failed", "failure": "timeout", "model_call": None}
     activity = await open_activity([routed(None, **timeout)])
@@ -394,7 +449,7 @@ async def test_routing_that_is_not_known(open_activity: Opener) -> None:
     # As it was stored before routing had outcomes.
     stored: Any = to_json(routed("no_match"), NAMES, datetime.now(UTC))
     route = stored["measured_by_nexus"]["route"]
-    del route["outcome"], route["attempts"]
+    del route["outcome"], route["attempts"], route["interrupted_model_calls"]
     activity.file.write_text(json.dumps(stored) + "\n", encoding="utf-8")
     await activity.refresh()
     routing = await routing_of(activity)

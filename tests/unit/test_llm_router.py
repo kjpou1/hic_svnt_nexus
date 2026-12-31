@@ -204,12 +204,14 @@ async def test_skill_is_chosen_with_its_argument(query: str) -> None:
     ],
 )
 async def test_reasons_for_no_skill_stay_distinct(label: str, outcome: str) -> None:
-    assert (await router(model(answer(label))).route(context())).result == outcome
+    decision = await router(model(answer(label))).route(context())
+    # It is what the model has said, so there is nothing to explain.
+    assert (decision.result, decision.reason) == (outcome, None)
 
 
 async def test_missing_required_argument_is_uncertain() -> None:
     decision = await router(model(answer("datetime", query=None))).route(context())
-    assert decision.result == "uncertain"
+    assert (decision.result, decision.reason) == ("uncertain", "missing_argument")
 
 
 async def test_language_of_the_request_is_not_the_target() -> None:
@@ -233,35 +235,37 @@ async def test_text_that_is_not_in_the_request_is_uncertain(copied: str) -> None
     reply = answer("translation", text=copied, target_language="it", tone=None)
     text = "Translate Good morning into Italian"
     decision = await router(model(reply), (Translation(),)).route(context(text))
-    assert decision.result == "uncertain"
+    assert (decision.result, decision.reason) == ("uncertain", "not_in_request")
 
 
 @pytest.mark.parametrize(
-    "reply",
+    ("reply", "reason"),
     [
-        "",
-        "datetime",
-        "[]",
-        "null",
-        "[" * 100_000,
-        '{"intent": "datetime"',
-        '{"intent": "datetime"}',
-        answer("other"),
-        answer(["datetime"], query="time"),
-        answer("datetime", "fr", query="time"),
-        answer("datetime", 1, query="time"),
-        answer("datetime"),
-        answer("datetime", query="year"),
-        answer("datetime", query=["time"]),
-        answer("datetime", query="time", place="Tokyo"),
-        answer("general_question", query="time"),
+        ("", "empty_answer"),
+        ("datetime", "invalid_json"),
+        ("[]", "wrong_fields"),
+        ("null", "wrong_fields"),
+        ("[" * 100_000, "invalid_json"),
+        ('{"intent": "datetime"', "invalid_json"),
+        ('{"intent": "datetime"}', "wrong_fields"),
+        (answer("other"), "unknown_label"),
+        (answer(["datetime"], query="time"), "wrong_type"),
+        (answer("datetime", "fr", query="time"), "unknown_language"),
+        (answer("datetime", 1, query="time"), "unknown_language"),
+        (answer("datetime"), "wrong_fields"),
+        (answer("datetime", query="year"), "unknown_value"),
+        (answer("datetime", query=["time"]), "wrong_type"),
+        (answer("datetime", query="time", place="Tokyo"), "wrong_fields"),
+        (answer("general_question", query="time"), "wrong_fields"),
     ],
 )
-async def test_unusable_answers_are_failures(reply: str, caplog: pytest.LogCaptureFixture) -> None:
+async def test_unusable_answers_are_failures(
+    reply: str, reason: str, caplog: pytest.LogCaptureFixture
+) -> None:
     provider = model(reply)
     with caplog.at_level(logging.INFO):
         decision = await router(provider).route(context("private words"))
-    assert decision.result == "failed"
+    assert (decision.result, decision.reason) == ("failed", reason)
     assert len(provider.requests) == 1
     assert decision.model_call is not None
     assert "private" not in caplog.text
@@ -271,7 +275,7 @@ async def test_unusable_answers_are_failures(reply: str, caplog: pytest.LogCaptu
 async def test_truncated_answer_is_a_failure_even_if_it_can_be_read() -> None:
     cut = InferenceFinished("length", TokenUsage(600, 200))
     decision = await router(model(answer("datetime", query="time"), cut)).route(context())
-    assert decision.result == "failed"
+    assert (decision.result, decision.reason) == ("failed", "answer_truncated")
 
 
 async def test_long_texts_have_room_only_if_a_skill_copies_them() -> None:
@@ -289,7 +293,8 @@ async def test_long_texts_have_room_only_if_a_skill_copies_them() -> None:
 @pytest.mark.parametrize("code", ["busy", "unavailable", "timeout", "model_not_found"])
 async def test_failures_of_the_service_are_results(code: InferenceErrorCode) -> None:
     decision = await router(ScriptedProvider(InferenceError(code))).route(context())
-    assert decision.result == "failed"
+    # Also for a service that was too slow itself.
+    assert (decision.result, decision.reason) == ("failed", "model_call_failed")
     assert decision.model_call is not None
     assert decision.model_call.outcome == code
 
@@ -307,7 +312,7 @@ async def test_defect_of_the_provider_stays_an_exception() -> None:
 async def test_own_time_limit_is_a_failure_and_releases_the_model() -> None:
     provider = ScriptedProvider(STARTED, Pause())
     decision = await router(provider, policy=replace(ROUTING, timeout=0.01)).route(context())
-    assert decision.result == "failed"
+    assert (decision.result, decision.reason) == ("failed", "timeout")
     assert decision.model_call is not None
     assert (decision.model_call.outcome, decision.model_call.model) == ("timeout", "small")
     assert provider.active == 0
@@ -438,6 +443,79 @@ async def test_both_model_calls_are_recorded_apart() -> None:
     assert nexus.record.model_call is not asked.model_call
     assert nexus.record.model_call.prompt is not None
     assert nexus.record.model_call.prompt.name == "conversation"
+
+
+async def test_calls_have_names_of_their_own_and_a_purpose() -> None:
+    reply = answer("translation", "en", text="Good morning", target_language="it", tone=None)
+    nexus = Nexus(model(reply), DATETIME, AssistedTranslation())
+    await nexus.ask("Translate Good morning into Italian")
+    phrases, asked = nexus.record.route_attempts
+    assert (phrases.offered, asked.offered) == ((), ("datetime", "translation"))
+    assert asked.reason is None
+    routed, assisted = asked.model_call, nexus.record.model_call
+    assert routed is not None
+    assert assisted is not None
+    assert (routed.purpose, assisted.purpose) == ("routing", "skill")
+    assert routed.call_id != assisted.call_id
+    # Only the answer of the first had to follow a schema.
+    assert routed.answer_schema is not None
+    assert assisted.answer_schema is None
+    # Not twice.
+    assert nexus.record.interrupted_route_calls == ()
+
+    nexus = Nexus(model(answer("general_question")), DATETIME)
+    await nexus.ask("Tell me a joke")
+    assert nexus.record.model_call is not None
+    assert nexus.record.model_call.purpose == "conversation"
+
+
+async def test_cancelled_routing_call_differs_from_none() -> None:
+    pause = Pause()
+    nexus = Nexus(ScriptedProvider(STARTED, pause), DATETIME)
+    async with running(nexus.ask("Tell me a joke"), pause.entered) as task:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    record = nexus.record
+    assert (record.outcome, record.route_outcome, record.route_attempts) == ("cancelled", None, ())
+    [call] = record.interrupted_route_calls
+    assert (call.outcome, call.purpose, call.model) == ("cancelled", "routing", "small")
+    assert call.prompt is not None
+
+    # Cancelled before any router has asked a model.
+    class Waiting:
+        def __init__(self) -> None:
+            self.entered = asyncio.Event()
+
+        async def route(self, context: RunContext) -> Any:
+            self.entered.set()
+            await asyncio.Event().wait()
+
+    waiting = Waiting()
+    records: list[RequestRecord] = []
+    store = InMemoryConversationStore()
+    engine = AgentEngine(waiting, SkillRegistry([]), store, observer=records.append)
+
+    async def ask() -> None:
+        request = RunRequest(store.create(), ClientId("test"), "hello")
+        async with engine.open_run(request) as events:
+            async for _ in events:
+                pass
+
+    async with running(ask(), waiting.entered) as task:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    [other] = records
+    assert isinstance(other, RunRecord)
+    assert (other.outcome, other.interrupted_route_calls) == ("cancelled", ())
+
+
+async def test_skill_cannot_note_calls() -> None:
+    skill = Translation()
+    reply = answer("translation", "en", text="Good morning", target_language="it", tone=None)
+    await Nexus(model(reply), skill).ask("Translate Good morning into Italian")
+    assert skill.calls[0][1].note_model_call is None
 
 
 @pytest.mark.parametrize("label", ["ambiguous", "uncertain"])

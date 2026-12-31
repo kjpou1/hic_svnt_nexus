@@ -15,6 +15,7 @@ from fixtures.records import CALL, NOW, RUN
 from hic_svnt_nexus.core.config import JsonlConfig
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
+from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord, StepRecord
 from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability import activity
@@ -362,22 +363,29 @@ def test_route_is_passed_on_in_order(path: Path, outcome: Any, attempts: list[An
         "outcome": outcome,
         "attempts": [
             dict(zip(("router", "outcome", "seconds", "then"), attempt, strict=True))
-            | {"model_call": None}
+            | {"model_call": None, "offered": [], "reason": None}
             for attempt in attempts
         ],
+        "interrupted_model_calls": [],
     }
 
 
 def test_older_records_say_nothing_about_attempts(path: Path) -> None:
     stored: Any = to_json(run(1), NAMES, NOW)
     route = stored["measured_by_nexus"]["route"]
-    del route["outcome"], route["attempts"]
+    del route["outcome"], route["attempts"], route["interrupted_model_calls"]
     path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
     reading = read_records(path, 4)
     assert reading.skipped_lines == 0
     route = route_of(summarize(reading, "all", None, None, NOW))
     # Not an empty list, which would mean that nobody was asked.
-    assert route == {"offset_seconds": 0.0, "seconds": 0.1, "outcome": None, "attempts": None}
+    assert route == {
+        "offset_seconds": 0.0,
+        "seconds": 0.1,
+        "outcome": None,
+        "attempts": None,
+        "interrupted_model_calls": [],
+    }
 
 
 def test_model_call_of_a_router_is_shown_and_in_no_total(path: Path) -> None:
@@ -391,6 +399,43 @@ def test_model_call_of_a_router_is_shown_and_in_no_total(path: Path) -> None:
     assert report["verified_usage"]["input_tokens"] == 600
     assert result.summary is not None
     assert result.summary.input.tokens == 30
+
+
+def test_identity_of_a_call_is_passed_on(path: Path) -> None:
+    call = replace(
+        CALL,
+        call_id="c" * 32,
+        purpose="routing",
+        prompt=PromptIdentity.of("conversation.chat", "Be brief."),
+        answer_schema="0123456789ab",
+    )
+    attempt = RouteAttempt(
+        "small", "uncertain", 0.4, "chain_ended", call, ("other",), "missing_argument"
+    )
+    result = evaluate(path, run(1, route_outcome="uncertain", route_attempts=(attempt,)))
+    [kept] = route_of(result)["attempts"]
+    assert (kept["offered"], kept["reason"]) == (["other"], "missing_argument")
+    asked = kept["model_call"]
+    assert (asked["call_id"], asked["purpose"]) == ("c" * 32, "routing")
+    assert asked["prompt"]["name"] == "conversation.chat"
+    assert asked["answer_schema"] == "0123456789ab"
+
+
+def test_records_from_before_calls_had_names_are_read(path: Path) -> None:
+    attempt = RouteAttempt("small", "no_match", 0.4, "chain_ended", CALL)
+    stored: Any = to_json(run(1, route_outcome="no_match", route_attempts=(attempt,)), NAMES, NOW)
+    route = stored["measured_by_nexus"]["route"]
+    del route["interrupted_model_calls"]
+    [kept] = route["attempts"]
+    del kept["offered"], kept["reason"]
+    for call in (stored["model_call"], kept["model_call"]):
+        for name in ("call_id", "purpose", "prompt", "answer_schema"):
+            del call[name]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    [kept] = route_of(summarize(reading, "all", None, None, NOW))["attempts"]
+    assert (kept["offered"], kept["model_call"]["call_id"]) == ([], None)
 
 
 def test_text_of_a_skill_is_not_visible_before_its_end(path: Path) -> None:

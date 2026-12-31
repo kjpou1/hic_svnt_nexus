@@ -16,6 +16,7 @@ Consulted for [Milestone 02](specifications/milestone-02-agent-harness.md).
 - **Read so far:** chapters on [state](https://claude-code-from-source.com/ch03-state/), the [agent loop](https://claude-code-from-source.com/ch05-agent-loop/), [tools](https://claude-code-from-source.com/ch06-tools/) and [concurrency](https://claude-code-from-source.com/ch07-concurrency/). Not read: chapters 1, 2, 4, and 8 onward. Their titles and one-line summaries were checked in the public table of contents on 2026-12-28, for the [study progress](learning/agent-harness-engineering.md).
 - **Read on 2026-12-29,** at `a6d5e45`, in parts: chapters 1, 4, 11, 12 and 17, and chapter 5 again. How each compares with Nexus is in the [study record](learning/agent-harness-engineering.md).
 - **Read on 2026-12-30,** at the same commit, for [Milestone 06](specifications/milestone-06-prompt-architecture.md#5-prompt-architecture): chapter 4 from *System Prompt Construction* to the end, chapter 9, and of chapter 8 only the passages about prompts, found by searching. Chapters 5 and 6 again and completely, for the [routing design](specifications/milestone-06-routing-design.md).
+- **Searched on 2026-12-31,** in the copy from the day before, for [ADR 0013](adr/0013-inference-observability-and-diagnostics.md): chapters 4, 5 and 6, for tracing, correlation and validation. Matching passages were read again, after the design.
 - **License:** GitHub detects none. Use it for ideas; do not copy its text or code.
 
 How its description compares with Nexus:

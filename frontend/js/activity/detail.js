@@ -44,6 +44,24 @@ const CHAIN = {
   chain_ended: "Ended: no further router",
 };
 
+// Why a router did not accept the answer of a model.
+const REASONS = {
+  missing_argument: "The model left out a detail that the skill needs",
+  not_in_request: "The model gave a text that is not in the request",
+  model_call_failed: "The model call failed",
+  timeout: "The model took longer than routing may take",
+  empty_answer: "The answer was empty",
+  answer_truncated: "The answer was cut off",
+  invalid_json: "The answer is no valid JSON",
+  wrong_fields: "The answer does not have the required fields",
+  wrong_type: "The answer has a value of the wrong type",
+  unknown_label: "The answer names an unknown skill",
+  unknown_language: "The answer names an unknown language",
+  unknown_value: "The answer has an unknown value for an argument",
+};
+
+const PURPOSES = { routing: "Routing", conversation: "Conversation", skill: "Skill" };
+
 // The stages of a request, in order. Each has an offset and a duration measured by Nexus.
 const STAGES = [
   { id: "route", label: () => "Routing", of: (record) => record.measured_by_nexus.route },
@@ -137,6 +155,38 @@ function stages(record) {
 /** Words for a value of the backend. One that is not known here is shown as it is. */
 const words = (texts, value) => (value === null ? UNKNOWN : (texts[value] ?? value.replaceAll("_", " ")));
 
+/** Which call it was and what it was given, without any text of it. */
+function callEntries({ purpose, provider, model, prompt, answer_schema: schema, call_id: id }) {
+  const known = [
+    ["Provider", provider ?? "Not known"],
+    ["Model", model ?? "Not known"],
+  ];
+  if (!id) return known;
+  return [
+    ["Purpose", words(PURPOSES, purpose)],
+    ...known,
+    ["Prompt", prompt ? `${prompt.name} · ${prompt.fingerprint}` : "Not named"],
+    // Nexus gives models no tools, so nothing here is a tool call.
+    ["Answer format", schema ? `JSON schema · ${schema}` : "Free text"],
+  ];
+}
+
+/** The measurements of a router's call, for whoever opens them. */
+function routerCallDetails(call, offered) {
+  const root = create("details", "call-details");
+  const skills = offered.length ? [["Skills offered", offered.map((name) => name ?? "Not known").join(", ")]] : [];
+  root.append(
+    create("summary", "", "Model call"),
+    facts([
+      ...skills,
+      ...callEntries(call),
+      ["Duration, measured by Nexus", duration(call.measured_by_nexus.seconds)],
+    ]),
+    providerSection(call),
+  );
+  return root;
+}
+
 /** The model call of a router, which is in no total of the page. */
 function routerCall(call) {
   const report = call.reported_by_service;
@@ -150,7 +200,8 @@ function routerCall(call) {
 
 function attempts(route) {
   const list = create("ol", "stages");
-  for (const [index, { router, outcome, seconds, then, model_call: call }] of route.attempts.entries()) {
+  for (const [index, attempt] of route.attempts.entries()) {
+    const { router, outcome, seconds, then, reason, offered, model_call: call } = attempt;
     const row = create("li");
     const found = create("span", "outcome", words(ROUTES, outcome));
     found.dataset.outcome = outcome;
@@ -160,7 +211,19 @@ function attempts(route) {
       found,
       create("span", "note", words(CHAIN, then)),
     );
-    if (call) row.append(routerCall(call));
+    if (reason) row.append(create("span", "note router-call", words(REASONS, reason)));
+    if (call) row.append(routerCall(call), routerCallDetails(call, offered));
+    list.append(row);
+  }
+  return list;
+}
+
+/** Calls of routing that never returned, so that they do not look as if there were none. */
+function interruptedCalls(calls) {
+  const list = create("ul", "stages");
+  for (const call of calls) {
+    const row = create("li");
+    row.append(routerCall(call), routerCallDetails(call, []));
     list.append(row);
   }
   return list;
@@ -170,7 +233,16 @@ function routingSection({ measured_by_nexus: { route, skill } }) {
   if (!route) return [];
   const note = (text) => [section("Routing", create("p", "note", text))];
   if (!route.attempts) return note("This record is from before Nexus kept how a request was routed.");
-  if (route.outcome === null) return note("Routing ended without a decision.");
+  if (route.outcome === null) {
+    const calls = route.interrupted_model_calls;
+    const [root] = note(
+      calls.length
+        ? "Routing had asked a model, and ended without a decision."
+        : "Routing ended without a decision.",
+    );
+    if (calls.length) root.append(interruptedCalls(calls));
+    return [root];
+  }
   const entries = [["Outcome", words(ROUTES, route.outcome)]];
   if (route.outcome === "selected") entries.push(["Skill", skill?.name ?? "Not known"]);
   return [section("Routing", facts(entries), ...(route.attempts.length ? [attempts(route)] : []))];
@@ -251,7 +323,9 @@ export function renderDetail(body, record) {
     return;
   }
   const call = record.model_call;
-  const routed = record.measured_by_nexus.route?.attempts?.some((attempt) => attempt.model_call);
+  const route = record.measured_by_nexus.route;
+  const routed =
+    route?.interrupted_model_calls?.length || route?.attempts?.some((attempt) => attempt.model_call);
   const measured = [
     ["Total duration", duration(record.measured_by_nexus.seconds)],
     ...(call && !record.measured_by_nexus.skill ? [["First visible text", duration(firstTextSeconds(record))]] : []),
@@ -262,7 +336,7 @@ export function renderDetail(body, record) {
     facts([
       ["Started", dateTime(record.started_at)],
       ["Client", record.client_id],
-      ...(call ? [["Provider", call.provider ?? "Not known"], ["Model", call.model ?? "Not known"]] : []),
+      ...(call ? callEntries(call) : []),
     ]),
     section("Measured by Nexus", stages(record), facts(measured)),
     ...routingSection(record),

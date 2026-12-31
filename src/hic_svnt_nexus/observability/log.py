@@ -31,13 +31,17 @@ def log_record(record: RequestRecord) -> None:
             record.run_id,
             record.route_outcome,
             "".join(
-                f" {attempt.router}={attempt.outcome},{attempt.then},{attempt.seconds:.3f}s"
+                f" {attempt.router}={attempt.outcome}"
+                f"{f'({attempt.reason})' if attempt.reason else ''}"
+                f",{attempt.then},{attempt.seconds:.3f}s"
                 for attempt in record.route_attempts
             ),
         )
     for attempt in record.route_attempts:
         if attempt.model_call is not None:
             _log_call(f"Model call of router {attempt.router} in run", record, attempt.model_call)
+    for call in record.interrupted_route_calls:
+        _log_call("Model call of an interrupted routing in run", record, call)
     if record.skill is not None and record.language_policy is not None:
         _LOGGER.info(
             "Skill of run %s: skill=%s request_language=%s language_policy=%s response_language=%s",

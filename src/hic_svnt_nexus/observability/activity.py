@@ -50,6 +50,7 @@ PERIODS: dict[Period, timedelta | None] = {
 OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
 
 Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
+PromptName = Annotated[str, Field(pattern=r"^[a-z0-9_.]{1,64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 # The bounds of the writer: whatever lies outside was not written by it.
 Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
@@ -111,7 +112,20 @@ class ServiceReport(_Stored):
     timings: Timings | None
 
 
+class Prompt(_Stored):
+    """Which prompt it was. Never its text."""
+
+    name: PromptName | None
+    fingerprint: Word | None
+
+
 class ModelCall(_Stored):
+    call_id: Word | None = None
+    """This, the purpose, the prompt and the schema are null in earlier records."""
+    purpose: Word | None = None
+    prompt: Prompt | None = None
+    answer_schema: Word | None = None
+    """Null if the answer was free text, or if ``call_id`` is null."""
     outcome: Word | None
     provider: Name | None
     model: Name | None
@@ -128,6 +142,10 @@ class RouteAttempt(_Stored):
     then: Word | None
     model_call: ModelCall | None = None
     """Of the router, whose offset counts from the start of the attempt. In no total."""
+    offered: list[Name | None] = []
+    """Skills that a model could choose from. Empty in earlier records."""
+    reason: Word | None = None
+    """Why the answer of a model was not accepted. Null if it was."""
 
 
 class RouteStep(Step):
@@ -136,6 +154,8 @@ class RouteStep(Step):
     attempts: list[RouteAttempt] | None = None
     """In the order of execution. Null in records from before Milestone 06, which do not have
     it; empty if no attempt was recorded."""
+    interrupted_model_calls: list[ModelCall] = []
+    """What routers had asked if routing never returned, such as after a cancellation."""
 
 
 class SkillStep(Step):

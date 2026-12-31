@@ -21,6 +21,7 @@ RunOutcome = Literal["completed", "failed", "cancelled"]
 ModelOutcome = (
     InferenceErrorCode | Literal["completed", "cancelled", "internal_cancellation", "defect"]
 )
+CallPurpose = Literal["routing", "conversation", "skill"]
 RefusalReason = Literal["invalid_request", "conversation_not_found", "conversation_busy"]
 
 
@@ -81,6 +82,11 @@ class ModelCallRecord:
     report_verified: bool
     # Unknown in calls from before prompts had names.
     prompt: PromptIdentity | None = None
+    # Names this call everywhere. It and the next two are unknown in earlier records.
+    call_id: str | None = None
+    purpose: CallPurpose | None = None
+    # Fingerprint of the JSON schema that the answer had to follow; None without one.
+    answer_schema: str | None = None
 
     @property
     def verified_usage(self) -> TokenUsage | None:
@@ -121,6 +127,9 @@ class RunRecord:
     # although its outcome is "uncertain". Unknown if routing did not end normally.
     route_outcome: RouteOutcome | None = None
     route_attempts: tuple[RouteAttempt, ...] = ()
+    # What routers asked models if routing never returned, such as after a cancellation.
+    # Otherwise empty, because the attempts have their calls.
+    interrupted_route_calls: tuple[ModelCallRecord, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

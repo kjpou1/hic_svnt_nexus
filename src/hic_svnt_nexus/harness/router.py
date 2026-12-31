@@ -27,6 +27,25 @@ Unrouted = Literal["no_match", "unsupported", Inconclusive]
 
 RouteOutcome = Literal["selected", Unrouted]
 
+RouteReason = Literal[
+    "missing_argument",
+    "not_in_request",
+    "model_call_failed",
+    "timeout",
+    "empty_answer",
+    "answer_truncated",
+    "invalid_json",
+    "wrong_fields",
+    "wrong_type",
+    "unknown_label",
+    "unknown_language",
+    "unknown_value",
+]
+"""Why a router did not accept what a model had answered, or got no answer.
+
+The first two make a decision ``uncertain``: the model left out something that is needed, or
+gave as a copy what the request does not contain. The others make it ``failed``."""
+
 ChainStep = Literal[
     "stopped_selected",
     "stopped_unsupported",
@@ -49,6 +68,10 @@ class RouteAttempt:
     then: ChainStep
     # Of the router, and never of the answer. Its offset counts from the start of the attempt.
     model_call: "ModelCallRecord | None" = None
+    # Names of the skills that a model could choose from.
+    offered: tuple[str, ...] = ()
+    # None if the outcome is what the router or its model has decided.
+    reason: RouteReason | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +83,8 @@ class RouteDecision:
     attempts: tuple[RouteAttempt, ...] = ()
     # Of a single router that asked a model.
     model_call: "ModelCallRecord | None" = None
+    offered: tuple[str, ...] = ()
+    reason: RouteReason | None = None
 
     @property
     def outcome(self) -> RouteOutcome:
@@ -153,7 +178,15 @@ class CompositeRouter:
             else:
                 then = "stopped_by_policy"
             attempts.append(
-                RouteAttempt(step.name, decision.outcome, seconds, then, decision.model_call)
+                RouteAttempt(
+                    step.name,
+                    decision.outcome,
+                    seconds,
+                    then,
+                    decision.model_call,
+                    decision.offered,
+                    decision.reason,
+                )
             )
             if then in ("stopped_selected", "stopped_unsupported", "stopped_by_policy"):
                 return RouteDecision(result, tuple(attempts))

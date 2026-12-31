@@ -99,6 +99,8 @@ class _Recording:
     route: StepRecord | None = None
     route_outcome: RouteOutcome | None = None
     route_attempts: tuple[RouteAttempt, ...] = ()
+    # Of routers, as they end.
+    route_calls: list[ModelCallRecord] = field(default_factory=list[ModelCallRecord])
     skill: StepRecord | None = None
     model_call: ModelCallRecord | None = None
     language_policy: LanguageMode | None = None
@@ -127,6 +129,7 @@ class _Recording:
             route=self.route,
             route_outcome=self.route_outcome,
             route_attempts=self.route_attempts,
+            interrupted_route_calls=() if self.route_outcome else tuple(self.route_calls),
             skill=self.skill,
             model_call=self.model_call,
             request_language=self.request.language,
@@ -206,6 +209,7 @@ class AgentEngine:
                 text=text,
                 history=lease.history,
                 language=request.language,
+                note_model_call=recording.route_calls.append,
             )
             async with aclosing(self._execute(context, lease, recording)) as events:
                 yield events
@@ -260,6 +264,7 @@ class AgentEngine:
                         build_request(context, self._generation),
                         run_id,
                         clock,
+                        "conversation",
                         history_turns=len(context.history),
                         prompt=self._generation.identity,
                     )
@@ -277,7 +282,9 @@ class AgentEngine:
                 language = policy.resolve(self._choose) or call.language or context.language
                 provider = self._provider
                 model = None if provider is None else SkillModelAccess(provider, run_id, clock)
-                context = replace(context, response_language=language, model=model)
+                context = replace(
+                    context, response_language=language, model=model, note_model_call=None
+                )
                 recording.language_policy = policy.mode
                 recording.response_language = language
                 yield SkillStarted(run_id, call.skill, policy.mode, language)
