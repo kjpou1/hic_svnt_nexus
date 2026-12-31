@@ -7,12 +7,14 @@ import uvicorn
 
 from hic_svnt_nexus.__main__ import main
 
-EXAMPLE = str(Path(__file__).parents[2] / "config" / "nexus.example.toml")
+EXAMPLE = "nexus.example.toml"
 
 
 @pytest.fixture(autouse=True)
 def _private_working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep a developer's own .env out of the tests."""
+    """Keep a developer's own .env and mcp.toml, which lies beside the configuration, out."""
+    original = Path(__file__).parents[2] / "config" / EXAMPLE
+    (tmp_path / EXAMPLE).write_bytes(original.read_bytes())
     monkeypatch.chdir(tmp_path)
 
 
