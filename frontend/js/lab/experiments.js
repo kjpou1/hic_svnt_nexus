@@ -105,11 +105,23 @@ export const EXPERIMENTS = {
     ],
     actions: [],
   },
+  "tool-call": {
+    label: "MCP tool",
+    tool: true,
+    question: "What does a tool answer to one call, and how long does it take?",
+    expected: [
+      "Nexus checks the arguments, connects, compares the tool with what you see here, and calls it once. An agent will use the same way.",
+      "No model takes part. No permission for agents is needed or changed.",
+      "The answer is shown on this page only, until it is reloaded. Save result leaves arguments and answer out.",
+    ],
+    actions: [],
+  },
 };
 
 export const GROUPS = [
-  ["Device", Object.keys(EXPERIMENTS).filter((name) => !EXPERIMENTS[name].speech)],
+  ["Device", Object.keys(EXPERIMENTS).filter((name) => !EXPERIMENTS[name].speech && !EXPERIMENTS[name].tool)],
   ["Speech", Object.keys(EXPERIMENTS).filter((name) => EXPERIMENTS[name].speech)],
+  ["Tools", Object.keys(EXPERIMENTS).filter((name) => EXPERIMENTS[name].tool)],
 ];
 
 const ACTIONS = { say_wake_word: "Say the wake word now.", listen: "Listen to the device." };
@@ -140,8 +152,47 @@ const SPEECH_ERRORS = {
   sample_missing: "This sample does not exist or cannot be used. Create it with scripts/speech_samples.py.",
 };
 
-export const describeError = (experiment, code) =>
-  (EXPERIMENTS[experiment].service && SPEECH_ERRORS[code]) || (ERRORS[code] ?? code);
+/** The first ones say that the tool was not called, the last ones that it may have been. */
+const TOOL_ERRORS = {
+  invalid_arguments: "The arguments do not fit the schema. Nothing was sent.",
+  disabled: "The server was disabled. The tool was not called.",
+  not_authorized: "Nexus may not contact this server now. The Settings page says why. The tool was not called.",
+  definition_changed:
+    "The server has changed this tool since you read it, so it was not called. Press Test and discover, and read it again.",
+  unavailable: "The server cannot be reached, has an error of its own, or sends requests to another address. The tool was not called.",
+  timeout: "The server did not answer in time, before the tool was called.",
+  unauthenticated: "The server refused the access. Is the key right?",
+  rejected: "The server refused the call.",
+  too_large: "The answer is larger than Nexus accepts. The server may have counted the call.",
+  invalid_response: "The server sent something that Nexus cannot use. It may have counted the call.",
+  outcome_unknown:
+    "The call was sent, and no answer came. The tool may have done its work, and the server may have counted it. Nexus does not repeat it.",
+};
+
+export function describeError(experiment, code) {
+  const { service, tool } = EXPERIMENTS[experiment];
+  return (tool && TOOL_ERRORS[code]) || (service && SPEECH_ERRORS[code]) || (ERRORS[code] ?? code);
+}
+
+const RULES = {
+  required: "is required",
+  type: "has the wrong type",
+  enum: "is none of the choices",
+  minimum: "is too small",
+  maximum: "is too large",
+  minLength: "is too short",
+  maxLength: "is too long",
+  minItems: "has too few entries",
+  maxItems: "has too many entries",
+  additionalProperties: "has a name that the schema does not permit",
+  too_long: "are too long",
+  too_deep: "are nested too deeply",
+  schema_too_complex: "cannot be checked, because the schema demands too much work",
+  schema_not_usable: "cannot be checked, because the schema is not usable",
+};
+
+export const describeRule = ([path, rule]) =>
+  `${path || "The arguments"}: ${RULES[rule] ?? `breaks the rule ${rule}`}`;
 
 export const NOT_HERE = "Nexus allows the Lab only on the computer where it runs.";
 const REFUSALS = {
@@ -151,6 +202,8 @@ const REFUSALS = {
   422: "Nexus does not accept these settings.",
 };
 const REFUSAL_CODES = {
+  tool_not_discovered: "Nexus does not know this tool any more. Press Test and discover.",
+  tool_changed: "The tool is no longer the one that you see. Read it again.",
   device_busy: "The device is already in use. Try again when it is free.",
   service_not_configured: "This service is not configured.",
   detector_not_configured:
@@ -163,6 +216,11 @@ export const describeRefusal = ({ status, message }) =>
   REFUSAL_CODES[message] ?? REFUSALS[status] ?? message;
 
 const MEASUREMENTS = {
+  connect: "Connecting",
+  compare: "Comparing the tool",
+  call: "Call",
+  total: "Total",
+  answer_size: "Size of the answer",
   ready_after: "Ready after",
   connected_after: "Connected after",
   identified_after: "Identified after another",
@@ -196,6 +254,7 @@ const MEASUREMENTS = {
 };
 
 const CHECKS = {
+  tool_succeeded: "The tool reported success",
   heartbeats_answered: "Heartbeats were answered",
   acknowledged_as_played: "Sound was acknowledged as complete",
   acknowledged_as_cut: "Sound was acknowledged as interrupted",

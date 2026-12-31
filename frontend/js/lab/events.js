@@ -27,6 +27,14 @@ const VALID = {
     (event.expected === null || isText(event.expected)) &&
     isText(event.language) &&
     isDistribution(event.language_probabilities ?? null),
+  tool_answered: (event) =>
+    typeof event.text === "string" &&
+    [event.structured, event.raw].every((part) => part === null || isObject(part)) &&
+    Array.isArray(event.omitted) &&
+    event.omitted.every(isText),
+  arguments_refused: (event) =>
+    Array.isArray(event.problems) &&
+    event.problems.every((pair) => Array.isArray(pair) && typeof pair[0] === "string" && isText(pair[1])),
   measurement: (event) => isText(event.name) && isNumber(event.value),
   check: (event) => isText(event.name) && typeof event.passed === "boolean",
   experiment_finished: (event) =>

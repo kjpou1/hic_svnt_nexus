@@ -124,7 +124,7 @@ async def view(browser: Browser, monkeypatch: pytest.MonkeyPatch) -> AsyncGenera
 
 async def test_playback_shows_what_happened(view: LabPage) -> None:
     await view.choose("Playback")
-    await view.page.get_by_label("Seconds").fill("0.8")
+    await view.page.get_by_label("Seconds", exact=True).fill("0.8")
     await view.start.click()
     await expect(view.result).to_have_text("Running")
     await expect(view.action).to_have_text("Listen: is the tone complete, without gaps?")
@@ -147,12 +147,12 @@ async def test_playback_shows_what_happened(view: LabPage) -> None:
 
 async def test_settings_out_of_range_are_not_sent(view: LabPage) -> None:
     await view.choose("Playback")
-    await view.page.get_by_label("Seconds").fill("61")
+    await view.page.get_by_label("Seconds", exact=True).fill("61")
     await view.start.click()
     await expect(view.page.locator("#lab-run")).to_be_hidden()
     assert not view.status.borrowed
     await view.choose("Capture")
-    await expect(view.page.get_by_label("Seconds")).to_be_hidden()
+    await expect(view.page.get_by_label("Seconds", exact=True)).to_be_hidden()
 
 
 async def test_interruption_asks_for_the_wake_word_twice(view: LabPage) -> None:

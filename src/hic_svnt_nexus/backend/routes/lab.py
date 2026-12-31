@@ -12,7 +12,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from hic_svnt_nexus.backend.dependencies import (
     RuntimeDependency,
@@ -26,11 +26,14 @@ from hic_svnt_nexus.devices.base import (
     DeviceBusyError,
     DeviceUnavailableError,
 )
+from hic_svnt_nexus.harness.tools.contract import ToolError
 from hic_svnt_nexus.lab import device as lab
-from hic_svnt_nexus.lab import speech
+from hic_svnt_nexus.lab import speech, tools
 from hic_svnt_nexus.lab.events import ExperimentEvent
 
 _NDJSON = "application/x-ndjson"
+# A little more than the tools accept, so that they refuse and say why.
+_MAX_TOOL_BYTES = 120_000
 
 type Experiment = Callable[[BorrowedDevice], AsyncGenerator[ExperimentEvent]]
 
@@ -64,6 +67,14 @@ class _RecognitionSettings(_NoSettings):
 
 class _SynthesisSettings(_NoSettings):
     sentence: speech.Sentence
+
+
+class _ToolCall(_NoSettings):
+    server: str = Field(max_length=200)
+    tool: str = Field(max_length=200)
+    # Of the definition that the person has seen.
+    fingerprint: str = Field(max_length=200)
+    arguments: dict[str, JsonValue]
 
 
 async def read_experiment(
@@ -228,6 +239,61 @@ async def run_speech_experiment(
     """Run an experiment with a speech service and stream its events.
 
     Closing the request ends it. The service itself may go on computing.
+    """
+    return _stream(events, runtime)
+
+
+async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[ExperimentEvent]]:
+    """Find the tool that the person has seen. Whether it may be called, it decides itself."""
+    call = await read_json_body(request, _ToolCall, _MAX_TOOL_BYTES)
+    administration = request.app.state.mcp
+    if administration is None:
+        raise HTTPException(409, "tool_not_discovered")
+    try:
+        tool = administration.servers.tool(call.server, call.tool, call.fingerprint)
+    except ToolError as err:
+        changed = err.code == "definition_changed"
+        raise HTTPException(409, "tool_changed" if changed else "tool_not_discovered") from err
+    settings = {"server": call.server, "tool": call.tool, "fingerprint": call.fingerprint}
+    async with aclosing(tools.tool_call(tool, call.arguments, settings)) as events:
+        yield events
+
+
+@router.post(
+    "/tool-call",
+    response_class=StreamingResponse,
+    responses={
+        200: {"description": "Events, one JSON object per line", "content": {_NDJSON: {}}},
+        403: {"description": "Not requested from this computer, or by another website"},
+        409: {"description": "`tool_not_discovered` or `tool_changed`"},
+        413: {"description": "The arguments are too long"},
+        415: {"description": "The content type is not `application/json`"},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "description": "A tool of the last discovery, and its arguments",
+            "content": {
+                "application/json": {
+                    "schema": {"type": "object"},
+                    "example": {
+                        "server": "example",
+                        "tool": "search",
+                        "fingerprint": "sha256:...",
+                        "arguments": {"query": "..."},
+                    },
+                }
+            },
+        }
+    },
+)
+async def run_tool_call(
+    events: Annotated[AsyncGenerator[ExperimentEvent], Depends(open_tool_call)],
+    runtime: RuntimeDependency,
+) -> StreamingResponse:
+    """**Call a tool of a server**, once, and stream what happened.
+
+    Closing the request ends it. The server may have done its work, and counted it, anyway.
     """
     return _stream(events, runtime)
 

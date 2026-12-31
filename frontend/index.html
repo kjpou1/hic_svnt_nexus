@@ -342,7 +342,7 @@
             <span id="lab-device-state" class="status" data-tone="pending">Unknown</span>
           </div>
         </header>
-        <p class="note">Try one part of Nexus at a time. An experiment with a device borrows it, and wake words then reach nothing else. One with a speech service needs no device.</p>
+        <p class="note">Try one part of Nexus at a time. An experiment with a device borrows it, and wake words then reach nothing else. One with a speech service or a tool needs no device.</p>
 
         <form id="lab-form" class="lab">
           <fieldset id="lab-experiments" class="panel lab-choices">
@@ -370,6 +370,33 @@
                 </div>
                 <p id="lab-spoken" class="note"></p>
               </fieldset>
+              <fieldset id="lab-tool-options" class="lab-tool" hidden disabled>
+                <legend class="visually-hidden">Tool and arguments</legend>
+                <div class="lab-options">
+                  <div class="choice"><label for="lab-server">Server</label> <select id="lab-server"></select></div>
+                  <button id="lab-discover" type="button" class="quiet-button" disabled>Test and discover</button>
+                  <div class="choice"><label for="lab-tool">Tool</label> <select id="lab-tool" disabled></select></div>
+                </div>
+                <p class="note"><span id="lab-server-state"></span> <a href="#mcp">Manage servers in Settings</a></p>
+                <p id="lab-server-problem" class="error" role="status" hidden></p>
+                <div id="lab-tool-details" hidden>
+                  <h3>What the server says about this tool</h3>
+                  <p id="lab-tool-description" class="lab-foreign" tabindex="0" role="region" aria-label="Description by the server"></p>
+                  <p id="lab-tool-claims" class="note"></p>
+                  <details><summary>Schema of the arguments</summary><pre id="lab-tool-schema" class="lab-foreign" tabindex="0"></pre></details>
+                  <h3>Arguments</h3>
+                  <fieldset id="lab-fields" class="lab-fields"><legend class="visually-hidden">Controls for the arguments</legend><div id="lab-controls"></div></fieldset>
+                  <div class="lab-field">
+                    <div class="lab-heading">
+                      <label for="lab-arguments">Exactly what is sent</label>
+                      <button id="lab-arguments-mode" type="button" class="quiet-button"></button>
+                    </div>
+                    <textarea id="lab-arguments" rows="6" spellcheck="false" autocomplete="off" aria-describedby="lab-arguments-note lab-destination"></textarea>
+                    <p id="lab-arguments-note" class="note" role="status"></p>
+                  </div>
+                  <p id="lab-destination" class="note"></p>
+                </div>
+              </fieldset>
               <p id="lab-settings" class="note" hidden><span id="lab-settings-state"></span> <a href="#settings">Settings</a></p>
               <h3>What to expect</h3>
               <ul id="lab-expected" class="lab-expected"></ul>
@@ -388,7 +415,24 @@
               <p id="lab-used" class="note"></p>
               <dl id="lab-transcript" class="facts" aria-label="Transcript"></dl>
               <ul id="lab-checks" class="lab-checks" aria-label="Checks"></ul>
+              <ul id="lab-refused" class="lab-checks" aria-label="Arguments that do not fit"></ul>
               <dl id="lab-measurements" class="facts" aria-label="Measurements"></dl>
+              <div id="lab-answer" hidden>
+                <h3>Text</h3>
+                <pre id="lab-answer-text" class="lab-foreign" tabindex="0"></pre>
+                <p id="lab-answer-note" class="note"></p>
+                <h3>Structured data</h3>
+                <p id="lab-answer-no-data" class="note"></p>
+                <pre id="lab-answer-data" class="lab-foreign" tabindex="0"></pre>
+                <h3>Addresses in the answer</h3>
+                <p id="lab-addresses-note" class="note"></p>
+                <ul id="lab-addresses" class="lab-addresses"></ul>
+                <details>
+                  <summary>Whole answer as JSON</summary>
+                  <p><button id="lab-copy" type="button" class="quiet-button">Copy</button> <span id="lab-copied" role="status"></span></p>
+                  <pre id="lab-answer-raw" class="lab-foreign" tabindex="0"></pre>
+                </details>
+              </div>
               <p id="lab-heard" class="note">Nexus cannot know whether a sound was heard. “Acknowledged” only means that the device processed the end of the audio.</p>
               <div id="lab-timeline">
                 <h3 id="lab-timeline-heading">Messages between Nexus and the device</h3>
@@ -457,7 +501,7 @@
               </select>
             </label>
             <label id="mcp-variable">Variable in .env
-              <input name="api_key_env" maxlength="200" pattern="[A-Z][A-Z0-9_]*" placeholder="TAVILY_API_KEY" autocomplete="off" spellcheck="false" aria-describedby="mcp-variable-note">
+              <input name="api_key_env" maxlength="200" pattern="[A-Z][A-Z0-9_]*" placeholder="EXAMPLE_API_KEY" autocomplete="off" spellcheck="false" aria-describedby="mcp-variable-note">
             </label>
             <p id="mcp-variable-note" class="note">Only the name of the variable. Put the key itself into the file .env; this page never asks for it or shows it.</p>
             <label>Time limit to connect, in seconds

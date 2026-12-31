@@ -47,6 +47,8 @@ class ScriptedMcpServer:
     # Every request, also those that are no messages.
     requests: list[tuple[str, str, dict[str, str]]] = field(default_factory=list[Any])
     messages: list[dict[str, Any]] = field(default_factory=list[Any])
+    # Connections that the client closed before it had its answer.
+    abandoned: int = 0
 
     @property
     def methods(self) -> list[str]:
@@ -67,15 +69,28 @@ class ScriptedMcpServer:
         if scope["method"] == "POST":
             message = json.loads(body)
             self.messages.append(message)
-            answer = (await self.hook(scope["path"], message) if self.hook else None) or (
-                self._answer(message)
-            )
+            answer = await self._ask_hook(scope["path"], message, receive) or self._answer(message)
         elif scope["method"] == "DELETE":
             answer = Answer(204)
         head = [(b"content-type", b"application/json")]
         head += [(k.encode(), v.encode()) for k, v in answer.headers.items()]
         await send({"type": "http.response.start", "status": answer.status, "headers": head})
         await send({"type": "http.response.body", "body": answer.body})
+
+    async def _ask_hook(self, path: str, message: dict[str, Any], receive: Any) -> Answer | None:
+        if self.hook is None:
+            return None
+        answering = asyncio.ensure_future(self.hook(path, message))
+        leaving = asyncio.ensure_future(receive())
+        try:
+            await asyncio.wait((answering, leaving), return_when=asyncio.FIRST_COMPLETED)
+            if answering.done():
+                return answering.result()
+            self.abandoned += 1
+            return Answer(500)
+        finally:
+            answering.cancel()
+            leaving.cancel()
 
     def _answer(self, message: dict[str, Any]) -> Answer:
         if "id" not in message:

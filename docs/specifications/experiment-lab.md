@@ -230,6 +230,8 @@ The device is claimed **before the status 200 is sent,** with the pattern of the
 
 04.1 does not implement remote access.
 
+**For a tool,** from Milestone 08: `POST /api/lab/tool-call` with `server`, `tool`, `fingerprint` and `arguments`. Its events add `tool_answered` and `arguments_refused`. 409 is `tool_not_discovered` or `tool_changed`. Everything else about the call is decided inside the tool, and so a result of the experiment. See [C7](milestone-08-agentic-execution.md#c7-the-experiment-in-the-lab).
+
 ## 7. Lab view
 
 A fourth entry in the navigation, `#lab`, with the existing styles, light and dark theme, and narrow layout.

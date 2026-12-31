@@ -15,6 +15,7 @@ import {
   permitMcpTool,
 } from "../shared/api.js";
 import { describe, instantiate, setStatus, setText } from "../shared/dom.js";
+import { DENIALS, describeClaims, describeConnection, describeFound, describeProblem, timeOf } from "../shared/mcp.js";
 
 const POLL_INTERVAL_MS = 2000;
 const NEW_SERVER = { url: "", auth: "none", api_key_env: null, connection_timeout: 5, request_timeout: 20 };
@@ -62,31 +63,6 @@ const REASONS = {
   less_than_equal: "is too long",
   string_pattern_mismatch: "has the wrong form",
   literal_error: "is not supported",
-};
-
-/** Why a contact failed. Nothing here comes from the server. */
-const FAILURES = {
-  unavailable: "the server cannot be reached, or has an error of its own",
-  redirected: "the server sends requests to another address",
-  unauthenticated: "the server refused the access",
-  rejected: "the server refused the request",
-  timeout: "the time limit was reached",
-  too_large: "the answer is too large",
-  invalid_response: "the answer is not usable. Is this the address of an MCP server?",
-};
-const STEPS = { connect: "while connecting", list: "while asking for the tools", call: "during a call" };
-
-/** Why nothing was sent, by the code of the answer. */
-const DENIALS = {
-  disabled: "the server is disabled",
-  busy: "a contact is already running",
-  not_activated: "the file was changed. Activate it first",
-  not_confirmed: "its address, access or variable is not confirmed. Activate it first",
-  key_missing: "its key is missing in .env",
-  key_unusable: "the value in .env has characters that no key can have",
-  key_unreadable: ".env cannot be read",
-  variable_of_nexus: "its variable belongs to Nexus itself",
-  unknown_server: "it no longer exists",
 };
 
 const SKIPPED = {
@@ -168,25 +144,11 @@ function describeFailure(error) {
 
 // Showing
 
-const timeOf = (text) => new Date(text).toLocaleTimeString();
-
-function describeConnection({ contact }) {
-  if (!contact) return "Not checked since Nexus started";
-  if (!contact.error) return `Answered at ${timeOf(contact.at)}, after ${contact.seconds.toFixed(1)} s`;
-  return `Failed at ${timeOf(contact.at)}, ${STEPS[contact.step]}`;
-}
-
 /** An answer is no proof that the key works: some servers look at it only when a tool is called. */
 function describeSignIn({ auth, contact }) {
   if (auth === "none") return null;
   if (contact?.error === "unauthenticated") return `Refused at ${timeOf(contact.at)}`;
   return contact && !contact.error ? `Not refused at ${timeOf(contact.at)}. Not proven yet` : "Not tried";
-}
-
-function describeProblem({ contact }) {
-  if (!contact?.error) return "";
-  const elsewhere = contact.elsewhere ? `: ${contact.elsewhere}. Nothing was sent there` : "";
-  return `The contact failed: ${FAILURES[contact.error] ?? contact.error}${elsewhere}.`;
 }
 
 function createTool(server, tool) {
@@ -195,8 +157,7 @@ function createTool(server, tool) {
   field("name").textContent = tool.name;
   field("description").textContent = tool.description || "No description.";
   field("schema").textContent = JSON.stringify(tool.input_schema, null, 2);
-  const claims = Object.entries(tool.claims).map(([name, value]) => `${name}: ${value ? "yes" : "no"}`);
-  field("claims").textContent = claims.length ? `The server claims, unchecked: ${claims.join(", ")}` : "";
+  field("claims").textContent = describeClaims(tool.claims);
   const permission = server.permissions.find((entry) => entry.tool === tool.name);
   const box = field("permit");
   box.checked = permission?.state === "permitted";
@@ -246,9 +207,7 @@ function fillTools(server, field) {
     if (details.open) unfolded.add(server.name);
     else unfolded.delete(server.name);
   });
-  field("tools-summary").textContent = found
-    ? `${found.tools} ${found.tools === 1 ? "tool" : "tools"} found at ${timeOf(found.at)}`
-    : "Permitted tools";
+  field("tools-summary").textContent = found ? describeFound(found) : "Permitted tools";
   field("tools-list").append(
     ...(current?.tools ?? []).map((tool) => createTool(server, tool)),
     ...(found && !current ? [] : lost).map((permission) => createLostPermission(server, permission)),

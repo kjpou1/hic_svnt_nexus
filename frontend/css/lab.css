@@ -245,3 +245,141 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A tool: its arguments and its answer. */
+
+.lab-tool {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lab-tool .lab-options {
+  margin-bottom: 0.5rem;
+}
+
+.lab-tool summary,
+#lab-answer summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.lab-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#lab-controls {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.lab-field {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.lab-field > .lab-heading {
+  width: 100%;
+}
+
+.lab-field .lab-heading label {
+  flex: 1;
+}
+
+.lab-field > :is(label, span),
+.lab-field .lab-heading label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lab-field :is(textarea, select, input[type="number"]) {
+  max-width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: var(--raised);
+}
+
+.lab-field input[type="number"] {
+  width: 10rem;
+}
+
+.lab-field textarea {
+  width: 100%;
+  resize: vertical;
+  field-sizing: content;
+  max-height: 20rem;
+}
+
+#lab-arguments {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+#lab-arguments:read-only {
+  background: transparent;
+}
+
+.lab-field .note {
+  max-height: 9rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.lab-field .note:empty {
+  display: none;
+}
+
+.lab-optional > summary {
+  font-weight: 600;
+}
+
+.lab-optional > .lab-field {
+  margin-top: 1rem;
+}
+
+.lab-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+}
+
+/* Long texts of a server must not push everything else away. */
+.lab-foreign {
+  max-height: 22rem;
+  margin: 0.35rem 0 0;
+  overflow: auto;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+pre.lab-foreign {
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.lab-addresses {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 22rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  overflow: auto;
+  font-size: 0.85rem;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

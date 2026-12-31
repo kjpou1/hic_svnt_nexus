@@ -158,6 +158,17 @@ export async function* sendMessage(conversationId, text, signal) {
 /** What experiments with speech services offer, and whether each service is configured. */
 export const getSpeechExperiments = () => getJson("/api/lab/speech");
 
+/** **Calls a tool of a server.** `body` is JSON as text, so that no number is changed on the way. */
+export async function* runToolCall(body, signal) {
+  const response = await request("/api/lab/tool-call", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    signal,
+  });
+  yield* readJsonLines(response.body);
+}
+
 /**
  * Run an experiment of the Lab and yield its events. Aborting ends it. Without a device,
  * it is one with a speech service.

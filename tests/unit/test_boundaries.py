@@ -272,3 +272,10 @@ def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
             assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"
         elif file != PACKAGE / "backend/routes/lab.py":
             assert not any(m.startswith("hic_svnt_nexus.lab") for m in modules), f"{file}"
+
+
+def test_the_page_is_made_for_no_service() -> None:
+    frontend = PACKAGE.parents[1] / "frontend"
+    files = [file for file in frontend.rglob("*") if file.suffix in (".js", ".css", ".html")]
+    assert len(files) > 20
+    assert not [file for file in files if "tavily" in file.read_text().lower()]

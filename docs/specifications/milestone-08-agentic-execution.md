@@ -1,8 +1,8 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
 **Date:** 2026-12-31, revised the same day  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) too, 08.5 (c) to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5 (c), EXP-022, is open.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -190,7 +190,7 @@ New in this version, because phase 1 builds on them:
 | **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L132), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
 | **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
-| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L156)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
+| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L167)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
 | **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L256)) | Where the tool contract lives is a decision |
 | **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
@@ -239,7 +239,7 @@ New in this version, because phase 1 builds on them:
 | **M9** | Two runtimes in one folder have the same servers and permissions, and the second one does not notice a withdrawal | Medium, see [part E](#e-ownership-and-isolation) |
 | **M10** | **Saving on the Settings page is one form with drafts, tied to the [identity of the file](../../frontend/js/settings/settings.js#L56).** If the MCP section wrote the same file meanwhile, the next *Save* would report a conflict that nobody caused | Medium. **Avoided by a file of its own** |
 | **M11** | **A reload activates [everything that is saved](../../src/hic_svnt_nexus/core/administration.py#L315),** also voice and diagnostics. Enabling a server must not turn on something else by the way | High, honesty and privacy. **Avoided by a file of its own** |
-| **M12** | The Lab page knows two kinds of experiments, [with a device or with speech](../../frontend/js/lab/lab.js#L67), and only fixed settings. There are no controls made from a schema | Work, no obstacle |
+| **M12** | The Lab page knows two kinds of experiments, [with a device or with speech](../../frontend/js/lab/lab.js#L80), and only fixed settings. There are no controls made from a schema | Work, no obstacle |
 | **M13** | **A schema is foreign input that our own code executes.** The usual Python library [loads references from the network by default](https://github.com/python-jsonschema/jsonschema/blob/v4.26.0/jsonschema/validators.py), and a `pattern` can keep a processor busy without end, which would block the event loop | **High, security** |
 | **M14** | **Git does not ignore `config/mcp.toml` today,** and [the guard of the tests](../../tests/conftest.py#L16) does not protect it. Both name `nexus.toml` only | Easy, but it has to come first |
 
@@ -628,7 +628,7 @@ The current revision is [2026-07-28](https://modelcontextprotocol.io/specificati
 
 ## C7. The experiment in the Lab
 
-**PROPOSED:** *MCP tool*, a third kind beside devices and speech.
+**Implemented with 08.5:** *MCP tool*, a third kind beside devices and speech. The steps are in [`lab/tools.py`](../../src/hic_svnt_nexus/lab/tools.py), which knows only the tool contract, and the route takes the tool from `McpServers`. No other experiment is needed for a tool of another origin.
 
 1. **Choose a server.** Disabled ones are listed with the reason. If its tools are not known yet, the page offers *Test and discover*, which is the same action as in Settings.
 2. **Choose a tool.** Its description, its schema and the claims of the server are shown.
@@ -665,18 +665,21 @@ sequenceDiagram
 |---|---|---|
 | `tavily_search` | 15 arguments: text, choices, yes or no, a number with limits, lists of texts | **Yes** |
 | `tavily_extract`, `tavily_crawl`, `tavily_map`, `tavily_research` | The same kinds, and whole numbers | **Yes** |
+| *The remote server, as Kenneth discovered it on 2026-12-31* | **It does differ:** 5 tools, without `tavily_feedback`. 16 of 17 arguments of the search are *a type or `null`*, and no smallest or largest number of results is given | **Yes,** since such arguments get the control of their type. One list of objects of `tavily_research` stays JSON |
 | `tavily_feedback` | `anyOf` for the whole, several types for one argument, lists of objects | **No: JSON** |
 
-**The supported part, proposed:**
+**The supported part,** in [`schema-form.js`](../../frontend/js/lab/schema-form.js):
 
 | In the schema | Control |
 |---|---|
-| Text | Field for text |
-| Text with `enum` | Choice, with *not set* |
-| `boolean` | **Choice of *not set*, *yes*, *no*.** A box could not tell *no* from *not set* |
+| Text | Field for text. **Enter never makes a call;** Shift and Enter begin a new line |
+| Text with `enum` | Choice, beginning with *Server default*, which sends nothing |
+| `boolean` | **Choice of *Server default*, *Yes*, *No*.** A box could not tell *no* from *not set* |
 | `integer`, `number`, with smallest and largest value | Field for numbers |
 | List of texts, also with `enum` | One line for each, or several choices |
 | `title`, `description`, `default`, `required` | Name, explanation, hint, and a mark |
+| **One of these, or `null`:** `anyOf` or `oneOf` with exactly one other type, or `type` with two | **The control of that type.** An explicit `null` is possible in the JSON editor |
+| **Arguments that are not required** | **Folded together,** with their number and how many are set. Open if none is required |
 | **Another kind of argument:** objects, lists of objects, several types, `const` | **A small JSON field for this argument only** |
 | **For the whole:** `anyOf`, `oneOf`, `allOf`, `not`, `if`, `$ref`, or no description of its arguments | **The JSON editor for everything,** with the reason |
 
@@ -685,6 +688,8 @@ sequenceDiagram
 | **What is not set is not sent.** A default of the server is shown as a hint, and not filled in | The server knows its defaults. Tavily has `""` as the default of a date, which looks like a value |
 | **The form and the JSON editor show the same arguments.** From the form to JSON always works. Back only if the form can show everything; otherwise the page says why | Nobody loses input |
 | **Unknown keywords do not stop the form,** if they stand beside a known type. They are listed as *not shown here* | The backend and the server check them |
+| **An empty text or an empty list is sent only from the JSON editor** | In a control, empty means *not set* |
+| **The arguments go to Nexus as the text that is shown,** and not as numbers of JavaScript | It would silently change a whole number above 2⁵³ |
 | **The page never decides whether arguments are valid.** It helps with required fields and limits | One place decides |
 
 **The backend checks before anything is sent,** in `integrations/mcp/`, with `jsonschema`:
@@ -698,12 +703,12 @@ sequenceDiagram
 
 | Part | Content | Rule |
 |---|---|---|
-| **Outcome** | `passed` if a valid result came. An `is_error` of the tool is `failed`. No result is `error`, with the code and the step | |
-| **Durations** | Connection, comparison, call and total | Measured, and not taken from the server |
+| **Outcome** | `passed` if a valid result came. An `is_error` of the tool is `failed`. No result is `error`, with the code | **The code says whether the tool may have run.** The step is not shown here, but in the last contact of the server |
+| **Durations** | Connection, comparison, call and total. Without a result only the total | Measured, and not taken from the server |
 | **Text** | As received | Text only: no HTML, no Markdown, no pictures |
 | **Structured result** | As indented JSON, if the server sent one | Otherwise *This tool sent only text* |
 | **Addresses** | Each `http` and `https` address in text and data, once, with its host visible | **Called *addresses in the result*, and not *sources*,** because Nexus cannot know what they are. Nothing is loaded. A link opens only by a click, in a new tab, without telling where it was |
-| **Raw JSON** | The whole answer, with a button to copy it | Limited in size, and says if it was cut |
+| **Raw JSON** | The whole answer, with a button to copy it | Up to 2 MiB, never cut: a larger answer is refused as `too_large`. Only the text above it is cut, after 200 000 characters, and says so. **Hidden characters are made visible,** and copying keeps the original |
 
 **A finding about Tavily:** its [published source](https://github.com/tavily-ai/tavily-mcp/blob/96c25be5ff34aaaa80eab1fdb3e16128b818389c/src/format-results.ts) returns **one text, and no structured result.** Titles and addresses are lines such as `URL: ...`. So the structured part may stay empty, and the general search for addresses still finds them. **A parser only for Tavily is not proposed.** EXP-022 shows whether the remote server does the same.
 
