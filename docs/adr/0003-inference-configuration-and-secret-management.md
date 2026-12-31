@@ -76,11 +76,11 @@ With `PYDANTIC_SETTINGS_DEBUG` on and its logger at `DEBUG`, Pydantic logs the r
 - **`.env` is plain text.** Its protection is file permissions and Git's ignore rules. `SecretStr` prevents accidental display; it does not encrypt.
 - **A hostname does not establish trust.** `.local` and private addresses may be on a hostile network, and DNS may point a name anywhere.
 - **The endpoint is not the whole route.** A redirect can send a request to another origin, and a proxy can carry even loopback traffic off the machine. Validation cannot see either. Each adapter must define its redirect and proxy behavior, never log request headers, and test this.
-- Settings are fixed at startup. Changing a key or endpoint needs a restart. **Addition, 2026-12-28:** six settings of voice are an exception. They form one immutable snapshot that an explicit reload replaces, and each voice turn keeps the one with which it began. They concern no key and no endpoint; see the [settings page](../specifications/settings-page.md#5-mechanism).
+- Settings are fixed at startup. Changing a key or endpoint needs a restart. **Addition, 2026-12-28:** six settings of voice are an exception. They form one immutable snapshot that an explicit reload replaces, and each voice turn keeps the one with which it began. They concern no key and no endpoint; see the [settings page](../specifications/settings-page.md#5-mechanism). **Addition, 2026-12-31:** MCP servers get a file, a source for keys and an activation of their own, approved and not implemented: [ADR 0015](0015-mcp-server-configuration-and-credential-boundaries.md). For models, nothing changes.
 
 ## Reconsider when
 
-- Settings become editable in the browser. (Since 2026-12-28, this is so for voice and speech settings, on the computer that runs Nexus only and as a [limited exception](../specifications/settings-page.md#12-decisions).) That needs authentication, persistence and rules for who may change where a key is sent.
+- Settings become editable in the browser. (Since 2026-12-28, this is so for voice and speech settings, on the computer that runs Nexus only and as a [limited exception](../specifications/settings-page.md#12-decisions).) That needs authentication, persistence and rules for who may change where a key is sent. For MCP servers, [ADR 0015](0015-mcp-server-configuration-and-credential-boundaries.md) has such rules, without a login.
 - Nexus serves several users or tenants, or runs where plain-text files are unacceptable. Consider a keychain or secret manager.
 - Keys must be rotated without a restart, or expire, as with OAuth.
 - Profiles that share a provider become common enough that repetition causes mistakes.

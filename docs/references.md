@@ -44,6 +44,15 @@ Async generators were already proposed in `AGENTS.md`; the book supported that c
 - **Read on 2026-12-31,** at the same commit, for [workspaces and isolation](learning/agent-harness-engineering.md#14-workspaces-and-isolation): `tools/filesystem.py`, `tools/bash.py`, `sandbox/` and `config.py` in `harness/`, and the notes of lessons 2.4, 3.3, 3.5 and 4.3. Other files were only searched for the words. The lectures were not seen, and nothing was executed.
 - **License:** GitHub detects none. Do not copy its code.
 
+### OpenClaw
+
+- Documentation: <https://docs.openclaw.ai/tools/mcp>, <https://docs.openclaw.ai/cli/mcp/registry>
+- Repository: <https://github.com/openclaw/openclaw>
+- **What it is:** a personal agent platform that can use MCP servers. Its documentation describes its current state, and not a standard.
+- **Read on 2026-12-31,** at `f3ac06b`, for the draft of [Milestone 08](specifications/milestone-08-agentic-execution.md#c9-openclaw-as-a-reference): both pages, `src/config/mcp-config.ts` and `src/cli/mcp-cli-probe.ts`. The code of its connections was not read, and nothing was executed.
+- **Taken from it, as a proposal:** saved is not reachable, a test uses the production parts, and a disabled server stays saved. **Not taken:** all tools offered by default, stdio, lasting connections and commands. The comparison is in the specification.
+- **License:** MIT. No code was copied.
+
 ## Model inference
 
 For [Milestone 03](specifications/milestone-03-inference.md), checkpoint 03.1B. The experiments are recorded in [Teachable Moment 02](learning/Nexus-Teachable-Moment-02-Raw-Inference.md). A supplementary comparison is in [EXP-001](learning/experiments/EXP-001-Local-Model-Comparison.md). "Consulted" means that the relevant part was used, not that the source was read in full. No licenses were checked for these sources.

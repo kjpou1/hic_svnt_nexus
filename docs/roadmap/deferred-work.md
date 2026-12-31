@@ -277,7 +277,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Capability:** the configuration in groups, with saved and running values; saving to the active file; and an explicit reload of the settings for speech detection and endpointing, without a restart.
 - **Decided:** `nexus.toml` stays the only persistent source, and the existing models validate it. Keys are never shown or entered.
 - **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2), and accepted by Kenneth on 2026-12-29. The remaining trials on the Donkey are part of [D18](#d18-remaining-physical-validation).
-- **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
+- **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else. **A second one, approved on 2026-12-31 and not implemented:** MCP servers, by [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md).
 - **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
 
 ## D14. Conversations for further channels
@@ -365,10 +365,11 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D22. Agentic tool execution
 
-- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. The [specification](../specifications/milestone-08-agentic-execution.md) is a draft, and nothing is authorized or built.
+- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. The [specification](../specifications/milestone-08-agentic-execution.md) is under review. The boundaries for MCP servers are approved, and nothing is built.
 - **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
 - **Added by Kenneth on 2026-12-31:** [workspace isolation and sandboxing](../roadmap.md#workspace-isolation-and-sandboxing), because of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is investigated before any tool for files or commands. No solution is approved.
-- **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is a candidate to be investigated, and not an approved provider.
+- **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is the first experiment, and not an approved provider.
+- **Order, decided by Kenneth on 2026-12-31:** MCP first. Managing servers in the frontend and calling their tools in the Lab come before the loop, and need no model.
 - **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and gaps G7 to G10 in the same document.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
 - **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).

@@ -1,6 +1,7 @@
 # Settings: page, saving and reload
 
 **Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below, and **accepted on 2026-12-29** after an independent review of `dc97f8f`. **S1 and S2 are implemented.** The recorded trials on the Donkey are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
+**Extended on 2026-12-31:** [section 13](#13-mcp-servers), MCP servers. Approved as boundaries in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), **and not implemented yet.** Sections 1 to 12 describe `nexus.toml` and stay valid.  
 **Changed from the second version:** a change is activated only by an explicit action, and no longer automatically. *Save* and *Reload* are separate.
 **Builds on:** the [direction of Milestone 03](milestone-03-inference.md#frontend-settings-and-persistence-direction), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) and [D4](../roadmap/deferred-work.md#d4-provider-discovery-and-settings).
 
@@ -8,7 +9,7 @@
 
 A permanent page to inspect, edit, save and reload the configuration, for administration and for experiments. **First use:** change a value of speech detection or endpointing, press *Save and Reload*, and run the next experiment, without a restart.
 
-- **The active `nexus.toml` is the only persistent source,** also if it was named with `--config`. No database, no second file with overrides, no copying or downloading.
+- **The active `nexus.toml` is the only persistent source,** also if it was named with `--config`. No database, no second file with overrides, no copying or downloading. MCP servers have [a file of their own](#13-mcp-servers), which overrides nothing here.
 - **The existing Pydantic models are the only rules and defaults.** The page has none of its own.
 - The existing precedence stays: arguments, `NEXUS_*` variables, `.env`, file.
 
@@ -175,7 +176,7 @@ A problem in 1 to 3 leaves the active configuration untouched.
 | Voice | Neither recording, words nor paths are returned |
 | Rejected values and unknown names | Never repeated in an answer or the log |
 | Writing elsewhere | The only target is the file with which Nexus was started, and its backup. No path comes from the browser |
-| Sending data elsewhere | No address outside loopback can be saved |
+| Sending data elsewhere | No address outside loopback can be saved in `nexus.toml`. For MCP servers, [section 13](#13-mcp-servers) applies |
 
 **Other programs and users of this computer are not kept out.** The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) demands authentication before settings can be controlled by a browser, and [decision 1](#12-decisions) is a limited exception to that.
 
@@ -244,3 +245,91 @@ Made by Kenneth on 2026-12-28:
 | 5 | Results of the Lab and the records of voice turns name the active revision, so that an experiment can be repeated with known settings |
 | 6 | Reload begins with the six settings of section 4, without a general framework |
 | 7 | S1 and S2 are implemented one after the other. The feature is complete only when values can be edited and saved on the page |
+| 8 | **Added on 2026-12-31:** MCP servers may be managed on the page, also with remote addresses, as a second limited exception with [rules of its own](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) |
+
+## 13. MCP servers
+
+**Approved as boundaries by Kenneth on 2026-12-31, and not implemented.** The reasons are in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and the investigation in [Milestone 08](milestone-08-agentic-execution.md#c3-the-mcp-section-in-settings). Registration comes with checkpoint 08.3, and contact with servers with 08.4.
+
+**A section of the same page with rules of its own.** It writes `mcp.toml`, beside the `nexus.toml` in use, and has no drafts in common with the other groups. *Save*, *Reload* and *Discard* above do not touch it, and it causes no conflict for them.
+
+### Actions
+
+| Action | Effect | Contacts the server |
+|---|---|---|
+| **Add** | Name, address, kind of access, name of the variable, time limits. **The server is saved disabled,** and without permitted tools | No |
+| **Edit** | Time limits change in place. **A changed address, kind of access or variable disables the server and withdraws all permissions of its tools.** The page says so before saving | No |
+| **Delete** | Asks first. Removes the entry and its permissions, and cancels running calls. **The key stays in `.env`,** and the page says so | No |
+| **Enable** | With a key, asks first: *`TAVILY_API_KEY` will be sent to `https://mcp.tavily.com`*. The request repeats both, and is refused if the entry differs | No |
+| **Disable** | At once. Cancels running calls. Permissions stay | No |
+| **Activate** | After a change by an editor: checks the file, and uses it as a whole or not at all. **Shows each new or changed association of a server with address, kind of access and variable, and asks.** Confirming withdraws the permissions of its tools | No |
+| **Test and discover** | From 08.4. Only for an enabled server | **Yes, only when pressed** |
+
+- **Each change is saved and active in one step, or neither.** There is no *saved but not active* here, except after a change by an editor.
+- **The name cannot be changed,** because it becomes a part of the names of its tools. Another name means deleting and adding.
+- **There is no field for a key, for headers or for a command.** Beside the name of the variable stands that the key belongs into `.env`.
+
+### What the page says
+
+| Subject | Words | Never |
+|---|---|---|
+| **Server** | *Disabled*, *Enabled*. After each start: *Not checked since Nexus started* | *Connected* |
+| **Last contact** | *Answered at 14:32*, or the step that failed, with the time | A result without a time |
+| **Key** | *No key needed*, *`TAVILY_API_KEY` is available in `.env`*, *`TAVILY_API_KEY` is missing in `.env`* | *Configured*, *Valid*, *Signed in* |
+| **Sign-in** | *Not tried*, *Refused at 14:32*, *Not refused at 14:32*. **Only a successful call of a tool shows that a key works** | A conclusion from an available key or a list of tools |
+| **Redirect elsewhere** | *The server sends requests to another address. Nothing was sent there.* The foreign origin is shown as text, without a link or a button to adopt it | |
+| **File** | *Changed by an editor. Activate it first*, or *Invalid*, with the position. Until then, nobody is contacted | The content |
+
+### API
+
+**A proposal for 08.3,** to be confirmed there:
+
+| Route | |
+|---|---|
+| `GET /api/mcp` | Hash and state of the file, and for each server: entry, active or not, state of the key, last contact |
+| `POST /api/mcp/servers` | Add. Always disabled, whatever is sent |
+| `PATCH /api/mcp/servers/{name}` | Edit |
+| `DELETE /api/mcp/servers/{name}` | Delete |
+| `POST /api/mcp/servers/{name}/enable`, `/disable` | *Enable* with variable and origin, as confirmed |
+| `POST /api/mcp/activate` | Use the file as it is, with the associations that were confirmed |
+
+- Each change sends the hash of `mcp.toml` that the page showed. 409, 422 and 403 mean the same as in [section 8](#8-api).
+- **The name of the variable is shown,** unlike `api_key_env` in section 9, because the page sets it. A value that has not the form of a name is refused and not repeated.
+
+### Protection and records
+
+| Risk | Rule |
+|---|---|
+| Other computers and websites | The rules of [section 9](#9-protection-and-records), for reading too, also with `--lan` |
+| **A key of another program** | **Only variables in `.env` count. The environment of the process is not asked** |
+| **A key of Nexus itself** | Names that begin with `NEXUS_`, or that `nexus.toml` uses for a model or LangSmith, are refused |
+| **One key for two servers** | Refused |
+| **A key at another origin** | [Decision 4](../adr/0015-mcp-server-configuration-and-credential-boundaries.md#decision-4-a-key-never-leaves-for-another-origin): nothing is sent there, also after a redirect |
+| Log | Action, name of the server, result, short hash. **No address, variable, key or text of a server** |
+
+### Acceptance
+
+**For 08.3, without any contact:**
+
+- [ ] A server can be added, edited, enabled, disabled and deleted on the page. A server that counts its requests sees none, also at the start and with *Activate*.
+- [ ] A new server is disabled, also if the request asks for something else.
+- [ ] Each change of address, kind of access and variable disables the server and withdraws its permissions, in the same file that is written.
+- [ ] Enabling without the confirmation, or with another variable or origin, changes nothing.
+- [ ] A variable that is only in the environment is missing. If it is in both, the value in `.env` counts. A change of `.env` is noticed without a restart.
+- [ ] `NEXUS_*`, a name used by `nexus.toml`, also by an inactive profile, and a name of another server are refused: on the page and with *Activate*.
+- [ ] Neither page, answer, log, error nor diagnostics contain a key, also after `.env` was changed.
+- [ ] Missing, invalid, foreign and simultaneously changed files, the first save, and an error at each step of writing leave a complete file or none.
+- [ ] Drafts of the other groups survive every action, and cause no conflict. *Save* and *Reload* there change nothing here.
+- [ ] **A changed address, kind of access or variable, written by hand, is shown and has to be confirmed.** Without it, or with other values, nothing changes. Permissions are withdrawn. **The same after a restart in between,** and for a server that was renamed.
+- [ ] A script and an evaluation that create a runtime have no servers.
+- [ ] Git ignores `mcp.toml`, its backup and copies, and the tests cannot open them.
+
+**For 08.4, against servers of our own:**
+
+- [ ] A redirect to another host, port or subdomain, and from HTTPS to HTTP: **the second server receives no request at all.** The page says why.
+- [ ] A redirect within the origin works, and an endless one ends.
+- [ ] The key is not handed to the library. A test makes the library ask for another origin, and nothing leaves.
+- [ ] Disabling, deleting and a change of the address during a contact end it.
+- [ ] 401 and 403 are *refused*. A list of tools without a refusal is *not refused*, and nothing more.
+
+**The [mockups](milestone-08-agentic-execution.md#design-reference) are a reference for the design, and bind nobody.**

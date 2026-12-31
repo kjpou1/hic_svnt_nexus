@@ -283,7 +283,7 @@ In this order, as a proposal:
 2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 08.
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
 4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
-5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. After our own tool contract (4), and before the MCP client of [Milestone 08](../roadmap.md#proposed-scope).
+5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. **Now first,** because Milestone 08 begins with [MCP and without a model](../roadmap.md#proposed-scope). Read on 2026-12-31 for its specification.
 6. **Memory (8):** after a decision about people and privacy.
 
 ## Maintaining this document

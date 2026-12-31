@@ -1,33 +1,63 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
-**Date:** 2026-12-31  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.10 are [proposed](#e-checkpoints-and-acceptance)  
-**Status:** **DRAFT, waiting for review. Nothing in it is approved, and nothing of it is built.** A recommendation here is an argument, and not a decision  
+**Date:** 2026-12-31, revised the same day  
+**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 is accepted, 08.3 to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is in progress, and nothing else is built.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
-**Goal:** the model can ask Nexus for facts that it does not have, Nexus decides what is executed, and everybody can see afterwards what happened.
+**Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
 
 | Part | Content |
 |---|---|
-| [A. What exists](#a-what-exists) | Baseline, today's execution, and what the audit found in the code |
-| [B. Gaps](#b-gaps) | What tools need and Nexus does not have |
-| [C. Options](#c-options) | Loop, registry, isolation, MCP, web search, records. Alternatives and recommendations |
-| [D. Decisions](#d-decisions-that-need-approval) | What Kenneth has to decide |
-| [E. Checkpoints and acceptance](#e-checkpoints-and-acceptance) | Scope, exclusions, order, tests |
-| [F. Risks and open questions](#f-risks-security-and-open-questions) | Including security |
-| [G. Sources](#g-sources-and-how-this-was-checked) | What was read, and what was not |
+| [A. What exists](#a-what-exists) | Baseline, execution, and what the audit found |
+| [B. Gaps](#b-gaps) | For MCP, and for agentic execution |
+| [C. Phase 1: MCP without a model](#c-phase-1-mcp-without-a-model) | States, Settings, connection, contract, authorization, Lab with generated forms, Tavily, OpenClaw |
+| [D. Phase 2: agentic execution](#d-phase-2-agentic-execution) | Loop, registry, records, evaluation |
+| [E. Ownership and isolation](#e-ownership-and-isolation) | Issue #14: what is a prerequisite, and what is not |
+| [F. Decision register](#f-decision-register) | **A1 to A6, approved.** The others are open |
+| [G. Checkpoints and acceptance](#g-checkpoints-and-acceptance) | Order, exclusions, criteria |
+| [H. Risks, security and open questions](#h-risks-security-and-open-questions) | |
+| [I. Sources](#i-sources-and-how-this-was-checked) | What was read, and what was not |
 
-**How to read it:** *Verified* means read in the code, in stored evidence or in a primary source. *Assumption* and *estimate* are marked. *Recommended* is the proposal of the author.
+**How to read it:** *Verified* means read in the code, in stored evidence or in a primary source. *Assumption* and *estimate* are marked.
+
+## Direction
+
+**Decided by Kenneth on 2026-12-31:**
+
+1. **MCP comes first.** Registration in the frontend, discovery, and a manual call in the Lab come before the agentic loop.
+2. **Phase 1 works without Ollama, `AgentEngine`, routing and the loop.**
+3. **The Lab uses the production integration.** No second or temporary client.
+4. **Tavily is the first experiment,** and not yet the chosen search service.
+5. **Remote servers over Streamable HTTP first.** No stdio commands, no shell, no tools for files.
+6. **The evaluation of the local model is no condition for MCP.** It comes before agentic execution is *enabled*.
+7. **Issue #14 stays in scope,** and its prerequisites for MCP are identified early.
+8. Sending data outside, the use of each tool, and paid services need an explicit authorization.
+9. **Settings get an MCP section:** add, edit, remove, enable, test, discover, inspect, and select the tools that an agent may use.
+10. **The Lab runs any discovered tool,** with controls made from its schema, and shows the structured and the raw result. **Nothing on the page is made for Tavily,** where the schema is enough.
+11. **No `nexus mcp` commands for now.** No separate agent engine for MCP, and Nexus is no MCP server.
+12. OpenClaw is an engineering reference, see [C9](#c9-openclaw-as-a-reference).
+13. **No implementation before its first checkpoint is approved.**
+14. **Tavily is used with a key** from the present `.env`. The page sets the *name* of the variable, such as `TAVILY_API_KEY`, and never the key. An available key is not a successful sign-in.
+15. **A file of its own,** `config/mcp.toml`, with an example. It is managed and activated apart from `nexus.toml`. No general framework for configuration.
+16. **The keys of MCP servers come from `.env` only,** and never from the environment of the process. **A key is never forwarded to another origin.**
+17. Servers can be added, edited, deleted, enabled and disabled on the page. Keys are managed in `.env`.
+18. The [mockups](#design-reference) are a reference for the design, and bind nobody.
+
+**The first objective, in the words of the assignment:** *Open Nexus, register Tavily through Settings, establish connectivity, discover its tools, select its search capability in the Experiment Lab, enter a search query, invoke it and inspect the returned results.* With inference disabled. [Each step has its checkpoint](#the-first-objective-step-by-step).
 
 ## The result in short
 
-1. **The harness already has most of what a loop needs:** a lease, a completion boundary, cancellation, one record for each run, and `ModelCall` for one call of a model. What is missing is the part that calls a tool and asks again.
-2. **Recommended: extend the conversation branch of `AgentEngine`** with a small, bounded loop in the harness. A second engine would have to copy admission, commit and records.
-3. **The largest risk is the model, and not the code.** Without thinking, it called a needed tool in 33 of 60 runs ([EXP-019](../learning/experiments/EXP-019-Tool-Calling.md)). So an experiment comes before the implementation.
-4. **A skill and a tool are different things.** A skill produces the answer for the user, and the router chooses it. A tool gives data to the model.
-5. **MCP fits behind the same tool contract, outside the harness.** The protocol changed on 2026-07-28: it has no sessions any more. Older descriptions, including chapter 15 of our book, are out of date there.
-6. **"Read only" is not harmless.** A web search sends words out of the house, and brings foreign text in.
-7. **No tool for files or commands is proposed.** For that, Nexus first has to know who owns which data (issue #14).
+1. **Phase 1 is possible without touching the harness engine, the routers or the adapter.** The runtime already starts without inference.
+2. **It collided with two written rules, which [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) now settles.** The Settings page may not save [any address outside this computer](settings-page.md#9-protection-and-records), and [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md#reconsider-when) demands rules for who may change where a key is sent.
+3. **Five states are kept apart:** configured, enabled, reachable, discovered, authorized. Only the first two are facts that a file can know.
+4. **Recommended: one short connection for each action, and none at the start of Nexus.** So no background task is needed, and an evaluation or script never contacts a server by accident.
+5. **MCP gets its own file, its own identity, backup and activation.** So unsaved drafts and *Reload* on the Settings page are not touched, and scripts and evaluations have no MCP servers at all.
+6. **The shared contract is one small module:** a definition, a call and a result. No registry yet.
+7. **A form can be made from the schema for five of Tavily's six published tools.** Everything else gets a JSON editor. The backend checks the arguments in both cases, and the page only helps.
+8. **In the Lab, the person who presses *Execute tool* gives the permission, for this one call.** A stored permission exists only for the agent, and has no effect until phase 2.
+9. **The full solution of issue #14 is no prerequisite,** as long as MCP stores nothing in `data/`. Three smaller things are.
+10. **A correct harness and a reliable model are two questions,** with two kinds of tests and two gates.
 
 ---
 
@@ -37,10 +67,9 @@
 
 | Check on 2026-12-31 | Result |
 |---|---|
-| `main`, `origin/main` and `feature/agentic-execution` after `git fetch` | All at `970c744` |
+| `main`, `origin/main` and `feature/agentic-execution` before this milestone | All at `970c744`. The first version of this document is `f5de3c9`, on the branch only |
 | Merge of Milestone 07, `0ee7dba` | Contained in `origin/main` |
 | Milestone 07 | Closed, and issue #10 too ([handoff](../handoffs/milestone07.md)) |
-| Working tree before this document | Clean. The worktree and its branch existed already |
 | **Last documented regression** | **At `fd6b0a6`: 2598 Python and 837 browser tests passed** ([source](milestone-07-execution-architecture.md#final-regression)). After the corrections of the review, only the 480 affected browser tests ran |
 | Still open from Milestone 07 | The live validation with browser and Donkey on `main` |
 
@@ -99,7 +128,7 @@ flowchart TD
 
 Without inference, the three outcomes in the middle get the fixed sentence too. The [architecture](../architecture.md#3-inside-the-harness) describes this in full.
 
-## Findings in the code
+## Findings in the code: execution
 
 | Subject | Verified | Source |
 |---|---|---|
@@ -120,6 +149,26 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 | **HTTP logs** | Loggers of HTTPX and HTTPCore are silenced by name, because they can contain content | [client.py](../../src/hic_svnt_nexus/inference/client.py#L18) |
 | **Boundaries** | Tests enforce that the harness imports only itself and the standard library | [test_boundaries.py](../../tests/unit/test_boundaries.py#L22) |
 | **Empty places** | `harness/loop.py`, `harness/tools/`, `integrations/` and `docker/sandbox/` have no content | |
+
+## Findings in the code: configuration, page and Lab
+
+New in this version, because phase 1 builds on them:
+
+| Subject | Verified | Consequence for MCP |
+|---|---|---|
+| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L97)) | Phase 1 needs no model |
+| **Saving settings** | Compares a hash, checks a temporary copy as the next start would, keeps a backup, replaces the file at once ([`_save`](../../src/hic_svnt_nexus/core/administration.py#L535)) | Reuse it. There should be one place for settings |
+| **What the page can change** | A fixed list of single settings ([`EDITABLE`](../../src/hic_svnt_nexus/core/administration.py#L112)). Sections can be added and removed only for voices of languages | **Adding a server is a new ability** |
+| **Rule for addresses** | *No address outside loopback can be saved* ([settings page](settings-page.md#9-protection-and-records)) | **Forbids a remote server today** |
+| **Access without login** | A limited exception for voice, speech services, skills and routing, on this computer only ([decision 1](settings-page.md#12-decisions)). The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) otherwise demands authentication before settings in a browser | **Needs an extension of the exception, or a login** |
+| **Protection of routes** | Loopback client, loopback `Host`, own `Origin`, `application/json` ([dependencies.py](../../src/hic_svnt_nexus/backend/dependencies.py#L34)) | Reuse for all MCP routes. It holds without inference and with `--lan` |
+| **Keys** | Settings name a variable, never the key. The page only learns *available* or *missing*. The variable is read when it is needed | Same rule. A new key needs no restart to be found |
+| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L132), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L644)) | A server added later would have a key that this filter does not know |
+| **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L235)) | A key in the address, as Tavily offers it, is already impossible with this check |
+| **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
+| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L156)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
+| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L224)) | Where the tool contract lives is a decision |
+| **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
 ## What EXP-019 established
 
@@ -151,7 +200,30 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 
 # B. Gaps
 
-G7 to G10 were found [in Milestone 06](milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and are confirmed. The others are new.
+## For MCP without a model
+
+| | Gap | Weight |
+|---|---|---|
+| **M1** | No protocol client, and no configuration for servers | Blocks everything |
+| **M2** | The page may neither add a section nor save a remote address | **High: a rule, and not a missing feature** |
+| **M3** | Nothing decides which variable with a key may go to which address. A free choice on the page could send the LangSmith key to a foreign server | **High, security** |
+| **M4** | `find_secrets` does not know keys of MCP, and is asked only once | High, privacy |
+| **M5** | **The SDK writes complete messages to its log at DEBUG,** and errors about invalid answers can quote them. `httpx2` has its own loggers too. Neither is among those that [Nexus silences](../../src/hic_svnt_nexus/inference/client.py#L18) | High, privacy |
+| **M6** | **The SDK reads a JSON answer completely, without a limit.** Its limit of 1 MiB is only for event streams. A call has no time limit either, unless one is set | High |
+| **M7** | No neutral form of a tool that both the Lab and a later loop can use | High for this milestone |
+| **M8** | No way to say *saved*, *reachable* and *permitted* separately | High, honesty |
+| **M9** | Two runtimes in one folder have the same servers and permissions, and the second one does not notice a withdrawal | Medium, see [part E](#e-ownership-and-isolation) |
+| **M10** | **Saving on the Settings page is one form with drafts, tied to the [identity of the file](../../frontend/js/settings/settings.js#L56).** If the MCP section wrote the same file meanwhile, the next *Save* would report a conflict that nobody caused | Medium. **Avoided by a file of its own** |
+| **M11** | **A reload activates [everything that is saved](../../src/hic_svnt_nexus/core/administration.py#L325),** also voice and diagnostics. Enabling a server must not turn on something else by the way | High, honesty and privacy. **Avoided by a file of its own** |
+| **M12** | The Lab page knows two kinds of experiments, [with a device or with speech](../../frontend/js/lab/lab.js#L67), and only fixed settings. There are no controls made from a schema | Work, no obstacle |
+| **M13** | **A schema is foreign input that our own code executes.** The usual Python library [loads references from the network by default](https://github.com/python-jsonschema/jsonschema/blob/v4.26.0/jsonschema/validators.py), and a `pattern` can keep a processor busy without end, which would block the event loop | **High, security** |
+| **M14** | **Git does not ignore `config/mcp.toml` today,** and [the guard of the tests](../../tests/conftest.py#L16) does not protect it. Both name `nexus.toml` only | Easy, but it has to come first |
+
+M5 and M6 were read in the source of the SDK at `v2.4.1`, M10 to M12 and M14 in our code, and M13 in the source of `jsonschema` 4.26.0.
+
+## For agentic execution
+
+G7 to G10 were found [in Milestone 06](milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and are confirmed. **None of these blocks phase 1.**
 
 | | Gap | Weight |
 |---|---|---|
@@ -168,7 +240,6 @@ G7 to G10 were found [in Milestone 06](milestone-06-prompt-architecture.md#11-mo
 | **G17** | A new failure code without a spoken reply would break a voice turn | Low, if known |
 | **G18** | `LLMRouter` has the label *unsupported action*: "Something that must happen outside this conversation". **"Search the web for ..." could get it,** and then ends in the fixed sentence before any tool is offered *(to be measured)* | Medium for search |
 | **G19** | Nobody owns `data/` (issue #14) | Blocks tools for files and commands |
-| **G20** | The MCP SDK uses `httpx2`. Its loggers are not among those that Nexus silences | High for privacy, easy |
 
 **Room in the context, estimated** for a `num_ctx` of 4096, as in EXP-019:
 
@@ -184,9 +255,525 @@ One web page does not fit, and neither do the definitions of a large MCP server.
 
 ---
 
-# C. Options
+# C. Phase 1: MCP without a model
 
-## C1. Agentic execution
+## C1. Shape
+
+**PROPOSED, not built.** Everything with a thick arrow works without a model:
+
+```mermaid
+flowchart TD
+    subgraph page["Frontend"]
+        settings["Settings: MCP section"]
+        labview["Lab: MCP tool, form from the schema"]
+    end
+    subgraph backend["Backend, this computer only"]
+        mcproutes["Routes for servers"]
+        labroute["Route of the Lab"]
+    end
+    subgraph core["NexusRuntime"]
+        admin["Administration of servers"]
+        servers["McpServers in integrations/mcp/"]
+    end
+    contract["Tool contract: definition, call, result"]
+    settings ==> mcproutes
+    labview ==> labroute
+    mcproutes ==> admin
+    mcproutes ==> servers
+    labroute ==> servers
+    admin ==> file[("mcp.toml")]
+    servers ==> contract
+    servers ==>|"SDK, Streamable HTTP"| remote[("Configured server")]
+    loop["Phase 2: loop and ToolRegistry"] -.-> contract
+    loop -.-> servers
+```
+
+| Part | Owns | Must not know |
+|---|---|---|
+| `integrations/mcp/` | The SDK, connections, limits, translation into the contract, the last result of each check | Harness engine, routers, inference, HTTP routes, the Lab |
+| `core/` | Configuration, composition, lifecycle | The protocol |
+| `lab/` | The steps of the experiment, and what it reports | The SDK |
+| Backend and page | Access and presentation | Everything about MCP beyond our own API |
+
+**A test will enforce that only `integrations/mcp/` imports the SDK.** The Lab gets the same object from the runtime that a loop will get later. That is what makes it a test of production code.
+
+## C2. Five states, and not one
+
+**A saved server proves nothing.** Five questions with different sources:
+
+| State | Question | Source | Lives | Can be wrong because |
+|---|---|---|---|---|
+| **Configured** | Is there an entry? | The file | Until removed | It says nothing about the server |
+| **Enabled** | May this Nexus contact it at all? | The snapshot of the running Nexus, not only the file | Until it is changed | An entry written by hand is not active before *Activate* |
+| **Reachable** | Did it answer? | **An observation with a time** | In memory, until the next check or the end of Nexus | It may be gone a second later |
+| **Discovered** | Which tools did it name? | The last complete list, with time and a fingerprint for each tool | In memory | The server may have changed them |
+| **Authorized** | May **an agent** use this tool? | A decision of a person, in the file, tied to the fingerprint | Until withdrawn, or until the tool changes | The person did not read it |
+
+- **They are not steps of one ladder.** A tool can stay authorized while its server is away. A reachable server can have no authorized tool.
+- **Before each call, two things are checked:** the server is enabled, and the tool still has the definition that was seen or authorized. An agent needs the authorization in addition, and in the Lab a person decides, see [C6](#c6-authorization). *Reachable* is not checked, because only the call itself can tell.
+- **Never checked is a state of its own.** After each start, the page says *Not checked since Nexus started*.
+- **A failure says which step failed:** key missing, no connection, TLS, refused with 401 or 403, no common protocol version, invalid answer, time limit. A detail from the server is shown as foreign text, and never logged.
+- **A key has states of its own,** see below. An available key belongs to *configured*, and says nothing about the service.
+
+**The key and the sign-in are two questions:**
+
+| The page says | It means | Known from |
+|---|---|---|
+| *No key needed* | `type = "none"` | The file |
+| *`TAVILY_API_KEY` is missing in `.env`* | Missing or empty. Nothing is sent, and the server cannot be tested | `.env`, read at that moment. **Not the environment** |
+| *`TAVILY_API_KEY` is available in `.env`* | **It has a value. Nothing more** | The same |
+| *Refused at 14:32* | The server answered with 401 or 403 | The last contact |
+| *Not refused at 14:32* | The server answered, and did not complain | The last contact |
+| **Never: *Signed in* or *Key valid*** | A server may accept a contact and check the key only when a tool is called | |
+
+**Tavily is such a case, according to its published source:** it names its tools even without a key, and a wrong key appears only as the text of a failed search. **So discovery does not prove that the key works. Only a successful call does.** The remote server may be stricter, which EXP-022 shows.
+
+| The page may say | Only if |
+|---|---|
+| *Saved* | The file was written |
+| *Enabled* | The running Nexus uses the entry |
+| *Answered at 14:32, protocol 2025-11-25* | A check has succeeded |
+| *7 tools found at 14:32, 1 permitted for the agent* | The list was complete |
+| *Answered at 14:32, but its tools could not be read* | Connecting succeeded, and discovery failed |
+| *Permitted for the agent. Nexus has no agentic execution yet* | Phase 1 |
+| **Never: *Connected*** | There is no lasting connection |
+
+## C3. The MCP section in Settings
+
+**The rules are approved, see [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), which count where this part differs.** Its details are proposed. A panel of its own on the present page, as a separate module `frontend/js/settings/mcp.js`:
+
+| Part | Shows | Actions |
+|---|---|---|
+| **List of servers** | Name, host, enabled or not, last test with its time, number of tools and of permitted ones | *Add MCP server* |
+| **One server** | Address, kind of access, **the name of the variable for the key and whether it has a value,** time limits | *Edit*, *Enable* or *Disable*, *Delete* |
+| **Test and discover** | **Two results:** did it answer, with protocol and duration; and which tools it named, with the time. After a failure, the step that failed | One button. Only for an enabled server |
+| **One tool** | Name, full description, arguments as a table, the schema as JSON, and the claims of the server, such as *read only*, as claims | *Permit for the agent*, *Withdraw*, *Open in the Lab* |
+
+**Test and discovery are one action with two results.** Both need the same connection, and a list of tools is the better proof. They can still differ: a server may answer and then fail to name its tools.
+
+**PROPOSED configuration,** after Kenneth's form, in `config/mcp.toml`:
+
+```toml
+[servers.tavily]
+enabled = false                     # The page always begins with false
+transport = "streamable-http"       # The only value that is accepted
+url = "https://mcp.tavily.com/mcp/"
+association = "sha256:..."         # Written by the page: what a person has confirmed
+connection_timeout = 5.0            # Until the protocol is agreed
+request_timeout = 20.0              # For everything after that, together
+
+[servers.tavily.auth]
+type = "bearer"                     # Or "none"
+api_key_env = "TAVILY_API_KEY"      # The name, never the key
+
+[servers.tavily.tools]
+include = ["tavily_search"]         # Permitted for the agent. Empty or missing: none
+
+[servers.tavily.tools.fingerprints] # Written by the page
+tavily_search = "sha256:..."
+```
+
+**One addition to that form: the fingerprints.** Without them, a permission would stay valid after the server gave the tool another meaning. A name in `include` without a fingerprint, such as one written by hand, is shown as *to be confirmed*, and permits nothing yet.
+
+**`include` is about the agent only.** The Lab shows all discovered tools, see [C6](#c6-authorization).
+
+### A file of its own
+
+| Subject | `nexus.toml` today | `mcp.toml`, proposed |
+|---|---|---|
+| **Where** | `config/`, or `--config` | **Beside the `nexus.toml` that is used.** So a test with its own folder has its own servers, or none |
+| **Missing** | Nexus does not start | **Normal: no servers.** The page creates the file, readable only by its owner |
+| **Invalid** | Nexus does not start | **Nexus starts, without MCP,** and the page shows the position of the error, without content. A defect in a tool server must not silence the voice |
+| **Precedence** | Options, process, `.env`, file, defaults | **File, then defaults. No `NEXUS_...` variables:** otherwise the page could show and save something that does not apply. An `[mcp]` section in `nexus.toml` is an error, so there is one source |
+| **The key** | Process before `.env`; set but empty counts as missing | **`.env` only.** The environment of the process is not asked |
+| **Identity** | Hash of the file | A hash of its own. A change of one file is no conflict in the other |
+| **Backup** | `nexus.toml.bak`, one | `mcp.toml.bak`, one. It holds earlier permissions, and is never read by Nexus |
+| **Activation** | *Reload*, or restart | **By itself, see below** |
+| **Example** | `nexus.example.toml` | `mcp.example.toml`, with Tavily disabled, and checked by a test |
+| **Git and tests** | Ignored, and protected | **Both have to be extended first** (M14) |
+
+**Activation:**
+
+- **A change on the page is saved and active in one step,** or neither. A snapshot is replaced as a whole. An action that is running keeps the one with which it began, unless its server was disabled or removed: then it is cancelled.
+- **A change by an editor needs *Activate*** in the MCP section, after the same checks. **New and changed associations of name, address, access and variable are shown and have to be confirmed,** which withdraws the permissions. See [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md#an-association-is-confirmed-also-after-a-change-by-hand).
+- **Before each contact, Nexus compares the file with its snapshot.** If they differ, it contacts nobody, and says *The file has changed. Activate it first.* So a withdrawal in one Nexus also stops a second one, before its next contact.
+- *Save* and *Reload* of the Settings page never touch MCP, and the other way round.
+
+**Secrets:**
+
+- The filter for the diagnostics gets the keys of MCP too. **It is renewed whenever a key is read for a contact,** and not only after a change: `.env` can change without `mcp.toml`. Earlier keys stay known until Nexus ends.
+- Errors, logs and answers of the API name the server and the reason. **They name the variable only on the page,** as somebody may enter a key in place of its name. The form of a name, capital letters, digits and `_`, refuses most keys, and a refused value is not repeated.
+
+### What can be reused
+
+| Present part | Reuse | What changes |
+|---|---|---|
+| Reading, hash, copy, backup and replacing in [`administration.py`](../../src/hic_svnt_nexus/core/administration.py#L775) | **Yes, moved to one small module** that both files use | It copies the rights of the file that is there. For the first save it has to set them |
+| [`_edit`](../../src/hic_svnt_nexus/core/administration.py#L789): change with comments kept, then compare the values | The principle, and its library | It knows paths of single settings. Servers are whole tables |
+| Models that refuse unknown entries, and [errors without values](../../src/hic_svnt_nexus/core/config.py#L87) | **Completely** | |
+| [`EnvVarName`](../../src/hic_svnt_nexus/core/config.py#L69), refusal of `NEXUS_...`, and [reading of `.env`](../../src/hic_svnt_nexus/core/config.py#L687) | **Yes** | The present function for keys asks the process first, so MCP needs one that does not. And the rules of A3 |
+| Checks for our own page and for this computer | **Completely** | |
+| `SettingsAdministration` | **No.** It would get a second file, a second snapshot and different rules | A small class of its own, with its own lock. A test of a server does not hold it |
+| Loading with Pydantic's settings sources | **No,** because there are no variables or options to combine | `tomllib` and a model |
+
+**This is no framework:** one module for safe writing, one for the servers. A third file is not prepared.
+
+### Rules for an entry
+
+| Subject | Rule |
+|---|---|
+| **Name** | Chosen by us, small letters, digits and single `_`. It becomes the prefix of its tools, and cannot be changed later. The name that a server gives itself is only shown |
+| **Transport** | `streamable-http`. The page shows it, and offers no choice |
+| **Address** | HTTPS. Plain HTTP only on this computer, for tests. No credentials, query or fragment |
+| **New server** | **Always begins disabled and without permitted tools.** Saving contacts nobody |
+| **Editing** | Time limits change in place |
+| **Changed address, access or variable** | **The same save disables the server, withdraws all permissions and forgets its tools.** The page says so before. So no permission or key moves to another host unnoticed |
+| **Key** | The page never accepts one. Which names it accepts is A3. The key is read when needed, so a new one works without a restart |
+| **Key and origin** | With `bearer`, enabling names the variable and the origin that will get it, and asks. **A redirect to another origin gets nothing** |
+| **Headers** | **None can be set.** With a key, Tavily needs none, and a field for them would invite somebody to enter a key |
+| **Deleting** | Removes the entry and its permissions. The key in `.env` stays, and the page says so |
+| **stdio** | **There is no field for a command.** An entry with one is invalid, and not ignored |
+
+### Design reference
+
+**The [mockups](../milestone-08-mcp-frontend-mockups.html) by Kenneth are a reference, and no specification.** Where they differ from this document, this document applies until somebody decides otherwise. They are one page without outside content, and send nothing.
+
+| Taken over | Differs, and why |
+|---|---|
+| One card for each server: name, transport, address, switch, key, number of tools | *Reachable* gets a time, because it is an observation |
+| **Tools with a mark for *Agent access* in the same card** | *Credentials: Configured* becomes *`TAVILY_API_KEY` is available*, because the mark could be read as valid |
+| *Add MCP server* below the list | Names and number of tools come from the server. Its own names are shown beside a title |
+| Lab: server and tool side by side, arguments, **the generated JSON always visible,** *Execute tool*, results | *Ready* for a server is none of the five states. The Lab shows the reason if it cannot be used |
+| Tiles for *Duration* and results | ***Results returned* cannot be counted in general,** because Tavily's published source sends one text. The tile shows the size, and the number of addresses |
+| | *Maximum results* 3, 5 or 10 becomes a field for numbers. **3 would be refused:** the published schema begins at 5 |
+
+Not in the mockups, and needed: *Edit*, *Delete*, *Test and discover*, *Activate*, the form for a server, the state of the file, *Stop*, the JSON editor, errors, and small screens. The present look of Nexus and its shared styles apply.
+
+## C4. The smallest shared contract
+
+**Question:** what must be fixed now, so that MCP does not become incompatible with a later `ToolRegistry`?
+
+**PROPOSED,** using only the standard library:
+
+```python
+@dataclass(frozen=True, slots=True)
+class ToolDefinition:
+    name: str                          # Unique in Nexus, such as "tavily__tavily_search"
+    description: str                   # Foreign text if the tool is foreign
+    input_schema: Mapping[str, object] # As received, not simplified
+
+@dataclass(frozen=True, slots=True)
+class ToolResult:
+    text: str
+    is_error: bool = False             # The tool ran, and says that it failed
+    structured: Mapping[str, object] | None = None
+    omitted: tuple[str, ...] = ()      # Kinds of content that are not text, such as "image"
+    truncated: bool = False
+    raw: Mapping[str, object] | None = None  # The whole answer. For inspection, never for a model
+    timings: Mapping[str, float] = field(default_factory=dict)  # Such as connect, compare, call
+
+class ToolError(Exception):
+    code: ToolErrorCode                # Nexus has no result
+
+class Tool(Protocol):
+    @property
+    def definition(self) -> ToolDefinition: ...
+    async def execute(self, arguments: Mapping[str, object]) -> ToolResult: ...
+```
+
+| Fixed now, because it is expensive to change later | Why |
+|---|---|
+| The schema is passed on unchanged | A simplified one would lose what a server demands |
+| **A result with an error is not a failure of the call** | The model should see the first, and the second concerns Nexus. MCP makes the same distinction |
+| **`outcome_unknown` is an error code of its own** | After a lost answer, the tool may have run. Nobody may repeat it blindly |
+| **`raw` and `timings` are optional** | The Lab has to show both, and must not have a second way to the server. A native tool leaves them empty. `raw` is what the SDK read, and not the bytes of the network |
+| `execute` can be cancelled, and has a limit outside | So it fits a run and a request of the Lab |
+| Nothing in it mentions MCP, a model or a run | So a native tool and a direct HTTP adapter fit too |
+
+**Error codes, proposed:** `invalid_arguments`, `disabled`, `not_authorized`, `definition_changed`, `unavailable`, `unauthenticated`, `timeout`, `too_large`, `invalid_response`, `outcome_unknown`.
+
+**Left open on purpose, for phase 2:** the registry, the effect of a tool, budgets for a model, ids of calls, events of a run, records, and several calls at once.
+
+**How it is shown to be neutral:** a second, invented tool that has nothing to do with MCP passes the same tests and the same experiment code. It stays in the tests, and is no product function.
+
+**Where does it live?**
+
+| Option | For | Against |
+|---|---|---|
+| **A. `harness/tools/`, one module** | The harness may import only itself, so a loop can use it later without a move | **The Lab may not import the harness today.** Its list would get exactly this one module, which changes ADR 0007 |
+| B. A neutral package | No change for the Lab | The strict rule of the harness needs an exception instead |
+| C. The Lab gets its own type | No rule changes | Two forms of the same thing, and so not the production path |
+
+**Recommended: A.** The reason for the rule stays true: the Lab still gets no engine, router or provider.
+
+## C5. Connection and discovery
+
+| | One connection for each action | One lasting connection |
+|---|---|---|
+| **How** | Open, ask, close, in the task of the request | A supervised task of the runtime for each server |
+| **For** | No state, no reconnecting, no task. Fulfils the rule of the SDK that a client is closed by the task that opened it. A change of the configuration replaces nothing that is in use | Faster for many calls |
+| **Against** | Each action pays for the connection: with a server of the present protocol one request more, with an older one the handshake too | Reconnecting, supervision, a stop in the right order, and a server that learns of every start |
+
+**Recommended: one for each action.** Its price is measured in the first experiment. If it is too high for a loop, the inside of `integrations/mcp/` changes, and the contract does not.
+
+**No server is contacted at the start of Nexus.** Only a person causes a contact: *Test and discover*, or a call in the Lab. This also protects evaluations and scripts.
+
+| Step of *Test and discover* | Limit |
+|---|---|
+| 1. Take the snapshot, and check that the server is enabled | |
+| 2. Read the key, if there is one | |
+| 3. Connect. The SDK asks for the newest protocol, and falls back to the old handshake | One deadline for everything |
+| 4. Ask for tools, page after page | Number of pages and tools |
+| 5. Check each definition: name, length, depth and size of the schema, no control characters, no references to the network | A bad one is left out and shown, and does not spoil the others |
+| 6. Replace the old list at once, with the time | An incomplete list replaces nothing |
+
+**What leaves the house in this step:** the address of this network, the name and version of the client, and the key if configured. **No words of a user.**
+
+**The HTTP client is our own,** given to the SDK: no proxies from the environment, no cookies, a limit for the size of any answer (M6), and silent loggers (M5). **It adds the key itself, after it has compared the origin of each request with the configured one,** so the SDK never has the key. The SDK follows redirects only within the origin too, which is a second layer.
+
+### The protocol
+
+The current revision is [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). Verified there:
+
+| Subject | Rule | Meaning for Nexus |
+|---|---|---|
+| **Connection** | No handshake and no session. Each request names its version | Fits one connection for each action |
+| **Older servers** | Up to 2025-11-25 they need `initialize`, and may keep a session | The client has to master both. **Tavily's page still describes that session** |
+| **Cancellation** | Closing the stream of an answer | Fits our cancellation |
+| **Lost answer** | The tool may have run already | `outcome_unknown` |
+| **Annotations** | Such as *read only*: **not to be trusted,** unless the server is | Shown as a claim of the server |
+| **Schemas** | JSON Schema 2020-12. References to the network must not be followed on their own | A real validator, with limits |
+| **Names** | Up to 128 characters, unique only within a server | Our prefix |
+| **Questions from the server** | A tool may ask for more input | Not supported. The call ends with an error |
+
+### Which client
+
+| | Official SDK `mcp` 2.4.1 | SDK 1.30.0 | FastMCP 4.2.12 | Own implementation |
+|---|---|---|---|---|
+| **Protocol** | Present and older | Not checked for the present one | Not checked | We would write both generations |
+| **License** | MIT | MIT | Apache 2.0 | |
+| **New packages** | **14, checked with `uv lock` in a copy,** the SDK included. No version of ours changes. Among them `jsonschema`, which we need anyway, and `cryptography`, `cffi` and `rpds-py`, which contain compiled code, and `pywin32` only on Windows. `httpx2` and OpenTelemetry API are in our lockfile already, but only for LangSmith | Not resolved | Not resolved | None |
+| **Support** | Active, with a [policy for stable interfaces](https://github.com/modelcontextprotocol/python-sdk/blob/main/VERSIONING.md) | Only critical fixes | Active | Ours alone |
+| **Tests** | A server in the same process, without network | Not checked | Not checked | Ours |
+
+**Recommended: the official SDK, version 2.** The protocol has just changed deeply, and real servers of both generations exist. Writing that ourselves is no simplification. **Price:** a second HTTP library, server parts that we do not use, and code for OAuth that stays off. Not checked: whether everything is available for the Raspberry Pi.
+
+## C6. Authorization
+
+**Three separate decisions of a person,** and none implies the next:
+
+| | Permits | Where | Default |
+|---|---|---|---|
+| **1. Enable the server** | Contact, and the key if there is one | Settings | Off |
+| **2. Send these arguments** | **One call by hand** | Lab, for each call | Never remembered |
+| **3. Permit a tool for the agent** | Calls of exactly this definition, by a model, from phase 2 on | Settings, beside the full description and schema | None |
+
+**Does the Lab need a stored permission for each tool?** The second version proposed one. **Now recommended: no.**
+
+| | Stored permission for the Lab | The person who presses *Execute tool* decides |
+|---|---|---|
+| **Protects from** | A tool that was changed after it was seen | The same, if the call names the definition that the page showed |
+| **Price** | One more step between discovering and trying a tool, which teaches people to permit without reading | None |
+| **What remains** | | A program on this computer can call any tool of an enabled server, see [H](#security-in-phase-1) |
+
+- **The Lab sends the fingerprint of the definition that it showed.** If the server has another one now, nothing is called, and the page shows the new definition.
+- **A call by hand never permits anything for a model,** and the other way round.
+- **A changed description or schema withdraws the permission of the agent** in effect: the fingerprint does not fit any more. The page says *changed*, and cannot show the old text, because it is not stored.
+- **Selecting tools for the agent is possible in phase 1, and has no effect there.** The page says so. **Turning on agentic execution later has a switch of its own,** and shows the permitted tools again before it. So an old selection cannot come to life unnoticed.
+- **New tools are never permitted by themselves.** There are no patterns such as `read_*`.
+
+**Paid use.** With a key, calls can cost something, and Nexus cannot know how much. **What the [prices](https://docs.tavily.com/documentation/api-credits) say:** 1000 credits each month are free, without a credit card. Beyond them, only an account with *pay as you go* or a paid plan is charged.
+
+| Tool of Tavily | Credits for one call |
+|---|---|
+| Search | 1, or 2 if *advanced* |
+| Extract | 1 or 2 for 5 pages |
+| Crawl, map | By the number of pages |
+| **Research** | **4 to 110 with the small model, 15 to 250 with the large one.** One call can use a quarter of a month |
+
+| Means | Effect | When |
+|---|---|---|
+| **An account without *pay as you go* and without a payment method** | **The only limit that is really enforced,** at the service. Kenneth sets it up and confirms it | Before the first contact with the key |
+| One call for each press of *Execute tool*, and no repetition by Nexus | No cost by accident | 08.5 |
+| *This may cost something* beside the button, if the server has a key | Honest, without inventing a price | 08.5 |
+| EXP-022 uses only the search, with *basic*, and at most 30 calls | At most 30 credits | 08.5 |
+| Fixed arguments for a tool, and a highest number of calls | Needed as soon as a model calls | Phase 2, B12 |
+
+## C7. The experiment in the Lab
+
+**PROPOSED:** *MCP tool*, a third kind beside devices and speech.
+
+1. **Choose a server.** Disabled ones are listed with the reason. If its tools are not known yet, the page offers *Test and discover*, which is the same action as in Settings.
+2. **Choose a tool.** Its description, its schema and the claims of the server are shown.
+3. **Enter the arguments,** in controls made from the schema, or as JSON.
+4. **Execute.** Beside the button stand the host, the exact arguments as JSON, and *This leaves your computer*. The button names the host, and sends once.
+5. **Inspect** the result, the raw JSON, the addresses in it, the durations and errors.
+6. ***Stop*** ends a call that is still running.
+
+```mermaid
+sequenceDiagram
+    participant P as Lab page
+    participant R as Lab route
+    participant S as McpServers
+    participant X as Server
+    P->>R: server, tool, fingerprint, arguments
+    R->>R: own page, this computer, JSON
+    R->>S: the tool with this fingerprint
+    S-->>R: Tool, or the reason for a refusal
+    R->>S: execute(arguments)
+    S->>S: check arguments against the schema
+    S->>X: connect, compare the definition, call
+    X-->>S: result
+    S-->>R: ToolResult, limited in size
+    R-->>P: events, always with a last one
+```
+
+**Comparing the definition costs one more request for each call,** and closes the gap between looking and calling. Its price is measured too. For a loop, one comparison for each run may be enough, which phase 2 decides.
+
+### Controls made from a schema
+
+**What was compared:** the keywords in the [published schemas of Tavily](https://github.com/tavily-ai/tavily-mcp/blob/96c25be5ff34aaaa80eab1fdb3e16128b818389c/src/index.ts). The remote server may differ.
+
+| Tool | What its schema uses | Form? |
+|---|---|---|
+| `tavily_search` | 15 arguments: text, choices, yes or no, a number with limits, lists of texts | **Yes** |
+| `tavily_extract`, `tavily_crawl`, `tavily_map`, `tavily_research` | The same kinds, and whole numbers | **Yes** |
+| `tavily_feedback` | `anyOf` for the whole, several types for one argument, lists of objects | **No: JSON** |
+
+**The supported part, proposed:**
+
+| In the schema | Control |
+|---|---|
+| Text | Field for text |
+| Text with `enum` | Choice, with *not set* |
+| `boolean` | **Choice of *not set*, *yes*, *no*.** A box could not tell *no* from *not set* |
+| `integer`, `number`, with smallest and largest value | Field for numbers |
+| List of texts, also with `enum` | One line for each, or several choices |
+| `title`, `description`, `default`, `required` | Name, explanation, hint, and a mark |
+| **Another kind of argument:** objects, lists of objects, several types, `const` | **A small JSON field for this argument only** |
+| **For the whole:** `anyOf`, `oneOf`, `allOf`, `not`, `if`, `$ref`, or no description of its arguments | **The JSON editor for everything,** with the reason |
+
+| Rule | Why |
+|---|---|
+| **What is not set is not sent.** A default of the server is shown as a hint, and not filled in | The server knows its defaults. Tavily has `""` as the default of a date, which looks like a value |
+| **The form and the JSON editor show the same arguments.** From the form to JSON always works. Back only if the form can show everything; otherwise the page says why | Nobody loses input |
+| **Unknown keywords do not stop the form,** if they stand beside a known type. They are listed as *not shown here* | The backend and the server check them |
+| **The page never decides whether arguments are valid.** It helps with required fields and limits | One place decides |
+
+**The backend checks before anything is sent,** in `integrations/mcp/`, with `jsonschema`:
+
+- **Errors name the argument and the rule,** and not the value. The messages of the library quote values, so they are not used.
+- **No reference is loaded from anywhere.** An own, empty registry has to be given, because the library would load them (M13).
+- **`pattern` is not evaluated by Nexus.** The page says that only the server checks it. Alternative: another engine for patterns, which would be a new dependency for a rare case.
+- Size, depth and number of elements of schema and arguments are limited.
+
+### The result
+
+| Part | Content | Rule |
+|---|---|---|
+| **Outcome** | `passed` if a valid result came. An `is_error` of the tool is `failed`. No result is `error`, with the code and the step | |
+| **Durations** | Connection, comparison, call and total | Measured, and not taken from the server |
+| **Text** | As received | Text only: no HTML, no Markdown, no pictures |
+| **Structured result** | As indented JSON, if the server sent one | Otherwise *This tool sent only text* |
+| **Addresses** | Each `http` and `https` address in text and data, once, with its host visible | **Called *addresses in the result*, and not *sources*,** because Nexus cannot know what they are. Nothing is loaded. A link opens only by a click, in a new tab, without telling where it was |
+| **Raw JSON** | The whole answer, with a button to copy it | Limited in size, and says if it was cut |
+
+**A finding about Tavily:** its [published source](https://github.com/tavily-ai/tavily-mcp/blob/96c25be5ff34aaaa80eab1fdb3e16128b818389c/src/format-results.ts) returns **one text, and no structured result.** Titles and addresses are lines such as `URL: ...`. So the structured part may stay empty, and the general search for addresses still finds them. **A parser only for Tavily is not proposed.** EXP-022 shows whether the remote server does the same.
+
+| Subject | Rule |
+|---|---|
+| **What is tested** | The production path: configuration, connection, check, call, translation. No short cut for the Lab |
+| **Storage** | **None,** as for all experiments. *Save result* leaves out arguments and result, like the words of a person today. Copying the raw JSON is a deliberate act |
+| **Log** | Server, tool, duration, size and outcome. No arguments, no result, no text of the server |
+| **Activity** | No record, because no request was answered. This is the present rule of the Lab |
+| ***Stop*, closed page** | Closes the connection. The page says: *The service may have done and counted it already* |
+| **Time limit** | One for the whole call, from the entry of the server. The same uncertainty is stated |
+
+## C8. Tavily as the first server
+
+**Verified on its pages and in its published source on 2026-12-31.** Its MCP server was not used, see [Not done](#not-done).
+
+| Subject | Finding | Consequence |
+|---|---|---|
+| **Address** | `https://mcp.tavily.com/mcp/`, Streamable HTTP | Fits |
+| **[Without a key](https://docs.tavily.com/documentation/keyless.md)** | A header selects free access with a limit that is not stated. Search and extract only | **Not used,** by decision of Kenneth. See [A11](#a11-tavily-with-or-without-a-key) |
+| **With a key** | As `Authorization`, in the address, or by OAuth | **Chosen: as `Authorization`.** The second is refused by our check, the third is out of scope |
+| **Tools** | The page names five. The [published source](https://github.com/tavily-ai/tavily-mcp) has a sixth, `tavily_feedback`. The page about free access writes `tavily-search`, the source `tavily_search` | **Nobody should enter names from a document.** Discovery decides, and new tools are never permitted by themselves |
+| **Result** | One text without structure, according to the published source | See [the result](#the-result) |
+| **Schema of the search** | 14 optional arguments beside `query`. At least 5 results | `include_raw_content` can return whole pages: the size limit is needed |
+| **At the limit** | Answers with *natural-language instructions telling your agent ... how to continue* | A service that writes instructions into results on purpose. A good first example of foreign text |
+| **Session** | Its page describes a session number that connects the calls of one session | With one connection for each action, calls are not connected by it |
+| **[Privacy](https://www.tavily.com/privacy)** | May use parts of queries to improve its answers, and passes some on to other search indexes | **Use invented, harmless queries in the experiment** |
+| **Price** | 1000 credits free each month, a basic search costs 1 | See [paid use](#c6-authorization) |
+
+**EXP-022, proposed.** Questions, with criteria set before:
+
+1. Which protocol version is negotiated, and does the fallback work?
+2. What do connection, discovery, comparison and call cost in time?
+3. Which tools and schemas does it name, and do they pass our checks?
+4. How large are results, and how much of them would fit into the [room of our model](#b-gaps)?
+5. Does each failure lead to the right code? Tested mostly against a server of our own.
+6. Is the text useful for a person, in English, Italian and Spanish?
+7. What happens with a missing, a wrong and a right key? At which step is a wrong one noticed?
+8. Do the generated controls fit the real schemas, and is there a structured result?
+9. Does somebody reach the first objective with the page alone, once the key is in `.env`?
+
+**It decides about the integration, and not about the search service.** For that, the alternatives were compared:
+
+| | [SearXNG](https://docs.searxng.org/dev/search_api.html) | [Brave](https://api-dashboard.search.brave.com/documentation/pricing) | [Tavily](https://docs.tavily.com/documentation/api-credits) | [Exa](https://exa.ai/pricing) | [Ollama](https://docs.ollama.com/capabilities/web-search) |
+|---|---|---|---|---|---|
+| **Kind** | Own server that asks other engines | Own index | Search for models | Search for models | Hosted service |
+| **Price** | None, but work | $5 for 1000, with $5 free each month | See above. Then $0.008 | From $4 for 1000, with $10 free each month | Not on the page |
+| **Card needed** | No | **Yes** | No | No | Not checked |
+| **Words of the user** | Go to the engines behind it | Kept up to **90 days** | See above | **Used to train its models** | Not checked |
+
+**Native, direct or MCP?** The contract allows all three. For one single service, a direct adapter would be smaller. MCP was chosen because it opens many services through one path.
+
+## C9. OpenClaw as a reference
+
+**Read on 2026-12-31:** the pages about [connecting servers](https://docs.openclaw.ai/tools/mcp) and [the registry](https://docs.openclaw.ai/cli/mcp/registry), and the source of [`mcp-config.ts`](https://github.com/openclaw/openclaw/blob/f3ac06b5e1d942ba5746561df58cc8813c3b47cb/src/config/mcp-config.ts) and [`mcp-cli-probe.ts`](https://github.com/openclaw/openclaw/blob/f3ac06b5e1d942ba5746561df58cc8813c3b47cb/src/cli/mcp-cli-probe.ts). MIT license. **No code is taken, and nothing was executed.**
+
+| Subject | OpenClaw today | Nexus, proposed |
+|---|---|---|
+| **Saved and reachable** | Kept apart. *Saving a server does not check that it works*, and a saved sign-in *does not prove that the server is reachable* | **Adopted,** and extended to five states |
+| **Writing the entry** | Reads, changes one server, checks the whole configuration, and replaces the file only if it is still the one that was read | **Adopted.** Our `_save` already does this |
+| **Test through the production parts** | The test builds the same kind of runtime that agents use, reads its catalog, and disposes of it, also after a failure | **Adopted,** for test and Lab |
+| **A disabled server stays saved** | Yes | **Adopted** |
+| **Keys** | Hidden when shown, and restored when saved again. Its manual advises references instead of values | **Simpler:** the page never gets or accepts one |
+| **Where a server is tested** | In the terminal. **Not possible while its gateway runs** | **On the page, in the running Nexus** |
+| **Test when adding** | Its command tests first, and does not save after a failure. Its page saves without a test | Saving never contacts anybody. Testing is a second step |
+| **Tools for agents** | **All tools, unless a filter excludes some.** Patterns are possible | **The opposite: none, unless selected,** by full name and tied to the definition |
+| **Approval** | *Allow Always* is valid for any arguments. Its automatic mode for Codex uses the claims of the server | Claims decide nothing. The rule for arguments belongs to phase 2, B7 |
+| **Connections** | Stay open for a session | One for each action, see [C5](#c5-connection-and-discovery) |
+| **Transports** | stdio, SSE and Streamable HTTP. A command can be entered on its page | Only Streamable HTTP |
+| **Also has** | OAuth, commands, interactive views of servers, instructions of servers for the agent, and it is an MCP server itself | Not in this milestone |
+
+**What it confirms:** registration, discovery, connection and offering tools to an agent are four things, and a real product separates them. **What it does not prove:** that our choice of one connection for each action is right. That is measured in EXP-022.
+
+---
+
+# D. Phase 2: agentic execution
+
+**Nothing here has to be decided for phase 1.** The findings of the first version stay valid.
+
+## D1. Reliability of the model, and correctness of the harness
+
+**Two different questions. One must never be used as evidence for the other.**
+
+| | Correctness of the harness | Reliability of the model |
+|---|---|---|
+| **Question** | Does Nexus do the right thing, **whatever** the model does? | Does **this** model ask for the right tool, with the right arguments, and use the result? |
+| **Belongs to** | Our code | A model, its version, its settings, a prompt and a set of tools |
+| **Shown by** | Deterministic tests with a scripted provider. Each must pass, always | Repeated runs with the real model. A rate, with a threshold set before |
+| **If it fails** | A defect. It is corrected | A finding. Another model, thinking, wording, or no agentic execution |
+| **Gate for** | Merging the code | **Enabling** it |
+| **Known today** | Nothing is built | 33 of 60 needed calls without thinking |
+
+- **A bad model does not make the loop wrong,** and a good model does not prove its limits: in EXP-019, no invalid call ever occurred, so that evidence says nothing about how invalid calls are handled.
+- **So the loop may be built and accepted while the model is not good enough.** It then stays off.
+- **The investigation still comes first in phase 2,** because it decides about thinking for each request and the limits, and so about the contracts.
+
+## D2. The loop
 
 | | A. Extend the conversation branch | B. A separate agent engine | C. A framework |
 |---|---|---|---|
@@ -255,7 +842,7 @@ sequenceDiagram
 | `InferenceRequest` | Optional tool definitions: name, description, JSON schema. The last message may be a result | 0004 |
 | `Message` | The assistant may have calls; a new role for results. **Thinking is kept as an opaque part within the run,** because Ollama asks to [return it](https://docs.ollama.com/capabilities/tool-calling) with the calls. It is never shown or recorded | 0004 |
 | `InferenceEvent` | A new event for one complete call, with id, name and arguments | 0004 |
-| `GenerationOptions` | Thinking for each request, if [D3](#d-decisions-that-need-approval) says so | 0004 |
+| `GenerationOptions` | Thinking for each request, if [B2](#can-wait-until-the-agentic-phase) says so | 0004 |
 | `RunEvent` | `ToolStarted` and `ToolFinished`, with name, duration and outcome, and without content | 0001, 0002 |
 | `RunContext`, `Turn` | **None.** Only the last answer is committed | |
 
@@ -280,7 +867,7 @@ A provider that cannot do tools must refuse such a request, as it does for `answ
 
 **A consequence to accept:** results are not part of the conversation. For "and tomorrow?", the model sees its earlier answer, and not the data behind it.
 
-## C2. Tools and their registry
+## D3. Tools and their registry
 
 | | Skill | Tool |
 |---|---|---|
@@ -298,24 +885,14 @@ A provider that cannot do tools must refuse such a request, as it does for `answ
 
 **Recommended: A.** Skill and tool share the logic beneath them, such as [`LocalClock`](../../src/hic_svnt_nexus/skills/datetime/clock.py#L11), and not their interface.
 
-**PROPOSED contract,** to show its size:
+**Contract.** `ToolDefinition` and `Tool` come from the [MCP phase](#c4-the-smallest-shared-contract). This phase adds what only a loop needs, such as the `effect`:
 
-```python
-@dataclass(frozen=True, slots=True)
-class ToolDefinition:
-    name: str
-    description: str
-    input_schema: Mapping[str, object]
-    # Declared by Nexus or its configuration, never taken from an external server.
-    effect: Literal["reads", "sends_outside", "changes"]
-
-
-class Tool(Protocol):
-    @property
-    def definition(self) -> ToolDefinition: ...
-
-    async def execute(self, arguments: Mapping[str, object]) -> ToolResult: ...
-```
+| Added in this phase | Why not earlier |
+|---|---|
+| `effect`: `reads`, `sends_outside` or `changes`, declared by Nexus and never by a server | In the Lab, a person decides about each call |
+| Budget for the length of a result | It depends on the context of the model |
+| Permission for each run | There is no run in the Lab |
+| `ToolRegistry`: which tools exist, in which order, and dispatch | The Lab names one tool, and needs no choice |
 
 | Step | Who | If it fails |
 |---|---|---|
@@ -327,7 +904,8 @@ class Tool(Protocol):
 | 6. Shorten to the budget, and say so in the text | Loop | |
 | 7. An empty result becomes *No result was found* | Loop | |
 
-- **Registration** only at start, in `NexusRuntime`, like skills. A double name is an error. The order is fixed, because the definitions stand at the beginning of the prompt and a change makes the cache useless.
+- **Registration:** native tools at the start, in `NexusRuntime`, like skills. Tools of MCP come from the snapshot of the servers, which **a run takes once, at its beginning.** So a change never affects the tools of a run in progress. A double name is an error.
+- **Order:** native tools first, then those of MCP by name. The definitions stand at the beginning of the prompt, and any change makes the cache useless.
 - **Ids:** the id of the service connects call and result for the model. Nexus gives its own one for the records.
 - **Off by default,** and each tool is enabled by name.
 - **Fail closed:** in this milestone, a tool with `changes` cannot be registered at all.
@@ -335,124 +913,9 @@ class Tool(Protocol):
 
 **First tool, recommended:** `get_current_datetime` with an optional time zone. It is deterministic, local and free, returns ISO time, weekday and zone, and a fixed clock makes each answer testable. A second one for calculated dates would test two dependent steps, where the model is weak.
 
-## C3. Workspaces, isolation and sandboxing
+**Tools of MCP in the loop:** each authorized one is a `Tool` already. The registry takes those in `include` with a confirmed fingerprint. The loop cannot tell them from native ones.
 
-Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-sandboxing) separates them:
-
-| | Today, verified | Options | Recommended for Milestone 08 |
-|---|---|---|---|
-| **Workspace organization** | None, and no tool needs one | A folder for each runtime, conversation or run | **Nothing.** No proposed tool writes files |
-| **Runtime and data isolation** | `config/nexus.toml`, `.env` and `data/` are found from the folder of the start. A second runtime deletes diagnostics by its own limits | (a) A lock, so that one runtime owns the folder. (b) A configurable data folder. (c) Limits stored with the data | **(a) and (b), as its own checkpoint.** (c) leaves two writers in one file |
-| **Enforced sandboxing** | None | Container, a limit of the operating system, or a separate user | **Nothing is built.** Only decided what has to be true before a tool for files or commands |
-
-**What the platforms offer:**
-
-| Means | Finding | State |
-|---|---|---|
-| `sandbox-exec` on macOS | **Its manual page on this Mac calls it deprecated,** and points to App Sandbox, which is for apps | Verified locally |
-| Bubblewrap, Landlock, seccomp on Linux | Used by several sandbox tools, such as [sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime) | Secondary sources. **Not checked on a Raspberry Pi** |
-| Container | Works on both. On a Mac it runs inside a virtual machine. What is mounted stays unprotected | Not tested. **Not assumed to be necessary, nor to be enough** |
-
-**Consequence for MCP:** a server over stdio is a program that Nexus starts **with all rights of its user.** It could read `.env` and `data/`, whatever its tools claim to do. That is running foreign code, so the same condition applies as for a tool with commands. A server over HTTP that somebody else operates cannot do this.
-
-**Condition before any tool for files, commands or stdio servers:** ownership is solved, the enforced limits are chosen and tested on the target platform, and Kenneth has approved both.
-
-## C4. External tools and MCP
-
-| | Native Python tool | Direct adapter for an HTTP API | Tool of an MCP server |
-|---|---|---|---|
-| **For** | Local facts, such as the clock | One known service | Many services through one protocol |
-| **Dependencies** | None | None, `httpx` is there | An SDK |
-| **Schema and description** | Ours | Ours | **Foreign, and can change** |
-| **Size of the result** | Known | We choose the fields | The server decides, so it must be cut |
-| **Work for each new service** | Code | Code | Configuration, and a decision about trust |
-
-**All three end in the same `Tool`.** The loop cannot tell them apart. The code for MCP would live in `integrations/mcp/`, outside the harness.
-
-**PROPOSED:**
-
-```mermaid
-flowchart LR
-    loop["Loop in the harness"] --> reg["ToolRegistry"]
-    reg --> native["Native tool: clock"]
-    reg --> api["HTTP adapter: one service"]
-    reg --> mcp["MCP adapter in integrations/"]
-    mcp --> sdk["Official SDK"]
-    sdk -->|"Streamable HTTP, first"| remote[("Configured server")]
-    sdk -. "stdio, only after C3" .-> child[("Child process")]
-```
-
-### The protocol today
-
-The current revision is [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). Verified there:
-
-| Subject | Rule | Meaning for Nexus |
-|---|---|---|
-| **Connection** | No handshake and no session. Each request names its version. `server/discover` tells what a server can do | Simpler than in our book |
-| **Older servers** | Up to 2025-11-25 they need the old `initialize` | The client has to master both |
-| **stdio** | The client starts the server, and ends it by closing its input, then with signals | Supervision of a process |
-| **Streamable HTTP** | One address, one POST for each request. Closing the stream cancels | Fits our cancellation |
-| **Lost answer** | The tool may have run already | No blind retry |
-| **Failures** | An error *of the tool* should reach the model. One of the protocol may | Two kinds in the adapter |
-| **Annotations** | Such as *read only*: **not to be trusted,** unless the server is | `effect` comes from our configuration |
-| **Schemas** | JSON Schema 2020-12. References to the network must not be followed on their own | Needs a real validator, with limits |
-| **Names** | Up to 128 characters, unique only within a server | A prefix from **our** configuration |
-| **Human control** | A person should be able to refuse a call | Open for voice, see [D9](#d-decisions-that-need-approval) |
-| **Authorization** | Optional, OAuth for HTTP. Not meant for stdio | First version: a key from `.env` |
-
-### Which client
-
-| | Official SDK `mcp` 2.4.1 | SDK 1.30.0 | FastMCP 4.2.12 | Own implementation |
-|---|---|---|---|---|
-| **Protocol** | Current and older | Not checked for the current one | Not checked | We would write both generations |
-| **License** | MIT | MIT | Apache 2.0 | |
-| **New packages** | `httpx2` and OpenTelemetry API are in the lockfile already, but only through the optional LangSmith. New are, among others, `mcp-types`, `jsonschema`, `pyjwt` with cryptography, `sse-starlette` and `python-multipart` | Similar, with today's `httpx` | Not checked | None |
-| **Support** | Active | Only critical fixes | Active | Ours alone |
-| **Tests** | A server in the same process, without network | Not checked | Not checked | Ours |
-
-**Candidate: the official SDK, version 2.** Its [versioning policy](https://github.com/modelcontextprotocol/python-sdk/blob/main/VERSIONING.md) promises stable interfaces. It is not chosen: nothing was installed, and `uv` has not resolved it with our packages. **To examine before approval:**
-
-- **Task rule:** the SDK wants each client closed in the task that opened it. A connection for the whole runtime therefore needs a supervised task of its own. **One connection for each call would be simpler,** and is cheap without sessions. Its price has to be measured.
-- **It has no time limit for a call unless one is set.**
-- **Its logs,** and those of `httpx2` (G20).
-
-### Rules for servers
-
-| Subject | Recommended |
-|---|---|
-| **Configuration** | Address, prefix, name of the key in `.env`, **a list of permitted tools with their effect,** time limits. Without the list, nothing is offered |
-| **Discovery** | At start, in the background. A server that is away must not stop Nexus: its tools are missing, and Activity says so |
-| **Changed tools** | A changed description or schema is **not** used silently. The tool is off until somebody looks. Compared by a fingerprint |
-| **Names** | `<prefix>__<tool>`, at most 64 characters |
-| **Descriptions** | Foreign text in the prompt. Limited in length, control characters removed, or replaced by our own |
-| **Other abilities** | Only tools. No resources, prompts, sampling or questions to the user. If a server asks for input, the call fails |
-
-**Nexus as an MCP server** is future work, and not part of this.
-
-## C5. Web search
-
-**No service is chosen here.** Checked on the pages of the providers on 2026-12-31:
-
-| | [SearXNG](https://docs.searxng.org/dev/search_api.html) | [Brave](https://api-dashboard.search.brave.com/documentation/pricing) | [Tavily](https://docs.tavily.com/documentation/api-credits) | [Exa](https://exa.ai/pricing) | [Ollama](https://docs.ollama.com/capabilities/web-search) |
-|---|---|---|---|---|---|
-| **Kind** | Own server that asks other search engines | Own index | Search for models | Search for models | Service of Ollama, hosted |
-| **Price** | None, but work | $5 for 1000, with $5 free each month | 1000 credits free each month, a basic search costs 1. Then $0.008 | From $4 for 1000, with $10 free each month | Not on the page |
-| **Card needed** | No | **Yes** | No | No | Account and key |
-| **Words of the user** | Go to the engines behind it, from our address | Kept up to **90 days** | **May be used to improve its answers.** Sometimes passed on to other indexes | **Used to train its models.** Without storage only from $1000 a month | Not checked |
-| **MCP** | Several servers of third parties | Not checked | Official, over HTTP, with five tools | Not checked | Not needed |
-| **Main risk** | Engines can block it. Maintenance | Cost, card | Privacy | Privacy | Not checked |
-
-| Question | Assessment |
-|---|---|
-| **Local first** | Only SearXNG runs at home. **The words still leave the house** to reach the engines, but without an account |
-| **Native or MCP?** | For one service, a direct adapter is smaller: one request, our own description, only the fields we need. MCP pays off with several services. Tavily offers both, so the same search could be compared both ways |
-| **Quality** | Not measured. Needs a test with real questions in our three languages |
-| **Time** | One search adds a round and the request. Voice has 25 s for everything |
-| **Room** | About 1550 tokens are left (estimate above). So 3 to 5 results with short texts, and no whole pages |
-| **Sources** | The page shows links **from the result, not from the model,** so that none can be invented. The voice names at most one source. This needs a place in `AssistantResponse`, which is a change of the API |
-| **Foreign text** | May contain instructions. See [security](#security) |
-
-## C6. Records, Activity and evaluation
+## D4. Records, Activity and evaluation
 
 | Option for several calls | For | Against |
 |---|---|---|
@@ -496,144 +959,362 @@ It would be a second runner beside the [translation evaluation](../../evals/READ
 
 ---
 
-# D. Decisions that need approval
+# E. Ownership and isolation
 
-**None of these is decided.**
+Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-sandboxing) separates them: where files belong, who owns which data, and what is enforced from outside.
 
-| | Question | Recommended | Why it matters |
+## What issue #14 means for phase 1
+
+**The defect:** a second runtime in the same folder deletes stored diagnostics by its own limits. Compared with what registering MCP servers touches:
+
+| Resource | Used by phase 1? | With two runtimes | Prerequisite? |
 |---|---|---|---|
-| **D1** | One engine with a loop, or a second one? | One ([C1](#c1-agentic-execution)) | Changes ADR 0002 |
-| **D2** | Measure the model again before building? | Yes, as EXP-022, with criteria set before | Decides whether the rest is worth it |
-| **D3** | Thinking for each request? | Yes, if EXP-022 shows the need | Changes ADR 0004. Time, above all for voice |
-| **D4** | Tools for voice from the start? | No. First written chat, then voice after a measurement | 80 tokens and 25 s |
-| **D5** | Tools only for `no_match`? | Yes. `uncertain` and `ambiguous` get none | Obligation of ADR 0010 |
-| **D6** | Own `ToolRegistry`, apart from skills? | Yes | Meaning of both words |
-| **D7** | Limits, and what happens at the limit | 3 rounds, 3 calls, then an answer without tools | Time, cost, safety |
-| **D8** | Who keeps the place at the model between rounds? | Open: decide with the ADR | Donkey and browser at once |
-| **D9** | Which effects are permitted, and who agrees? | `reads` freely. `sends_outside` by configuration for each tool. `changes` not at all | Asking a person by voice is unsolved |
-| **D10** | Issue #14 in this milestone? | Yes, as its own checkpoint. A lock and a configurable folder | Condition for all later file tools |
-| **D11** | MCP: which client, which transport? | Official SDK 2 as candidate. HTTP first, stdio after C3 | New dependencies, foreign code |
-| **D12** | Web search: which service, native or MCP? | **No recommendation.** First a decision about privacy | Words of the user leave the house |
-| **D13** | Form of the records | Option A | Stored files |
-| **D14** | Sources in the answer | Yes, from the result and as an own field | Changes the API |
+| `data/voice-diagnostics` | **No.** Lists of tools stay in memory, results are not stored | The defect of issue #14, unchanged | **No** |
+| `data/requests.jsonl` | No | Unchanged | No |
+| `config/mcp.toml` | **Yes.** `nexus.toml` is not touched | The hash notices a change in between, except for [an instant](settings-page.md#6-saving). Nothing is lost silently otherwise | No |
+| **Snapshot in memory** | **Yes** | **The second Nexus notices a withdrawal before its next contact,** because it compares the file each time. A call that is already running there goes on (M9) | No, with this comparison |
+| `.env` | Read only | Both use the same key | No |
+| **Contact with servers** | Yes | A second *Nexus* has the same servers, and contacts them only if a person asks. **Scripts and evaluations have none** | **Yes: P1** |
+
+**Prerequisites for registering a server:**
+
+| | Change | Why before |
+|---|---|---|
+| **P1** | **No contact at the start.** And only `nexus serve` hands `mcp.toml` to the runtime. A [script or evaluation](../../scripts/translation_evaluation.py#L293) that creates a runtime from settings alone gets no MCP | Otherwise, a second runtime would send something outside without a person |
+| **P2** | The filter for secrets knows keys of MCP, also after `.env` or `mcp.toml` changed. **Git ignores `mcp.toml`, its backup and copies, and the tests may not touch it** (M14) | Otherwise, a key could reach the diagnostics, or private servers the repository |
+| **P3** | Silent loggers for the SDK and `httpx2`, with a test like the present one | Otherwise, a query could reach the log. Needed before the first connection, and not before the registration |
+
+**The full solution follows as its own checkpoint, before phase 2 enables anything,** because then content of tools may be stored in the diagnostics.
+
+| Option for it | For | Against |
+|---|---|---|
+| **(a) A lock:** one runtime owns the folder, and others do not delete | Small. Also solves M9 | What does a second one do: refuse to start, or run without storage? |
+| **(b) A configurable data folder** | Scripts and tests get their own | Does not help if nobody configures it |
+| (c) Limits stored with the data | Correct without a lock | Two writers in one file remain |
+
+**Recommended: (a) with (b).** The three criteria of the issue apply, and none is relaxed.
+
+## Security sandboxing
+
+**Nothing is built in this milestone.** What the platforms offer:
+
+| Means | Finding | State |
+|---|---|---|
+| `sandbox-exec` on macOS | **Its manual page on this Mac calls it deprecated,** and points to App Sandbox, which is for apps | Verified locally |
+| Bubblewrap, Landlock, seccomp on Linux | Used by several sandbox tools, such as [sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime) | Secondary sources. **Not checked on a Raspberry Pi** |
+| Container | Works on both. On a Mac it runs inside a virtual machine. What is mounted stays unprotected | Not tested. **Not assumed to be necessary, nor to be enough** |
+
+**A server over stdio is foreign code with all rights of the user.** It could read `.env` and `data/`, whatever its tools claim. A server that somebody else operates over HTTP cannot. So the exclusion of stdio is a security boundary, and no matter of convenience.
+
+**Condition before any tool for files, commands or stdio servers:** ownership is solved, the enforced limits are chosen and tested on the target platform, and Kenneth has approved both.
 
 ---
 
-# E. Checkpoints and acceptance
+# F. Decision register
 
-## Proposed scope
+**Already decided:** see [Direction](#direction), and A1 to A6. **The others are open,** except that Tavily is used with a key. In brackets: the number in the first version.
 
-- One bounded loop in the existing engine, used by chat first.
-- The tool contract, a registry, and one deterministic local tool.
-- Ownership of stored data (issue #14).
-- An MCP client for configured servers over HTTP.
-- One web search, after a decision about the service.
-- Records, Activity and an evaluation for all of it.
+## Before the first implementation
 
-## Not in this milestone
+**Approved by Kenneth on 2026-12-31: A1, A2, A4, A5 and A6 as recommended, and A3 with a change.** They are kept here with their alternatives. The binding text is [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and 08.3 builds it.
 
-- Tools that read or write files, execute commands or change anything, and home automation.
-- MCP servers over stdio, unless the condition of [C3](#c3-workspaces-isolation-and-sandboxing) is met and approved.
-- Nexus as an MCP server, OAuth in a browser, resources, prompts and sampling.
-- Tools at the same time, several agents, planning, memory, and a summary of long conversations.
-- New provider adapters, and a change of the model.
-- Translation as a tool.
-- [Issue #11](https://github.com/kjpou1/hic_svnt_nexus/issues/11), [issue #13](https://github.com/kjpou1/hic_svnt_nexus/issues/13), and all other entries of the register.
+### A1. Changes from the page, without a login
+
+| | |
+|---|---|
+| **Decision** | May the page add, change, enable and remove **remote** servers without a login? |
+| **Recommended** | **Yes, for `mcp.toml` only, and only from this computer and our own page.** The rule for all addresses in `nexus.toml` stays: nothing outside this computer |
+| **Alternatives** | (b) **A login first:** right before any access from the network, and a project of its own. (c) **Only by editor,** the page shows and activates: safer, and misses the objective |
+| **Why** | Voices, speech services and diagnostics are changed under the same protection today. A file of its own keeps the exception small and visible |
+| **Consequences** | The Settings specification and [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md#reconsider-when) get a described exception. If Nexus ever listens to the network, MCP stays closed there |
+| **What remains** | **Another program or user on this computer can add a server, enable it and call its tools.** That is more than a changed volume: words can leave the house, and credits can be spent. A3 limits which keys can leave |
+
+### A2. Where servers and permissions are kept
+
+| | |
+|---|---|
+| **Decision** | Which file, and what applies if it is missing, invalid, or set elsewhere too? |
+| **Recommended** | **`config/mcp.toml`, beside the `nexus.toml` in use,** with `mcp.example.toml`. Missing: no servers. Invalid: Nexus starts without MCP and says so. No `NEXUS_...` variables for it. See [the comparison](#a-file-of-its-own) |
+| **Alternatives** | (b) **A section in `nexus.toml`,** recommended until the third version: one file, but it collides with drafts and *Reload* (M10, M11). (c) **A database:** no other use yet, and not readable |
+| **Why** | Two parts that change at different times and for different reasons. The collisions disappear, and do not have to be handled |
+| **Consequences** | One shared module for safe writing, moved out of the present code. Git, the guard of the tests, README and architecture are extended. Whoever copies a configuration has two files |
+| **What remains** | There is no save over both files at once. None is needed today: they share only the names of variables, see A3. An invalid file is noticed on the page and in the log, and not by a failed start |
+
+### A3. Which key may go where
+
+| | |
+|---|---|
+| **Decision** | How is a key tied to a server, if the page may name its variable? |
+| **Approved** | **`api_key_env` can be set on the page, and counts only if the variable stands in `.env`,** alternative (d). The other limits stay: (1) no `NEXUS_...`, as today; (2) **no variable that `nexus.toml` names for a model or for LangSmith**; (3) one variable belongs to one server; (4) a changed address, access or variable disables the server and withdraws its permissions; (5) enabling names the variable and the origin, and asks. **Added:** a key is never forwarded to another origin, also not by a redirect |
+| **Alternatives** | (a) **As recommended before:** the process first, then `.env`, with the same limits. The page could then name a key of the shell. (b) **Any name:** then the page could send the LangSmith key to a foreign server. (c) **A name derived from the server,** recommended until the third version: safest, but not the convention of Nexus, and `TAVILY_API_KEY` would be impossible. (d) **Only variables that stand in `.env`:** also protects keys of the shell, but differs from the present rule that the process comes first. **Chosen** |
+| **Why** | The same kind of reference as for models. The limits protect the keys of Nexus itself, and `.env` as the only source protects those of other programs |
+| **Consequences** | Rule 2 is checked when saving, when activating and **before each use of the key,** because `nexus.toml` can change later. A key that serves two servers needs two variables. A key that is set only in the environment is *missing* for MCP |
+| **What remains** | **A key in `.env` that Nexus does not use itself is not recognized as foreign.** So only keys that are meant for Nexus should stand there |
+
+### A4. States and their wording
+
+| | |
+|---|---|
+| **Decision** | What may the page claim? |
+| **Recommended** | **The [five states](#c2-five-states-and-not-one),** and separate ones for the key: *missing*, *available*, *refused at*, *not refused at*. Each observation has a time. **Never *Connected*, *Signed in* or *Key valid*** |
+| **Alternatives** | (b) **One light for each server,** as in many products and in the mockup: quicker to read, and wrong as soon as two states differ. (c) **Regular checks in the background,** for a fresh state: contacts without a person, and still old after a second |
+| **Why** | A saved entry proves nothing. And at Tavily, an answer probably does not even prove that the key works |
+| **Consequences** | More words on the page. After each start: *Not checked since Nexus started*. A short summary for each server is possible, if it names the weakest point |
+| **What remains** | Whether a key works is known only after a successful call. If a server reports a wrong key as the text of a tool, Nexus shows this text, and cannot recognize the reason |
+
+### A5. When a change applies
+
+| | |
+|---|---|
+| **Decision** | How do changes become active, and what happens with changes by an editor? |
+| **Recommended** | **On the page: saved and active in one step. By an editor: *Activate* in the MCP section.** Before each contact, the file is compared with the snapshot. If they differ, nobody is contacted |
+| **Alternatives** | (b) **Save and activate as two steps,** like Settings: consistent, but *disabled* would then not be disabled yet. (c) **Restart:** simple, and useless for experiments. (d) **Watch the file:** activates half-finished work of an editor |
+| **Why** | Withdrawing something has to work at once. MCP has no lasting connections, so nothing has to be stopped and started |
+| **Consequences** | Independent of drafts, *Save* and *Reload* in Settings. Disabling and removing cancel calls that are running. One small read of the file before each contact |
+| **What remains** | A cancelled call may already have had its effect at the service. While an edited file is invalid or not activated, MCP does nothing, on purpose |
+
+### A6. Issue #14 before MCP?
+
+| | |
+|---|---|
+| **Decision** | Must the ownership of `data/` be solved before servers can be registered? (D10) |
+| **Recommended** | **No. Only [P1 to P3](#what-issue-14-means-for-phase-1) come before.** The full solution is 08.6, and in any case before phase 2 is enabled |
+| **Alternatives** | (b) **Solve it first:** cleaner, but delays the first objective for a defect that MCP does not touch. (c) **Leave it out of the milestone:** contradicts the direction |
+| **Why** | Phase 1 stores nothing in `data/`. With a file of its own, scripts have no servers. The comparison before each contact covers what a lock would have been needed for |
+| **Consequences** | The defect of issue #14 stays until 08.6: **a second Nexus in the same folder can still delete stored diagnostics** |
+| **What remains** | Two running Nexus share servers, key and credits, and each may call. A call that runs in the second one is not cancelled by a withdrawal in the first |
+
+## Before the first contact with a server
+
+**For information. No approval is asked for yet.** Needed for 08.4: A7 to A11, A13, A15 and A17. For 08.5: A12, A14 and A16.
+
+| | Question | Recommended |
+|---|---|---|
+| **A7** | Which client? (D11) | Official SDK 2, as a new dependency with 14 packages. `jsonschema` is one of them, and is named as our own dependency too |
+| **A8** | Normal dependency, or an extra like LangSmith? | Normal, because the page offers it. An extra keeps small installations smaller |
+| **A9** | Where does the tool contract live, and may the Lab import it? (part of D6) | `harness/tools/`, one module. Changes ADR 0007 |
+| **A10** | One connection for each action? | Yes, and measured |
+| **A11** | Tavily without a key, or with one? | **With a key, decided by Kenneth.** See [below](#a11-tavily-with-or-without-a-key). Open: the account has no *pay as you go* |
+| **A12** | May search words be sent to Tavily for EXP-022, and which ones? (part of D12) | Yes, a fixed list of invented queries, at most 30 calls, approved with the experiment |
+| **A13** | Does a changed definition block the tool? | Yes. In the Lab until it was seen again, for an agent until it is permitted again |
+| **A14** | Does the Lab need a stored permission for each tool? *(Changed since the second version)* | No. Enabling the server and *Execute tool* are enough |
+| **A15** | Can tools be selected for the agent already in phase 1? | Yes, in `include`, with a fingerprint. Without effect, and shown again before agentic execution is turned on |
+| **A16** | Which part of JSON Schema gets controls? | The [table above](#controls-made-from-a-schema). JSON for the rest. `pattern` is left to the server |
+| **A17** | Are `raw` and `timings` part of the shared result? | Yes, optional. The alternative is a second way for the Lab only |
+
+### A11. Tavily, with or without a key
+
+**Without a key** was recommended until the third version. It is a free offer of Tavily, and no gap in its protection: the client sends the header `X-Tavily-Access-Mode: keyless` instead of a key.
+
+| | Without a key | **With a key, chosen** |
+|---|---|---|
+| **Account** | None | One, by Kenneth |
+| **Tools** | Search and extract only | All |
+| **Limit** | Exists, but is not stated. At the limit comes a text with instructions for the agent | 1000 credits each month, 100 requests a minute |
+| **Cost** | None possible | **None without *pay as you go*.** Otherwise possible |
+| **What can leak** | No key | A key, so P2 and A3 matter from the start |
+| **Privacy of the queries** | They leave the house | **The same,** and they belong to an account |
+| **What it tests** | Not the handling of keys | **The path that other servers need too** |
+| **In Nexus** | Needs a field for own headers | Needs none |
+
+**Consequence:** two protections move from *later* to *before the first contact*: the account without payment, and the filter for the key.
+
+## Can wait until the agentic phase
+
+| | Question | Recommended |
+|---|---|---|
+| **B1** | One engine with a loop, or a second one? (D1) | One |
+| **B2** | Thinking for each request? (D3) | If the investigation shows the need |
+| **B3** | Tools only for `no_match`? (D5) | Yes. An obligation of ADR 0010 |
+| **B4** | An own `ToolRegistry`, apart from skills? (D6) | Yes |
+| **B5** | Limits, and what happens at the limit (D7) | 3 rounds, 3 calls, then an answer without tools |
+| **B6** | Who keeps the place at the model between rounds? (D8) | Open |
+| **B7** | Which effects are permitted for a model, and who agrees? (D9) | `reads` freely, `sends_outside` for each tool, `changes` not at all |
+| **B8** | Tools for voice from the start? (D4) | No |
+| **B9** | Form of the records (D13) | Option A |
+| **B10** | Sources in the answer (D14) | Yes, from the result and as an own field |
+| **B11** | Which search service in production? (rest of D12) | After EXP-022 and a comparison |
+| **B12** | Fixed arguments and limits of calls | Before a model may call a tool. By hand, each call is a decision |
+| **B13** | Threshold for the model | At least 9 of 10 needed calls, at most 1 of 20 unneeded ones |
+
+*D2 of the first version, measuring the model before building anything, is replaced by the direction above.*
+
+---
+
+# G. Checkpoints and acceptance
 
 ## Order
 
-| | Checkpoint | Depends on | Result |
+| | Checkpoint | Needs | Contact outside | Result |
+|---|---|---|---|---|
+| **08.0, 08.1** | Audit and specification | | None | This document |
+| **08.2** | **Boundaries.** [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and [section 13](settings-page.md#13-mcp-servers) of the Settings specification. **Accepted on 2026-12-31** | A1 to A6, approved | None | Rules on paper |
+| **08.3** | **Registration in the frontend.** `mcp.toml` with its example, Git and the guard of the tests first. Then the MCP section: add, edit, delete, enable, disable, activate. P1 and P2. **No SDK yet** | 08.2 | **None, and a test proves it** | A saved server that openly says *not checked* |
+| **08.4** | **Contract, client and discovery.** P3. (a) Contract and client, against a server of our own. (b) *Test and discover* and the inspection of tools, then with Tavily. (c) Selection of tools for the agent | 08.3, A7 to A11, A13, A15, A17 | Tavily, **without any words of a user** | **The MCP section is complete** |
+| **08.5** | **The experiment in the Lab.** (a) Check of arguments, JSON editor, result, *Stop*. (b) Controls made from the schema. (c) **EXP-022** with Tavily | 08.4, A12, A14, A16 | Only in (c): Tavily, **with approved queries** | **The first objective is reached** |
+| **08.6** | **Ownership of data,** issue #14 | A6. Can also come earlier | None | |
+| | ***Phase 2*** | | | |
+| **08.7** | **Investigation of the local model, EXP-023,** outside the application like EXP-019. Three languages, thinking, wording, also with a real schema of MCP, but with stored results | | None | Numbers for B2, B5, B8 |
+| **08.8** | **ADR 0016 and contracts** of provider, events and adapter. Records and Activity for several calls | 08.7, B1 to B6, B9 | None | Behavior unchanged |
+| **08.9** | **Loop, registry and clock tool,** accepted by deterministic tests. **Off** | 08.8 | None | Harness correct |
+| **08.10** | **Evaluation in Nexus** with the clock, then with tools of MCP and stored results | 08.9 | None | Is the model reliable? |
+| **08.11** | **Enabling for the chat,** tool by tool. A search service, if chosen | 08.6, 08.10, B7, B10 to B13 | By configuration | A decision by Kenneth |
+| **08.12** | Validation, documentation, study record, closure | All | | |
+
+### The first objective, step by step
+
+| Step | Where | Checkpoint | What the page may claim then |
 |---|---|---|---|
-| **08.0, 08.1** | Audit and specification | | This document |
-| **08.2** | **EXP-022: can the model do it?** Thinking for each request, wording, three languages, one or two tools, several calls at once. Outside the application, like EXP-019 | D2 | Numbers for D3, D4 and D7. **A gate** |
-| **08.3** | **ADR 0015 and contracts:** provider, events, tools, and the adapter for Ollama. Not used yet | 08.2, D1, D3, D5 to D9 | Behavior unchanged |
-| **08.4** | **Records and Activity** for several calls and tools, with old and new files | 08.3, D13 | Visible before it is active |
-| **08.5** | **Loop, registry and clock tool.** Off by default | 08.3, 08.4 | First tool in the chat |
-| **08.6** | **Evaluation with the real model,** and the decision about chat and voice | 08.5 | A second gate |
-| **08.7** | **Ownership of data,** issue #14 | D10. Independent of 08.2 to 08.6 | |
-| **08.8** | **MCP client** over HTTP, tested with a server of our own | 08.5, D11 | No foreign service yet |
-| **08.9** | **Web search** | 08.6, D12, D14. 08.8 if by MCP | First useful external tool |
-| **08.10** | Validation, documentation, study record, closure | All | |
+| Open Nexus, with inference disabled | | Works today | |
+| Put the key into `.env` | An editor. **Never the page** | 08.3 | *`TAVILY_API_KEY` is available* |
+| Register Tavily | Settings, *Add MCP server* | 08.3 | *Saved*, *Disabled* |
+| Allow the contact | Settings, *Enable* | 08.3 | *Enabled*, *Not checked since Nexus started* |
+| Establish connectivity, discover the tools | Settings, *Test and discover* | 08.4 | *Answered at ...*, *Not refused at ...*, *... tools found at ...* |
+| Select the search | Lab, or *Open in the Lab* | 08.5 | The definition that was read |
+| Enter a query | Lab, controls from the schema | 08.5 | Nothing was sent yet |
+| Invoke it | Lab, *Execute tool* | 08.5 | The host, and the exact arguments |
+| Inspect the result | Lab | 08.5 | Outcome, durations, text, addresses, raw JSON |
 
-**If 08.2 fails,** 08.3 to 08.6 stop. Then there are three ways: another model, facts in the prompt as in EXP-020, or a search that the router chooses as a skill. 08.7 is useful in any case.
+### Where the later subjects are
 
-**Why the records come before the loop:** otherwise the first tool calls would be invisible, or counted wrongly.
+| Subject | Checkpoint |
+|---|---|
+| Extension of the provider contract | 08.8 |
+| Native tools | 08.9, with the clock |
+| Bounded agentic execution | 08.9 |
+| **One way to call native and MCP tools** | The contract in 08.4. The registry in 08.9. MCP tools in the loop in 08.10 |
+| Observability | 08.8 |
+| Evaluation | 08.7 for the model alone, 08.10 in Nexus |
 
-## Accepted when
+**Phase 1 is a useful end by itself.** If the model is not reliable enough, 08.11 does not happen, and MCP stays usable by hand. Phase 2 could then also become a milestone of its own.
+
+**Why the registration comes before the client:** it needs no new dependency and no network. And it forces the page to be honest, because at that point it cannot know anything about the server.
+
+## Not in this milestone
+
+- MCP servers over stdio, commands, a shell, and tools that read or write files or change anything.
+- **`nexus mcp` commands.** They could later use the same operations as the page.
+- Controls, views or parsers made for one service.
+- Nexus as an MCP server, and an agent engine only for MCP. OAuth in a browser, resources, prompts, sampling and questions from servers.
+- A list of servers to choose from, or an automatic search for them.
+- A login, and access to servers or the Lab from other computers.
+- Tools at the same time, several agents, planning, memory, new provider adapters.
+- [Issue #11](https://github.com/kjpou1/hic_svnt_nexus/issues/11), [issue #13](https://github.com/kjpou1/hic_svnt_nexus/issues/13), and all other entries of the register.
+
+## Phase 1 is accepted when
 
 | Area | Criterion |
 |---|---|
-| **Unchanged** | With tools off, requests to the model, events and records are the same as before. Phrases, skills and voice work as today |
-| **Loop** | Each run ends within its limits, with exactly one last event. Shown by a provider that calls tools without end |
-| **Commit** | Only the last answer. Nothing after a failure or cancellation, in each phase |
-| **Permission** | A test shows that `uncertain` and `ambiguous` get no tools. A tool that was not offered cannot be executed |
-| **Failures** | Unknown tool, wrong arguments, error, time limit, and an empty or too long result each have a test. None ends Nexus or another run |
-| **Truth** | The sentence about abilities fits the tools of the run, shown by a test |
-| **Records** | Sums are right with several calls. Old files are readable. A test finds no argument, result or invented name in records, logs and LangSmith |
-| **Boundaries** | The harness imports neither MCP nor HTTP. The existing tests stay as strict |
-| **Isolation** | A second runtime cannot shorten the storage of the first unnoticed. Storage still expires after it was turned off. Both limits, age and size, are tested |
-| **MCP** | A server that is away, slow, changed or malicious in its descriptions does not stop Nexus. Nothing is offered that was not permitted by name |
-| **Search** | Works only after an explicit configuration. Links come from the result |
-| **Model** | The thresholds are set before each measurement. **Proposed:** at least 9 of 10 needed calls, as in EXP-019, and at most 1 of 20 unneeded ones |
-| **Process** | ruff, pyright and the affected tests pass, one full regression before each push. ADRs, architecture and study record are up to date |
+| **Independence** | Registration, discovery and the experiment work with inference, voice and devices off. A test shows that no engine, router or provider is used |
+| **One client** | Only `integrations/mcp/` imports the SDK. Lab and page get it from the runtime |
+| **States** | Each of the five can be seen by itself. A test for each: saved but not active, enabled but unreachable, reachable without tools, discovered but not permitted, permitted but changed. Connecting and discovering can fail separately |
+| **No contact** | Starting, saving, enabling, activating, showing the page and an evaluation contact no server. Shown by a server that counts |
+| **Refusals** | Server disabled, invalid arguments: nothing is sent. Changed definition: the tool is not called |
+| **Editing** | A changed address or access disables the server and withdraws all permissions, in the same save. Drafts of other settings survive, and none of them is activated |
+| **Own file** | Missing, invalid, changed by an editor, changed by a second Nexus, and the first save: each has a test. Saving in one file never changes the other, or causes a conflict there |
+| **Key and sign-in** | Missing, empty, refused with 401, and refused only by the tool: the page never says more than it knows |
+| **Agent selection** | Can be set and withdrawn, survives a restart, and has no effect. A call in the Lab does not change it |
+| **Forms** | Each supported kind of argument, and the way back to JSON, with invented schemas. An argument that is not set is not sent. **No name of a service in the code of the page,** shown by a test |
+| **Hostile schemas** | References to the network, endless patterns, great depth and size: no request, and no blocked event loop |
+| **Result** | Text only, structured, both, an error of the tool, cut, and without any address: each is shown rightly |
+| **Addresses** | HTTP to another host, credentials or a query in the address, a redirect to another origin, and a command are refused. **The other origin receives no request at all.** Everything else that the settings page forbids stays forbidden |
+| **Keys** | Appear in no answer, page, log, error or diagnostic record, also after `.env` was changed. A variable of a model or of LangSmith, and `NEXUS_...`, are refused. A variable that is only in the environment counts as missing |
+| **Content** | Arguments, results and texts of a server are in no log and no file, at every log level |
+| **Limits** | A server that is silent, endless, huge, invalid or closes early leads to the right code within the deadline, and does not disturb a run of the chat |
+| **Cancellation** | *Stop*, a closed page and the end of Nexus close the connection |
+| **Text** | HTML, scripts and control characters in names, descriptions and results are shown as text |
+| **Contract** | A tool without MCP passes the same tests |
+| **Protocol** | Tested with a server of the present and of the older generation |
+| **First objective** | Each step of the [table above](#the-first-objective-step-by-step), done by Kenneth on the page |
+| **EXP-022** | Its questions are answered with stored measurements, and without private content |
+| **Unchanged** | Chat, voice, routing and existing tests behave as before |
 
-## Decisions of earlier ADRs that change
+## Phase 2 is accepted when
 
-| ADR | Today | Proposed |
-|---|---|---|
-| [0002](../adr/0002-harness-execution-architecture.md) | One pass for each run | A bounded loop in the same generator |
-| [0004](../adr/0004-inference-provider-contract.md) | Text only | Tools, results, perhaps thinking |
-| [0010](../adr/0010-composable-routing.md) | An obligation | Fulfilled, with a test |
-| [0013](../adr/0013-inference-observability-and-diagnostics.md) | Content of model calls in diagnostics | Also arguments and results |
+| Area | Criterion |
+|---|---|
+| **Harness** | With tools off, requests to the model are the same as before. Each run ends within its limits, with one last event. Only the last answer is committed. Unknown tool, wrong arguments, error, time limit and an empty or long result each have a test |
+| **Permission** | `uncertain` and `ambiguous` get no tools. A tool without permission for the agent is never offered to the model, also if it was used in the Lab |
+| **Truth** | The sentence about abilities fits the tools of the run |
+| **Records** | Sums are right with several calls, old files are readable, and no content or invented name is in them |
+| **Isolation** | The three criteria of issue #14 |
+| **Model** | Thresholds set before. **They decide about enabling, and not about the code** |
 
-They would be changed by a new ADR 0015 in 08.3, and not by this draft.
+**For both:** ruff, pyright and the affected tests pass, one full regression before each push. ADRs, architecture and study record are up to date. The independent review is done outside.
+
+## Earlier decisions that change
+
+| Document | Today | Proposed | When |
+|---|---|---|---|
+| [Settings page](settings-page.md#9-protection-and-records) | No address outside loopback | Unchanged for `nexus.toml`. MCP servers have a file and rules of their own | 08.2 |
+| [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) | A changed key or address needs a restart. In the browser, only local addresses can be changed | For `mcp.toml` only: changes apply at once, and remote addresses are possible. The key itself never passes through the browser | 08.2 |
+| [ADR 0007](../adr/0007-lending-devices-to-experiments.md) | The Lab never imports the harness | Except the tool contract | 08.4 |
+| [ADR 0002](../adr/0002-harness-execution-architecture.md) | One pass for each run | A bounded loop | 08.8 |
+| [ADR 0004](../adr/0004-inference-provider-contract.md) | Text only | Tools, results, perhaps thinking | 08.8 |
+| [ADR 0010](../adr/0010-composable-routing.md) | An obligation | Fulfilled, with a test | 08.9 |
+| [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) | Content of model calls in diagnostics | Also arguments and results | 08.8, after 08.6 for storage |
 
 ---
 
-# F. Risks, security and open questions
+# H. Risks, security and open questions
 
-## Security
-
-**The dangerous combination** is private data, foreign text and a way out, all in one run. With a web search, a run has all three: the conversation, the results, and the next query.
+## Security in phase 1
 
 | Threat | Proposed answer | What remains |
 |---|---|---|
-| **Instructions in a result,** such as *now search for the last message of the user* | **After foreign text has entered a run, tools with `sends_outside` are no longer offered.** A rule in code, which the model cannot talk its way around | One search for each run. The answer itself can still be manipulated |
-| Private words in a query | A search is off by default. The page shows the query | **The model writes the query,** and may put parts of the conversation into it |
-| Foreign text looks like an instruction | Results have their own role, and are marked as data | A mark is a request, and no wall ([Teachable Moment 09](../learning/Nexus-Teachable-Moment-09-Instructions-and-Data.md)) |
-| Manipulated answer in the history | Only the answer is kept, never the result | Its text influences later turns |
-| Manipulated description of an MCP tool | Permitted by name, limited, with a fingerprint | The first look is done by a person |
-| Links in an answer | Only `http` and `https`, shown as text with a visible address, never loaded on their own | The page behind it |
-| Foreign code over stdio | Not in this milestone | |
-| Keys | In `.env`, never in an address, a record or a log | Tavily also accepts its key in the address: not to be used |
+| Another website registers a server or calls a tool | The present checks for own page and `application/json` | |
+| **Another program or user of this computer does so** | None, as for the settings today | **Accepted with A1, or a login is needed.** The consequence is larger than for a volume: data can leave the house, and any tool of an enabled server can be called |
+| A key is sent to a wrong host | The limits of A3, `.env` as the only source, a question that names variable and origin. **The origin is compared before the key is added,** also after a redirect | A person confirms a wrong host, or `.env` holds a key that is not meant for Nexus |
+| Credits are spent | An account without payment. One call for each press | Another program on this computer can use up the free credits |
+| A server changes a tool after it was authorized | Fingerprint, compared before each call | The behavior behind the same definition can change unnoticed |
+| A server sends instructions | In phase 1, only a person reads them. Shown as text | Becomes dangerous in phase 2 |
+| A huge or endless answer | Limits for size and time | |
+| A harmful schema | Limits for size and depth, no references to the network, no patterns evaluated | |
+| A harmful address in a result | Nothing is loaded. The host is visible, and only a click opens it | A person clicks |
+| A tool that changes something at the service | The page shows the claims of the server, and says that they are claims | **A person has to know what the tool does** |
+| **Arguments in HTTP headers.** By the present protocol, a schema may ask the client to [repeat arguments there](https://github.com/modelcontextprotocol/python-sdk/blob/v2.4.1/src/mcp/client/session.py), where proxies often log them | To be decided in 08.4. A tool that asks for it could be refused | |
+| A name in the address leads into the home network | HTTPS with a valid certificate | Not excluded completely |
+
+## Security in phase 2
+
+**The dangerous combination** is private data, foreign text and a way out, all in one run.
+
+| Threat | Proposed answer | What remains |
+|---|---|---|
+| **Instructions in a result,** such as *now search for the last message of the user* | **After foreign text has entered a run, tools that send something outside are no longer offered.** A rule in code | One search for each run. The answer itself can still be manipulated |
+| Private words in a query | Off by default. The page shows the query | **The model writes the query,** and may put parts of the conversation into it |
+| Foreign text looks like an instruction | Own role, marked as data | A mark is a request, and no wall ([Teachable Moment 09](../learning/Nexus-Teachable-Moment-09-Instructions-and-Data.md)) |
 | Endless calls | Limits for rounds, calls, time and size | |
 
 ## Risks
 
 | Risk | Weight | Answer |
 |---|---|---|
-| The model calls too rarely | **High** | 08.2 and 08.6 as gates |
-| Thinking makes answers slow, or uses up the output | High | Limit for each round. Voice later |
-| The proven path breaks | High | Tools off gives exactly today's requests |
-| The context overflows, and Ollama drops the beginning *(assumption, not tested here)* | High | Budgets, and a test |
-| A place at the model is lost between rounds | Medium | D8 |
-| MCP or its SDK changes again | Medium | Only one adapter knows it |
-| The milestone is too large | Medium | 08.6 is a useful end. MCP and search can become a milestone of their own |
+| **The exception for access grows step by step** until nobody has decided it as a whole | **High** | A1 is asked as a decision of its own, with its consequence |
+| The contract fits MCP only | Medium | A tool without MCP in the tests |
+| The contract is made too large in advance | Medium | The list of what is left open |
+| Generated controls grow into a complete library for JSON Schema | Medium | The list of supported kinds is closed. JSON for the rest |
+| The free credits end or their rules change | Low | Most tests use our own server |
+| The SDK or the protocol changes again | Medium | One place knows them |
+| The model calls too rarely | High for phase 2, **none for phase 1** | Two gates |
+| Thinking makes answers slow, or uses up the output | High for phase 2 | Limit for each round. Voice later |
+| The proven path breaks | High for phase 2 | Tools off gives exactly today's requests |
 
 ## Open questions
 
-1. How does the model behave with thinking in more than two questions, in Italian and Spanish, and with the voice prompt?
-2. Does Ollama count thinking towards `num_predict` in every case? EXP-019 suggests it with one run.
-3. Which requests for a search does `LLMRouter` call *unsupported*? (G18)
-4. How does a person agree to an action by voice?
-5. Does `uv` resolve the SDK with our versions, and does it run on the Raspberry Pi?
-6. Is one connection for each MCP call fast enough?
-7. What does Exa, Ollama or an engine behind SearXNG do with queries in detail? Terms have to be read before a decision, and not only the pages named here.
-8. Should the date simply stand in the prompt, whatever happens to the tool? EXP-020 speaks for it, and Kenneth has not decided it here.
+1. Which protocol version does Tavily's server speak today? Its documentation points to the older one.
+2. Does Tavily's remote server check the key when it is contacted, or only when a tool is called?
+3. Do the compiled packages of the SDK exist for the Raspberry Pi?
+4. What does a second runtime do that finds the lock: end, or run without storage?
+5. How does the model behave with thinking in more than two questions, in Italian and Spanish, and with the voice prompt?
+6. Does Ollama count thinking towards `num_predict` in every case? EXP-019 suggests it with one run.
+7. Which requests for a search does `LLMRouter` call *unsupported*? (G18)
+8. How does a person agree to an action by voice?
+9. Does Tavily's remote server send structured results, and do its schemas fit the published ones?
 
 ---
 
-# G. Sources, and how this was checked
+# I. Sources, and how this was checked
 
 ## Learning material
 
@@ -641,23 +1322,29 @@ They would be changed by a new ADR 0015 in 08.3, and not by this draft.
 |---|---|---|---|
 | **Book,** at [`a6d5e45`](https://github.com/alejandrobalderas/claude-code-from-source/tree/a6d5e452a8e0dd925c22c407c84611b1994562eb): [chapter 5](https://claude-code-from-source.com/ch05-agent-loop/), in parts | Loop, recovery, limits, orphaned results | Every call needs a result. Thinking stays within a run | Several stages of compaction, other models as a fallback |
 | **[Chapter 6](https://claude-code-from-source.com/ch06-tools/),** completely | Execution and result budgets | Order of the checks, fail closed, a budget for each result | Storing large results in files: there is no workspace. About 14 steps for each call |
-| **[Chapter 15](https://claude-code-from-source.com/ch15-mcp/),** completely | MCP | Wrapping, prefixes, limits for descriptions, layered time limits | **Its sessions are out of date** since 2026-07-28. Its advice to begin with stdio, because of C3 |
+| **[Chapter 15](https://claude-code-from-source.com/ch15-mcp/),** completely | MCP | Wrapping, prefixes, limits for descriptions, layered time limits | **Its sessions are out of date** since 2026-07-28. Its advice to begin with stdio, see [part E](#e-ownership-and-isolation) |
 | Sandboxes in the book | Searched in 12 of its 18 chapters (not 3, 4, 11, 13, 14 and 18) | One passing mention, in chapter 6 | |
 | **Course,** code at [`0a71804`](https://github.com/coderonfleek/harness-course-build/tree/0a71804): loop, registry | `agent.py`, `tools/registry.py` | A last answer without tools at the limit. Errors as text for the model | A later tool silently replaces one with the same name |
+| **OpenClaw,** at [`f3ac06b`](https://github.com/openclaw/openclaw/tree/f3ac06b5e1d942ba5746561df58cc8813c3b47cb): two pages and two files. **Its connection code was not read** | Registration, test, tools for agents | See [C9](#c9-openclaw-as-a-reference) | See there |
 
 **The lectures of the course were not available, and were not seen.** What its code says about workspaces is in the [study record](../learning/agent-harness-engineering.md#14-workspaces-and-isolation). The book is an account by third parties, and no documentation of Anthropic.
 
 ## Primary sources
 
 - **MCP 2026-07-28:** [changes](https://modelcontextprotocol.io/specification/2026-07-28/changelog), versions, both transports, tools, cancellation, and parts of the base protocol. Of the authorization, only its scope.
-- **MCP Python SDK:** [README and versioning](https://github.com/modelcontextprotocol/python-sdk), and the pages about client, transports and protocol versions at `v2.4.1`. Package data from PyPI.
+- **MCP Python SDK at `v2.4.1`:** [README and versioning](https://github.com/modelcontextprotocol/python-sdk), the pages about client, transports, protocol versions, callbacks and OAuth, and [the client for Streamable HTTP](https://github.com/modelcontextprotocol/python-sdk/blob/v2.4.1/src/mcp/client/streamable_http.py) in its source, for logs and limits. For results, `session.py`.
+- **`jsonschema` 4.26.0:** its source, for references and patterns.
+- **Tavily:** [remote server](https://docs.tavily.com/documentation/mcp.md), [access without a key](https://docs.tavily.com/documentation/keyless.md), [credits](https://docs.tavily.com/documentation/api-credits) and [limits](https://docs.tavily.com/documentation/rate-limits), [privacy](https://www.tavily.com/privacy), and the published source of its server. **The remote server may differ from that source.**
 - **Ollama:** [tool calling](https://docs.ollama.com/capabilities/tool-calling), chat, web search.
-- **Search:** the pages in [C5](#c5-web-search), and the privacy notices of [Brave](https://api-dashboard.search.brave.com/documentation/resources/privacy-notice), [Tavily](https://www.tavily.com/privacy) and [Exa](https://exa.ai/privacy-policy).
-- **Nexus:** the files linked above, at `970c744`.
+- **Other search services:** the pages in [C8](#c8-tavily-as-the-first-server), and the privacy notices of [Brave](https://api-dashboard.search.brave.com/documentation/resources/privacy-notice) and [Exa](https://exa.ai/privacy-policy).
+- **Nexus:** the files linked above, at `f5de3c9`, whose code is that of `970c744`.
 
 ## Not done
 
-- **No test, no inference, no search with a provider, no installation,** and nothing was changed in the running Nexus. Its private configuration was not read.
+- **No test, no inference, no MCP request, no search, no installation,** and nothing was changed in the running Nexus. Its private configuration and `.env` were not read.
+- **Tavily's MCP address got one empty `GET`,** by the automatic check of the links in this document. It was refused with 405. No protocol message, key or text was sent.
+- **`uv lock` ran in copies outside the repository,** to see which packages the SDK would add. It downloads descriptions of packages and installs nothing.
+- **The number of packages was wrong in the second version:** 14, and not 13.
 - No independent review.
 - **The diagrams were not rendered,** only read.
 - The estimate of the context is arithmetic with rounded values, and no measurement.

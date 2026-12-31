@@ -29,7 +29,9 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 
 ### Proposed scope
 
-**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) is a draft that waits for review. No design is approved, and nothing is built.**
+**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) is under review. Approved so far are the boundaries for MCP servers, [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md). Nothing is built.**
+
+**Order, decided by Kenneth on 2026-12-31: MCP first.** Registration in the frontend, discovery and a manual call in the Lab come before the agentic loop, and work without a model. The numbers below are no order.
 
 | | Subject | State |
 |---|---|---|
@@ -40,7 +42,7 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 | 5 | **Web search,** as the first external tool that is really useful | Proposed |
 | 6 | **Evaluation and observability of tool execution** | Proposed |
 
-**Tavily MCP is a candidate to be investigated for web search, and not an approved provider.** A search sends words of the user to a service outside, so it needs an explicit configuration and a decision about privacy first ([AGENTS.md](../AGENTS.md)).
+**Tavily MCP is the first experiment, and not an approved provider for web search.** A search sends words of the user to a service outside, so it needs an explicit configuration and a decision about privacy first ([AGENTS.md](../AGENTS.md)).
 
 **To study:** chapter 15 of our book, *MCP — The Universal Tool Protocol*; see the [study record](learning/agent-harness-engineering.md#what-to-study-next).
 
