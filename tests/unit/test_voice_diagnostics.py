@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from fixtures.satellite import eventually
+from pydantic import TypeAdapter
 
 from hic_svnt_nexus.core.events import DeviceControlEvent, DeviceStateChanged
 from hic_svnt_nexus.devices.base import DeviceState
@@ -28,7 +29,8 @@ from hic_svnt_nexus.observability.diagnostics import (
     DiagnosticStore,
     HourlyFiles,
 )
-from hic_svnt_nexus.observability.turn_history import MAX_LISTED, TurnFilter
+from hic_svnt_nexus.observability.secrets import REMOVED, SecretFilter
+from hic_svnt_nexus.observability.turn_history import MAX_LISTED, TurnFilter, read_turn
 from hic_svnt_nexus.voice.content import TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
 from hic_svnt_nexus.voice.speech import LanguageProbabilities
@@ -167,6 +169,58 @@ async def test_long_and_invalid_text_is_cut_and_not_lost(tmp_path: Path) -> None
         assert exact["shortened"] == []
         assert diagnostics.store.status().lost == 0
     assert max(len(line.encode()) for line in diagnostics.content.splitlines()) < MAX_RECORD_BYTES
+
+
+async def test_secrets_in_a_turn_are_removed_and_counted(tmp_path: Path) -> None:
+    key = "sk-0123456789abcdef0123"
+    async with running(tmp_path, secrets=SecretFilter(["own-key-0123"])) as diagnostics:
+        turn = diagnostics.store.begin(unused)
+        assert turn is not None
+        turn.note("transcript", f"my key is {key}")
+        turn.note("reply", "it is own-key-0123")
+        turn.finish(RECORD)
+        diagnostics.add(turn_id="b" * 32)
+        await diagnostics.store.settle()
+        [redacted, original] = diagnostics.turns
+        assert redacted["texts"] == {
+            "transcript": f"my key is {REMOVED}",
+            "reply": f"it is {REMOVED}",
+        }
+        assert redacted["secrets_removed"] == 2
+        assert (original["texts"], original["secrets_removed"]) == ({"transcript": WORDS}, 0)
+        assert key not in diagnostics.content
+        found = await diagnostics.store.find(RECORD.turn_id)
+        assert found is not None
+        assert found.turn.secrets_removed == 2
+
+
+async def test_no_part_of_a_key_is_left_by_cutting(tmp_path: Path) -> None:
+    key = "sk-0123456789abcdef0123"
+    async with running(tmp_path) as diagnostics:
+        # The whole key arrives, and cutting at 1000 characters would divide it.
+        turn = diagnostics.store.begin(unused)
+        assert turn is not None
+        turn.note("transcript", "x" * 989 + " " + key + "😀" * 2500)
+        turn.note("submitted", "\x01" * 4000)
+        turn.note("reply", "\x01" * 4000)
+        turn.note("detected_language", "\x01" * 4000)
+        turn.finish(RECORD)
+        await diagnostics.store.settle()
+        [stored] = diagnostics.turns
+        assert len(stored["texts"]["reply"]) == 1000
+        assert "sk-" not in diagnostics.content
+        assert "transcript" in stored["shortened"]
+
+
+def test_turns_from_before_say_that_nobody_looked() -> None:
+    line = {
+        "turn": json.loads(TypeAdapter(VoiceTurnRecord).dump_json(RECORD)),
+        "nexus": {"start_id": "s"},
+        "recorded_at": START.isoformat(),
+        "texts": {},
+        "shortened": [],
+    }
+    assert read_turn(line).secrets_removed is None
 
 
 # Limits

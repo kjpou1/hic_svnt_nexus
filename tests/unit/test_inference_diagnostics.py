@@ -57,11 +57,11 @@ def unused() -> TurnProgress:
 
 
 class Diagnostics:
-    def __init__(self, folder: Path, policy: DiagnosticsPolicy) -> None:
+    def __init__(self, folder: Path, policy: DiagnosticsPolicy, key: str = KEY) -> None:
         self.folder = folder
         self.now = START
         self.store = DiagnosticStore(
-            policy, {}, folder=folder, secrets=SecretFilter([KEY]), now=lambda: self.now
+            policy, {}, folder=folder, secrets=SecretFilter([key]), now=lambda: self.now
         )
 
     def add_call(self, **changes: Any) -> None:
@@ -79,8 +79,10 @@ class Diagnostics:
 
 
 @asynccontextmanager
-async def running(tmp_path: Path, policy: DiagnosticsPolicy) -> AsyncGenerator[Diagnostics]:
-    diagnostics = Diagnostics(tmp_path / "stored", policy)
+async def running(
+    tmp_path: Path, policy: DiagnosticsPolicy, key: str = KEY
+) -> AsyncGenerator[Diagnostics]:
+    diagnostics = Diagnostics(tmp_path / "stored", policy, key)
     diagnostics.store.start()
     try:
         yield diagnostics
@@ -197,6 +199,33 @@ async def test_secrets_are_removed_and_counted(tmp_path: Path) -> None:
         assert found.calls[0].submitted == f'{{"content":"{REMOVED}"}}'
         assert found.calls[0].secrets_removed == 2
         assert found.decisions[0].arguments == {"text": f"translate {REMOVED}"}
+
+
+async def test_a_decision_is_stored_whatever_a_key_looks_like(tmp_path: Path) -> None:
+    async with running(tmp_path, INFERENCE, "n0123456789") as diagnostics:
+        run = diagnostics.store.begin_run()
+        assert run is not None
+        arguments = {"text": "a\n0123456789"}
+        run.add_decision(
+            InspectedDecision(RUN, "c1", "selected", None, SkillCall("x", arguments, "en"))
+        )
+        await diagnostics.store.settle()
+        found = await diagnostics.store.find_run(RUN)
+        assert found is not None
+        assert found.decisions[0].arguments == arguments
+        assert diagnostics.store.status().lost == 0
+
+
+async def test_only_the_stored_copy_is_changed(tmp_path: Path) -> None:
+    body = json.dumps({"content": KEY}).encode()
+    call = replace(CALL, submitted=body, answer=KEY)
+    async with running(tmp_path, INFERENCE) as diagnostics:
+        run = diagnostics.store.begin_run()
+        assert run is not None
+        run.add_call(call)
+        await diagnostics.store.settle()
+        assert KEY not in diagnostics.content
+    assert (call.submitted, call.answer) == (body, KEY)
 
 
 def test_nothing_shows_content_by_accident() -> None:

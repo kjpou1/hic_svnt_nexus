@@ -79,7 +79,7 @@ function parameterEntries({ messages, format, ...others }, prefix = "") {
   );
 }
 
-function submittedParts({ submitted, omitted }, declared) {
+function submittedParts({ submitted, omitted, secrets_removed: removed }, declared) {
   if (submitted === null) {
     const size = omitted.submitted;
     return [part("Submitted request", note(size ? `Too large to be stored: ${size} bytes.` : "Not known: the provider did not hand it over."))];
@@ -94,7 +94,7 @@ function submittedParts({ submitted, omitted }, declared) {
     ...(body?.format ? [part("Response schema", folded("Show the schema", pretty(body.format)))] : []),
     ...messageParts(rest),
     ...(body ? [part("Inference parameters", facts(parameterEntries(body)))] : []),
-    part("Complete request body", folded("Show it exactly as submitted", submitted)),
+    part("Complete request body", folded(removed ? "Show it as stored, with secrets removed" : "Show it exactly as submitted", submitted)),
   ];
 }
 

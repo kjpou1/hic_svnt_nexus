@@ -16,6 +16,10 @@ const readable = (name) => name.replaceAll("_", " ");
 const measurements = (record) =>
   Object.entries(record).filter(([name]) => !["stages", "settings", "language_probabilities", "type"].includes(name));
 
+/** Says that the texts of a turn are not the original ones. */
+export const describeRemoved = (turn) =>
+  `Secrets removed: ${turn.secrets_removed}. So this is not exactly what was said or answered`;
+
 /** The complete turn as plain text, WITH what was said. */
 export function turnAsText({ turn, events }) {
   const { record } = turn;
@@ -39,6 +43,7 @@ export function turnAsText({ turn, events }) {
       ...(record.failure
         ? [`Reason: ${STAGES[record.failed_stage] ?? "Before listening"}: ${describeReason(record)} (${record.failure})`]
         : []),
+      ...(turn.secrets_removed ? [`${describeRemoved(turn)}.`] : []),
       ...(turn.shortened.length ? [`Cut because of its length: ${turn.shortened.join(", ")}`] : []),
     ],
     ["Stages, since the turn began", ...stages],

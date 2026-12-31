@@ -575,6 +575,10 @@ class DiagnosticStore:
     ) -> bytes:
         turn = asdict(record)
         reached = {stage["name"]: stage for stage in turn["stages"]}
+        # Before cutting, which could leave a part of a key that nobody recognizes.
+        cleaned: dict[TextName, tuple[str, int]] = {
+            name: self._secrets.clean(text) for name, text in texts.items()
+        }
         # What was never reached must not look as if it had been forgotten or had failed.
         turn["stages"] = [
             reached.get(name, {"name": name, "outcome": "not_reached"})
@@ -585,8 +589,13 @@ class DiagnosticStore:
             at,
             {
                 "turn": turn,
-                "texts": {name: text[:max_characters] for name, text in texts.items()},
-                "shortened": [name for name, text in texts.items() if len(text) > max_characters],
+                "texts": {name: text[:max_characters] for name, (text, _) in cleaned.items()},
+                "shortened": [
+                    name
+                    for name, (text, _) in cleaned.items()
+                    if len(text) > max_characters or len(texts[name]) > MAX_TEXT_CHARACTERS
+                ],
+                "secrets_removed": sum(removed for _, removed in cleaned.values()),
             },
         )
 

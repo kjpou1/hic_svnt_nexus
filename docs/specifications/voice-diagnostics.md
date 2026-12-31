@@ -70,7 +70,7 @@ One JSON object for each line, with `schema_version` and a time. Three kinds:
 - **Not reached is not failed.** Each turn lists all stages. One that never began is `not_reached`, and one that began has its outcome.
 - **A revision alone proves little in the evening.** It counts from 1 after each start, so "revision 3" of the morning may be another one than that of the evening. Each turn therefore has the six voice values that it used, taken from its own snapshot. What applies until a restart is stored with the identifier of the start: version, detector, time limits, seed, and the names of the voice and the model.
 - **A turn that Nexus did not survive** has no `turn` line. The wake word is there as an event, and the next `nexus` line shows the restart, so the files explain it. **Activity does not say "never finished" yet**.
-- **Never stored:** audio, the recording and the words of the reference voice, keys, the system prompt, the history of the conversation. The text for the harness is the transcript and nothing else.
+- **Never stored:** audio, the recording and the words of the reference voice, keys, the system prompt, the history of the conversation. The text for the harness is the transcript and nothing else. **If somebody says or gets a known form of a key, it is replaced in the stored text,** and `secrets_removed` counts it. That is [no guarantee](../adr/0013-inference-observability-and-diagnostics.md). The Live Voice Trace, which stores nothing, shows the words as they were.
 
 ## 5. Storage
 

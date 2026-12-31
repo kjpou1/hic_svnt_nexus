@@ -88,11 +88,20 @@ LLMRouter ── validated decision, with the call_id ────────�
 - **Two switches, one store.** Each has its own end: turning one off withdraws what still waits for the disk of that kind only. *Clear history* ends both and deletes everything.
 - **Too large is left out, never cut.** A record has at most 64 KiB. Beyond that, the body is left out as a whole, then the answer, and `omitted` has their sizes. A part could be taken for what was really sent.
 
-**Secrets are removed when the line is written:** every key that the configuration names, and common forms of others (`sk-…`, `Bearer …`, tokens of GitHub, AWS, Slack and LangSmith, JSON Web Tokens, private keys). `secrets_removed` counts them. **If it is not 0, the text is not exactly what was sent,** and that is the only change ever made to it.
+**Known credentials are removed from the stored copy when the line is written:** every key that the configuration names, and common forms of others (`sk-…`, `Bearer …`, tokens of GitHub, AWS, Slack and LangSmith, JSON Web Tokens, private keys). Each is replaced by `[secret removed]`, and `secrets_removed` counts them. **If it is not 0, the text is not exactly what was sent,** the page says so, and that is the only change ever made to it. If it is 0, the text is stored character for character.
+
+- **Only the copy is changed:** never what the model is sent, and never the answer that the user gets.
+- **JSON is read string by string, by its meaning,** since 2026-12-31. A key can be written with escapes in many ways, and replacing across an escape could make the JSON invalid. Only a string that had a credential is written anew. *Found by the independent code review.*
+- **Voice turns use the same function,** also since 2026-12-31. Older ones say `null`: nobody looked.
+
+**This is a second line of defence, and no guarantee.**
 
 **Limits:**
 
-- Passwords and other secrets that look like words are not recognized.
+- Passwords and other secrets that look like words are not recognized, nor forms of keys that are not in the list.
+- **JSON that was cut off,** such as a truncated answer, and JSON within other text can only be read as text. A key with unusual escapes stays in it.
+- A key directly behind a letter, a digit or a terminal colour code is taken for a part of a word, unless the configuration names it.
+- A key that a person dictates or that is divided over several messages is not recognized.
 - Model calls and voice turns share one size limit, so many calls push out older voice turns earlier.
 - A call that ran into the time limit of the router is `cancelled` in its stored measurements, because that is all the call noticed. The decision beside it, and the request record, say `timeout`.
 - The validated decision has no language if the client had already given one, because then the answer of the model is not used for it.

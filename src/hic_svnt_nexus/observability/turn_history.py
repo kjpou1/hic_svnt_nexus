@@ -56,6 +56,9 @@ class StoredTurn:
     texts: Mapping[str, str] = field(repr=False)
     # Names of texts that were cut.
     shortened: tuple[str, ...] = ()
+    # If any, the texts are not exactly what was said. None for turns that were stored before
+    # Nexus looked for secrets in them.
+    secrets_removed: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,4 +298,5 @@ def read_turn(stored: dict[str, Any]) -> StoredTurn:
         datetime.fromisoformat(stored["recorded_at"]),
         texts,
         tuple(map(str, stored["shortened"])),
+        stored.get("secrets_removed"),
     )

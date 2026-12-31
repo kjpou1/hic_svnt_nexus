@@ -472,6 +472,23 @@ async def ask(activity: ActivityPage, text: str) -> None:
     raise AssertionError("the request is not listed")
 
 
+async def test_a_removed_secret_is_never_shown_as_the_original(open_activity: Opener) -> None:
+    key = "sk-0123456789abcdef0123"
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await ask(activity, f"Che ora è? {key}")
+        # What the model gets is not changed.
+        assert ollama.requests[0]["messages"][-1]["content"] == f"Che ora è? {key}"
+        await activity.rows.click()
+        details = activity.detail.locator(".call-details")
+        await details.locator("summary").first.click()
+        await details.get_by_role("button", name="Inspect").click()
+        await expect(details).to_contain_text("Secrets removed: 1. So this is not exactly")
+        await expect(details).to_contain_text("Show it as stored, with secrets removed")
+        await expect(details).not_to_contain_text("exactly as submitted")
+        assert key not in await activity.page.content()
+
+
 @pytest.mark.parametrize("width", [1600, 390])
 async def test_routing_call_is_inspected_exactly(open_activity: Opener, width: int) -> None:
     async with ollama_serving(OllamaServer(DECISION)) as ollama:

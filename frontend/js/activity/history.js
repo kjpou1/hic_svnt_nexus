@@ -4,7 +4,7 @@
 import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
 import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
-import { createListExport, createTurnExport } from "./export.js";
+import { createListExport, createTurnExport, describeRemoved } from "./export.js";
 import {
   OUTCOMES,
   createStages,
@@ -147,6 +147,12 @@ function createDetail(detail) {
     const cut = document.createElement("p");
     cut.textContent = `Cut because of its length: ${turn.shortened.join(", ")}`;
     parts.splice(2, 0, cut);
+  }
+  if (turn.secrets_removed) {
+    const removed = document.createElement("p");
+    removed.className = "error";
+    removed.textContent = `${describeRemoved(turn)}.`;
+    parts.splice(1, 0, removed);
   }
   return parts;
 }

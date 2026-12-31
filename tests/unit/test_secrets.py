@@ -29,6 +29,52 @@ def test_keys_are_removed_from_text_and_from_json(key: str, before: str) -> None
     assert (json.loads(body), count) == ({"content": before + REMOVED, "model": "small"}, 1)
 
 
+@pytest.mark.parametrize(
+    ("known", "body"),
+    [
+        ("", r'{"text": "sk\u002d0123456789abcdef0123"}'),
+        ("", r'{"text": "\u003csk-0123456789abcdef0123"}'),
+        ("", r'{"text": "\bsk-0123456789abcdef0123"}'),
+        ("", r'{"text": "\u001bsk-0123456789abcdef0123"}'),
+        ("", r'{"text": "Bearer abcdefghij012345\/6789abcdef"}'),
+        ("own/key/0123456789", r'{"text": "own\/key\/0123456789"}'),
+        ("ownkéy-0123456789", r'{"text": "ownk\u00E9y-0123456789"}'),
+        (OWN, json.dumps({"text": json.dumps({"key": OWN})})),
+    ],
+)
+def test_no_way_of_escaping_hides_a_key(known: str, body: str) -> None:
+    cleaned, count = SecretFilter([known]).clean(body)
+    text = json.loads(cleaned)["text"]
+    assert REMOVED in text
+    # Neither the key nor its rest behind an escaped character.
+    assert "0123" not in text
+    assert "6789" not in text
+    assert "with-odd-signs" not in text
+    assert count == 1
+
+
+@pytest.mark.parametrize(
+    ("known", "text"),
+    [
+        # The key would begin with the letter of an escaped line break.
+        ("n0123456789", "a\n0123456789"),
+        # Or take the backslash of an escaped quotation mark.
+        ("abcdefgh\\", 'abcdefgh"x'),
+    ],
+)
+def test_what_only_looks_like_a_key_in_json_is_none(known: str, text: str) -> None:
+    body = json.dumps({"text": text})
+    assert SecretFilter([known]).clean(body) == (body, 0)
+
+
+def test_strings_without_a_key_stay_as_they_were_written() -> None:
+    kept = r'"a" : "\u0041\/ é", "n": [1.0, 1e5],  "0123456789": 1234567890'
+    secrets = SecretFilter([OWN, "1234567890"])
+    assert secrets.clean("{" + kept + "}") == ("{" + kept + "}", 0)
+    cleaned, count = secrets.clean("{" + kept + ', "k": "sk-0123456789abcdef0123"}')
+    assert (cleaned, count) == ("{" + kept + f', "k": "{REMOVED}"}}', 1)
+
+
 def test_an_unfinished_private_key_leaves_valid_json() -> None:
     key = '-----BEGIN PRIVATE KEY-----\nMII"quoted" \\'
     body, _ = SecretFilter().clean(json.dumps([key, "after"]))

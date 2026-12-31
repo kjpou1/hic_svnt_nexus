@@ -121,6 +121,19 @@ async def test_a_turn_explains_itself_when_it_is_opened(view: HistoryPage) -> No
     assert WORDS not in await view.page.content()
 
 
+async def test_a_removed_secret_is_told_with_the_turn(view: HistoryPage) -> None:
+    view.runtime.diagnostics.configure(ON)
+    stored = view.runtime.diagnostics.begin(unused)
+    assert stored is not None
+    stored.note("transcript", "my key is sk-0123456789abcdef0123")
+    stored.finish(record(1))
+    await expect(view.turns).to_have_count(1, timeout=8000)
+    turn = view.turns.first
+    await turn.locator("summary").click()
+    await expect(turn).to_contain_text("“my key is [secret removed]”")
+    await expect(turn).to_contain_text("Secrets removed: 1. So this is not exactly what was said")
+
+
 async def test_run_leads_to_the_details_of_its_request(view: HistoryPage, tmp_path: Path) -> None:
     page = view.page
     view.runtime.diagnostics.configure(ON)
