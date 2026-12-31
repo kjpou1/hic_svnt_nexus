@@ -10,7 +10,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 04 — Voice | Closed on 2026-12-29. [Handoff](handoffs/milestone04.md) |
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
-| **07 — Execution Architecture and Reusable Entry Points** | **Complete on 2026-12-31, and reviewed by Kenneth. It waits for a live check and the final approval,** and the merge into `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
+| **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned, with a [proposed scope](#proposed-scope). No specification yet, and not begun |
 
 ## Milestone 07

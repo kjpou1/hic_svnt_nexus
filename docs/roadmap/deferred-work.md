@@ -43,7 +43,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D26. Copying many requests at once](#d26-copying-many-requests-at-once) | Known limitation; measured, deferred by Kenneth |
 | [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
 | [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
-| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | **Delivered** with Milestone 07; issue #10 waits for the final approval |
+| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | **Delivered** with Milestone 07, closed on 2026-12-31 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
@@ -337,6 +337,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Added with the closure of Milestone 06: three of the six directions of translation.** The records of 2026-12-31 show English to Italian, English to Spanish and Italian to English on the Donkey. **Not shown: Italian to Spanish, Spanish to English, Spanish to Italian.** The [evaluation](../../evals/README.md) had all six, but as written text. Kenneth deferred them, and they are no condition for the closure.
 - **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
 - **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
+- **Added with the closure of Milestone 07, pending:** one request each from the browser and the real Donkey, looked at in *Diagnostics*, *Execution* and *Performance*. Kenneth does this on `main`. Until then, these views were tested with invented records only.
 
 ## D19. A fourth language
 
@@ -371,7 +372,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and gaps G7 to G10 in the same document.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
 - **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
-- **Reconsider:** after [Milestone 07](../roadmap.md#milestone-07).
+- **Reconsider:** now, because [Milestone 07](../roadmap.md#milestone-07) is closed. The starting point is `main` with its [handoff](../handoffs/milestone07.md). A specification comes first.
 
 ## D23. Distorted and slower speech
 
@@ -444,7 +445,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **State:** planned by Kenneth on 2026-12-31 as **Milestone 07, Execution Architecture and Reusable Entry Points,** and **resumed** on the same day: see the [specification](../specifications/milestone-07-execution-architecture.md). It is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
 - **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
 - **Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction.
-- **Delivered on 2026-12-31:** see the [handoff](../handoffs/milestone07.md). The issue is closed only after the final approval by Kenneth.
+- **Delivered on 2026-12-31:** see the [handoff](../handoffs/milestone07.md). Milestone and issue were closed on the same day. The live validation of the new views is [pending](#d18-remaining-physical-validation).
 
 ## Follow-up investigations
 

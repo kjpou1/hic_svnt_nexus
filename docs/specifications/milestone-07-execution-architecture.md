@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow, 07.6 performance, 07.7 validation and closure  
-**Status:** **07.1a and 07.2 to 07.6 are accepted, with the [merge of the other branch](#integration-with-featuresettings-and-activity-controls), and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **The [independent review](milestone-07-code-review.md) by Kenneth accepted the architecture. Its three findings are corrected, and the corrections are accepted.** A live check and the final approval are open. Not merged into `main`; issue #10 is open. [Handoff](../handoffs/milestone07.md), [code review](milestone-07-code-review.md)  
+**Status:** **07.1a and 07.2 to 07.6 are accepted, with the [merge of the other branch](#integration-with-featuresettings-and-activity-controls), and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **The milestone is closed:** accepted by Kenneth on 2026-12-31 after the [independent review](milestone-07-code-review.md), and merged into `main` as `0ee7dba`. **The live validation with the browser and the Donkey is pending on `main`.** [Handoff](../handoffs/milestone07.md)  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -378,7 +378,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.5** | *Execution*, the division into views, and the filter by client | **Implemented, and accepted by Kenneth on 2026-12-31 after a visual review** |
 | **07.6** | *Performance* | **Implemented and accepted by Kenneth on 2026-12-31** |
-| **07.7** | Regression, [code review](milestone-07-code-review.md) by Kenneth, documentation, [handoff](../handoffs/milestone07.md), live check by Kenneth | The code review and its corrections are accepted. **Open:** the live check and the final approval, both by Kenneth |
+| **07.7** | Regression, [code review](milestone-07-code-review.md) by Kenneth, documentation, [handoff](../handoffs/milestone07.md), live check by Kenneth | **Accepted by Kenneth on 2026-12-31.** The live check is **pending** on `main` |
 
 07.2 and 07.3 do not depend on 07.4 to 07.6.
 
@@ -445,7 +445,7 @@ Nine files had conflicts. What was decided:
 
 ## The milestone is accepted when
 
-Checked in 07.7. **The last two are open, and for Kenneth.**
+Checked in 07.7. **One is pending:** Kenneth decided to accept the milestone, and to do the live validation on `main` after the merge.
 
 | | Criterion | Evidence |
 |---|---|---|
@@ -459,8 +459,8 @@ Checked in 07.7. **The last two are open, and for Kenneth.**
 | [x] | Request records, access rules and the switches for content are unchanged. **The copies have one more field,** `conversation_held_seconds`, and there are copies of a single request | The existing tests, and the difference to `main` |
 | [x] | The [integration of the other branch](#integration-with-featuresettings-and-activity-controls) is decided by Kenneth and done, or postponed explicitly | Merged as `63c3f04`, accepted by Kenneth |
 | [x] | Kenneth has reviewed the code | Done, with [three findings](milestone-07-code-review.md#findings-of-the-independent-review). Their corrections and the documented limitations were accepted on 2026-12-31 |
-| [ ] | **Kenneth has checked one request each from the browser and the Donkey** | Open. All tests of the views use invented records |
-| [ ] | **Final approval by Kenneth,** then the merge into `main` and the end of issue #10 | Open |
+| [ ] | **Kenneth has checked one request each from the browser and the Donkey** | **Pending on `main`. Not performed yet.** All tests of the views use invented records |
+| [x] | Final approval by Kenneth, then the merge into `main` and the end of issue #10 | Approved on 2026-12-31, merged as `0ee7dba`. Issue #10 is closed with it |
 
 ## Final regression
 

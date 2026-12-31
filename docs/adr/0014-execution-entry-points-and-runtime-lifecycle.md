@@ -1,6 +1,6 @@
 # ADR 0014: execution entry points and the lifecycle of the runtime
 
-Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as D1 to D4 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#d-decisions). **All four are implemented.** This record was accepted with checkpoint 07.2 on the same day. Decision 4 followed with checkpoint 07.3, also accepted on that day. **Confirmed at the closure of the milestone:** nothing that was built later needed another entry point, a pipeline or a result object.
+Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as D1 to D4 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#d-decisions). **All four are implemented.** This record was accepted with checkpoint 07.2 on the same day. Decision 4 followed with checkpoint 07.3, also accepted on that day. **Confirmed at the closure of the milestone,** on the same day: nothing that was built later needed another entry point, a pipeline or a result object.
 
 ## Context
 

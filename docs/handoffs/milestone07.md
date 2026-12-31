@@ -4,11 +4,11 @@ Written 2026-12-31 for whoever continues, person or coding agent. Read `AGENTS.m
 
 | | State on 2026-12-31 |
 |---|---|
-| **Functionality** | Complete. Checkpoints 07.1a to 07.6 and the merged branch are **accepted by Kenneth** |
+| **Functionality** | Complete, and **accepted by Kenneth** |
 | **Final regression** | **Passed** at `fd6b0a6`. **The corrections after it have only had the affected tests;** see [section 4](#4-tests-and-review) |
 | **Independent review** | **Complete, by Kenneth. The architecture is accepted.** Three findings are corrected, and the corrections are **accepted** |
-| **Live check** | **Open:** one request each from the browser and the Donkey, by Kenneth |
-| **Closure** | **Open.** Not merged into `main`, and issue #10 is not closed |
+| **Live validation** | **Pending on `main`, by Kenneth:** one request each from the browser and the Donkey. Not performed yet |
+| **Closure** | **Closed on 2026-12-31:** accepted by Kenneth, and merged into `main` as `0ee7dba`. Issue #10 is closed with it |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | [Milestone 08](../roadmap.md#milestone-08). A proposed scope only: no specification, and not begun |
 
@@ -61,6 +61,8 @@ As in [Milestone 06](milestone06.md#3-running-it). After an update, restart Nexu
 
 **The independent review by Kenneth** covered `8fcd62f` to `461b3ba`. It accepted the architecture and had three findings: a distribution of more than 100%, programs that were taken for voice terminals, and the wrong state of an interrupted turn. Before it, reviews by Claude had five findings, of which four were defects of *Execution*. All seven defects are corrected, with tests that failed before. One suspicion about Firefox was not reproduced, and nothing was changed for it. The [record](../specifications/milestone-07-code-review.md) has all of them.
 
+**The merge:** `0ee7dba` has exactly the content of the approved branch at `e957cb1`. No test was run again on it. After it, only documents were changed.
+
 ## 5. Known limitations
 
 - **All tests of the new views use invented records.** No request of a real Donkey was checked by them.
@@ -71,7 +73,7 @@ As in [Milestone 06](milestone06.md#3-running-it). After an update, restart Nexu
 - **Nobody knows when an answer was seen or heard.** Only its delivery is measured, and for voice the acknowledgement of the device.
 - **Reported times of Ollama have no start,** so they are not on the axis.
 - **The second evaluation has one regression** against the first: an answer that reached the limit of tokens. Its cause is not established, and there is no approved baseline ([results](../../evals/benchmarks/translation/README.md)).
-- **The disclosure in that result is not reviewed by Kenneth yet.** It has values such as limits and languages, and says *withheld* for addresses, devices, paths and voices. The file is on GitHub since 2026-12-31, in the private repository, on the branch of this milestone.
+- **What that result discloses about the configuration was accepted by Kenneth** on 2026-12-31. It has values such as limits and languages, and says *withheld* for addresses, devices, paths and voices.
 - **A second runtime in the same folder deletes older diagnostics:** issue #14, not changed.
 - **Nothing notices by itself if a reference in the documents gets out of date.**
 - The limitations of [Milestone 06](milestone06.md#5-known-limitations) still apply.
@@ -100,5 +102,5 @@ The [register](../roadmap/deferred-work.md) is the authority.
 | Final regression | Full at `fd6b0a6`: passed. After the last corrections, only the 480 affected browser tests: passed |
 | Independent code review | Complete, and its corrections are accepted by Kenneth |
 | Documentation | Done |
-| One request each from the browser and the Donkey | **Open, by Kenneth** |
-| Final approval, merge into `main`, issue #10 | **Open, by Kenneth** |
+| Live validation: one request each from the browser and the Donkey | **Pending on `main`, by Kenneth.** Not a condition for the merge, by decision |
+| Final approval, merge into `main`, issue #10 | Done, `0ee7dba` |
