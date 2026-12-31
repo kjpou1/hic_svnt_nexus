@@ -7,6 +7,8 @@ import { ROUTERS, SKILLS, VOICE_STAGES } from "./trace.js";
 
 /** By how many seconds times may disagree, because they come from different clocks. */
 const TOLERANCE = 0.05;
+/** Less than any clock here can tell: only what adding floating-point numbers leaves over. */
+const ROUNDING = 1e-6;
 
 const isKnown = (value) => value !== null && value !== undefined;
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -108,10 +110,14 @@ function fits({ start, seconds, held, children }) {
 
 const ORDER = ["listening", "stt", "route", "skill", "model", "tts", "playback", "tone", "held", "other"];
 
-/** What each kind took by itself, without what is within it. So together, it is the whole. */
+/**
+ * What each kind took by itself, without what is within it. So together, it is the whole. Null
+ * if something is longer than what it is within, even within the tolerance: then it cannot be.
+ */
 function distribute(root) {
   const parts = new Map();
   const missing = [];
+  let isWhole = true;
   const add = (kind, seconds) => {
     if (seconds > 0) parts.set(kind, (parts.get(kind) ?? 0) + seconds);
   };
@@ -121,11 +127,14 @@ function distribute(root) {
       missing.push(label);
       return sum(children.map(visit));
     }
-    add(kind, seconds - held - sum(children.map(visit)));
+    const own = seconds - held - sum(children.map(visit));
+    if (own < -ROUNDING) isWhole = false;
+    add(kind, own);
     add("held", held);
     return seconds;
   }
   visit(root);
+  if (!isWhole) return null;
   return { missing, parts: ORDER.filter((kind) => parts.has(kind)).map((kind) => ({ kind, seconds: parts.get(kind) })) };
 }
 

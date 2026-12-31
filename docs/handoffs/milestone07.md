@@ -5,8 +5,8 @@ Written 2026-12-31 for whoever continues, person or coding agent. Read `AGENTS.m
 | | State on 2026-12-31 |
 |---|---|
 | **Functionality** | Complete. Checkpoints 07.1a to 07.6 and the merged branch are **accepted by Kenneth** |
-| **Final regression** | **Passed** at `fd6b0a6`; see [section 4](#4-tests-and-review) |
-| **Independent review** | **Open, by Kenneth.** Reviews by Claude found four defects, which are corrected |
+| **Final regression** | **Passed** at `fd6b0a6`. **The corrections after it have only had the affected tests;** see [section 4](#4-tests-and-review) |
+| **Independent review** | **Complete, by Kenneth. The architecture is accepted.** Three findings are corrected, and the corrections are **accepted** |
 | **Live check** | **Open:** one request each from the browser and the Donkey, by Kenneth |
 | **Closure** | **Open.** Not merged into `main`, and issue #10 is not closed |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
@@ -51,20 +51,23 @@ As in [Milestone 06](milestone06.md#3-running-it). After an update, restart Nexu
 
 ## 4. Tests and review
 
-| Check, at `fd6b0a6` | Result |
+| Check, at `fd6b0a6` if nothing else is said | Result |
 |---|---|
 | Full Python suite | **2598 passed,** none failed or skipped |
 | Browser tests in Chromium, Firefox and WebKit | **837 passed,** none failed or skipped |
-| Ruff, format, Pyright | No findings, also for the browser tests |
+| **Affected browser tests after the independent review** | **480 passed** |
+| Ruff, format, Pyright, after the independent review | No findings, also for the browser tests |
 | Links, source references and diagrams of the documents | None wrong. Checked by scripts that are not in the repository |
 
-**The independent code review is done by Kenneth, and is open.** Before it, reviews by Claude had five findings. Four were defects of *Execution*, three of them in the corrections of the first. All are corrected, with tests that failed before. The last correction, `fd6b0a6`, was reviewed by nobody yet. One suspicion about Firefox was not reproduced, and nothing was changed for it. The [record](../specifications/milestone-07-code-review.md) has all of them.
+**The independent review by Kenneth** covered `8fcd62f` to `461b3ba`. It accepted the architecture and had three findings: a distribution of more than 100%, programs that were taken for voice terminals, and the wrong state of an interrupted turn. Before it, reviews by Claude had five findings, of which four were defects of *Execution*. All seven defects are corrected, with tests that failed before. One suspicion about Firefox was not reproduced, and nothing was changed for it. The [record](../specifications/milestone-07-code-review.md) has all of them.
 
 ## 5. Known limitations
 
 - **All tests of the new views use invented records.** No request of a real Donkey was checked by them.
 - **Voice stages depend on stored voice turns,** which are off by default and expire. Expired and cleared look the same ([D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records) stays deferred).
 - **On the axis of a voice turn, the start of a request is approximate.** The start of each router is calculated. A routing call that was interrupted has no position.
+- **Whether an older request was spoken cannot be known.** Records from before the source of a language was stored do not say so. A turn that is found is shown, and a missing one is not mentioned.
+- **A bar of the waterfall can reach beyond the end of the axis,** if a part is up to 50 ms longer than the whole.
 - **Nobody knows when an answer was seen or heard.** Only its delivery is measured, and for voice the acknowledgement of the device.
 - **Reported times of Ollama have no start,** so they are not on the axis.
 - **The second evaluation has one regression** against the first: an answer that reached the limit of tokens. Its cause is not established, and there is no approved baseline ([results](../../evals/benchmarks/translation/README.md)).
@@ -94,8 +97,8 @@ The [register](../roadmap/deferred-work.md) is the authority.
 | Condition | State |
 |---|---|
 | Checkpoints 07.1a to 07.6, and the merged branch | Accepted by Kenneth |
-| Final regression | Passed |
-| Independent code review | **Open, by Kenneth** |
+| Final regression | Full at `fd6b0a6`: passed. After the last corrections, only the 480 affected browser tests: passed |
+| Independent code review | Complete, and its corrections are accepted by Kenneth |
 | Documentation | Done |
 | One request each from the browser and the Donkey | **Open, by Kenneth** |
 | Final approval, merge into `main`, issue #10 | **Open, by Kenneth** |

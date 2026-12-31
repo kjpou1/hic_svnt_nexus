@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow, 07.6 performance, 07.7 validation and closure  
-**Status:** **07.1a and 07.2 to 07.6 are accepted, with the [merge of the other branch](#integration-with-featuresettings-and-activity-controls), and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **07.7 waits for the code review, a live check and the final approval, all by Kenneth.** Not merged into `main`; issue #10 is open. [Handoff](../handoffs/milestone07.md), [code review](milestone-07-code-review.md)  
+**Status:** **07.1a and 07.2 to 07.6 are accepted, with the [merge of the other branch](#integration-with-featuresettings-and-activity-controls), and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. **The [independent review](milestone-07-code-review.md) by Kenneth accepted the architecture. Its three findings are corrected, and the corrections are accepted.** A live check and the final approval are open. Not merged into `main`; issue #10 is open. [Handoff](../handoffs/milestone07.md), [code review](milestone-07-code-review.md)  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -259,7 +259,7 @@ flowchart TD
 - **A voice request has its harness steps within the box *Harness*.** A model call is within its step, and says that its time is a part of it. So nothing invites to add them up.
 - **The order is *Diagnostics*, *Execution*, *Performance*, and each request begins with *Diagnostics*,** whatever view was open for the last one. Kenneth decided this on 2026-12-31 during the review of 07.5, instead of *Execution* first ([D6](#d-decisions)). It keeps the way of working that exists, and the new views are one click away.
 - **A view is made when it is first opened.** So the voice turn is not looked for before *Execution* is.
-- **The voice turn is asked for only if the request did not come over HTTP.** The answer has no texts. If there is no turn, the page says so, with the reason if it is known, and *Look again*.
+- **The voice turn is asked for only if the record says that the request was spoken,** or is too old to say anything about it (corrected in 07.7). The name of a client proves nothing. The answer has no texts. If there is no turn, the page says so, with the reason if it is known, and *Look again*.
 - **A voice turn shows the same flowchart when it is opened** in *Voice turns*, also if it never reached the harness.
 - **While details are open beside the table,** that part of the page is higher than before. Otherwise, a flowchart would hardly be visible below many voice turns.
 
@@ -321,12 +321,12 @@ A browser or programmatic request has no voice stages, and the view does not men
    | **Approximate** | **Everything of a request on the axis of a voice turn.** It is placed where the stage `run` begins. The request really begins slightly later, and nobody recorded by how much | *Approximate* |
 
    The words are in the details of a bar and in its text for screen readers, and a legend explains them. **Durations are measured in all three cases.**
-4. **It has to fit.** If a request is longer than its stage, or children are longer than their parent, by more than 50 ms, the page says that the times do not fit, and draws neither a combined axis nor a distribution. It never adjusts a number.
+4. **It has to fit.** If a request is longer than its stage, or children are longer than their parent, by more than 50 ms, the page says that the times do not fit, and draws neither a combined axis nor a distribution. It never adjusts a number. **Within these 50 ms, there is still no distribution if a part is longer than what it is within,** because the parts would be more than the whole (corrected in 07.7).
 5. **Reported times stay apart.** Loading, prompt and generation of Ollama are listed below the call as *reported by the service*, with *verified* or *not verified* as today. They have no start, so they get no bar.
 6. **An interrupted routing call** is listed within routing without a position.
 7. **Missing is not zero.**
 
-**If a request came from a device and no turn is found,** the page says so: *This request came from a voice terminal. Its turn is not stored,* with the reason if it is known, such as voice diagnostics being off.
+**If a request was spoken and no turn is found,** which its record shows by a language from speech recognition, the page says so: *This request came from a voice terminal. Its turn is not stored,* with the reason if it is known, such as voice diagnostics being off.
 
 ### As built in 07.6
 
@@ -378,7 +378,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.5** | *Execution*, the division into views, and the filter by client | **Implemented, and accepted by Kenneth on 2026-12-31 after a visual review** |
 | **07.6** | *Performance* | **Implemented and accepted by Kenneth on 2026-12-31** |
-| **07.7** | Regression, [code review](milestone-07-code-review.md) by Kenneth, documentation, [handoff](../handoffs/milestone07.md), live check by Kenneth | **Open:** the code review, the live check and the final approval, all by Kenneth |
+| **07.7** | Regression, [code review](milestone-07-code-review.md) by Kenneth, documentation, [handoff](../handoffs/milestone07.md), live check by Kenneth | The code review and its corrections are accepted. **Open:** the live check and the final approval, both by Kenneth |
 
 07.2 and 07.3 do not depend on 07.4 to 07.6.
 
@@ -445,7 +445,7 @@ Nine files had conflicts. What was decided:
 
 ## The milestone is accepted when
 
-Checked in 07.7. **The last three are for Kenneth.**
+Checked in 07.7. **The last two are open, and for Kenneth.**
 
 | | Criterion | Evidence |
 |---|---|---|
@@ -458,18 +458,19 @@ Checked in 07.7. **The last three are for Kenneth.**
 | [x] | From a request of the Donkey, its voice turn can be reached, if it is stored | Tests with a simulated Donkey |
 | [x] | Request records, access rules and the switches for content are unchanged. **The copies have one more field,** `conversation_held_seconds`, and there are copies of a single request | The existing tests, and the difference to `main` |
 | [x] | The [integration of the other branch](#integration-with-featuresettings-and-activity-controls) is decided by Kenneth and done, or postponed explicitly | Merged as `63c3f04`, accepted by Kenneth |
-| [ ] | **Kenneth has reviewed the code** | Open. [What was found before](milestone-07-code-review.md) |
+| [x] | Kenneth has reviewed the code | Done, with [three findings](milestone-07-code-review.md#findings-of-the-independent-review). Their corrections and the documented limitations were accepted on 2026-12-31 |
 | [ ] | **Kenneth has checked one request each from the browser and the Donkey** | Open. All tests of the views use invented records |
 | [ ] | **Final approval by Kenneth,** then the merge into `main` and the end of issue #10 | Open |
 
 ## Final regression
 
-| Revision | Python | Browser tests (Chromium, Firefox, WebKit) | Static checks |
+| Revision | Scope | Python | Browser tests (Chromium, Firefox, WebKit) |
 |---|---|---|---|
-| `63c3f04`, before the corrections of the review | 2598 passed | 804 passed | Clean, except for the known error T2 |
-| **`fd6b0a6`, final** | **2598 passed** | **837 passed** | **Clean,** also for the browser tests: [T2](../roadmap/deferred-work.md#test-maintenance) is corrected |
+| `63c3f04` | Full | 2598 passed | 804 passed |
+| `fd6b0a6` | Full. **The last one** | 2598 passed | 837 passed |
+| **After the independent review** | **Affected browser tests only:** *Execution* and *Performance*, Activity, voice turns, live trace | Not run again. No Python code of Nexus was changed | **480 passed** |
 
-None failed and none was skipped. After `fd6b0a6`, only documents were changed. **Not part of it:** a live evaluation, and the real Donkey.
+None failed and none was skipped in the full runs. **The corrections of the independent review are not part of any full regression.** Kenneth accepted them with the affected tests. Ruff, format and Pyright have no findings with them, also for the browser tests; [T2](../roadmap/deferred-work.md#test-maintenance) is corrected. **Not part of it:** a live evaluation, and the real Donkey.
 
 ## Risks
 
@@ -493,5 +494,5 @@ None failed and none was skipped. After `fd6b0a6`, only documents were changed. 
 - **Tested for 07.6:** that the parts of the distribution are together the whole, for eight kinds of request and a voice turn, with nested calls counted once. Also times that do not fit, small differences of the clocks, a slow client, missing times, interrupted calls, unverified reports and a missing turn, at 1600, 390 and 320 pixels. Seven defects were put into the calculation on purpose. The tests found six, and the seventh, a wrong start of a second router, after a test was added for it. **No request of a real Donkey was used.**
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
-- **Checked in 07.7:** the [full regression](#final-regression) and [reviews by Claude](milestone-07-code-review.md), which found a defect of *Execution* and three in its corrections. **The independent review by Kenneth is open.**
+- **Checked in 07.7:** the [full regression](#final-regression) and [reviews by Claude](milestone-07-code-review.md), which found a defect of *Execution* and three in its corrections. **The independent review by Kenneth** had three more findings, which are corrected.
 - **Not done:** no diagram was checked by observing a running Nexus.

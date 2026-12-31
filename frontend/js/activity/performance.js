@@ -179,7 +179,8 @@ function draw(record, turn) {
   const timing = measure(record, turn);
   const content = [createSummary(timing), ...createClientTimes(timing), createBars(timing)];
   if (timing.rows) {
-    content.push(createDistribution(timing), createWaterfall(timing));
+    const why = "The recorded parts are longer than the whole, so no distribution is drawn.";
+    content.push(timing.distribution ? createDistribution(timing) : note(why), createWaterfall(timing));
   } else {
     const why = !timing.isConsistent
       ? "The recorded times do not fit together"

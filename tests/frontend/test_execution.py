@@ -202,6 +202,13 @@ def unused() -> TurnProgress:
     raise AssertionError
 
 
+def as_recorded(record: RequestRecord) -> RequestRecord:
+    """The voice pipeline always says that the language came from speech recognition."""
+    if isinstance(record, RunRecord) and record.client_id == "donkey":
+        return replace(record, request_language="en", request_language_source="speech_recognition")
+    return record
+
+
 @dataclass
 class ExecutionPage:
     page: Page
@@ -216,7 +223,7 @@ class ExecutionPage:
             stored.note("transcript", WORDS)
             stored.finish(record)
         await self.runtime.diagnostics.settle()
-        self.write(*(to_json(record, NAMES, datetime.now(UTC)) for record in records))
+        self.write(*(to_json(as_recorded(record), NAMES, datetime.now(UTC)) for record in records))
         await self.page.locator("#activity-refresh").click()
 
     def write(self, *records: Any) -> None:
@@ -694,6 +701,10 @@ async def test_harness_failure_is_not_blamed_on_the_voice_pipeline(
         await expect(box.locator(".flow-result")).to_have_text(result)
         # It went on after the harness, so it did not end there.
         await expect(view.steps.last).not_to_contain_text("Harness")
+        # How the turn ended is another fact than that there was no answer.
+        path = await view.path()
+        assert dict(path)["Harness"] == ("failed" if letter == "e" else "unsupported")
+        assert path[-1][1] == "cancelled"
 
 
 @pytest.mark.parametrize(
@@ -799,6 +810,50 @@ async def test_missing_turn_is_told_and_can_be_looked_for_again(view: ExecutionP
     await view.page.get_by_role("button", name="Close details").click()
     await view.open("c")
     await expect(status).to_contain_text("Storing voice turns is off in Settings")
+
+
+PROGRAM: dict[str, Any] = {"client_id": ClientId("my-program")}
+
+
+@pytest.mark.parametrize("name", ["Execution", "Performance"])
+@pytest.mark.parametrize(
+    "language",
+    [{}, {"request_language": "en", "request_language_source": "client"}],
+    ids=["no-language", "with-language"],
+)
+async def test_request_of_a_program_has_no_voice_turn(
+    view: ExecutionPage, name: str, language: dict[str, Any]
+) -> None:
+    await view.store(conversation("c", **PROGRAM, **language))
+    await view.open("c")
+    await view.show(name)
+    await expect(view.detail).to_contain_text("LLMRouter")
+    await view.page.wait_for_timeout(300)
+    await expect(view.detail.locator(".flow-status:visible")).to_have_count(0)
+    text = (await view.detail.inner_text()).lower()
+    assert "voice" not in text
+    assert not [url for url in view.asked if "/api/voice/turns?run=" in url]
+
+
+async def test_older_request_of_unknown_origin_is_neither_explained_nor_lost(
+    view: ExecutionPage,
+) -> None:
+    """Before the source of the language was recorded, nothing said how a request came in."""
+    old: list[Any] = [
+        to_json(conversation(letter, client_id=ClientId(client)), NAMES, datetime.now(UTC))
+        for letter, client in (("c", "donkey"), ("a", "my-program"))
+    ]
+    for record in old:
+        del record["language"]
+    view.write(*old)
+    await view.store(turns=[turn("c")])
+    await view.open("c")
+    await expect(view.flow).to_contain_text("Playback")
+    async with view.page.expect_response("**/api/voice/turns?run=*"):
+        await view.open("a")
+    await view.page.wait_for_timeout(300)
+    await expect(view.detail.locator(".flow-status:visible")).to_have_count(0)
+    assert "voice" not in (await view.detail.inner_text()).lower()
 
 
 async def test_voice_history_that_cannot_be_read(view: ExecutionPage) -> None:
@@ -1138,7 +1193,50 @@ async def test_times_that_do_not_fit_are_not_combined(view: ExecutionPage, case:
 async def test_small_differences_of_clocks_are_accepted(view: ExecutionPage) -> None:
     request = replace(conversation("c", client_id=ClientId("donkey")), seconds=1.87)
     await view.store(request, turns=[turn("c")])
-    assert (await measured(view, "c"))["isConsistent"] is True
+    timing = await measured(view, "c")
+    assert timing["isConsistent"] is True
+    # The parts come from the turn and its stages, so they are the whole all the same.
+    parts = timing["distribution"]["parts"]
+    assert sum(part["seconds"] for part in parts) == pytest.approx(18.45)
+
+
+def short(route: float, skill: float, whole: float) -> RunRecord:
+    attempt = RouteAttempt("phrases", "selected", route, "stopped_selected")
+    steps: dict[str, Any] = {
+        "route": StepRecord("route", 0.0, route),
+        "route_attempts": (attempt,),
+        "skill": StepRecord("datetime", route, skill),
+    }
+    return replace(deterministic("a", **steps), seconds=whole)
+
+
+async def test_parts_that_are_longer_than_the_whole_are_not_distributed(
+    view: ExecutionPage,
+) -> None:
+    """The difference is within the tolerance of the clocks, but more than the request took."""
+    await view.store(short(0.01, 0.025, 0.02))
+    timing = await measured(view, "a")
+    assert timing["isConsistent"] is True
+    assert timing["distribution"] is None
+    # Nothing is adjusted, and the other parts of the view stay.
+    assert [row["seconds"] for row in timing["rows"]] == [0.01, 0.01, 0.025]
+    panel = await open_performance(view, "a")
+    await expect(panel.locator(".distribution")).to_have_count(0)
+    await expect(panel).to_contain_text("longer than the whole, so no distribution is drawn")
+    await expect(panel.locator(".waterfall")).to_have_count(1)
+    for text in ("20 ms", "10 ms", "25 ms"):
+        await expect(panel).to_contain_text(text)
+
+
+@pytest.mark.parametrize("scale", [0.0001, 0.001, 0.01])
+async def test_short_requests_that_fit_are_distributed(view: ExecutionPage, scale: float) -> None:
+    # Floating point: 0.1 + 0.2 is more than 0.3.
+    await view.store(short(0.1 * scale, 0.2 * scale, 0.3 * scale))
+    timing = await measured(view, "a")
+    parts = timing["distribution"]["parts"]
+    assert sum(part["seconds"] for part in parts) == pytest.approx(0.3 * scale)
+    panel = await open_performance(view, "a")
+    await expect(panel.locator(".distribution")).to_have_count(1)
 
 
 async def test_missing_times_are_not_zero(view: ExecutionPage) -> None:

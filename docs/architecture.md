@@ -2,7 +2,7 @@
 
 **A map of what is built.** Open a diagram, find a box, and follow its identifier in the table below it to the code. Proposals are marked as such.
 
-*Checked against the source on 2026-12-31, for the closure of Milestone 07, at `fd6b0a6`. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
+*Checked against the source on 2026-12-31, for the closure of Milestone 07, at `fd6b0a6`, and for the views again after the independent review. Each reference has the name of a class or function. If a line number is out of date, search for the name.*
 
 | Question | Go to |
 | --- | --- |
@@ -922,7 +922,7 @@ The page derives everything from these records. **It asks for nothing that was s
 | *Execution*: what happened | [`traceRequest`, `traceTurn`](../frontend/js/activity/trace.js) | [execution.js](../frontend/js/activity/execution.js) |
 | *Performance*: where the time went | [`measure`](../frontend/js/activity/timing.js) | [performance.js](../frontend/js/activity/performance.js) |
 
-- **The voice turn of a request** is looked for by [`createTurnLookup`](../frontend/js/activity/turn-lookup.js) with `run`. *Find run* uses `run_prefix`, which is a filter and takes the beginning of an identifier ([run-search.js](../frontend/js/activity/run-search.js)).
+- **The voice turn of a request** is looked for by [`createTurnLookup`](../frontend/js/activity/turn-lookup.js) with `run`, only if its language came from speech recognition, or if its record is too old to say. *Find run* uses `run_prefix`, which is a filter and takes the beginning of an identifier ([run-search.js](../frontend/js/activity/run-search.js)).
 - **For a voice request, two parts can judge differently.** The harness may complete an answer that the voice pipeline then refuses as too long. The view shows both.
 
 ## How a prompt reaches a model

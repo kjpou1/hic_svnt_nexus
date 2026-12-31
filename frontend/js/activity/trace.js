@@ -210,10 +210,11 @@ const END_STATES = {
 function describeTurnEnd(record, request) {
   const [label] = describeOutcome(record);
   const place = VOICE_STAGES[record.failed_stage];
+  // The reason tells only how a turn ended that has spoken it. Otherwise, its own outcome does.
   const state =
     record.outcome === "answered"
       ? (ANSWER_STATES[record.playback] ?? "unknown")
-      : record.failure === "unsupported"
+      : record.outcome === "failure_spoken" && record.failure === "unsupported"
         ? "unsupported"
         : (END_STATES[record.outcome] ?? "unknown");
   // A turn that went on after the stage did not end there. The tone only tells about the failure,
