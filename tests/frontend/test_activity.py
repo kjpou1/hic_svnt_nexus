@@ -274,6 +274,76 @@ async def test_client_filter(open_activity: Opener) -> None:
     await expect(client).to_have_value("")
 
 
+async def test_custom_range_of_time(open_activity: Opener) -> None:
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    ages = (1, 48, 72)
+    activity = await open_activity(
+        [run(f"{age:02}", now - timedelta(hours=age), 1) for age in ages]
+    )
+    page = activity.page
+    await expect(activity.rows).to_have_count(1)
+    start, end = page.locator("#activity-from"), page.locator("#activity-to")
+    await expect(start).to_be_hidden()
+    await page.get_by_text("Custom", exact=True).click()
+    await expect(activity.rows).to_have_count(3)  # Without limits yet.
+
+    def local(hours: int) -> str:
+        return (now - timedelta(hours=hours)).astimezone().strftime("%Y-%m-%dT%H:%M")
+
+    await start.fill(local(50))
+    await expect(activity.rows).to_have_count(2)
+    await end.fill(local(47))
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.rows).to_contain_text("48000000")
+    await expect(activity.summary.first).to_contain_text("1")
+    await expect(page.locator("#activity-coverage")).to_contain_text("Selected: from ")
+    await page.get_by_text("7 days", exact=True).click()
+    await expect(start).to_be_hidden()
+    await expect(activity.rows).to_have_count(3)
+
+
+async def test_client_range_and_run_work_together(open_activity: Opener) -> None:
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    voice = {"client_id": ClientId("donkey")}
+    activity = await open_activity(
+        [
+            run("aaaa0000", now - timedelta(hours=1), 1),
+            run("bbbb0000", now - timedelta(hours=1), 1, **voice),
+            run("cccc0000", now - timedelta(hours=48), 1, **voice),
+        ]
+    )
+    page = activity.page
+    client = page.get_by_label("Client", exact=True)
+    await client.select_option("donkey")
+    await page.get_by_text("Custom", exact=True).click()
+    await expect(activity.rows).to_have_count(2)
+    start = (now - timedelta(hours=2)).astimezone().strftime("%Y-%m-%dT%H:%M")
+    await page.locator("#activity-from").fill(start)
+    await expect(activity.rows).to_have_count(1)
+    await expect(activity.rows).to_contain_text("bbbb0000")
+    # A run is found whatever the filters, which do not apply meanwhile and come back.
+    await page.locator("#activity-run").fill("aaaa")
+    await expect(activity.rows).to_contain_text("aaaa0000")
+    await expect(client).to_be_disabled()
+    await page.locator("#activity-run").fill("")
+    await expect(activity.rows).to_contain_text("bbbb0000")
+    await expect(client).to_be_enabled()
+    await expect(client).to_have_value("donkey")
+
+
+@pytest.mark.parametrize("width", [1600, 1100, 390, 320])
+async def test_all_filters_fit(open_activity: Opener, width: int) -> None:
+    activity = await open_activity(examples(), width=width)
+    await activity.page.get_by_text("Custom", exact=True).click()
+    await expect(activity.page.locator("#activity-to")).to_be_visible()
+    assert await activity.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    outside = await activity.page.locator(".toolbar").evaluate(
+        "e => [...e.querySelectorAll('input:not([type=radio]), select')].filter(x => "
+        "x.getBoundingClientRect().right > e.getBoundingClientRect().right + 1).map(x => x.id)"
+    )
+    assert outside == []
+
+
 async def test_sorting_keeps_unknown_values_last(open_activity: Opener) -> None:
     activity = await open_activity(examples())
     await expect(activity.rows).to_have_count(7)

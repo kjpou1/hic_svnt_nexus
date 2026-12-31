@@ -7,6 +7,7 @@ import {
   describeReason,
   describeValue,
   explanationOf,
+  isShare,
   labelOf,
   languageOf,
   languageVoice,
@@ -25,6 +26,11 @@ const voicePaths = (language) => {
   return { voice: `${section}.reference_voice`, volume: `${section}.volume_db` };
 };
 const DEFAULT = voicePaths(null);
+const LEAD_IN = "voice.listening.lead_in";
+const PAUSE = "voice.listening.lead_in_pause";
+const END_SILENCE = "voice.listening.end_silence";
+/** Of the lead-in and its pause together. The same rule as in the backend, which has the last word. */
+const LEAD_IN_AND_PAUSE = 4.5;
 
 const element = (id) => document.getElementById(id);
 const form = element("settings-form");
@@ -76,11 +82,39 @@ function edit(path, value) {
   render();
 }
 
-/** Each returns the control, and how to show a value in it. */
+/** For the arrows only: other values, such as 0.85 s, can still be typed and saved. */
+const SECONDS_STEP = "0.1";
+
+/** Let the browser check the form, but not whether seconds lie on a step of the arrows. */
+function reportValidity() {
+  const between = [...form.querySelectorAll(`input[step="${SECONDS_STEP}"]`)].filter(
+    (input) => input.validity.stepMismatch,
+  );
+  for (const input of between) input.step = "any";
+  const valid = form.reportValidity();
+  for (const input of between) input.step = SECONDS_STEP;
+  return valid;
+}
+
+/** Lower the other one of the lead-in and its pause, as far as both together are too long. */
+function fitLeadIn(path) {
+  const other = { [LEAD_IN]: PAUSE, [PAUSE]: LEAD_IN }[path];
+  if (!find(other)?.editable) return;
+  const room = Math.round((LEAD_IN_AND_PAUSE - chosenIn(path)) * 1000) / 1000;
+  if (chosenIn(other) <= room) return;
+  edit(other, room);
+  rows.get(other).show(room);
+}
+
+/** Both count from the same silence, so a pause that is not longer is over already. */
+const isPauseUnused = () => chosenIn(LEAD_IN) > 0 && chosenIn(PAUSE) <= chosenIn(END_SILENCE);
+
+/** Each returns the control, how to show a value in it, and what follows it instead of the unit. */
 function numberControl(setting) {
   const input = document.createElement("input");
   input.type = "number";
-  input.step = setting.limits.type === "integer" ? "1" : "any";
+  if (setting.limits.type === "integer") input.step = "1";
+  else input.step = unitOf(setting.path) === "s" ? SECONDS_STEP : "any";
   input.min = setting.limits.minimum ?? setting.limits.above ?? "";
   input.max = setting.limits.maximum ?? "";
   input.required = setting.required;
@@ -89,7 +123,40 @@ function numberControl(setting) {
     // What is no number has no value, and is refused by the browser when saving.
     edit(setting.path, Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber);
   });
+  if ([LEAD_IN, PAUSE].includes(setting.path)) {
+    // Not while typing, when "3" may become "3.5" or be a slip.
+    input.addEventListener("change", () => {
+      const { badInput, rangeOverflow, rangeUnderflow } = input.validity;
+      if (!badInput && !rangeOverflow && !rangeUnderflow) fitLeadIn(setting.path);
+    });
+  }
   return [input, (value) => (input.value = value ?? "")];
+}
+
+/** A slider that says its value, because a share has no useful steps in a field for numbers. */
+function shareControl(setting) {
+  const input = document.createElement("input");
+  input.type = "range";
+  input.min = setting.limits.minimum;
+  input.max = setting.limits.maximum;
+  input.step = "0.01";
+  const output = document.createElement("output");
+  output.setAttribute("aria-live", "off"); // The slider itself tells it to screen readers.
+  const tell = (value) => {
+    const text = describeValue(setting.path, value);
+    setText(output, text);
+    input.setAttribute("aria-valuetext", text);
+  };
+  input.addEventListener("input", () => {
+    tell(input.valueAsNumber);
+    edit(setting.path, input.valueAsNumber);
+  });
+  const show = (value) => {
+    const shown = value ?? setting.default;
+    input.value = shown;
+    tell(shown); // As in the file, even if it lies between two steps.
+  };
+  return [input, show, output];
 }
 
 function textControl(setting) {
@@ -158,6 +225,7 @@ function switchControl(setting) {
 
 function createControl(setting) {
   if (setting.limits.type === "boolean") return switchControl(setting);
+  if (isShare(setting.path)) return shareControl(setting);
   return setting.limits.type === "string" ? textControl(setting) : numberControl(setting);
 }
 
@@ -238,11 +306,12 @@ function createRow(setting) {
   let show = (shown) => setText(value, describeValue(path, shown));
   if (setting.editable) {
     let control;
-    [control, show] = createControl(setting);
+    let after;
+    [control, show, after = unitOf(path)] = createControl(setting);
     control.id = id;
     label.htmlFor = id;
     control.setAttribute("aria-describedby", notes.id);
-    value.append(control, unitOf(path));
+    value.append(control, after);
   }
   root.append(label, value, notes);
   rows.set(path, { root, show, states, error });
@@ -663,6 +732,9 @@ function describeState(setting) {
     }
     texts.push(`saved: ${describeValue(path, saved)}`);
   }
+  if (path === PAUSE && isPauseUnused()) {
+    texts.push("Has no effect, because it is not longer than “End of a request”");
+  }
   if (override) {
     texts.push(`Set by ${override.name} (${override.source === "option" ? "start option" : override.source}), which wins over the file`);
     if (!same(saved, active)) texts.push(`in the file: ${describeValue(path, saved)}`);
@@ -863,7 +935,7 @@ async function act(work, sent = null) {
   if (busy) return;
   if (sent) {
     showInvalidPolicy();
-    if (!form.reportValidity()) return;
+    if (!reportValidity()) return;
   }
   busy = true;
   actions += 1;

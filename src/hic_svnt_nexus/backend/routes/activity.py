@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import AwareDatetime
 
 from hic_svnt_nexus.backend.dependencies import RuntimeDependency, require_this_computer
 from hic_svnt_nexus.observability.activity import Activity, OutcomeFilter, Period
@@ -27,7 +28,27 @@ async def get_activity(
     outcome: Annotated[
         OutcomeFilter | None, Query(description="Narrows the list, but not the summary")
     ] = None,
+    run: Annotated[
+        str | None,
+        Query(
+            pattern="^[0-9a-f]{1,32}$",
+            description="The identifier of a run, or how it begins. Narrows only the list",
+        ),
+    ] = None,
+    since: Annotated[
+        AwareDatetime | None, Query(alias="from", description="Narrows the period further")
+    ] = None,
+    until: Annotated[AwareDatetime | None, Query(alias="to")] = None,
 ) -> Activity:
     """Summarize and list recent requests. Nothing they said is stored or returned."""
     response.headers["Cache-Control"] = "no-store"
-    return await runtime.activity.query(period, model, outcome, datetime.now(UTC), client)
+    return await runtime.activity.query(
+        period,
+        model,
+        outcome,
+        datetime.now(UTC),
+        client=client,
+        run=run,
+        since=since,
+        until=until,
+    )

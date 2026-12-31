@@ -45,6 +45,8 @@ class TurnFilter:
     # The turn that led to this run. All others are ignored, also in what does not depend on
     # the filters, so that the answer is about this turn only.
     run_id: str | None = None
+    # How the identifier of the run begins, or all of it. A filter like the others above.
+    run_prefix: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,6 +207,10 @@ def search(
             not _has_outcome(record, wanted.outcome)
             or wanted.reason not in (None, record.failure)
             or wanted.configuration not in (None, turn.configuration)
+            or (
+                wanted.run_prefix is not None
+                and not (record.run_id or "").startswith(wanted.run_prefix)
+            )
         ):
             continue
         matching += 1

@@ -447,9 +447,17 @@ class ActivityLog:
         model: str | None,
         outcome: OutcomeFilter | None,
         now: datetime,
+        *,
         client: str | None = None,
+        run: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> Activity:
-        """Describe recent requests; an empty ``model`` selects those without one."""
+        """Describe recent requests; an empty ``model`` selects those without one.
+
+        ``run`` is the identifier of a run, or how it begins. ``since`` and ``until`` narrow
+        the period further.
+        """
         if not self._config.enabled:
             return Activity(storage="disabled")
         try:
@@ -459,7 +467,17 @@ class ActivityLog:
             return Activity(storage="unavailable")
         if not reading.records and reading.unreadable_files:
             return Activity(storage="unavailable")
-        return summarize(reading, period, model, outcome, now, client)
+        return summarize(
+            reading,
+            period,
+            model,
+            outcome,
+            now,
+            client=client,
+            run=run,
+            since=since,
+            until=until,
+        )
 
     async def _read(self) -> Reading:
         reading = self._reading
@@ -495,20 +513,32 @@ def summarize(
     model: str | None,
     outcome: OutcomeFilter | None,
     now: datetime,
+    *,
     client: str | None = None,
+    run: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> Activity:
     """Select records and calculate totals from them, without counting unknown as zero."""
     records = reading.records
     length = PERIODS[period]
-    start = now - length if length else None
+    starts = [now - length] if length else []
+    start = max([*starts, since] if since else starts, default=None)
     selected = [
         (group, record)
         for group, record in zip(_groups(records), records, strict=True)
         if (start is None or record.started_at >= start)
+        and (until is None or record.started_at <= until)
         and (model is None or (record.model or "") == model)
         and (client is None or record.client_id == client)
     ]
-    listed = [item for item in selected if outcome is None or item[1].outcome == outcome]
+    listed = [
+        (group, record)
+        for group, record in selected
+        if (outcome is None or record.outcome == outcome)
+        # A refused request has no run.
+        and (run is None or (isinstance(record, StoredRun) and record.run_id.startswith(run)))
+    ]
     # Records are stored when requests end, so this is where the part that was read begins.
     complete_from = min((record.recorded_at for record in records), default=None)
     return Activity(

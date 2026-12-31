@@ -71,10 +71,23 @@ async def list_turns(
             description="The turn that led to this request, if it is stored",
         ),
     ] = None,
+    run_prefix: Annotated[
+        str | None,
+        Query(pattern="^[0-9a-f]{1,32}$", description="The identifier of a run, or how it begins"),
+    ] = None,
 ) -> dict[str, object]:
     """The latest stored turns that match, without what was said."""
     response.headers["Cache-Control"] = "no-store"
-    wanted = TurnFilter(device, since, until, outcome, reason, configuration, run)
+    wanted = TurnFilter(
+        device=device,
+        since=since,
+        until=until,
+        outcome=outcome,
+        reason=reason,
+        configuration=configuration,
+        run_id=run,
+        run_prefix=run_prefix,
+    )
     try:
         return asdict(await runtime.diagnostics.search(wanted))
     except DiagnosticsError as err:

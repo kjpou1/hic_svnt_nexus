@@ -196,7 +196,7 @@ All with the access rules of the settings: this computer, this page, not cached.
 
 | | |
 |---|---|
-| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=&run=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `expires_at` says when the first of them must disappear. `outcome` also takes `unanswered` for everything but `answered`, and `played`, `cut` or `unconfirmed` for the playback of an answer. **`run` is the identifier of a request** and finds the turn that led to it; everything in the answer is then about this turn only. If there is none, the list is empty: written in a browser, not stored, or expired |
+| `GET /api/voice/turns?device=&from=&to=&outcome=&reason=&configuration=&run=&run_prefix=` | The latest 200 matching turns, **without text**, how many match, a comparison of the configurations, and how many lines could not be read. `expires_at` says when the first of them must disappear. `outcome` also takes `unanswered` for everything but `answered`, and `played`, `cut` or `unconfirmed` for the playback of an answer. **`run` is the identifier of a request** and finds the turn that led to it; everything in the answer is then about this turn only. If there is none, the list is empty: written in a browser, not stored, or expired. **`run_prefix` is the identifier of a run, or how it begins,** and is a filter like the others, for *Find run* |
 | `GET /api/voice/turns/{turn_id}` | One turn with its texts and the device events around it |
 | `GET /api/voice/diagnostics` | State, use, losses |
 | `POST /api/voice/diagnostics/clear` | Deletes the history |
@@ -210,7 +210,7 @@ Reading happens in the one thread that also writes and deletes, so nothing that 
 | | |
 |---|---|
 | **List** | Time, device, outcome, and the stage and reason if there was no answer. The latest 200 that match, newest or oldest first |
-| **Filters** | Time, device, outcome, reason, configuration, alone and combined |
+| **Filters** | Time, device, outcome, reason, configuration, alone and combined. *Find run* at the top of the page looks for one run among the requests and the voice turns together. Meanwhile, all other filters are kept but do not apply |
 | **One turn** | What Whisper understood; the text for the harness; skill or model; the text for TTS; each stage with its time and outcome; the values of its configuration; what the device did, from 5 s before to 5 s after |
 | **Comparing configurations** | How many turns had an answer generated, and synthesized; how many playbacks were confirmed, interrupted or not confirmed; why the others were not confirmed; and the median time until the answer was ready. With the values that differ |
 

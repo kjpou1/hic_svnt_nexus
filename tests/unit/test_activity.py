@@ -312,6 +312,16 @@ def test_client_applies_to_everything(path: Path) -> None:
     assert evaluate(path, *records, client="unknown").matching == 0
 
 
+def test_client_run_and_range_are_not_confused(path: Path) -> None:
+    records = [replace(run(n, -60 * n), client_id=ClientId("donkey")) for n in (1, 2, 3)]
+    since = NOW - timedelta(seconds=150)
+    result = evaluate(path, *records, run(4, -30), client="donkey", since=since)
+    assert result.matching == 2
+    wanted = records[0].run_id
+    assert evaluate(path, *records, client="donkey", run=wanted).matching == 1
+    assert evaluate(path, *records, client="http", run=wanted).matching == 0
+
+
 def test_model_and_period_apply_to_everything(path: Path) -> None:
     other = replace(CALL, model="other")
     records = [run(1, -7200), run(2, -60, model_call=other), run(3, -30, model_call=None)]
@@ -622,6 +632,32 @@ def test_refused_requests_after_inactivity_are_a_group_of_their_own(path: Path) 
     result = evaluate(path, run(1, 0, 1), refusal(31), refusal(50), run(2, 55, 1), refusal(56))
     assert groups(result) == [0, 31, 31, 55, 55]
     assert groups(evaluate(path, refusal(0), refusal(29), refusal(59))) == [0, 0, 59]
+
+
+def test_a_range_of_time_narrows_the_period(path: Path) -> None:
+    records = [run(n, n * 60) for n in range(5)]
+    since, until = records[1].started_at, records[3].started_at
+    result = evaluate(path, *records, since=since, until=until)
+    assert result.matching == 3  # With both ends.
+    assert result.summary is not None
+    assert result.summary.total == 3
+    assert result.coverage is not None
+    assert result.coverage.period_start == since
+    now = records[4].started_at + timedelta(minutes=58)
+    # The later beginning counts.
+    assert evaluate(path, *records, period="1h", since=since, now=now).matching == 3
+    assert evaluate(path, *records, until=since).matching == 2
+
+
+def test_a_run_is_found_by_how_it_begins(path: Path) -> None:
+    requests = [replace(run(n, n), run_id=RunId(name * 16)) for n, name in ((1, "ab"), (2, "cd"))]
+    for wanted in ("ab" * 16, "aba"):
+        result = evaluate(path, *requests, refusal(3), run=wanted)
+        assert [item.record.started_at for item in result.requests] == [requests[0].started_at]
+        # As with an outcome, the summary stays.
+        assert result.summary is not None
+        assert (result.matching, result.summary.total) == (1, 3)
+    assert evaluate(path, *requests, run="ba").matching == 0
 
 
 def test_filters_do_not_divide_groups(path: Path) -> None:
