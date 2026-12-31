@@ -30,6 +30,7 @@ VOICE_LANGUAGES = {
     for code, name in _LANGUAGES.items()
 }
 
+# These labels name no examples: each could be something that a later skill does (EXP-021).
 ROUTING = RoutingPolicy(
     instruction=(
         "You route requests sent to a personal assistant. Choose the one label that fits the "
@@ -39,13 +40,11 @@ ROUTING = RoutingPolicy(
     no_skill={
         "general_question": NoSkill(
             "no_match",
-            "Anything else that a conversation can answer in words, such as questions about facts, "
-            "explanations, writing, translating or advice",
+            "Anything else that a conversation can answer in words",
         ),
         "unsupported_action": NoSkill(
             "unsupported",
-            "Something that must happen outside this conversation and that no other label can do, "
-            "such as buying, booking, playing music, sending messages or switching something on",
+            "Something that must happen outside this conversation and that no other label can do",
         ),
         "ambiguous": NoSkill(
             "ambiguous",

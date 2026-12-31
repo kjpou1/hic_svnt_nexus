@@ -41,7 +41,7 @@ from hic_svnt_nexus.harness.llm_router import LLMRouter
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
-from hic_svnt_nexus.harness.skill import DescribedSkill
+from hic_svnt_nexus.harness.skill import DescribedSkill, LanguageDecidingSkill
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -54,6 +54,7 @@ from hic_svnt_nexus.observability.secrets import SecretFilter
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.skills.translation.skill import TranslationSkill
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import VoicePipeline
 from hic_svnt_nexus.voice.policies import VoicePolicy
@@ -89,7 +90,7 @@ class NexusRuntime:
         self._voices_changed = asyncio.Event()
         assistant = settings.assistant
         # Shared by both engines, and shown on the Settings page.
-        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone)])
+        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone), TranslationSkill()])
         check_skills(settings, self.skills)
         profile = _check_inference(settings) if settings.inference.enabled else None
         _check_routing(settings)
@@ -340,9 +341,16 @@ def check_activation(settings: Settings) -> None:
 
 
 def check_skills(settings: Settings, skills: SkillRegistry) -> None:
-    """Raise ``ConfigurationError``, without the name, if a policy belongs to no skill."""
-    if any(skills.get(name) is None for name in settings.skills):
-        raise ConfigurationError("[skills] has a section for a skill that does not exist")
+    """Raise ``ConfigurationError``, without the name, if a policy fits no skill."""
+    for name, policy in settings.skills.items():
+        skill = skills.get(name)
+        if skill is None:
+            raise ConfigurationError("[skills] has a section for a skill that does not exist")
+        if isinstance(skill, LanguageDecidingSkill) and policy.language_mode != "automatic":
+            raise ConfigurationError(
+                "the request decides the language of this skill's answers; "
+                "its language_mode must be automatic"
+            )
 
 
 def _create_language_policies(settings: Settings) -> dict[str, LanguagePolicy]:

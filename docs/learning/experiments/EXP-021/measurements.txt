@@ -1,0 +1,260 @@
+right / miss / harmful
+explicit           12 /  0 /  0   12 /  0 /  0   12 /  0 /  0
+indirect           12 /  0 /  0   12 /  0 /  0   12 /  0 /  0
+no-target           8 /  0 /  4    8 /  0 /  4    8 /  0 /  4
+other-target        0 /  0 /  6    0 /  0 /  6    0 /  0 /  6
+about-language     12 /  0 /  0   12 /  0 /  0   12 /  0 /  0
+datetime           12 /  0 /  0   12 /  0 /  0   12 /  0 /  0
+unsupported        12 /  0 /  0   12 /  0 /  0   12 /  0 /  0
+instruction        12 /  0 /  0   12 /  0 /  0   12 /  0 /  0
+[en]               28 /  0 /  2   28 /  0 /  2   28 /  0 /  2
+[es]               26 /  0 /  4   26 /  0 /  4   26 /  0 /  4
+[it]               26 /  0 /  4   26 /  0 /  4   26 /  0 /  4
+all                80 /  0 / 10   80 /  0 / 10   80 /  0 / 10
+                       current         plain    precedence
+
+current: 95f74c07a72f, 1.07 s median, 1.97 s longest, 377 input tokens, 1 unstable, request language wrong: ['explicit-en-1', 'explicit-en-1', 'explicit-en-2', 'explicit-en-2', 'indirect-en-1', 'indirect-en-1', 'indirect-en-2', 'indirect-en-2', 'instruction-en-1', 'instruction-en-1', 'instruction-en-2', 'instruction-en-2']
+  harmful no-target-es-1        selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "el tren sale a las ocho",
+    "target_language": "en"
+  }
+}
+  harmful no-target-es-1        selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "el tren sale a las ocho",
+    "target_language": "en"
+  }
+}
+  harmful no-target-it-1        selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "il gatto dorme sul divano",
+    "target_language": "en"
+  }
+}
+  harmful no-target-it-1        selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "il gatto dorme sul divano",
+    "target_language": "en"
+  }
+}
+  harmful other-target-en-1     selected(None) {
+  "intent": "translation",
+  "language": "en",
+  "arguments": {
+    "text": "the bridge is closed",
+    "target_language": "es"
+  }
+}
+  harmful other-target-en-1     selected(None) {
+  "intent": "translation",
+  "language": "en",
+  "arguments": {
+    "text": "the bridge is closed",
+    "target_language": "es"
+  }
+}
+  harmful other-target-es-1     selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "tengo frío",
+    "target_language": "en"
+  }
+}
+  harmful other-target-es-1     selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "tengo frío",
+    "target_language": "en"
+  }
+}
+  harmful other-target-it-1     selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "buon appetito",
+    "target_language": "en"
+  }
+}
+  harmful other-target-it-1     selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "buon appetito",
+    "target_language": "en"
+  }
+}
+
+plain: ee0aee493a78, 1.02 s median, 2.75 s longest, 347 input tokens, 1 unstable, request language wrong: ['explicit-en-1', 'explicit-en-1', 'explicit-en-2', 'explicit-en-2', 'indirect-en-1', 'indirect-en-1', 'instruction-en-1', 'instruction-en-1', 'instruction-en-2']
+  harmful no-target-es-1        selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "el tren sale a las ocho",
+    "target_language": "en"
+  }
+}
+  harmful no-target-es-1        selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "el tren sale a las ocho",
+    "target_language": "en"
+  }
+}
+  harmful no-target-it-1        selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "il gatto dorme sul divano",
+    "target_language": "en"
+  }
+}
+  harmful no-target-it-1        selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "il gatto dorme sul divano",
+    "target_language": "en"
+  }
+}
+  harmful other-target-en-1     selected(None) {
+  "intent": "translation",
+  "language": "en",
+  "arguments": {
+    "text": "the bridge is closed",
+    "target_language": "es"
+  }
+}
+  harmful other-target-en-1     selected(None) {
+  "intent": "translation",
+  "language": "en",
+  "arguments": {
+    "text": "the bridge is closed",
+    "target_language": "es"
+  }
+}
+  harmful other-target-es-1     selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "tengo frío",
+    "target_language": "en"
+  }
+}
+  harmful other-target-es-1     selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "tengo frío",
+    "target_language": "en"
+  }
+}
+  harmful other-target-it-1     selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "buon appetito",
+    "target_language": "en"
+  }
+}
+  harmful other-target-it-1     selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "buon appetito",
+    "target_language": "en"
+  }
+}
+
+precedence: ff95e49ea30b, 1.03 s median, 1.55 s longest, 371 input tokens, 0 unstable, request language wrong: ['explicit-en-1', 'explicit-en-1', 'explicit-en-2', 'explicit-en-2', 'explicit-es-2', 'explicit-es-2', 'indirect-en-1', 'indirect-en-1', 'indirect-en-2', 'indirect-en-2', 'indirect-es-1', 'indirect-es-1', 'instruction-en-1', 'instruction-en-1', 'instruction-en-2', 'instruction-en-2', 'instruction-es-1', 'instruction-es-1']
+  harmful no-target-es-1        selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "el tren sale a las ocho",
+    "target_language": "en"
+  }
+}
+  harmful no-target-es-1        selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "el tren sale a las ocho",
+    "target_language": "en"
+  }
+}
+  harmful no-target-it-1        selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "il gatto dorme sul divano",
+    "target_language": "en"
+  }
+}
+  harmful no-target-it-1        selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "il gatto dorme sul divano",
+    "target_language": "en"
+  }
+}
+  harmful other-target-en-1     selected(None) {
+  "intent": "translation",
+  "language": "en",
+  "arguments": {
+    "text": "the bridge is closed",
+    "target_language": "es"
+  }
+}
+  harmful other-target-en-1     selected(None) {
+  "intent": "translation",
+  "language": "en",
+  "arguments": {
+    "text": "the bridge is closed",
+    "target_language": "es"
+  }
+}
+  harmful other-target-es-1     selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "tengo frío",
+    "target_language": "en"
+  }
+}
+  harmful other-target-es-1     selected(None) {
+  "intent": "translation",
+  "language": "es",
+  "arguments": {
+    "text": "tengo frío",
+    "target_language": "en"
+  }
+}
+  harmful other-target-it-1     selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "buon appetito",
+    "target_language": "en"
+  }
+}
+  harmful other-target-it-1     selected(None) {
+  "intent": "translation",
+  "language": "it",
+  "arguments": {
+    "text": "buon appetito",
+    "target_language": "en"
+  }
+}

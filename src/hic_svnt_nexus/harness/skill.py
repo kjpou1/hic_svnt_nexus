@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from hic_svnt_nexus.harness.context import RunContext
 
@@ -80,6 +80,18 @@ class DescribedSkill(Skill, Protocol):
 
     @property
     def arguments(self) -> Sequence[Argument]: ...
+
+
+@runtime_checkable
+class LanguageDecidingSkill(Skill, Protocol):
+    """A skill whose arguments decide the language of its answer, such as a translation.
+
+    No other language policy than ``automatic`` can work for it, so a configuration is refused
+    that has one.
+    """
+
+    @property
+    def decides_language(self) -> Literal[True]: ...
 
 
 class SkillLookup(Protocol):

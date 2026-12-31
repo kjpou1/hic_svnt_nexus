@@ -528,14 +528,16 @@ async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> 
     shown = view.page.locator(".skill-policy:visible")
     time = view.page.get_by_label("Datetime: response language", exact=True)
     echo = view.page.get_by_label("Echo back: response language", exact=True)
-    await expect(skill.locator("option")).to_have_text(["Datetime"])
+    await expect(skill.locator("option")).to_have_text(["Datetime", "Translation"])
     await expect(shown).to_contain_text("Tells the current local time")
     await expect(reset).to_be_disabled()
     await time.select_option("fixed")
 
     # It appears by itself, and the draft stays.
     view.runtime.skills.register(Echo())
-    await expect(skill.locator("option")).to_have_text(["Datetime (unsaved)", "Echo back"])
+    await expect(skill.locator("option")).to_have_text(
+        ["Datetime (unsaved)", "Translation", "Echo back"]
+    )
     await expect(time).to_have_value("fixed")
     await skill.select_option("echo_back")
     await expect(shown).to_have_count(1)
@@ -585,6 +587,19 @@ async def test_another_skill_is_selected_and_reset_alone(view: SettingsPage) -> 
     await expect(shown.locator(".policy-problem").first).to_have_text(
         "Choose at least one language."
     )
+
+
+async def test_translation_offers_no_other_language_policy(view: SettingsPage) -> None:
+    await view.page.get_by_label("Skill", exact=True).select_option("translation")
+    language = view.page.get_by_label("Translation: response language", exact=True)
+    await expect(language).to_be_disabled()
+    await expect(language.locator("option")).to_have_text(["As requested"])
+    # The voice can still be chosen, for each language.
+    voice = view.page.get_by_label("Translation: voice", exact=True)
+    await voice.select_option("random")
+    await view.button("Save and Reload").click()
+    await expect(view.status).to_have_text("Saved and active")
+    assert view.runtime._voice_policies["translation"].mode == "random"
 
 
 async def test_narrow_screen(view: SettingsPage) -> None:

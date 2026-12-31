@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from fixtures.inference import ScriptedProvider
 from fixtures.satellite import eventually
 from test_voice_pipeline import Voice, serving
 
@@ -26,6 +27,12 @@ from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.harness.context import ClientId, RunContext, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted
+from hic_svnt_nexus.harness.inference import (
+    InferenceFinished,
+    InferenceStarted,
+    TextDelta,
+    TokenUsage,
+)
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
@@ -36,6 +43,7 @@ from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.skills.translation.skill import TranslationSkill
 from hic_svnt_nexus.voice.policies import VoicePolicy
 
 QUESTIONS = {"en": "What time is it?", "it": "Che ore sono?", "es": "¿Qué hora es?"}
@@ -376,11 +384,60 @@ def test_a_start_is_refused_too(start: Start) -> None:
         start('[skills.datetime]\nvoice_mode = "random"\nvoices = ["it-IT-bea"]\n')
 
 
+@pytest.mark.parametrize("mode", ["fixed", "random"])
+async def test_translation_has_only_the_automatic_language(start: Start, mode: str) -> None:
+    section = f'[skills.translation]\nlanguage_mode = "{mode}"\nlanguages = ["it"]\n'
+    with pytest.raises(ConfigurationError, match="must be automatic"):
+        start(section)
+
+    administration = start()
+    state = await administration.state()
+    [setting] = [s for s in state.settings if s.path == "skills.translation.language_mode"]
+    assert setting.limits is not None
+    assert setting.limits["choices"] == ["automatic"]
+    assert state.file is not None
+    changes: dict[str, Json] = {
+        "skills.translation.language_mode": mode,
+        "skills.translation.languages": ["it"],
+    }
+    with pytest.raises(SettingsRefusedError, match="must be automatic"):
+        await administration.change(state.file, changes, True)
+    assert read_file() == CONFIG
+
+    add_section(section)
+    state = await administration.state()
+    assert "must be automatic" in (state.problem or "")
+    assert state.file is not None
+    with pytest.raises(SettingsRefusedError, match="must be automatic"):
+        await administration.reload(state.file)
+
+
+@pytest.mark.parametrize("policy", [ITALIAN, SOME])
+async def test_other_policies_never_reach_a_translation(policy: LanguagePolicy) -> None:
+    """Even one that got past the settings, and with the voice of the translation."""
+    nexus, _, _ = build(policy, VoicePolicy("random", VOICES))
+    engine = nexus.pipeline._engine
+    engine._skills = SkillRegistry([TranslationSkill()])
+    given = {"text": "Buonanotte", "target_language": "inglese"}
+    router = _Router()
+    router.call = SkillCall("translation", given)
+    engine._router = router
+    engine._provider = ScriptedProvider(
+        InferenceStarted("local", "small"),
+        TextDelta("Good night"),
+        InferenceFinished("stop", TokenUsage(30, 9)),
+    )
+    async with serving(nexus):
+        nexus.stt.understood, nexus.stt.language = "Come si dice buonanotte in inglese?", "it"
+        await nexus.ask()
+        assert (nexus.last.skill, nexus.last.reply_language) == ("translation", "en")
+
+
 async def test_a_new_skill_appears_by_itself(start: Start) -> None:
     administration = start()
     administration._runtime.skills.register(_Recorder())
     state = await administration.state()
-    assert [skill.name for skill in state.skills] == ["datetime", "recorder"]
+    assert [skill.name for skill in state.skills] == ["datetime", "translation", "recorder"]
     [mode] = [s for s in state.settings if s.path == "skills.recorder.language_mode"]
     assert (mode.saved, mode.active, mode.editable) == ("automatic", "automatic", True)
     assert mode.limits is not None
@@ -512,4 +569,7 @@ async def test_an_unknown_skill_in_the_file_is_a_problem_of_the_file(start: Star
     add_section("[skills.weather]\n")
     state = await administration.state()
     assert "does not exist" in (state.problem or "")
-    assert {s.path.split(".")[1] for s in state.settings if s.group == "skills"} == {"datetime"}
+    assert {s.path.split(".")[1] for s in state.settings if s.group == "skills"} == {
+        "datetime",
+        "translation",
+    }

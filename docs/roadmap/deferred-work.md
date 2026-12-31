@@ -39,6 +39,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 07 |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
+| [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 and T2. Unsupervised tasks, and a type error in tests](#test-maintenance) | Test maintenance |
 
@@ -308,6 +309,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Known limitation:** Whisper sometimes finds the wrong language or is unsure. Nexus then refuses a real request before the harness sees it, or accepts it and answers in the wrong language. EXP-014 has both, and shows that no single limit corrects them, nor does comparing the configured languages only.
 - **To investigate:** a language for each device or speaker; keeping the language of the conversation; another recognition model; and the pause that ends listening, together with [D10](#d10-second-speech-detector-and-comparison) and [D12](#d12-faster-voice-replies).
 - **Decided by Kenneth on 2026-12-29:** accepted with this limitation. The rule stays as it is. 0.60 is a local setting for the physical tests, and the default stays 0.85: ten silent wake words would not justify another one.
+- **Added on 2026-12-31, for the written chat:** for a translation, the model often names the target as the language of the request. [What that affects](../specifications/milestone-06-llm-router-design.md#known-limitation-the-language-of-a-request-in-the-written-chat). Kenneth decided not to correct it in Milestone 06.
 - **Reconsider:** when the diagnostics hold more real turns with probabilities, including wake words without a request.
 
 ## D18. Remaining physical validation
@@ -350,7 +352,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D21. Translation skill
 
-- **State:** **resumed by Kenneth on 2026-12-30** as the [first model-assisted skill of Milestone 06](../specifications/milestone-06-prompt-architecture.md#6-translation-the-first-model-assisted-skill). Its direction is accepted, and nothing is built. It was not part of Milestone 05.
+- **State:** **resumed by Kenneth on 2026-12-30** as the [first model-assisted skill of Milestone 06](../specifications/milestone-06-prompt-architecture.md#6-translation-the-first-model-assisted-skill). Its direction is accepted. The skill was registered, tested live and accepted by Kenneth on 2026-12-31. It was not part of Milestone 05.
 - **Capability:** Nexus translates what somebody asks for.
 - **Model evaluations begin with it,** because its answers come from a model and exact comparisons cannot judge them. They may contribute to [D3](#d3-evaluation-harness), but do not replace what Milestone 03 demands.
 - **To settle in its specification,** which has a proposal for each: how a skill uses a model, which none does yet; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
@@ -391,6 +393,15 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Probable cause:** `.requests` and `.workspace` in `frontend/css/activity.css` may shrink to nothing (`min-height: 0`).
 - **To do:** give the table a smallest height, so that the page scrolls instead, with a browser test that has several voice turns.
 - **Reconsider:** with the next change to the Activity page.
+
+## D25. Repeat skill
+
+- **State:** deferred by Kenneth on 2026-12-31. No specification, and nothing is authorized or built.
+- **Capability:** *Say that again* repeats the last answer of Nexus, without asking a model.
+- **Scope, set by Kenneth:** only the current device and the current conversation. Never an answer that another device or another conversation got.
+- **It must not depend on diagnostic retention.** [Stored model calls](../adr/0013-inference-observability-and-diagnostics.md) are off by default, expire, and are there to explain a run. Repeating has to work without them, and must not be a reason to keep more.
+- **To settle in its specification:** where the last answer comes from. A skill sees the earlier turns of its conversation in `RunContext.history`, but only as written text. Language, voice and the separate spoken wording are not in it. Also: what to repeat after an interrupted or failed answer, and whether *repeat it slower* or *in Italian* belongs to it.
+- **Reconsider:** after Milestone 06.
 
 ## Follow-up investigations
 

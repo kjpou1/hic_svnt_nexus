@@ -426,6 +426,12 @@ function createPolicyRow(skill, paths, { mode, values, options, labelOfOption, c
   select.setAttribute("aria-label", name);
   select.append(...find(mode).limits.choices.map((key) => new Option(names[key] ?? key, key)));
   select.addEventListener("change", () => choose(select.value));
+  // Nothing to choose: what is asked of such a skill decides the language.
+  const decided = mode === paths.languageMode && select.options.length === 1;
+  if (decided) {
+    select.options[0].textContent = "As requested";
+    select.disabled = true;
+  }
   const single = document.createElement("select");
   single.setAttribute("aria-label", `${name}, choice`);
   single.addEventListener("change", () => change([single.value]));

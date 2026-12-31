@@ -50,6 +50,7 @@ from hic_svnt_nexus.core.runtime import (
     create_diagnostics_policy,
 )
 from hic_svnt_nexus.core.speech import VOICES, VoiceActivationError, create_tuning, find_voices
+from hic_svnt_nexus.harness.skill import LanguageDecidingSkill
 from hic_svnt_nexus.voice.speech import Speech, SpeechError, TextToSpeech, collect_speech
 from hic_svnt_nexus.voice.texts import PREVIEWS
 from hic_svnt_nexus.voice.tuning import VoiceTuning
@@ -439,6 +440,11 @@ class SettingsAdministration:
         self, active: Settings, pending: Settings | None, saved: Settings | None
     ) -> Iterator[Setting]:
         skills = [skill.name for skill in self._runtime.skills]
+        automatic_only = {
+            f"skills.{skill.name}.language_mode"
+            for skill in self._runtime.skills
+            if isinstance(skill, LanguageDecidingSkill)
+        }
         now = _flatten(active, skills)
         # An unknown file differs in nothing that could be named.
         later = now if pending is None else _flatten(pending, skills)
@@ -476,6 +482,9 @@ class SettingsAdministration:
                 # A language may get or lose its voice, but synthesis must exist.
                 reloads = "voice.tts.base_url" in now and "voice.tts.base_url" in later
             applies = "reload" if reloads else "restart"
+            limits = _limits(*model) if model else None
+            if limits is not None and path in automatic_only:
+                limits = {**limits, "choices": ["automatic"]}
             yield Setting(
                 name,
                 _group(path),
@@ -488,7 +497,7 @@ class SettingsAdministration:
                 default=_default(*model) if model else None,
                 required=name == _REFERENCE_VOICE
                 or (model is not None and model[0].model_fields[model[1]].is_required()),
-                limits=_limits(*model) if model else None,
+                limits=limits,
             )
 
     def _show(self, name: str, values: Mapping[str, Json]) -> Json:

@@ -7,9 +7,12 @@ nothing that was measured with the earlier one applies any more.
 import json
 from typing import Any, cast
 
+from hic_svnt_nexus.core.config import Settings
 from hic_svnt_nexus.core.prompts import ROUTING
+from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.prompts import fingerprint
 from hic_svnt_nexus.harness.routing_prompt import RoutingPrompt
+from hic_svnt_nexus.harness.skill import DescribedSkill
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 
 DATETIME = DateTimeSkill(cast(Any, None))
@@ -26,10 +29,9 @@ Labels:
 places, other days, opening hours or calculations with dates.
   - query: What is asked for? One of: time (The current time of day), date (Today's date), \
 weekday (Today's day of the week).
-- general_question: Anything else that a conversation can answer in words, such as questions \
-about facts, explanations, writing, translating or advice
+- general_question: Anything else that a conversation can answer in words
 - unsupported_action: Something that must happen outside this conversation and that no other \
-label can do, such as buying, booking, playing music, sending messages or switching something on
+label can do
 - ambiguous: Several labels, or several values of an argument, fit equally well, and the request \
 does not say which one is meant
 - uncertain: Another label may be meant, but the request is too unclear or incomplete to tell"""
@@ -53,7 +55,7 @@ def branch(label: str, arguments: dict[str, object]) -> dict[str, object]:
     )
 
 
-def test_prompt_and_schema_are_the_ones_that_were_tried_live() -> None:
+def test_prompt_and_schema_word_for_word() -> None:
     prompt = RoutingPrompt.build([DATETIME], ROUTING)
     assert prompt.system == SYSTEM
     schema = {
@@ -67,7 +69,14 @@ def test_prompt_and_schema_are_the_ones_that_were_tried_live() -> None:
     }
     # As text, because the order counts too.
     assert json.dumps(prompt.schema) == json.dumps(schema)
-    assert (prompt.identity.name, prompt.identity.fingerprint) == ("routing", "fdcecbd6bf0b")
+    assert (prompt.identity.name, prompt.identity.fingerprint) == ("routing", "8d4bf69903a5")
+
+
+def test_prompt_of_the_registered_skills_is_the_one_of_the_experiment() -> None:
+    """The policy "plain" of EXP-021, part 3. Another prompt has to be measured again."""
+    skills = [s for s in NexusRuntime(Settings()).skills if isinstance(s, DescribedSkill)]
+    assert [skill.name for skill in skills] == ["datetime", "translation"]
+    assert RoutingPrompt.build(skills, ROUTING).identity.fingerprint == "eb26efe1d83f"
 
 
 def test_fingerprint_covers_prompt_and_schema() -> None:

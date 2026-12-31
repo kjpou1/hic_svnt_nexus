@@ -45,6 +45,7 @@ from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
+from hic_svnt_nexus.skills.translation.skill import TranslationSkill
 
 STARTED = InferenceStarted("local", "small")
 STOP = InferenceFinished("stop", TokenUsage(600, 14, 580))
@@ -419,6 +420,29 @@ async def test_model_assisted_skill_needs_no_change_of_engine_or_router() -> Non
     assert assisted is not None
     prompts = [call.prompt.name for call in (routed, assisted) if call.prompt]
     assert prompts == ["routing", "translation"]
+
+
+@pytest.mark.parametrize("said", ["en", "it"])
+async def test_named_target_decides_the_language_of_the_answer(said: str) -> None:
+    """Also if the model takes the target for the language of the request, as in EXP-021."""
+    reply = answer("translation", said, text="Good morning", target_language="Italian")
+    nexus = Nexus(model(reply), DATETIME, TranslationSkill())
+    completed = (await nexus.ask("Translate Good morning into Italian"))[-1]
+    assert isinstance(completed, RunCompleted)
+    assert completed.response.skill == "translation"
+    assert completed.response.language == nexus.record.response_language == "it"
+    [request] = nexus.conversation_model.requests
+    assert request.messages[-1].content.startswith("<text>\nGood morning\n</text>")
+
+
+async def test_unsupported_target_makes_no_second_model_call() -> None:
+    reply = answer("translation", "it", text="ciao", target_language="tedesco")
+    nexus = Nexus(model(reply), DATETIME, TranslationSkill())
+    completed = (await nexus.ask("Come si dice ciao in tedesco?"))[-1]
+    assert isinstance(completed, RunCompleted)
+    assert completed.response.text.startswith("Posso tradurre solo")
+    assert completed.response.language == "it"
+    assert nexus.conversation_model.requests == []
 
 
 async def test_phrases_still_need_no_model() -> None:

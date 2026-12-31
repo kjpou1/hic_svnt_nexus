@@ -112,6 +112,7 @@ enabled = false
 # languages = ["it"]            # one for "fixed", at least one for "random"; from voice.languages
 # voice_mode = "random"         # "default", "random", or "fixed" with a fixed language
 # voices = ["it-IT-alice", "it-IT-fabiola"]  # names of recordings; each language needs one
+# [skills.translation] can only choose voices: the request names the language to translate into.
 
 # A model answers what no skill recognizes. Only "ollama_native" is implemented.
 # For now, Nexus refuses to start with enabled = true unless both Ollama and
