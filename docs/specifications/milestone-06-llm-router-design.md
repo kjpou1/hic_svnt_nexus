@@ -259,7 +259,7 @@ Both values can be changed in the file, or on the Settings page under **Inferenc
 3. **Labels for doubt could attract clear requests.**
 4. **Slower conversations.** One more call, about 0.4 s for one label in the lab and 0.8 s with arguments. And the prompt of the router stands between two turns, so Ollama may forget the conversation. [EXP-020](../learning/experiments/EXP-020-Date-and-Time-in-the-Prompt.md#4-what-a-changing-minute-costs) showed what that can cost: 2.5 s instead of 0.1 s.
 
-It stays off by default until an evaluation with a set of requests, in the written chat too.
+It stays off by default. *The [first evaluation](../../evals/benchmarks/translation/README.md) of 2026-12-31 covers translations in the written chat, and no other requests.*
 
 ## 11. How TranslationSkill was added
 
@@ -298,6 +298,8 @@ It stays off by default until an evaluation with a set of requests, in the writt
 
 If the model copies only `Spanish` from *into Portuguese, not Spanish*, nothing notices it: the word stands in the request. Until the independent code review of 2026-12-31, the skill even took it from the complete phrase. **How often the model does this is not known.** [24 requests](milestone-06-prompt-architecture.md#8-evaluation) are prepared for the evaluation in 06.6.
 
+**Evaluated on 2026-12-31:** in nine runs of three such requests, the model copied the wanted language each time, and never the excluded one. That is little evidence. The violated exclusion that was found has another way: [the router was not sure, and the conversation translated](../../evals/benchmarks/translation/README.md).
+
 ### Known limitation: the language of a request in the written chat
 
 **For a translation, the model often names the target as the language of the request,** mostly for requests in English. In EXP-021, 9 of 54 requests were affected with the prompt that is used now, all of them translations into a supported language.
@@ -316,7 +318,7 @@ If the model copies only `Spanish` from *into Portuguese, not Spanish*, nothing 
 | Eleven defects put in on purpose, such as *invented text accepted* | All found |
 | Ruff, format, Pyright | No error |
 
-**Not run:** the full regression suite, WebKit and Firefox, until the acceptance of Milestone 06.
+**Not run at that time:** the full regression suite, WebKit and Firefox. They ran for the [closure of Milestone 06](../handoffs/milestone06.md#4-tests-review-and-evaluation).
 
 ## 13. Live verification
 

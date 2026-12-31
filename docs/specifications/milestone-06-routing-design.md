@@ -222,7 +222,7 @@ A decision model needs to know what it may choose from. **The source will be the
 
 **Found while reviewing it:** a router that returns something else than a `RouteDecision` first made the record of the run fail as well. It now fails only its own run, and has a test.
 
-**Pending until the acceptance of Milestone 06,** by Kenneth's decision: the full Python suite on the final state, and all browser tests in Chromium, WebKit and Firefox. Two such runs were stopped before they ended.
+**Left for the [closure of Milestone 06](../handoffs/milestone06.md#4-tests-review-and-evaluation),** by Kenneth's decision: the full Python suite on the final state, and all browser tests in Chromium, WebKit and Firefox. Two such runs were stopped before they ended.
 
 **With the Donkey, by Kenneth on 2026-12-30: both passed.** The Activity page showed the outcome, the end of the chain, and the selected skill or the model call correctly.
 

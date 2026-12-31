@@ -1,6 +1,6 @@
 # ADR 0012: a model chooses a skill and its arguments
 
-Status: decisions accepted by Kenneth Pouncey, 2026-12-30. Implemented in Milestone 06, and accepted by Kenneth on the same day after a [live test](../specifications/milestone-06-llm-router-design.md#13-live-verification) with the Donkey. **Off by default until an evaluation.** It adds a member to the chain of [ADR 0010](0010-composable-routing.md). [ADR 0011](0011-prompts-and-model-access-for-skills.md) has the prompts.
+Status: decisions accepted by Kenneth Pouncey, 2026-12-30. Implemented in Milestone 06, and accepted by Kenneth on the same day after a [live test](../specifications/milestone-06-llm-router-design.md#13-live-verification) with the Donkey. **Off by default.** The [first evaluation](../../evals/benchmarks/translation/README.md) of 2026-12-31 covers translations only, and is accepted with exceptions. It does not change the default. It adds a member to the chain of [ADR 0010](0010-composable-routing.md). [ADR 0011](0011-prompts-and-model-access-for-skills.md) has the prompts.
 
 ## Context
 

@@ -47,9 +47,9 @@ It connects what we study with what Nexus really does. Details stay where they a
 | 8 | [Persistent memory](#8-persistent-memory) | **Pending** | Not started |
 | 9 | [Permissions and sandbox](#9-permissions-and-sandbox) | **Pending** | Not started |
 | 10 | [Observability](#10-observability) | Validated for requests | Departed from the course |
-| 11 | [Evaluation](#11-evaluation) | **Pending** | Not started |
+| 11 | [Evaluation](#11-evaluation) | Prototype, for routing and translation only | Independent |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
-| 13 | [Prompt construction](#13-prompt-construction) | Prototype | Independent so far; the design is to come |
+| 13 | [Prompt construction](#13-prompt-construction) | Validated for chat, voice, routing and one skill | Partly adapted, partly independent |
 
 **Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
 
@@ -86,7 +86,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Measured on 2026-12-30,** with our own questions: 6 of 12 requests for the clock caught, and none of 32 others wrongly. [Teachable Moment 14](Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md) explains intent, slots and layers.
 - **Limits:** phrases take no arguments from a request, only the model does. Accuracy with real requests was never measured. Semantic routing was never tried here. It is researched in a separate project, `decision-routing-lab`.
 - **Learned on 2026-12-31** ([EXP-021](experiments/EXP-021-Generic-Labels-and-a-New-Skill.md)): a model that has to choose from a list chooses, also if nothing on it fits. *Into Portuguese* became Spanish. The same value, copied from the request as a text, can be checked by code. How a skill declares an argument mattered here, and the wording of the generic labels did not.
-- **Since 2026-12-30:** a [chain of routers](../adr/0010-composable-routing.md) behind the same interface, with named reasons instead of `None`, and a record of each attempt. Phrases are its only member. The Activity page shows the attempts of each request. Accepted after a test with the Donkey. The nearest relative in the book is not its loop but its chain for permissions, in chapter 6. **Second member, off by default:** a [model that chooses a skill with its arguments](../adr/0012-model-assisted-routing.md), from what the skills declare about themselves. [Tried live](../specifications/milestone-06-llm-router-design.md#13-live-verification) with four requests, not evaluated.
+- **Since 2026-12-30:** a [chain of routers](../adr/0010-composable-routing.md) behind the same interface, with named reasons instead of `None`, and a record of each attempt. Phrases are its only member. The Activity page shows the attempts of each request. Accepted after a test with the Donkey. The nearest relative in the book is not its loop but its chain for permissions, in chapter 6. **Second member, off by default:** a [model that chooses a skill with its arguments](../adr/0012-model-assisted-routing.md), from what the skills declare about themselves. [Tried live](../specifications/milestone-06-llm-router-design.md#13-live-verification) with the Donkey, and [evaluated](../../evals/README.md) for translations only.
 - **To study:** how tool selection by a model and a deterministic router can live together. This decides how the loop (2) begins.
 
 ## 4. Skills and tools
@@ -100,7 +100,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** the same skill serves text and voice without a change, because it knows neither.
 - **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
 - **Since 06.4:** a skill can ask the model [once for each run](../adr/0011-prompts-and-model-access-for-skills.md), with a prompt of its own and without the history. **Adapted** from chapter 8, where agents with one task see only what it needs. [Teachable Moment 12](Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md) explains it.
-- **Limits:** two kinds of arguments, no skill with side effects, and no real skill that asks the model yet.
+- **Limits:** two kinds of arguments, no skill with side effects, and one skill that asks the model.
 - **To study:** chapter 6, *The 14-Step Execution Pipeline* and *Result Budgeting*; lesson 4.3.
 
 ## 5. Model inference
@@ -176,10 +176,13 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** tests show that the harness works. Only an evaluation shows whether the assistant is good.
 - **Course:** lesson 9.4. Observe, form a hypothesis, change one thing, run again, decide. It says itself that comparing without an evaluation is hard.
 - **Book:** we found no chapter about it.
-- **Nexus:** **not implemented;** `evals/` is empty. Our experiments are the first half of that cycle, done by hand.
-- **Relation:** not started. The [findings of Milestone 04](milestone-04-engineering-findings.md) follow a similar cycle, but did not come from the lesson.
-- **Learned:** "played" is not "right", and good results with synthetic voices did not predict the household.
-- **To study:** lesson 9.4 completely. A small repeatable set is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)), and should exist before the loop, so that its effect can be seen.
+- **Nexus, since 2026-12-31:** one [runner](../../scripts/translation_evaluation.py) for routing and translation, which sends [versioned datasets](../../evals/datasets/) through the real runtime with the local model. The [guide](../../evals/README.md) has its scoring and its rules, and the [first results](../../evals/benchmarks/translation/20261231T075621Z-d5f29af.md) are kept. Everything else is still done by hand, in experiments.
+- **Relation: independent.** The runner came from our specification and experiments. The [findings of Milestone 04](milestone-04-engineering-findings.md) follow a similar cycle to that of the lesson, but did not come from it either.
+- **Learned:** "played" is not "right", and good results with synthetic voices did not predict the household. From the first evaluation, in [Teachable Moment 16](Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md):
+  - 126 of 126 checks were right, and 7 answers still had a language that the dataset forbids. The router had rightly chosen no skill, and the conversation translated by itself.
+  - A baseline records what happened, with its failures. It certifies nothing.
+- **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. How callers enter the harness is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), after Milestone 06.
+- **To study:** lesson 9.4 completely. The repeatable set that is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)) also needs conversations and context, and should exist before the loop, so that its effect can be seen.
 
 ## 12. Subagents and coordination
 
@@ -203,7 +206,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | The two present prompts; the language after the static text | **Independent.** That the order resembles the boundary of the book was noticed afterwards |
 | The text to translate marked as data, in [EXP-018](experiments/EXP-018-Translation.md) | **Independent.** It came from a failure in our own experiment |
 | Prompts in text files | **Adapted** from the course on 2026-12-31. Read once at the start, but in smaller parts, which code puts together ([ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package)) |
-| Visible separation of static and dynamic parts; narrow prompts for skills | **To be decided.** They would be adapted from the book |
+| Visible separation of static and dynamic parts; narrow prompts for skills | **Adapted** from the book, in [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) |
 | Cache scopes and passing on rendered prompts | Probably **departed:** they solve a problem of cost at a scale that Nexus does not have. **The order for the cache matters here too,** for waiting and not for money |
 
 - **Learned:**
@@ -214,9 +217,10 @@ It connects what we study with what Nexus really does. Details stay where they a
   - [Teachable Moment 10](Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md): having an ability, being told about it and using it are three things. "You have no tools" was the only one of three prompts with which the model never invented a time or date.
   - A fact that the harness knows can simply be told: with the moment in the prompt, the model stated it rightly in 55 of 56 answers, and calculated with it wrongly in about half ([EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md)).
   - [Teachable Moment 11](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md): the service writes tools first, then the system prompt, then the history. A change makes everything behind it new, which cost 2.5 s with a full history.
-- **Limits:** no owner, no version, and no record of the prompt that was used.
-- **Teachable Moments:** [planned with the milestone](../specifications/milestone-06-prompt-architecture.md#12-learning-deliverables), and written while the work goes on.
-- **To study:** nothing more before the design in [Milestone 06](../specifications/milestone-06-prompt-architecture.md#5-prompt-architecture).
+- **Since Milestone 06:** each prompt has an owner, a name and a fingerprint, and each model call records them.
+- **Limits:** a fingerprint does not say which of two prompts is newer or better. The sentence about abilities is fixed, and not derived from what a run has.
+- **Teachable Moments:** [the list of the milestone](../specifications/milestone-06-prompt-architecture.md#12-learning-deliverables). Number 13 is deferred.
+- **To study:** how the statement about abilities follows from the tools of a run, with Milestone 07.
 
 ## Application infrastructure
 

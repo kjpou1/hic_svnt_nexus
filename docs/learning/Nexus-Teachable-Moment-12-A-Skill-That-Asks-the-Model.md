@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-30  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
-**Checkpoint:** begun in 06.4. To be extended in 06.5 with the first real skill  
-**Status:** Living learning document. **The access exists, and no real skill uses it yet.** [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) is authoritative.
+**Checkpoint:** begun in 06.4, completed with 06.5 and the first real skill  
+**Status:** Living learning document. **The access exists, and `TranslationSkill` uses it.** [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) is authoritative.
 
 **Kind of evidence:** our code, tests with a scripted model, and the prompts measured in [EXP-018](experiments/EXP-018-Translation.md).
 

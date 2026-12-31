@@ -1,8 +1,8 @@
 # Milestone 06: independent code review
 
 **Status:** the review was passed on by Kenneth on 2026-12-31, with three findings and one observation about performance. All three findings were reproduced, and corrected on the same day after Kenneth accepted the proposals. The observation was measured, and is a known limitation.
-**The corrections were reviewed independently too, on the same day.** Findings 2 and 3 and the limitation of finding 4 are accepted. For finding 1, objects and arrays were right, but a JSON string that stands alone was not. That is corrected with `351f8c7`, **which has not been reviewed yet.**
-**This closes neither the review nor the milestone.** The [evaluation of routing](milestone-06-prompt-architecture.md#8-evaluation), the full regression suite and the acceptance are open.
+**The corrections were reviewed independently too, on the same day.** Findings 2 and 3 and the limitation of finding 4 are accepted. For finding 1, objects and arrays were right, but a JSON string that stands alone was not. That is corrected with `351f8c7`, **which was reviewed independently and accepted on the same day.**
+**The review is complete, and no finding blocks the merge.** The [evaluation](../../evals/benchmarks/translation/README.md) has run since and is accepted with exceptions; [regression and closure](../handoffs/milestone06.md#4-tests-review-and-evaluation).
 
 ## Accepted: prompt texts as files
 
@@ -16,7 +16,7 @@
 
 | # | Finding | Severity | Verdict | Correction |
 |---|---|---|---|---|
-| [1](#1-credential-redaction) | Credentials that JSON escapes are missed, and replacing can make JSON invalid | P2; invalid JSON P3 | Confirmed | `ffcd20c`, accepted for objects and arrays. `351f8c7` for a string alone, review open |
+| [1](#1-credential-redaction) | Credentials that JSON escapes are missed, and replacing can make JSON invalid | P2; invalid JSON P3 | Confirmed | `ffcd20c`, accepted for objects and arrays. `351f8c7` for a string alone, **accepted** |
 | [2](#2-translation-target) | A supported language is accepted although it is negated | P2 | Confirmed in the skill. Never seen from the model | `973bc42`, **accepted** |
 | [3](#3-source-of-the-language) | The language of an answer is attributed to the request or the router instead of the skill | P3 | Confirmed in records and exports | `8df8cb0`, **accepted** |
 | [4](#4-copying-many-requests) | Copying many requests reads the store again for each | Observation | Measured. No defect with the default size | None, by decision. **Accepted as documented** |
@@ -32,6 +32,13 @@ The severities of findings 1 to 3 are those of the review. That invalid JSON is 
 **Correction:** JSON is read string by string, by what each string means. Only a string with a credential is written anew, and without one the text stays as it was, character for character.
 
 **Followed up:** the review of `ffcd20c` found that only objects and arrays were read as JSON. For a text that is a single JSON string, such as `"sk\u002d…"`, both defects were still there, and we reproduced them. Since `351f8c7`, such a string is read by its meaning too.
+
+**The review of `351f8c7`,** passed on by Kenneth on 2026-12-31. The reviewer read the published code and tests on GitHub, and reported:
+
+- 60 of 60 published test cases of redaction passed when they were executed directly.
+- With the earlier condition for the type of the JSON put back, six cases failed.
+- Five additional checks, that a string and an object are treated alike, passed.
+- **No blocking finding.** The limitations below stay accepted.
 
 **Found while looking at it: stored voice turns were not checked at all.** They now use the same function, count what was removed, and say so on the page and in the copies.
 
@@ -49,7 +56,7 @@ The severities of findings 1 to 3 are those of the review. That invalid JSON is 
 
 **Correction, in `TranslationSkill` only:** a target must be a known name, with nothing around it but words such as *into* or *the language*. Regional names such as *Mexican Spanish* are in the list and mean their base language. Everything else gets the fixed sentence. *A list of negations would have missed "or" and "anything but".*
 
-**What this cannot catch:** the model copies only `Spanish` from *into Portuguese, not Spanish*. 24 requests for this question are [prepared for the evaluation](milestone-06-prompt-architecture.md#8-evaluation), and **not run yet.**
+**What this cannot catch:** the model copies only `Spanish` from *into Portuguese, not Spanish*. 24 requests for this question are [part of the evaluation](milestone-06-prompt-architecture.md#8-evaluation). *On 2026-12-31 the model never did this, in nine runs of three requests of this form.*
 
 **The price:** a regional name that is not in the list, such as *Colombian Spanish*, is refused now and was accepted before.
 
@@ -96,4 +103,4 @@ Between two of them, the store can write. While it copies, the page says *Readin
 | Tests of redaction and of both kinds of diagnostics with `351f8c7` | 98 passed. 6 of the 8 new ones fail without it; the other two hold in both |
 | Ruff, format, Pyright | No error in the application. One known error in the browser tests, [T2](../roadmap/deferred-work.md#test-maintenance) |
 
-**Not run:** the full regression suite, the evaluation, and anything with a real model.
+**Not run for this review:** the full regression suite, the evaluation, and anything with a real model. Both followed for the [closure](../handoffs/milestone06.md#4-tests-review-and-evaluation).

@@ -1,6 +1,6 @@
 # ADR 0010: composable routing
 
-Status: decisions accepted by Kenneth Pouncey, 2026-12-30. Implemented in Milestone 06, and accepted by Kenneth on the same day after a test with the Donkey. It extends [ADR 0002](0002-harness-execution-architecture.md), whose `Router` returned a skill call or `None`.
+Status: decisions accepted by Kenneth Pouncey, 2026-12-30. Implemented in Milestone 06, and accepted by Kenneth on the same day after a test with the Donkey. It extends [ADR 0002](0002-harness-execution-architecture.md), whose `Router` returned a skill call or `None`. **Seen in the [evaluation](../../evals/benchmarks/translation/README.md) of 2026-12-31:** a request that the router declined may still be translated by the conversation. That is accepted for now ([D27](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation)).
 
 ## Context
 

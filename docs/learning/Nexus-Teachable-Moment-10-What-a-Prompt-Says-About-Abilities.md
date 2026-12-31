@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-30  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
-**Checkpoint:** 06.2 — EXP-019, accepted by Kenneth as an experimental result on 2026-12-30, and EXP-020. To be extended in 06.3 and 06.4  
-**Status:** Living learning document. The problem and the evidence are written. **[Section 8](#8-the-accepted-design) is open.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
+**Checkpoint:** 06.2 — EXP-019, accepted by Kenneth as an experimental result on 2026-12-30, and EXP-020. Completed with 06.4 and 06.6  
+**Status:** Living learning document. The problem, the evidence and the [accepted design](#8-the-accepted-design) are written. The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
 
 **Kind of evidence:** 1161 runs with the local `qwen3.5:9b` in [EXP-019](experiments/EXP-019-Tool-Calling.md), 624 calls in [EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md), and reading of our code. What is not marked as a hypothesis was measured or read. Decisions are only in section 8.
 
@@ -144,12 +144,18 @@ So the fact helps where it *is* the answer, and does harm where it is only the b
 
 ## 8. The accepted design
 
-**Open.** For checkpoint 06.3, together with Kenneth:
+Built in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md). The questions that this section asked before, and their answers:
 
-- Who composes the statement about abilities, and from what? The evidence supports deriving it from what the run really has, instead of writing it by hand.
-- What does it say when there are no tools? The present sentence works, and should not be lost by accident.
-- **Selective context.** Kenneth accepted EXP-020 on 2026-12-30 and set the direction: date and time stay deterministic, calculations stay in code where appropriate, and **not every inference needs the present moment.** Who decides which request needs it is to be investigated. The [design proposal](../specifications/milestone-06-prompt-design.md#6-selective-context) recommends leaving it out for now, because it turned honest answers into wrong calculations.
-- *Deferred to Milestone 07 by Kenneth on 2026-12-30:* permanent tools, and the comparison with thinking and other models.
+| Question | Answer |
+|---|---|
+| Who composes the statement about abilities? | **Nobody yet: it is one fixed sentence,** in [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md), shared by chat and voice. It is true, because no run has a tool. Deriving it from what a run really has is worth it when there is something to derive, in Milestone 07 |
+| What does it say without tools? | The same as before, word for word. It moved, and was not reworded |
+| Which request needs the present moment? | **None gets it.** Date and time stay deterministic. The place for such a fact is agreed and [empty](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md#8-the-accepted-design), because the moment turned honest answers into wrong calculations |
+| Permanent tools, thinking, other models? | Deferred to [Milestone 07](../roadmap/deferred-work.md#d22-agentic-tool-execution) by Kenneth on 2026-12-30 |
+
+**A limit that stays:** `inference.system_prompt` replaces the whole text of the chat, and this sentence with it.
+
+**What the evaluation added.** The sentence says that the model has no *tools*. It does not say what the model should leave alone, and a translation needs no tool. So the conversation translated where the router had declined: [Teachable Moment 16](Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md#4-why-126-of-126-does-not-mean-that-the-system-is-correct).
 
 ## 9. Rules that follow
 

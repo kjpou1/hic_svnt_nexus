@@ -167,7 +167,7 @@ ADR 0011 is written before 06.4a. No dependency is added, the provider contract 
 
 - **Which prompt?** V6 of EXP-018. The short prompt with marks was never compared with it on ordinary sentences.
 - **What happens to a text that contains the mark itself?** It gets other marks, and is never changed ([section 14](#14-what-translation-needed)).
-- **Still open: the judgments** of Kenneth and Irene on EXP-018.
+- **Deferred: the judgments** of Kenneth and Irene on EXP-018 ([D28](../roadmap/deferred-work.md#d28-judging-the-quality-of-translations)).
 
 ## 12. Decisions for Kenneth
 
@@ -206,7 +206,7 @@ ADR 0011 is written before 06.4a. No dependency is added, the provider contract 
 | Twelve defects put in on purpose | All found |
 | Routing by a model *and* a model-assisted translation skill, made for the test | Works **without a change of `AgentEngine` or `LLMRouter`** |
 
-**Not run:** the full regression suite, other browsers, and any live inference.
+**Not run at that time:** the full regression suite, other browsers, and any live inference. See the [closure of Milestone 06](../handoffs/milestone06.md#4-tests-review-and-evaluation).
 
 The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new place. Their requests and results are unchanged.
 

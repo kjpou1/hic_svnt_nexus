@@ -3,7 +3,7 @@
 **Date:** 2026-12-30  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
 **Checkpoint:** begun before 06.3. Extended with 06.5, when translation got its first slots  
-**Status:** Living learning document. **[A model as a router](#a-model-that-fills-in-a-form) is built and was tried live with four requests.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
+**Status:** Living learning document. **[A model as a router](#a-model-that-fills-in-a-form) is built, was tried live with the Donkey, and was [evaluated](Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md) on 2026-12-31 for translations only.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
 
 **Kind of evidence:** our router, run without a model on the questions of [EXP-019](experiments/EXP-019-Tool-Calling.md) and [EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md), and the results of both. And the records of four live requests. **Semantic routing with embeddings was read about, and never tried in Nexus.**
 

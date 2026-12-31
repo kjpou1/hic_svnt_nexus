@@ -873,6 +873,8 @@ Data used to select prompts, thresholds or model implementations cannot serve as
 
 ## 17. Remaining Evaluation Work
 
+A first [evaluation of routing and translation](../../evals/README.md) with the complete production prompt ran on 2026-12-31. It covers translation requests only, among them negated and undecided targets, and is kept as a [historical snapshot](../../evals/benchmarks/translation/README.md) and not as a baseline. It is no held-out dataset, and settles none of the following points completely.
+
 The following work remains necessary for formal routing evaluation:
 
 - Establish a held-out evaluation dataset.

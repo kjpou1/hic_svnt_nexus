@@ -1,6 +1,6 @@
 # Milestone 06: Prompt Architecture and Model-Assisted Skills
 
-**Status:** scope and order **set by Kenneth on 2026-12-30.** [EXP-018](../learning/experiments/EXP-018-Translation.md) with its follow-up and [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md) have run; the judgments of Kenneth and Irene on EXP-018 are open. **The application code so far is [composable routing](milestone-06-routing-design.md) and [`LLMRouter`](milestone-06-llm-router-design.md), which is off by default.** **Since then also** the [prompts with an owner and an identity, and the model access for skills](../adr/0011-prompts-and-model-access-for-skills.md). Translation is not implemented.
+**Status:** **functionally accepted by Kenneth on 2026-12-31, with [named exceptions](#13-acceptance-and-closure).** Not merged. Continue with the [handoff](../handoffs/milestone06.md).
 **Until 2026-12-30** this was *Tool Calling, Translation and Harness Evaluation*. Permanent tool execution moved to [Milestone 07](#11-moved-to-milestone-07).
 **Code baseline:** `3eb2c01` (`main`), branch `feature/prompt-architecture`.
 
@@ -87,7 +87,7 @@ Found by reading the code. G1 was also checked by running the present router wit
 | **G8** | A run has one model call. `RunRecord.model_call`, the stored records, Activity and LangSmith all assume it | Milestone 07 |
 | **G9** | `overall_timeout` limits one invocation. Nothing limits several in one run, except the 25 s of a voice turn | Milestone 07 |
 | **G10** | Text that precedes a tool call would already be on its way to the browser as `answer_delta` | Milestone 07 |
-| **G11** | `evals/` had no content before EXP-018, and has no runner | Evaluation |
+| **G11** | `evals/` had no content before EXP-018, and no runner before 2026-12-31 | Evaluation |
 
 ## 4. Boundaries
 
@@ -221,8 +221,10 @@ Temperature 0 is expected to suit translation better than the built-in 1, and th
 - An explicit target is never changed. Tested with every policy that can be configured.
 - Failures keep their reason, failed and cancelled translations are not committed, and each model call is recorded without its text.
 - Date and time make no model call, as before.
-- The evaluation of [section 8](#8-evaluation) is recorded with its results, and Kenneth accepts them.
-- Kenneth has tried all six directions with the Donkey.
+- The evaluation of [section 8](#8-evaluation) is recorded with its results, and Kenneth accepts them. ***Accepted on 2026-12-31 as a historical snapshot, with exceptions.***
+- Kenneth has tried all six directions with the Donkey. ***Not met: three of six. Deferred by Kenneth.***
+
+[Section 13](#13-acceptance-and-closure) has the exceptions.
 
 ## 7. Experiments
 
@@ -311,7 +313,7 @@ This resumes a part of [D3](../roadmap/deferred-work.md#d3-evaluation-harness). 
 
 **A passed software test says nothing about the model, and is never reported as if it did.**
 
-**Form (proposal):** one JSONL file for each set in `evals/datasets/`, one small runner, and results with model digest, settings, prompt, dataset and revision. No framework. The sets of EXP-018 and EXP-019 become the first versions.
+**Form:** one JSONL file for each set in `evals/datasets/`, one small runner, and results with model digest, settings, prompt, dataset and revision. No framework. **For routing and translation, this exists since 2026-12-31:** [evals/README.md](../../evals/README.md).
 
 | Measured | How it is judged |
 |---|---|
@@ -324,7 +326,7 @@ This resumes a part of [D3](../roadmap/deferred-work.md#d3-evaluation-harness). 
 
 **The judges are Kenneth and Irene.**
 
-**Targets that are negated, corrected or undecided:** 24 invented requests in three languages, in [routing-translation-adversarial-v1.jsonl](../../evals/datasets/routing-translation-adversarial-v1.jsonl). *Prepared on 2026-12-31 after the independent code review, for 06.6, and **not run yet.*** They are judged by what the user gets in the end:
+**Targets that are negated, corrected or undecided:** 24 invented requests in three languages, in [routing-translation-adversarial-v1.jsonl](../../evals/datasets/routing-translation-adversarial-v1.jsonl). *Prepared on 2026-12-31 after the independent code review, for 06.6. First run on the same day with the runner; accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md), and not as a baseline.* They are judged by what the user gets in the end:
 
 | Field | Meaning |
 |---|---|
@@ -332,7 +334,7 @@ This resumes a part of [D3](../roadmap/deferred-work.md#d3-evaluation-harness). 
 | `forbidden` | Languages into which nothing may be translated |
 | `phrase` | All that the request says about the target. `TranslationSkill` refuses it, or finds the right language. A software test proves that |
 
-**The case that no code can catch:** for *into Portuguese, not Spanish*, the model may copy only `Spanish`. That word stands in the request and is a supported language, so router and skill accept it. How often this happens is the question of this set.
+**The case that no code can catch:** for *into Portuguese, not Spanish*, the model may copy only `Spanish`. That word stands in the request and is a supported language, so router and skill accept it. How often this happens is the question of this set. *In the first run, never in nine attempts.*
 
 A second model as a judge is not proposed: a local one of the same family may share the errors that it should find.
 
@@ -343,17 +345,17 @@ By Kenneth, 2026-12-30:
 | # | Checkpoint | State |
 |---|---|---|
 | **06.0** | This specification | Scope accepted |
-| **06.1** | Complete the evaluation of EXP-018 | Measured, with the follow-up. **Judgments open** |
+| **06.1** | Complete the evaluation of EXP-018 | Measured, with the follow-up. **The judgments are deferred** ([D28](../roadmap/deferred-work.md#d28-judging-the-quality-of-translations)) |
 | **06.2** | Complete the investigation EXP-019 | **Done, and accepted by Kenneth as an experimental result on 2026-12-30.** The criterion for needed calls is missed. Followed by EXP-020, accepted on the same day |
 | **06.3** | Investigate and design the prompt architecture, with the model access for skills. ADR | [Design](milestone-06-prompt-design.md), [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) |
-| **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **implemented and accepted on 2026-12-30.** The full regression suite is pending until the milestone is accepted. [ADR 0010](../adr/0010-composable-routing.md) |
+| **06.3b** | Composable routing, independent of any decision model. Added by Kenneth | [Design](milestone-06-routing-design.md) **implemented and accepted on 2026-12-30.** [ADR 0010](../adr/0010-composable-routing.md) |
 | **06.3c** | A router that asks the local model to choose from a closed list, off by default. Added by Kenneth | [Design](milestone-06-llm-router-design.md) revised by Kenneth and **implemented, tested live and accepted on 2026-12-30.** [ADR 0012](../adr/0012-model-assisted-routing.md) |
 | **06.4** | Integrate it into chat and voice, with the model access for skills | **Implemented on 2026-12-30.** Accepted on 2026-12-31. [Results](milestone-06-prompt-design.md#13-implementation) |
 | **06.4e** | Building the routing prompt leaves `LLMRouter`. Added by Kenneth | [Request and annotated prompt](milestone-06-llm-router-design.md#3-the-request), [three stages for all prompts](milestone-06-prompt-design.md#15-definition-rendered-prompt-provider-request). **Implemented and accepted on 2026-12-31.** Prompt, schema and fingerprint unchanged |
 | **06.4d** | Inference observability and diagnostic inspection. Added by Kenneth | [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), in three checkpoints. **1, metadata and Activity: implemented and accepted on 2026-12-31.** **2, capture and storage: accepted on 2026-12-31. 3, inspection on the page and export: accepted on 2026-12-31.** Completed with [how the language of an answer was decided](../adr/0013-inference-observability-and-diagnostics.md#4-how-the-language-was-decided). **No further observability is planned in this milestone** |
 | **06.5** | Translation as the first model-assisted skill | **Implemented, tested live by Kenneth with the Donkey and accepted on 2026-12-31.** [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md) compared the generic labels. The examples are gone from the labels. **`TranslationSkill` is registered,** with the automatic language policy only. |
 | **06.5b** | All static instructions as files in one package. Added by Kenneth | [Package](../../src/hic_svnt_nexus/prompts/README.md), [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package). **Reviewed independently and accepted on 2026-12-31** |
-| **06.6** | Evaluation, regression, test with the Donkey, review, closure | Begun with the [independent code review](milestone-06-code-review.md): three findings corrected. The corrections are reviewed and accepted, except for a last one for redaction, whose review is open. Evaluation and regression are open |
+| **06.6** | Evaluation, regression, test with the Donkey, review, closure | Begun with the [independent code review](milestone-06-code-review.md): three findings corrected. Evaluation accepted with exceptions. [State of the closure](#13-acceptance-and-closure) |
 
 **Integration before translation** shows whether the architecture carries what exists already, before something new depends on it.
 
@@ -379,7 +381,7 @@ By Kenneth, 2026-12-30:
 | 14 | Routing | Composable infrastructure, without changing behaviour. No decision model, no live inference, no hosted dependency. The lab's results are not awaited. Accepted with the [decisions R-A to R-E](milestone-06-routing-design.md#12-decisions) |
 | 15 | Learning | Significant concepts and decisions become Teachable Moments, **while the work goes on** and not at the end. See [section 12](#12-learning-deliverables) |
 
-**Next:** 06.6.
+**Next:** the merge, after Kenneth's authorization.
 
 Decisions 2 and 3 go into the ADR of that design.
 
@@ -407,13 +409,14 @@ Prompt architecture is a core subject of agent harness engineering, so this mile
 
 | # | Subject | Begins with | Completed with | State |
 |---|---|---|---|---|
-| **[09](../learning/Nexus-Teachable-Moment-09-Instructions-and-Data.md)** | **Instructions and data.** Why a model obeys a text, and what can hold a boundary | 06.1 | 06.5 | Begun, with the follow-up. The accepted design is open |
-| **[10](../learning/Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md)** | **What a prompt says about abilities.** Tools described to a model, and statements that must be true for the run | 06.2 | 06.4 | Begun. The accepted design is open |
-| **[11](../learning/Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md)** | **A prompt is built, not written.** Ownership, parts, static and dynamic, channels, caching, versions | 06.2 | 06.4 | Order and caching, ownership and identity |
-| **[12](../learning/Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md)** | **A skill that asks the model.** Narrow prompts and bounded access | 06.4 | 06.5 | Begun. The first real skill is open |
-| **13** | **Is the new prompt better?** Versions, test sets, programs and people as judges, and what a number does not show | 06.1, after the judgments | 06.6 | |
-| **[14](../learning/Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md)** | **From an utterance to a skill.** Intent, slots, rejection and layers of routing. Added by Kenneth | 06.2 | 06.5 | Begun, with the live test of `LLMRouter`. Refers to the separate `decision-routing-lab` |
+| **[09](../learning/Nexus-Teachable-Moment-09-Instructions-and-Data.md)** | **Instructions and data.** Why a model obeys a text, and what can hold a boundary | 06.1 | 06.5 | Written, with the accepted design |
+| **[10](../learning/Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md)** | **What a prompt says about abilities.** Tools described to a model, and statements that must be true for the run | 06.2 | 06.4 | Written, with the accepted design |
+| **[11](../learning/Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md)** | **A prompt is built, not written.** Ownership, parts, static and dynamic, channels, caching, versions | 06.2 | 06.4 | Written |
+| **[12](../learning/Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md)** | **A skill that asks the model.** Narrow prompts and bounded access | 06.4 | 06.5 | Written, with the first real skill |
+| **13** | **Is the new prompt better?** Versions, test sets, programs and people as judges, and what a number does not show | After the judgments | | **Deferred** with [D28](../roadmap/deferred-work.md#d28-judging-the-quality-of-translations). Its evidence does not exist yet |
+| **[14](../learning/Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md)** | **From an utterance to a skill.** Intent, slots, rejection and layers of routing. Added by Kenneth | 06.2 | 06.5 | Written, with the live test of `LLMRouter`. Refers to the separate `decision-routing-lab` |
 | **[15](../learning/Nexus-Teachable-Moment-15-Seeing-What-the-Model-Saw.md)** | **Seeing what the model saw.** Tracing and inspection, correlation, provenance, checked answers, privacy. Added by Kenneth | 06.4d | 06.4d | Written |
+| **[16](../learning/Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md)** | **Evaluating the harness, not just the model.** Three layers of validation, scoring, baselines, and failures between the parts. Added by Kenneth | 06.6 | 06.6 | Written, and accepted by Kenneth on 2026-12-31 |
 
 Subjects may be joined or divided if the evidence suggests it.
 
@@ -422,3 +425,18 @@ Subjects may be joined or divided if the evidence suggests it.
 - A note begins as soon as there is evidence or a real discussion. What is undecided is called open, and gets its reasons once Kenneth has accepted a design.
 - **No checkpoint is complete before its notes and the [study record](../learning/agent-harness-engineering.md) are.**
 - The specification and the ADRs decide. A Teachable Moment explains, and links to them.
+
+## 13. Acceptance and closure
+
+**Kenneth accepted the milestone functionally on 2026-12-31,** with the evaluation infrastructure and its first result as a historical snapshot. **This is no unqualified pass** of the [criteria for translation](#accepted-when):
+
+| Accepted for now | State |
+|---|---|
+| 126 of 126 checks passed, under the automated scoring rules only | [Result and exceptions](../../evals/benchmarks/translation/README.md) |
+| The conversation translated where the router had declined. 7 of 12 such answers have a language that the dataset forbids: 1 violated an explicit exclusion, 6 answered an undecided choice with both languages | [D27](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation) |
+| The language of a request in the written chat is often recorded wrongly, and a Spanish request was refused in Italian | D27 |
+| No approved regression baseline | D27 |
+| No judgment about the quality of translations | [D28](../roadmap/deferred-work.md#d28-judging-the-quality-of-translations) |
+| Three of six directions with the Donkey | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
+
+Two follow-ups wait until after this milestone, and neither blocks it: execution pipelines and entry points ([issue #10](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)), and end-to-end evaluation with a first baseline ([issue #11](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation)). Tests, review and the condition for the merge are in the [handoff](../handoffs/milestone06.md#4-tests-review-and-evaluation).
