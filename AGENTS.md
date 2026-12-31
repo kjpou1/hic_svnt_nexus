@@ -146,6 +146,24 @@ Standard validation commands:
 
 Report failures, skipped checks and validation limitations explicitly.
 
+### Model evaluations
+
+Evaluations ask the real local model. They are not part of the standard
+validation commands, and are never called from pytest.
+
+    uv run --frozen python scripts/translation_evaluation.py run --runs 3
+
+- Read `evals/README.md` first. It has the prerequisites, datasets,
+  scoring, output and comparison with a baseline.
+- Run it when asked, or propose it after a change to prompts, routing,
+  `TranslationSkill` or the model. It needs no interaction.
+- Exit codes: 0 finished without a regression, 1 regression against the
+  baseline, 2 not finished. 0 does not mean that every case was right.
+- Report the model, the prompt fingerprints, each regression, each
+  harmful result and what a person still has to judge.
+- Never change prompts, datasets, expected answers, scoring or the
+  baseline in response to a failure. Report it instead.
+
 ## Development workflow
 
 Before implementation:

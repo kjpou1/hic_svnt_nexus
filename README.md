@@ -193,6 +193,14 @@ While working on a page, `-k chromium` is enough.
 
 On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
 
+**Evaluations of the real model are separate,** and never part of these tests. For routing and translation, with the configured local model:
+
+```bash
+uv run --frozen python scripts/translation_evaluation.py run --runs 3
+```
+
+[evals/README.md](evals/README.md) explains what is needed, how it is scored, and how results are compared with a baseline.
+
 ## License
 
 Hic Svnt Nexus is licensed under the [MIT License](LICENSE).
