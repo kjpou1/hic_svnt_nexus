@@ -86,6 +86,9 @@ async def test_stored_run(tmp_path: Path) -> None:
         "outcome": "completed",
         "failure": None,
         "response": "answered",
+        "language": dict.fromkeys(
+            ("request", "request_source", "policy", "policy_source", "response", "response_source")
+        ),
         "measured_by_nexus": {
             "seconds": 2.5,
             "conversation_held_seconds": 2.4,
@@ -174,6 +177,20 @@ def test_model_call_of_a_router_is_stored_with_its_attempt() -> None:
     odd = replace(CALL, prompt=PromptIdentity("Private words", "private words"))
     stored = to_json(replace(STORED, model_call=odd), NAMES, NOW)
     assert set(stored["model_call"]["prompt"].values()) == {"unrecognized"}
+
+
+def test_language_of_a_request_is_the_one_of_the_client_if_it_knows() -> None:
+    routed: dict[str, Any] = {"routed_language": "es", "response_language_source": "router"}
+    known: dict[str, Any] = {"request_language": "en", "request_language_source": "client"}
+    for changes, expected in ((routed, ("es", "router")), (routed | known, ("en", "client"))):
+        language: Any = to_json(replace(STORED, **changes), NAMES, NOW)["language"]
+        assert (language["request"], language["request_source"]) == expected
+        assert language["response_source"] == "router"
+    odd: Any = "private words"
+    names = ("request_language", "request_language_source", "language_policy")
+    names += ("language_policy_source", "response_language", "response_language_source")
+    stored: Any = to_json(replace(STORED, **dict.fromkeys(names, odd)), NAMES, NOW)
+    assert set(stored["language"].values()) == {"unrecognized"}
 
 
 def test_unverified_usage_has_a_name_of_its_own() -> None:

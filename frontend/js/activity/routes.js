@@ -1,5 +1,6 @@
 // Words for how a request was routed.
 
+import { languageName } from "../shared/languages.js";
 import { UNKNOWN } from "./format.js";
 
 // What a router, or all of them together, found.
@@ -31,3 +32,13 @@ export const REASONS = {
 /** Words for a value of the backend. One that is not known here is shown as it is. */
 export const words = (texts, value) =>
   value === null ? UNKNOWN : (texts[value] ?? value.replaceAll("_", " "));
+
+const LANGUAGE_SOURCES = {
+  speech_recognition: "from speech recognition",
+  client: "from the client",
+  router: "from the router",
+};
+
+/** The language of a request and who knew it, such as "English, from speech recognition". */
+export const describeRequestLanguage = ({ request, request_source: source }) =>
+  `${languageName(request)}, ${words(LANGUAGE_SOURCES, source)}`;

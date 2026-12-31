@@ -347,7 +347,9 @@ def check_skills(settings: Settings, skills: SkillRegistry) -> None:
 
 def _create_language_policies(settings: Settings) -> dict[str, LanguagePolicy]:
     return {
-        name: LanguagePolicy(skill.language_mode, skill.languages)
+        name: LanguagePolicy(
+            skill.language_mode, skill.languages, "language_mode" in skill.model_fields_set
+        )
         for name, skill in settings.skills.items()
     }
 

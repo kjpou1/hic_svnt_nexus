@@ -42,7 +42,23 @@ The engine gives routers a function, `RunContext.note_model_call`, and `ModelCal
 - **Limits, for Milestone 07:** the attempts of an interrupted chain are not known, so neither is which router asked. A router has to pass the function on to `ModelCall`, and one that does not would lose its cancelled calls. If Nexus itself ends abruptly, nothing is recorded, as for every run. An agentic loop will need a list of calls for each run instead of one place for each kind.
 - **A skill does not get the function.** Its only call is recorded by its own access to the model.
 
-### 4. Old records stay readable
+### 4. How the language was decided
+
+**Added on 2026-12-31,** after an English request to the Donkey got an Italian answer as configured, and Activity did not say why. Each run now records, at the moment of the decision:
+
+| Field of `language` | Values |
+|---|---|
+| `request`, `request_source` | The language of the message, and who knew it: `speech_recognition`, `client` or `router` |
+| `policy`, `policy_source` | `automatic`, `fixed` or `random`, and whether it was a `settings` or the `default` |
+| `response`, `response_source` | The language of the answer, and what decided it: `policy`, `router`, `request` or `skill` |
+
+- **The page explains it from the record,** and never from today's settings, which may be others.
+- **Nothing decides differently.** The client only says how it knows the language.
+- **Without a skill** there is no policy, and the language of the answer is not known: the model chooses it.
+- **Not sent to LangSmith.** Nobody has decided that.
+- The run in a stored voice turn is a link to its request. If a filter hides the request, the filters are cleared.
+
+### 5. Old records stay readable
 
 All fields are new, so `schema_version` stays 1. The page distinguishes *not recorded then* from *none*.
 

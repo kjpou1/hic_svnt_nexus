@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, get_args
 
-from hic_svnt_nexus.harness.context import Outcome
+from hic_svnt_nexus.harness.context import LanguageSource, Outcome
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import (
     CompletionReason,
@@ -23,12 +23,15 @@ from hic_svnt_nexus.harness.inference import (
     InferenceTimings,
     TokenUsage,
 )
+from hic_svnt_nexus.harness.policies import LanguageMode
 from hic_svnt_nexus.harness.records import (
     CallPurpose,
     ModelCallRecord,
+    PolicySource,
     RefusalReason,
     RefusedRequest,
     RequestRecord,
+    ResponseLanguageSource,
     RunOutcome,
     RunRecord,
     StepRecord,
@@ -54,6 +57,7 @@ _MODEL_OUTCOMES = (
 _GENERATED_ID = re.compile(r"[0-9a-f]{32}")
 _PROMPT_NAME = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 _FINGERPRINT = re.compile(r"[0-9a-f]{12}")
+_LANGUAGE = re.compile(r"[a-z]{2,3}")
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Larger integers are no counts, and not every reader of JSON can represent them.
 MAX_NUMBER = 2**53
@@ -82,8 +86,30 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
         "outcome": _known(record.outcome, get_args(RunOutcome)),
         "failure": _known(record.failure, get_args(FailureCode)),
         "response": _known(record.response, get_args(Outcome)),
+        "language": _language(record),
         "measured_by_nexus": _run_measurements(record, names),
         "model_call": record.model_call and _model_call(record.model_call, names),
+    }
+
+
+def _language(run: RunRecord) -> dict[str, object]:
+    """How the language of the answer was decided. Without a skill, nothing decides it."""
+
+    def code(value: str | None) -> str | None:
+        return None if value is None else _matching(value, _LANGUAGE)
+
+    # The client is not overruled about the message, so the router is named only without it.
+    known = run.request_language is not None
+    routed = "router" if run.routed_language is not None else None
+    return {
+        "request": code(run.request_language if known else run.routed_language),
+        "request_source": _known(
+            run.request_language_source if known else routed, (*get_args(LanguageSource), "router")
+        ),
+        "policy": _known(run.language_policy, get_args(LanguageMode)),
+        "policy_source": _known(run.language_policy_source, get_args(PolicySource)),
+        "response": code(run.response_language),
+        "response_source": _known(run.response_language_source, get_args(ResponseLanguageSource)),
     }
 
 

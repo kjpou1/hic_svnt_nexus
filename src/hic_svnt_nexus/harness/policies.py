@@ -23,6 +23,8 @@ class LanguagePolicy:
     mode: LanguageMode = "automatic"
     # One for ``fixed``, at least one for ``random``, and none for ``automatic``.
     languages: tuple[str, ...] = ()
+    # Somebody has chosen it. Otherwise, it is the default. Only recorded.
+    configured: bool = False
 
     def resolve(self, choose: Choose = choose_randomly) -> str | None:
         """Return the language to answer in, or ``None`` if the question decides."""

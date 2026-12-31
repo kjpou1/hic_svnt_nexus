@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from itertools import cycle
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -19,8 +20,8 @@ from hic_svnt_nexus.core.administration import (
     SettingsAdministration,
     SettingsRefusedError,
 )
-from hic_svnt_nexus.core.config import ConfigurationError, SettingsSource
-from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.config import ConfigurationError, Settings, SettingsSource, SkillConfig
+from hic_svnt_nexus.core.runtime import NexusRuntime, _create_language_policies
 from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.harness.context import ClientId, RunContext, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
@@ -30,6 +31,7 @@ from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
+from hic_svnt_nexus.observability.jsonl import to_json
 from hic_svnt_nexus.observability.log import log_record
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
@@ -428,6 +430,43 @@ async def test_the_language_is_part_of_the_context_and_no_argument(
         policy.mode,
         expected,
     )
+    assert record.routed_language == phrase
+    assert record.request_language_source == ("client" if detected else None)
+    assert record.language_policy_source == "default"
+    assert record.response_language_source == (
+        "policy" if policy.languages else "router" if phrase else "request" if detected else None
+    )
+
+
+async def test_recorded_resolution_names_the_setting_and_speech_recognition() -> None:
+    nexus, _, _ = build(LanguagePolicy("fixed", ("it",), configured=True), VoicePolicy())
+    records = list[RequestRecord]()
+    nexus.pipeline._engine._observer = records.append
+    async with serving(nexus):
+        nexus.stt.understood, nexus.stt.language = QUESTIONS["en"], "en"
+        await nexus.ask()
+    [record] = records
+    assert to_json(record, {"datetime"}, MOMENT)["language"] == {
+        "request": "en",
+        "request_source": "speech_recognition",
+        "policy": "fixed",
+        "policy_source": "settings",
+        "response": "it",
+        "response_source": "policy",
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "configured"),
+    [
+        ({"language_mode": "fixed", "languages": ["it"]}, True),
+        ({"language_mode": "automatic"}, True),
+        ({"voice_mode": "default"}, False),
+    ],
+)
+def test_a_policy_knows_whether_somebody_chose_it(values: Any, configured: bool) -> None:
+    settings = Settings(skills={"datetime": SkillConfig(**values)})
+    assert _create_language_policies(settings)["datetime"].configured is configured
 
 
 async def test_concurrent_runs_keep_their_own_language() -> None:

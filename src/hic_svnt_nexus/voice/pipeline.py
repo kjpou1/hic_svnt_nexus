@@ -595,7 +595,13 @@ class VoicePipeline:
     ) -> RunCompleted | RunFailed:
         client = ClientId(turn.request.device_id)
         terminal: RunCompleted | RunFailed | None = None
-        request = RunRequest(conversation, client, transcript.text, language=transcript.language)
+        request = RunRequest(
+            conversation,
+            client,
+            transcript.text,
+            language=transcript.language,
+            language_source="speech_recognition",
+        )
         turn.note("submitted", request.text)
         async with self._engine.open_run(request) as events:
             async for event in events:

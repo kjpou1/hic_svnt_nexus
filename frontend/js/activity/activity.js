@@ -196,6 +196,27 @@ function select(key) {
   openDetail();
 }
 
+const findRun = (id) => activity?.requests.map(({ record }) => record).find((r) => r.run_id === id);
+
+/** From a voice turn. A filter may hide the request, so without it, all are listed. */
+async function showRun({ id, onMissing }) {
+  if (!findRun(id)) {
+    const before = [period.querySelector(":checked"), model.value, outcome.value];
+    clearFilters();
+    await refresh();
+    if (!findRun(id)) {
+      before[0].checked = true;
+      [, model.value, outcome.value] = before;
+      onMissing();
+      refresh();
+      return;
+    }
+  }
+  select(keyOf(findRun(id)));
+}
+
+view.addEventListener("show-run", ({ detail: wanted }) => showRun(wanted));
+
 function openDetail() {
   if (detail.open) return;
   if (besideTable.matches) {
@@ -478,10 +499,14 @@ async function refresh() {
 
 for (const control of [period, model, outcome]) control.addEventListener("change", refresh);
 element("activity-refresh").addEventListener("click", refresh);
-element("activity-reset").addEventListener("click", () => {
+function clearFilters() {
   period.querySelector('[value="all"]').checked = true;
   model.value = ALL_MODELS;
   outcome.value = "";
+}
+
+element("activity-reset").addEventListener("click", () => {
+  clearFilters();
   refresh();
 });
 addEventListener("hashchange", () => {

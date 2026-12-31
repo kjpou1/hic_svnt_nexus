@@ -85,7 +85,8 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     failure = None
     if record["outcome"] != "completed":
         failure = record["failure"] or record["outcome"]
-    details = {name: value for name, value in record.items() if name != "model_call"}
+    # The languages stay here: nobody has decided that they may leave this computer.
+    details = {n: value for n, value in record.items() if n not in ("model_call", "language")}
     root = _run(
         trace, "request", "chain", started_at, measured["seconds"], details | thread, failure
     )

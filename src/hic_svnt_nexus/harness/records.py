@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Self
 
-from hic_svnt_nexus.harness.context import ClientId, ConversationId, Outcome, RunId
+from hic_svnt_nexus.harness.context import (
+    ClientId,
+    ConversationId,
+    LanguageSource,
+    Outcome,
+    RunId,
+)
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import InferenceErrorCode, InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.policies import LanguageMode
@@ -96,6 +102,12 @@ class ModelCallRecord:
         return self.reported.usage
 
 
+PolicySource = Literal["settings", "default"]
+ResponseLanguageSource = Literal["policy", "router", "request", "skill"]
+"""What decided: the policy of the skill, the language of the message according to the router
+or to the client, or the skill itself."""
+
+
 @dataclass(frozen=True, slots=True)
 class RunRecord:
     """One run, from the claim of its conversation until all of its resources are released."""
@@ -123,6 +135,14 @@ class RunRecord:
     # may have a reason of its own for another one, and then the record names that.
     language_policy: LanguageMode | None = None
     response_language: str | None = None
+    # What led to them, as it was at that moment.
+    request_language_source: LanguageSource | None = None
+    # Of the message, as the router decided. One that asks a model names none if the client
+    # knows the language, whatever the model has said.
+    routed_language: str | None = None
+    language_policy_source: PolicySource | None = None
+    # None if nobody named a language, and the skill has not run.
+    response_language_source: ResponseLanguageSource | None = None
     # As the router decided, whatever was done then: a request may be answered by the model
     # although its outcome is "uncertain". Unknown if routing did not end normally.
     route_outcome: RouteOutcome | None = None

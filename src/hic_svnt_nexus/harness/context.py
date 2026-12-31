@@ -38,6 +38,9 @@ class ConversationBusyError(RequestError):
     """Another run owns the conversation."""
 
 
+LanguageSource = Literal["client", "speech_recognition"]
+
+
 @dataclass(frozen=True, slots=True)
 class RunRequest:
     """A user message, as submitted by any client."""
@@ -48,6 +51,8 @@ class RunRequest:
     user_id: UserId = LOCAL_USER
     # The language of the message, such as "it", if the client knows it.
     language: str | None = None
+    # How the client knows it. Only recorded; it changes nothing.
+    language_source: LanguageSource = "client"
 
 
 @dataclass(frozen=True, slots=True)

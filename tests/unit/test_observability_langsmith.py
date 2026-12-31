@@ -129,6 +129,13 @@ def test_request_becomes_one_trace(service: LangSmithServer) -> None:
     ]
 
 
+def test_languages_stay_on_this_computer(service: LangSmithServer) -> None:
+    send(replace(RECORD, request_language="en", response_language="it"))
+    [root] = service.named("request")
+    assert "outcome" in root["extra"]["metadata"]
+    assert "language" not in root["extra"]["metadata"]
+
+
 def test_model_call_of_a_router_is_a_part_of_routing(service: LangSmithServer) -> None:
     asked = replace(CALL, offset_seconds=0.0, seconds=0.4, model="small", first_text_seconds=0.3)
     attempts = (

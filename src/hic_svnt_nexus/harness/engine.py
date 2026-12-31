@@ -49,9 +49,11 @@ from hic_svnt_nexus.harness.policies import (
 )
 from hic_svnt_nexus.harness.records import (
     ModelCallRecord,
+    PolicySource,
     RefusalReason,
     RefusedRequest,
     RequestRecord,
+    ResponseLanguageSource,
     RunClock,
     RunObserver,
     RunRecord,
@@ -105,7 +107,10 @@ class _Recording:
     skill: StepRecord | None = None
     model_call: ModelCallRecord | None = None
     language_policy: LanguageMode | None = None
+    language_policy_source: PolicySource | None = None
+    routed_language: str | None = None
     response_language: str | None = None
+    response_language_source: ResponseLanguageSource | None = None
 
     def conversation_released(self) -> None:
         if self.released_after is None:
@@ -136,6 +141,10 @@ class _Recording:
             request_language=self.request.language,
             language_policy=self.language_policy,
             response_language=self.response_language,
+            request_language_source=self.request.language_source if self.request.language else None,
+            routed_language=self.routed_language,
+            language_policy_source=self.language_policy_source,
+            response_language_source=self.response_language_source,
         )
 
 
@@ -285,7 +294,8 @@ class AgentEngine:
             else:
                 policy = self._language_policies(call.skill)
                 # The matched phrase is surer of its language than speech recognition.
-                language = policy.resolve(self._choose) or call.language or context.language
+                chosen = policy.resolve(self._choose)
+                language = chosen or call.language or context.language
                 provider = self._provider
                 model = (
                     None
@@ -300,7 +310,18 @@ class AgentEngine:
                     inspector=None,
                 )
                 recording.language_policy = policy.mode
+                recording.language_policy_source = "settings" if policy.configured else "default"
+                recording.routed_language = call.language
                 recording.response_language = language
+                recording.response_language_source = (
+                    "policy"
+                    if chosen
+                    else "router"
+                    if call.language
+                    else "request"
+                    if context.language
+                    else None
+                )
                 yield SkillStarted(run_id, call.skill, policy.mode, language)
                 began = clock.elapsed()
                 try:
@@ -311,7 +332,9 @@ class AgentEngine:
                         model.close()
                         recording.model_call = model.record
                 # A skill may have a reason for another one, such as a translation.
-                recording.response_language = result.language or language
+                if result.language and result.language != language:
+                    recording.response_language = result.language
+                    recording.response_language_source = "skill"
                 yield SkillFinished(run_id, call.skill, recording.skill.seconds)
                 response = AssistantResponse(
                     result.text, "answered", call.skill, result.language, result.spoken_text

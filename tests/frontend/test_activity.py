@@ -28,7 +28,7 @@ from hic_svnt_nexus.core.config import (
     Settings,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
-from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
+from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId, RunRequest
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
 from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
@@ -509,11 +509,113 @@ async def test_routing_call_is_inspected_exactly(open_activity: Opener, width: i
             r"Validated decision\s*Outcome\s*Skill selected",
             r"Skill\s*datetime",
             r"Argument query\s*time",
-            r"Language\s*it",
+            r"Language\s*Italian",
             "not native tool calling",
         ):
             await expect(details).to_contain_text(re.compile(text))
         assert await activity.detail.evaluate("e => e.scrollWidth <= e.clientWidth")
+
+
+SPOKEN: dict[str, Any] = {
+    "request_language": "en",
+    "request_language_source": "speech_recognition",
+    "language_policy": "fixed",
+    "language_policy_source": "settings",
+    "response_language": "it",
+    "response_language_source": "policy",
+}
+FIXED = "whatever the language of the request is"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected", "reason"),
+    [
+        (
+            {},
+            [
+                r"Request language\s*English, from speech recognition",
+                r"Language policy\s*Fixed",
+                r"Policy source\s*Setting of the skill datetime",
+                r"Response language\s*Italian",
+            ],
+            "The request was in English and the answer in Italian, because the setting of the "
+            "skill datetime fixes it, " + FIXED,
+        ),
+        ({"language_policy": "random"}, [r"Random: one of several"], "at random"),
+        (
+            {"language_policy": "automatic", "response_language_source": "router"},
+            ["Automatic: like the request"],
+            "the router understood the request as Italian",
+        ),
+        ({"response_language_source": "skill"}, [], "the skill datetime chose it itself"),
+        ({"response_language": "en"}, [r"Response language\s*English"], None),
+        (
+            {
+                "request_language": None,
+                "request_language_source": None,
+                "routed_language": "it",
+                "language_policy_source": "default",
+            },
+            [r"Italian, from the router", "Default, without a setting"],
+            None,
+        ),
+    ],
+)
+async def test_language_of_an_answer_is_explained(
+    open_activity: Opener, changes: dict[str, Any], expected: list[str], reason: str | None
+) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    skill = StepRecord("datetime", 0.1, 0.02)
+    record = run("dddd0000", now, 1, skill=skill, model_call=None, **(SPOKEN | changes))
+    activity = await open_activity([record])
+    await activity.rows.click()
+    heading = activity.page.get_by_role("heading", name="Language", exact=True)
+    section = activity.detail.locator("section").filter(has=heading)
+    for text in expected:
+        await expect(section).to_contain_text(re.compile(text))
+    if reason:
+        await expect(section.locator(".language-reason")).to_contain_text(reason)
+    else:
+        await expect(section.locator(".language-reason")).to_have_count(0)
+
+
+async def test_language_that_was_not_recorded(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    skill = StepRecord("datetime", 0.1, 0.02)
+    activity = await open_activity()
+    old = to_json(run("aaaa0000", now, 1, skill=skill, model_call=None), NAMES, now)
+    del old["language"]
+    activity.file.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    activity.store(run("bbbb0000", now, 1, request_language="en", request_language_source="client"))
+    await activity.refresh()
+    await activity.row("aaaa0000").click()
+    await expect(activity.detail).to_contain_text("before Nexus kept how the language was decided")
+    await activity.row("bbbb0000").click()
+    await expect(activity.detail).to_contain_text(re.compile(r"English, from the client"))
+    await expect(activity.detail).to_contain_text("only skills have one")
+
+
+async def test_known_language_explains_the_decision(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        runtime = activity.runtime
+        request = RunRequest(
+            runtime.conversations.create(),
+            ClientId("donkey"),
+            QUESTION,
+            language="en",
+            language_source="speech_recognition",
+        )
+        async with runtime.text_engine.open_run(request) as events:
+            assert [event async for event in events]
+        await runtime.diagnostics.settle()
+        await expect(activity.rows).to_have_count(1, timeout=8000)
+        await activity.rows.click()
+        await activity.detail.locator(".call-details summary").first.click()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(activity.detail).to_contain_text(
+            "Already known: English, from speech recognition, which takes precedence over the model"
+        )
 
 
 async def test_inspected_content_is_forgotten(open_activity: Opener) -> None:

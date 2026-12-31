@@ -3,8 +3,9 @@
 
 import { ApiError, getInspectedRun } from "../shared/api.js";
 import { describe } from "../shared/dom.js";
+import { languageName } from "../shared/languages.js";
 import { createCopyButtons } from "./export.js";
-import { REASONS, ROUTES, words } from "./routes.js";
+import { REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
 
 /** Functions that close what is open or still being asked for. */
 const opened = new Set();
@@ -133,7 +134,16 @@ function answerPart({ answer, omitted }) {
   return part(title, answer ? verbatim(answer, title) : note("The model gave no visible text."));
 }
 
-function decisionPart(decision) {
+/** Null has two meanings, which only the record of the request tells apart. */
+function describeDecidedLanguage(language, resolution) {
+  if (language) return languageName(language);
+  if (!resolution) return "None: the language that the client knew went first, or the model named none";
+  return ["speech_recognition", "client"].includes(resolution.request_source)
+    ? `Already known: ${describeRequestLanguage(resolution)}, which takes precedence over the model`
+    : "None: the model named no language";
+}
+
+function decisionPart(decision, resolution) {
   const title = "Validated decision";
   if (!decision) return part(title, note("None: the call ended before the router could decide."));
   const { outcome, reason, skill, arguments: given, language } = decision;
@@ -147,7 +157,7 @@ function decisionPart(decision) {
         `Argument ${name}`,
         typeof value === "string" ? value : JSON.stringify(value),
       ]),
-      ...(skill ? [["Language", language ?? "Not taken from the model"]] : []),
+      ...(skill ? [["Language", describeDecidedLanguage(language, resolution)]] : []),
     ]),
   );
 }
@@ -171,7 +181,7 @@ function render(record, found, call) {
     ]),
     ...submittedParts(call, decision?.declared ?? []),
     answerPart(call),
-    ...(call.purpose === "routing" ? [decisionPart(decision)] : []),
+    ...(call.purpose === "routing" ? [decisionPart(decision, record.language)] : []),
   ];
 }
 

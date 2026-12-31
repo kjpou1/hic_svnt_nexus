@@ -8,8 +8,9 @@ import {
   rate,
 } from "./format.js";
 import { createInspection, forgetInspections } from "./inspect.js";
-import { REASONS, ROUTES, words } from "./routes.js";
+import { REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
 import { describe } from "../shared/dom.js";
+import { languageName } from "../shared/languages.js";
 
 const FAILURES = {
   routing_failed: "Routing failed",
@@ -285,6 +286,51 @@ function historySection({ measured_by_nexus: measured }) {
   );
 }
 
+const POLICIES = {
+  automatic: "Automatic: like the request",
+  fixed: "Fixed",
+  random: "Random: one of several",
+};
+
+/** Why the answer is not in the language of the request, or nothing if it is. */
+function explainLanguage({ request, response, policy, response_source: source }, skill) {
+  if (!request || !response || request === response) return [];
+  const reasons = {
+    policy:
+      policy === "random"
+        ? `the setting of the skill ${skill} picks one of several languages at random`
+        : `the setting of the skill ${skill} fixes it, whatever the language of the request is`,
+    router: `the router understood the request as ${languageName(response)}, and it goes first`,
+    skill: `the skill ${skill} chose it itself`,
+  };
+  const why = reasons[source] ? `, because ${reasons[source]}` : "";
+  const text = `The request was in ${languageName(request)} and the answer in ${languageName(response)}${why}.`;
+  return [create("p", "language-reason", text)];
+}
+
+/** As it was recorded then. The settings may be others by now. */
+function languageSection({ language, measured_by_nexus: { skill } }) {
+  const title = "Language";
+  if (!language) {
+    const text = "This record is from before Nexus kept how the language was decided.";
+    return skill ? [section(title, create("p", "note", text))] : [];
+  }
+  const { request, policy, response } = language;
+  if (!request && !policy) return [];
+  const name = skill?.name ?? "that was chosen";
+  const entries = [["Request language", request ? describeRequestLanguage(language) : "Not known"]];
+  if (policy) {
+    entries.push(
+      ["Language policy", words(POLICIES, policy)],
+      ["Policy source", language.policy_source === "settings" ? `Setting of the skill ${name}` : "Default, without a setting"],
+      ["Response language", response ? languageName(response) : "Not known"],
+    );
+  } else {
+    entries.push(["Language policy", "None: only skills have one"]);
+  }
+  return [section(title, facts(entries), ...explainLanguage(language, name))];
+}
+
 export function renderDetail(body, record) {
   forgetInspections();
   const outcome = outcomeOf(record);
@@ -322,6 +368,7 @@ export function renderDetail(body, record) {
     ]),
     section("Measured by Nexus", stages(record), facts(measured)),
     ...routingSection(record),
+    ...languageSection(record),
     ...(call
       ? [providerSection(call), historySection(call), ...inspection(call, record)]
       : [create("p", "note", routed ? "No model was called for the answer." : "No model was called.")]),

@@ -181,6 +181,18 @@ class RunMeasurements(_Stored):
     skill: SkillStep | None
 
 
+class LanguageResolution(_Stored):
+    """How the language of an answer was decided, as it was recorded then."""
+
+    request: Word | None
+    request_source: Word | None
+    policy: Word | None
+    """This, its source and the response are null without a skill."""
+    policy_source: Word | None
+    response: Word | None
+    response_source: Word | None
+
+
 class StoredRun(_Stored):
     schema_version: Literal[1]
     kind: Literal["run"]
@@ -190,6 +202,8 @@ class StoredRun(_Stored):
     client_id: Word
     outcome: Word | None
     failure: Word | None
+    language: LanguageResolution | None = None
+    """Null in earlier records."""
     measured_by_nexus: RunMeasurements
     model_call: ModelCall | None
 

@@ -12,17 +12,20 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from conftest import FRONTEND
+from fixtures.records import RUN
 from fixtures.satellite import device_config
 from fixtures.server import serving
 from playwright.async_api import Browser, Locator, Page, expect
 from test_voice_trace import WORDS, record
 
 from hic_svnt_nexus.backend.app import create_app
-from hic_svnt_nexus.core.config import BackendConfig, Settings
+from hic_svnt_nexus.core.config import BackendConfig, JsonlConfig, ObservabilityConfig, Settings
 from hic_svnt_nexus.core.events import DeviceControlEvent
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import RunId
 from hic_svnt_nexus.observability import diagnostics as module
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
+from hic_svnt_nexus.observability.jsonl import to_json
 from hic_svnt_nexus.voice.content import TextName, TurnProgress
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
 from hic_svnt_nexus.voice.speech import LanguageProbabilities
@@ -73,7 +76,11 @@ async def view(
     browser: Browser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncGenerator[HistoryPage]:
     monkeypatch.chdir(tmp_path)
-    settings = Settings(backend=BackendConfig(frontend_dir=FRONTEND), devices=(device_config(1),))
+    settings = Settings(
+        backend=BackendConfig(frontend_dir=FRONTEND),
+        devices=(device_config(1),),
+        observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=True)),
+    )
     app = create_app(settings)
     runtime: NexusRuntime = app.state.runtime
     async with serving(app) as url:
@@ -112,6 +119,37 @@ async def test_a_turn_explains_itself_when_it_is_opened(view: HistoryPage) -> No
     await turn.locator("summary").click()
     await expect(turn.locator(".voice-stages")).to_have_count(0)
     assert WORDS not in await view.page.content()
+
+
+async def test_run_leads_to_the_details_of_its_request(view: HistoryPage, tmp_path: Path) -> None:
+    page = view.page
+    view.runtime.diagnostics.configure(ON)
+    now = datetime.now(UTC)
+    request = replace(RUN, run_id=RunId("e" * 32), started_at=now, model_call=None)
+    await view.add(record(1, run_id="e" * 32), record(2, run_id="f" * 32))
+    path = tmp_path / "data" / "requests.jsonl"
+    path.write_text(json.dumps(to_json(request, (), now)) + "\n", encoding="utf-8")
+    await view.refresh()
+    await expect(page.locator("#activity-rows tr")).to_have_count(1)
+    # It is found although a filter hides it.
+    await page.locator("#activity-outcome").select_option("failed")
+    await expect(page.locator("#activity-rows tr")).to_have_count(0)
+    known = page.locator(f'#history-turns [data-turn="{record(1).turn_id}"]')
+    await known.locator("summary").click()
+    links = known.get_by_role("link", name="Show the request of run eeeeeeee")
+    await expect(links).to_have_count(2)
+    await links.first.click()
+    detail = page.get_by_role("dialog")
+    await expect(detail).to_contain_text("e" * 32)
+    await detail.get_by_role("button", name="Close details").click()
+
+    missing = page.locator(f'#history-turns [data-turn="{record(2).turn_id}"]')
+    await missing.locator("summary").click()
+    await page.locator("#activity-outcome").select_option("completed")
+    await missing.get_by_role("link").last.click()
+    await expect(missing).to_contain_text("not among the stored requests")
+    await expect(detail).to_be_hidden()
+    await expect(page.locator("#activity-outcome")).to_have_value("completed")
 
 
 async def test_failed_turns_are_found_and_not_reached_is_not_failed(view: HistoryPage) -> None:

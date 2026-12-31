@@ -152,7 +152,7 @@ function describeStage(name, { record, texts }) {
       texts.submitted === undefined ? "" : `Submitted: ${quoted(texts.submitted)}`,
       route,
       record.language_policy ? `Response language: ${record.language_policy}` : "",
-      record.run_id ? `Run ${shortId(record.run_id)}` : "",
+      record.run_id ? describeRun(record) : "",
       // Otherwise, it is shown where it was synthesized.
       texts.reply === undefined || record.stages.some((s) => s.name === "tts")
         ? ""
@@ -178,7 +178,28 @@ function describeVoice({ reply_voice: voice, voice_policy: policy, reply_gain_db
   return `Voice: ${voice}${text ? ` (${text})` : ""}`;
 }
 
-function createStage({ label, outcome, seconds, lines }) {
+const describeRun = ({ run_id: id }) => `Run ${shortId(id)}`;
+
+/** A link to the details of the request. The page of requests listens to its event. */
+function createRunLink(id, text) {
+  const link = document.createElement("a");
+  link.href = "#activity";
+  link.textContent = text;
+  link.setAttribute("aria-label", `Show the request of run ${shortId(id)}`);
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    const onMissing = () => {
+      if (link.nextSibling) return;
+      link.after(document.createElement("small"));
+      link.nextSibling.role = "status";
+      link.nextSibling.textContent = " is not among the stored requests that Activity lists";
+    };
+    link.dispatchEvent(new CustomEvent("show-run", { bubbles: true, detail: { id, onMissing } }));
+  });
+  return link;
+}
+
+function createStage({ label, outcome, seconds, lines }, record) {
   const row = document.createElement("li");
   row.dataset.outcome = outcome;
   const title = document.createElement("span");
@@ -191,7 +212,8 @@ function createStage({ label, outcome, seconds, lines }) {
   const content = document.createElement("div");
   for (const line of lines) {
     const part = document.createElement("p");
-    part.textContent = line;
+    if (record.run_id && line === describeRun(record)) part.append(createRunLink(record.run_id, line));
+    else part.textContent = line;
     content.append(part);
   }
   row.append(title, state, content);
@@ -253,7 +275,7 @@ export function createStages(turn) {
   const { record } = turn;
   const stages = document.createElement("ol");
   stages.className = "voice-stages";
-  stages.append(...listStages(turn).map(createStage));
+  stages.append(...listStages(turn).map((stage) => createStage(stage, record)));
   const facts = document.createElement("dl");
   facts.className = "voice-facts";
   describe(facts, [
@@ -262,6 +284,7 @@ export function createStages(turn) {
     ["Turn", record.turn_id],
     ["Run", record.run_id ?? "—"],
   ]);
+  if (record.run_id) facts.lastChild.lastChild.replaceChildren(createRunLink(record.run_id, record.run_id));
   return [stages, facts];
 }
 
