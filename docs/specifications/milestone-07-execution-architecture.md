@@ -365,7 +365,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.5** | *Execution*, the division into views, and the filter by client | **Implemented, and accepted by Kenneth on 2026-12-31 after a visual review** |
 | **07.6** | *Performance* | 07.4, 07.5 |
-| **07.7** | Regression, live check by Kenneth, documentation, handoff | All |
+| **07.7** | [Integration of the other branch](#integration-with-featuresettings-and-activity-controls), regression, live check by Kenneth, documentation, handoff | All |
 
 07.2 and 07.3 do not depend on 07.4 to 07.6.
 
@@ -410,6 +410,35 @@ All with invented data or scripted services:
 
 During the work, only affected tests run. One full regression runs before a push. **Live evaluations are never part of it, and Kenneth starts them.**
 
+## Integration with feature/settings-and-activity-controls
+
+**Open. Kenneth decided on 2026-12-31 that the branches are not merged yet, and that this is settled explicitly before the milestone is closed.**
+
+Both branches began at `8fcd62f`, the end of Milestone 06, and change the Activity page. The other one has two commits, `f1a8eba` and `6f816b0`. It is not in `main` either.
+
+**The copies of one request come from there.** `createRequestExport` and its two tests were written in `6f816b0`. During the review of 07.5, the buttons seemed to have disappeared from the Request details. They had never been on this branch. They were taken over unchanged in `7964522`, and placed above the views.
+
+**Only on the other branch:**
+
+| Feature | Commit |
+|---|---|
+| *Find run*: looks for a run ID, or its beginning, among requests and voice turns together | `6f816b0` |
+| *Custom* range of time for requests, and `from`, `to` and `run` of `GET /api/activity` | `6f816b0` |
+| `run` of `GET /api/voice/turns` also takes the beginning of an identifier | `6f816b0` |
+| Settings: confidence as a slider in percent, steps of 0.1 s, lead-in and pause that share their limit, and a hint if the pause has no effect | `f1a8eba` |
+
+**A merge was tried on 2026-12-31 with `git merge-tree`, which changes nothing.** Nine files have conflicts, with `7964522` on this side:
+
+| File | To decide |
+|---|---|
+| `backend/routes/voice.py`, `observability/turn_history.py`, `voice-diagnostics.md` | **Both branches invented the parameter `run`, with different meanings.** Here, it is a complete identifier, and the answer is about this turn only, also in its counts. There, it may be a beginning, and is a filter like the others. *Execution* needs the first, *Find run* the second |
+| `observability/activity.py`, `backend/routes/activity.py` | **`client` here and `run` there are both the sixth argument, by position,** and both are text. A wrong combination would filter by the wrong one, without an error. They should be named in the call |
+| `js/activity/activity.js` | *Client*, *Find run* and the custom range must all be applied, all be cleared by *Show all requests*, and all be restored if a run is not found |
+| `js/activity/detail.js` | The other branch adds the buttons to the old layout. **Only the place above the views may remain,** or they appear twice |
+| `test_activity.py` in `tests/frontend`, `test_activity_api.py` | The tests of both sides stay |
+
+Files that merge without a conflict still need a look, such as the toolbar with one more filter and *Custom* on narrow screens. Afterwards, the tests of the Activity page, of the settings and of voice diagnostics have to run.
+
 ## The milestone is accepted when
 
 - [ ] The [architecture documentation](#navigable-architecture-documentation-071a) is accepted, and still matches the code at the end of the milestone.
@@ -420,6 +449,7 @@ During the work, only affected tests run. One full regression runs before a push
 - [ ] *Performance* has summary, duration bars, distribution and waterfall. It counts no time twice, keeps measured and reported times apart, and marks each start that was not measured.
 - [ ] From a request of the Donkey, its voice turn can be reached, if it is stored.
 - [ ] Request records, exports, access rules and the switches for content are unchanged.
+- [ ] The [integration of the other branch](#integration-with-featuresettings-and-activity-controls) is decided by Kenneth and done, or postponed explicitly.
 - [ ] Kenneth has checked one request each from the browser and the Donkey.
 
 ## Risks
