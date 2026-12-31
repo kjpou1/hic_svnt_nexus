@@ -143,7 +143,7 @@ utterance
 3. nearness of meaning ───► skill, or ask    probable, needs a threshold      (researched elsewhere)
    │ None
    ▼
-4. model ─────────────────► answer, or tool  general, may invent       (tools: Milestone 07)
+4. model ─────────────────► answer, or tool  general, may invent       (tools: Milestone 08)
 ```
 
 Each layer takes only what it is sure about, and hands on the rest. The order is from cheap and certain to dear and general. This works only **if each layer can really reject.** One that always answers makes all layers behind it unreachable.
@@ -194,9 +194,9 @@ A **defect** is something else again. A programming error is no result, and the 
 
 ### Talking is not acting
 
-`uncertain` and `ambiguous` end in general conversation for now. That is harmless only because our model **cannot do anything.** Imagine Milestone 07, with tools for it: the router says *I am not sure whether the lamp is meant*, the model gets the request, and switches the lamp. The careful *no* of one part would have become an action through another door.
+`uncertain` and `ambiguous` end in general conversation for now. That is harmless only because our model **cannot do anything.** Imagine Milestone 08, with tools for it: the router says *I am not sure whether the lamp is meant*, the model gets the request, and switches the lamp. The careful *no* of one part would have become an action through another door.
 
-Kenneth therefore made it a rule: **a fallback must not become another way to an action.** Today the structure guarantees it, and Milestone 07 has to.
+Kenneth therefore made it a rule: **a fallback must not become another way to an action.** Today the structure guarantees it, and Milestone 08 has to.
 
 ### What a record of a chain needs
 
@@ -228,7 +228,7 @@ It has no router before the model. We looked for the same *structure*, and found
 | **Chapter 5, typed reasons.** The loop ends with one of ten named reasons, and each repetition says why it goes on, which tests check | A named reason instead of `None`, and `then` for each attempt | **Adapted** |
 | **Chapter 5, narrow injection.** Four dependencies are handed in, so that tests can replace them | The router is handed in | **Parallel.** Exists since Milestone 02 |
 | **Chapter 5, recovery.** Errors that may be solved are held back from the user. Every retry has a limit | A passed-on `failed` appears only in the records. Each router is asked once | **Adapted.** Without retries, no counter is needed |
-| **Chapter 5, the loop.** The model chooses tools again and again until it is done | One decision before the run acts | **Departed,** see section 3. The loop is Milestone 07 |
+| **Chapter 5, the loop.** The model chooses tools again and again until it is done | One decision before the run acts | **Departed,** see section 3. The loop is Milestone 08 |
 
 `uncertain` and `ambiguous` as separate reasons, the rule for the end of the chain, and routers that do not know each other come from **neither chapter.**
 
@@ -288,7 +288,7 @@ Five voice turns of one day took 6 to 9 s until the answer. The records name the
 
 **Answered in 06.5:** no rule takes slots from a text. The model copies them, and code compares them with the original.
 
-**Open:** how a tool and the router share one skill (Milestone 07); whether layer 3 is needed at all, which the separate research may inform.
+**Open:** how a tool and the router share one skill (Milestone 08); whether layer 3 is needed at all, which the separate research may inform.
 
 ## 11. Rules that follow
 

@@ -148,10 +148,10 @@ Built in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md
 
 | Question | Answer |
 |---|---|
-| Who composes the statement about abilities? | **Nobody yet: it is one fixed sentence,** in [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md), shared by chat and voice. It is true, because no run has a tool. Deriving it from what a run really has is worth it when there is something to derive, in Milestone 07 |
+| Who composes the statement about abilities? | **Nobody yet: it is one fixed sentence,** in [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md), shared by chat and voice. It is true, because no run has a tool. Deriving it from what a run really has is worth it when there is something to derive, in Milestone 08 |
 | What does it say without tools? | The same as before, word for word. It moved, and was not reworded |
 | Which request needs the present moment? | **None gets it.** Date and time stay deterministic. The place for such a fact is agreed and [empty](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md#8-the-accepted-design), because the moment turned honest answers into wrong calculations |
-| Permanent tools, thinking, other models? | Deferred to [Milestone 07](../roadmap/deferred-work.md#d22-agentic-tool-execution) by Kenneth on 2026-12-30 |
+| Permanent tools, thinking, other models? | Deferred to [Milestone 08](../roadmap/deferred-work.md#d22-agentic-tool-execution) by Kenneth on 2026-12-30 |
 
 **A limit that stays:** `inference.system_prompt` replaces the whole text of the chat, and this sentence with it.
 

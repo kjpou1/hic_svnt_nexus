@@ -36,7 +36,7 @@ The fingerprint is made of the fixed texts, and stored with each model call. Nob
 | Rule | Reason |
 |---|---|
 | The skill gives instructions, data and options, and **nothing is added** | No history, clock or identity of the assistant in a translation |
-| **One call for each run** | One record. A loop belongs to Milestone 07 |
+| **One call for each run** | One record. A loop belongs to Milestone 08 |
 | **Only in the task of the skill, and until it returns** | A later call could outlive the lease of the conversation |
 | The reason of a failure is kept | *Busy* and *not available* are something else than a defect |
 | Provider, address and key stay hidden | A skill must not choose them |

@@ -4,7 +4,7 @@
 **Checkpoint:** 06.3, **for discussion with Kenneth**  
 **Status:** **Decisions [A and D](#12-decisions-for-kenneth) approved by Kenneth on 2026-12-30,** and used first by [`LLMRouter`](milestone-06-llm-router-design.md). **Implemented on 2026-12-30** after Kenneth's instruction to proceed with what translation needs, see [section 13](#13-implementation). [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md) has the decisions. Sections 1 to 12 are the proposal as it was written.
 
-It answers the [questions of the specification](milestone-06-prompt-architecture.md#questions-for-the-design). What was fixed before stays fixed: the model access is a bounded capability in the `RunContext`, an explicit target is never overridden, and tools belong to Milestone 07.
+It answers the [questions of the specification](milestone-06-prompt-architecture.md#questions-for-the-design). What was fixed before stays fixed: the model access is a bounded capability in the `RunContext`, an explicit target is never overridden, and tools belong to Milestone 08.
 
 ## 1. In short
 
@@ -44,7 +44,7 @@ A finding from comparing the two texts character by character:
 
 **So there are three parts and not six.** Identity and channel are one sentence for voice. Dividing them would change the wording, and a changed wording would need a new evaluation.
 
-The statement about abilities then exists **once.** That matters, because without it the model invented a time or date in 32 of 60 runs of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md), and today no test fails if somebody deletes it. A test will. Deriving it from the available tools belongs to Milestone 07, when there are some.
+The statement about abilities then exists **once.** That matters, because without it the model invented a time or date in 32 of 60 runs of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md), and today no test fails if somebody deletes it. A test will. Deriving it from the available tools belongs to Milestone 08, when there are some.
 
 ## 4. Files or Python?
 
@@ -179,7 +179,7 @@ ADR 0011 is written before 06.4a. No dependency is added, the provider contract 
 | **D** | What identifies a prompt? | Name and fingerprint, also in the export to LangSmith ([8](#8-which-prompt-was-it)) |
 | **E** | What does `inference.system_prompt` replace? | The same as today ([9](#9-settings)) |
 
-**C is the most important one.** It is a new contract inside the harness, and Milestone 07 will build on it. The others are easy to change later.
+**C is the most important one.** It is a new contract inside the harness, and Milestone 08 will build on it. The others are easy to change later.
 
 ## 13. Implementation
 
@@ -244,7 +244,7 @@ The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new p
 | **Conversation** | `CHAT` or `VOICE`, in a `GenerationPolicy` | `build_request()`: language, history, message | The adapter |
 | **Routing** | `ROUTING`, and what the skills declare | `RoutingPrompt.build()` once, and `LLMRouter` for each request | The adapter |
 | **A skill** | Its files in `prompts/skills/`, put together by its `prompt.py` | The skill, as a `SkillPrompt` | The adapter |
-| **Tool calling** *(Milestone 07)* | Its instruction, and what the skills declare | To be designed. The request will need a place for tools, which changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) | The adapter |
+| **Tool calling** *(Milestone 08)* | Its instruction, and what the skills declare | To be designed. The request will need a place for tools, which changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) | The adapter |
 
 **Rules for a new prompt:**
 

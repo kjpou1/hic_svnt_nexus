@@ -84,7 +84,7 @@ A prompt is a part of the program, but it does not look like one. If someone cha
 
 ## 6. A valid form is not a right answer
 
-Our router gives the model a JSON schema, and the service allows only answers that fit. This is **constrained output, and not native tool calling:** the model fills in one form, once. It is offered no tools, and it cannot ask for the result of one. Tool calling comes with Milestone 07.
+Our router gives the model a JSON schema, and the service allows only answers that fit. This is **constrained output, and not native tool calling:** the model fills in one form, once. It is offered no tools, and it cannot ask for the result of one. Tool calling comes with Milestone 08.
 
 Code checks in layers, and each has its own codes:
 

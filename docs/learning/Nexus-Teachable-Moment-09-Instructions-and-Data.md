@@ -65,7 +65,7 @@ A chat has one source of text: the person, who may give instructions. A harness 
 | Message of the user in a chat | Yes | Today |
 | **Text a skill works on** | **No** | With translation, Milestone 06 |
 | Earlier turns | As context | Today |
-| Result of a tool | No | Milestone 07 |
+| Result of a tool | No | Milestone 08 |
 | A web page, a file, an e-mail | No, and it may be written by somebody hostile | Not planned |
 
 There are two different dangers:
@@ -271,7 +271,7 @@ Decided with Kenneth and built in 06.4 and 06.5: [ADR 0011](../adr/0011-prompts-
 | All eight combinations instead of one change at a time | **Proposed by Kenneth.** A standard method of experimental design, from neither source |
 | "Soft" and "hard" as words for it | **Directly from the course,** as language for this note. They did not influence the experiment |
 | Narrow prompt without the identity of the assistant | **Independent** in EXP-018. Chapter 8 of the book, read afterwards, supports it |
-| Removing abilities as well as warning | **Not decided.** Chapter 8 would be the model, in Milestone 07 |
+| Removing abilities as well as warning | **Not decided.** Chapter 8 would be the model, in Milestone 08 |
 
 ## 11. Knowledge check
 

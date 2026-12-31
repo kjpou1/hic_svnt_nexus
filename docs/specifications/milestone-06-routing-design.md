@@ -119,7 +119,7 @@ This is one `match` over reasons, and never over routers or skills. Pyright repo
 
 **The four reasons stay distinct** until the end of the run, also where the user gets the same reply. The record keeps the outcome of the router, and not what was done about it.
 
-**General conversation must not become another way to an action.** Today it cannot: a model call has no tools, and only a router can choose a skill. Milestone 07 will give tools to a model, and then has to keep them from requests whose outcome was `uncertain` or `ambiguous`.
+**General conversation must not become another way to an action.** Today it cannot: a model call has no tools, and only a router can choose a skill. Milestone 08 will give tools to a model, and then has to keep them from requests whose outcome was `uncertain` or `ambiguous`.
 
 **Only the first two can happen after this change,** because the phrase router returns nothing else. The others are tested with invented routers. Two texts have to be reviewed when a real router first returns them: Activity explains *unsupported* as *"no skill matched, and no model is configured"*, and `failed` may deserve a reason of its own instead of `internal_error`. *Both were done with [`LLMRouter`](milestone-06-llm-router-design.md): the reason is `routing_failed`.*
 
@@ -169,7 +169,7 @@ A decision model needs to know what it may choose from. **The source will be the
 
 **Recommendation: do not add the arguments now.** Nothing would read them. Their form depends on what the lab is measuring: its experiment uses three kinds, *text from the request*, *one of a list* and *number*, and some decision models cannot return text at all. The rules for later are clear already:
 
-- Declared once by the skill, for routers and for the tools of Milestone 07.
+- Declared once by the skill, for routers and for the tools of Milestone 08.
 - **A router receives the capabilities that it may choose** when it is built. Being registered does not make a skill available to a model.
 - Same order and wording for each request. The lab measured that a stable, longer list was faster and more accurate than a changing, shorter one.
 - The skill still checks its arguments itself.
@@ -183,7 +183,7 @@ A decision model needs to know what it may choose from. **The source will be the
 | Decision model, intent and arguments in one call | One `RouteDecision` |
 | Intent first, then arguments | Two calls inside **one** router. The engine sees one decision |
 | Several languages | `context.language` is the hint, `SkillCall.language` the finding, as today |
-| **Several intents in one request** | **Does not fit.** A decision has one call. That is the loop of Milestone 07 |
+| **Several intents in one request** | **Does not fit.** A decision has one call. That is the loop of Milestone 08 |
 
 ## 9. What is not proposed
 

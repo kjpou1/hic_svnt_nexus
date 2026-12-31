@@ -8,9 +8,9 @@ Written 2026-12-31 for whoever continues, person or coding agent. Read `AGENTS.m
 | **Evaluation** | **Accepted as a historical snapshot, with [exceptions](#5-known-limitations).** No unqualified pass, and no approved baseline |
 | **Final regression** | **Passed** on 2026-12-31, with the accepted exception T2; see [section 4](#4-tests-review-and-evaluation) |
 | **Independent review** | **Complete and accepted,** with `351f8c7`; see [section 4](#4-tests-review-and-evaluation) |
-| **Closure** | **Not merged.** Needs Kenneth's authorization |
+| **Closure** | **Closed on 2026-12-31:** formally accepted by Kenneth, and merged into `main` as `78f312e` |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
-| **Next** | Milestone 07, [Agentic Tool Execution](../roadmap/deferred-work.md#d22-agentic-tool-execution). Not begun, and it needs a specification first |
+| **Next** | [Milestone 07](../roadmap.md#milestone-07), Execution Architecture and Reusable Entry Points. Not begun, and it needs a specification first. Tools follow as Milestone 08 |
 
 ## 1. Outcome
 
@@ -72,6 +72,8 @@ As in [Milestone 05](milestone05.md#3-running-it), with these differences:
 
 **What was tested:** the code of `be86ff8`, on 2026-12-31. The run began before that commit was amended, and the amendment changed only four files with documents and results in `evals/`. Application, tests, scripts and dependencies are the same. After it, only documents were changed.
 
+**The merge:** pull request #12, `78f312e`, with exactly the content of the approved branch at `81a0ef9`. On it, the Python suite passed again with 2554 tests, and Ruff, format and Pyright without findings. The browser tests were not repeated, because nothing that they test had changed.
+
 **The review:** three findings were corrected and one observation is documented. The [record](../specifications/milestone-06-code-review.md) has all of them. `351f8c7`, a follow-up to the first finding about the redaction of credentials, was reviewed independently as the last one, without a blocking finding. **No review point is open.**
 
 **The evaluation, on 2026-12-31:** 42 requests, three times each, with `qwen3.5:9b` in local Ollama.
@@ -108,21 +110,21 @@ The [register](../roadmap/deferred-work.md) is the authority.
 |---|---|
 | Scoring of conversation answers, expectations for undecided requests, a first approved baseline, issue #11 | [D27](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation) |
 | Judgments on EXP-018 and on the translations, and Teachable Moment 13 | [D28](../roadmap/deferred-work.md#d28-judging-the-quality-of-translations) |
-| Execution pipelines and entry points, issue #10 | [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points) |
+| Execution pipelines and entry points, issue #10, now Milestone 07 | [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points) |
 | Three directions with the Donkey, and the older physical trials | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
 | Language of a request | [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language) |
 | Distorted and slower speech | [D23](../roadmap/deferred-work.md#d23-distorted-and-slower-speech) |
 | Repeat skill | [D25](../roadmap/deferred-work.md#d25-repeat-skill) |
-| Tools, and the agentic loop | [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution) |
+| Tools, and the agentic loop, now Milestone 08 | [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution) |
 | Type error in a browser test | [T2](../roadmap/deferred-work.md#test-maintenance) |
 
 ## 7. Closure
 
 | Condition | State |
 |---|---|
-| Functional acceptance | Done, 2026-12-31 |
+| Formal acceptance | Done, 2026-12-31 |
 | Evaluation recorded, with its exceptions | Done |
 | Learning documents | Done, except for Teachable Moment 13, which is deferred |
 | Final regression | Passed, with the accepted exception T2 |
 | Independent review, with `351f8c7` | Done, and accepted |
-| Merge into `main` | **Open,** needs Kenneth's authorization |
+| Merge into `main` | Done, `78f312e` |

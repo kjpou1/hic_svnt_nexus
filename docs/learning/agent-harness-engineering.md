@@ -74,7 +74,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** a stable single pass came first, with clear ends, limits and records. A loop will repeat exactly these.
 - **Measured on 2026-12-30:** [EXP-019](experiments/EXP-019-Tool-Calling.md). Without thinking, our model called a needed tool in 33 of 60 runs and mostly invented the answer otherwise. It never called without need. Two steps in the right order came almost only with thinking.
 - **Limits:** Nexus cannot combine two steps, such as reading a calendar and then answering.
-- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. **This is the largest gap between Nexus and both sources.** Planned as Milestone 07 ([D22](../roadmap/deferred-work.md#d22-agentic-tool-execution)).
+- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. **This is the largest gap between Nexus and both sources.** Planned as Milestone 08 ([D22](../roadmap/deferred-work.md#d22-agentic-tool-execution)).
 
 ## 3. Intent routing
 
@@ -220,7 +220,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Since Milestone 06:** each prompt has an owner, a name and a fingerprint, and each model call records them.
 - **Limits:** a fingerprint does not say which of two prompts is newer or better. The sentence about abilities is fixed, and not derived from what a run has.
 - **Teachable Moments:** [the list of the milestone](../specifications/milestone-06-prompt-architecture.md#12-learning-deliverables). Number 13 is deferred.
-- **To study:** how the statement about abilities follows from the tools of a run, with Milestone 07.
+- **To study:** how the statement about abilities follows from the tools of a run, with Milestone 08.
 
 ## Application infrastructure
 
@@ -246,8 +246,8 @@ Some concepts have a foot on both sides. Observability is one: the *record* belo
 
 In this order, as a proposal:
 
-1. **Prompt construction (13),** with a **small evaluation (11):** Milestone 06.
-2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 07.
+1. ~~Prompt construction (13), with a small evaluation (11)~~: done with Milestone 06.
+2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 08.
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
 4. **Permissions (9):** before any action with side effects.
 5. **Memory (8):** after a decision about people and privacy.

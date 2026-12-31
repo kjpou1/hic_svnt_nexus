@@ -4,7 +4,7 @@
 
 This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
 
-**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). [Agentic tool execution](#d22-agentic-tool-execution) is planned after it as Milestone 07. The other items have no place in the order yet.
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). [Agentic tool execution](#d22-agentic-tool-execution) is planned as Milestone 08, after the [execution architecture](#d29-execution-pipelines-and-entry-points) as Milestone 07. The [roadmap](../roadmap.md) has the order of milestones. The other items have no place in the order yet.
 
 | Kind | Meaning |
 | --- | --- |
@@ -36,14 +36,14 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
 | [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
 | [D21. Translation skill](#d21-translation-skill) | **Delivered** with Milestone 06 |
-| [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 07 |
+| [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 08 |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
 | [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
 | [D26. Copying many requests at once](#d26-copying-many-requests-at-once) | Known limitation; measured, deferred by Kenneth |
 | [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
 | [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
-| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | Investigation; issue #10 |
+| [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | Planned as Milestone 07; issue #10 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 and T2. Unsupervised tasks, and a type error in tests](#test-maintenance) | Test maintenance |
 
@@ -364,12 +364,12 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D22. Agentic tool execution
 
-- **State:** planned by Kenneth on 2026-12-30 as **Milestone 07, Agentic Tool Execution.** No specification, and nothing is authorized or built.
+- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. No specification, and nothing is authorized or built.
 - **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
-- **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-07), and gaps G7 to G10 in the same document.
+- **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and gaps G7 to G10 in the same document.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
 - **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
-- **Reconsider:** when Milestone 06 is closed.
+- **Reconsider:** after [Milestone 07](../roadmap.md#milestone-07).
 
 ## D23. Distorted and slower speech
 
@@ -439,9 +439,10 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D29. Execution pipelines and entry points
 
-- **State:** deferred by Kenneth until after Milestone 06, as [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
+- **State:** planned by Kenneth on 2026-12-31 as **Milestone 07, Execution Architecture and Reusable Entry Points.** No specification, and nothing is authorized or built. It is [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10). The issue has the requirements.
 - **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
-- **Reconsider:** before another caller or another evaluation is added.
+- **Not decided:** whether a formal pipeline abstraction is needed.
+- **Reconsider:** as the next milestone.
 
 ## Follow-up investigations
 

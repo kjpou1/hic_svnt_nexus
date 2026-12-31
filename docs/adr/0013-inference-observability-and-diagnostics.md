@@ -39,7 +39,7 @@ Each offered skill is listed with the names of its arguments, both from its decl
 The engine gives routers a function, `RunContext.note_model_call`, and `ModelCall` calls it at its end. If routing returns, the attempts have their calls and nothing else is kept. If it does not, the run has them as `interrupted_route_calls`.
 
 - **It is no new form of the run record.** One field was added.
-- **Limits, for Milestone 07:** the attempts of an interrupted chain are not known, so neither is which router asked. A router has to pass the function on to `ModelCall`, and one that does not would lose its cancelled calls. If Nexus itself ends abruptly, nothing is recorded, as for every run. An agentic loop will need a list of calls for each run instead of one place for each kind.
+- **Limits, for Milestone 08:** the attempts of an interrupted chain are not known, so neither is which router asked. A router has to pass the function on to `ModelCall`, and one that does not would lose its cancelled calls. If Nexus itself ends abruptly, nothing is recorded, as for every run. An agentic loop will need a list of calls for each run instead of one place for each kind.
 - **A skill does not get the function.** Its only call is recorded by its own access to the model.
 
 ### 4. How the language was decided

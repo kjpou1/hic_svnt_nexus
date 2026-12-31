@@ -2,7 +2,7 @@
 
 **Status:** the review was passed on by Kenneth on 2026-12-31, with three findings and one observation about performance. All three findings were reproduced, and corrected on the same day after Kenneth accepted the proposals. The observation was measured, and is a known limitation.
 **The corrections were reviewed independently too, on the same day.** Findings 2 and 3 and the limitation of finding 4 are accepted. For finding 1, objects and arrays were right, but a JSON string that stands alone was not. That is corrected with `351f8c7`, **which was reviewed independently and accepted on the same day.**
-**The review is complete, and no finding blocks the merge.** The [evaluation](../../evals/benchmarks/translation/README.md) has run since and is accepted with exceptions; [regression and closure](../handoffs/milestone06.md#4-tests-review-and-evaluation).
+**The review is complete and accepted. The milestone is closed.** The [evaluation](../../evals/benchmarks/translation/README.md) has run since and is accepted with exceptions; [regression and closure](../handoffs/milestone06.md#4-tests-review-and-evaluation).
 
 ## Accepted: prompt texts as files
 

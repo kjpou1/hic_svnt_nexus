@@ -38,7 +38,7 @@ The [design](../specifications/milestone-06-routing-design.md) has the exact rul
 Until Nexus can ask what was meant, `uncertain` and `ambiguous` are answered by general conversation, like `no_match`. `unsupported` gets the fixed sentence without a model.
 
 - **The conversation must not become a second way to an action.** Today it cannot: a model call has no tools and only the router chooses skills.
-- **Obligation for Milestone 07:** when a model can call tools, a request with one of these two outcomes must not reach it with tools. This needs a decision and a test there.
+- **Obligation for Milestone 08:** when a model can call tools, a request with one of these two outcomes must not reach it with tools. This needs a decision and a test there.
 - **The outcome stays what it was.** The record says `uncertain`, also when the model answered well.
 
 ### 5. Every attempt is recorded
@@ -56,7 +56,7 @@ For each router asked: name, outcome, duration, and why the chain stopped or wen
 
 ## Limitations
 
-- **One decision has one call.** Several intents in one request need the loop of Milestone 07.
+- **One decision has one call.** Several intents in one request need the loop of Milestone 08.
 - If routing exceeds its time limit, is cancelled or has a defect, there is no decision, and the attempts before it are lost. The record then has the time only.
 - Of a chain inside a chain, only the outer attempts are recorded.
 - Skills do not describe their arguments yet. That waits for the first router that needs it.

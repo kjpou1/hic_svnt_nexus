@@ -1,7 +1,7 @@
 # Milestone 06: Prompt Architecture and Model-Assisted Skills
 
-**Status:** **functionally accepted by Kenneth on 2026-12-31, with [named exceptions](#13-acceptance-and-closure).** Not merged. Continue with the [handoff](../handoffs/milestone06.md).
-**Until 2026-12-30** this was *Tool Calling, Translation and Harness Evaluation*. Permanent tool execution moved to [Milestone 07](#11-moved-to-milestone-07).
+**Status:** **closed on 2026-12-31.** Accepted by Kenneth with [named exceptions](#13-acceptance-and-closure), and merged into `main` as `78f312e`. Continue with the [handoff](../handoffs/milestone06.md).
+**Until 2026-12-30** this was *Tool Calling, Translation and Harness Evaluation*. Permanent tool execution moved to [Milestone 08](#11-moved-to-milestone-08).
 **Code baseline:** `3eb2c01` (`main`), branch `feature/prompt-architecture`.
 
 ## 1. Goal
@@ -83,10 +83,10 @@ Found by reading the code. G1 was also checked by running the present router wit
 | **G4** | **A model call inside a skill would be invisible.** Only the engine's own call becomes a `ModelCallRecord`. Tokens and latency would be missing from the log, the file, Activity and LangSmith | Translation |
 | **G5** | **The recorded language would be wrong.** `response_language` is recorded before the skill runs, from the policy or the phrase. For a translation that is the language of the question | Translation |
 | **G6** | **A language policy can be set for each registered skill,** and would have no effect on a translation, or a wrong one | Translation |
-| **G7** | The provider contract has no tools: no definitions in a request, no tool call as an event, no role for a result, and the last message must come from the user. The adapter refuses `tool_calls` with `unsupported_response` | Milestone 07 |
-| **G8** | A run has one model call. `RunRecord.model_call`, the stored records, Activity and LangSmith all assume it | Milestone 07 |
-| **G9** | `overall_timeout` limits one invocation. Nothing limits several in one run, except the 25 s of a voice turn | Milestone 07 |
-| **G10** | Text that precedes a tool call would already be on its way to the browser as `answer_delta` | Milestone 07 |
+| **G7** | The provider contract has no tools: no definitions in a request, no tool call as an event, no role for a result, and the last message must come from the user. The adapter refuses `tool_calls` with `unsupported_response` | Milestone 08 |
+| **G8** | A run has one model call. `RunRecord.model_call`, the stored records, Activity and LangSmith all assume it | Milestone 08 |
+| **G9** | `overall_timeout` limits one invocation. Nothing limits several in one run, except the 25 s of a voice turn | Milestone 08 |
+| **G10** | Text that precedes a tool call would already be on its way to the browser as `answer_delta` | Milestone 08 |
 | **G11** | `evals/` had no content before EXP-018, and no runner before 2026-12-31 | Evaluation |
 
 ## 4. Boundaries
@@ -101,7 +101,7 @@ Everything that Milestone 05 [demands to keep](../handoffs/milestone05.md#2-how-
 - No text of conversations in logs, records or LangSmith. **This includes texts to translate, arguments and results of tools.**
 - Leases, deadlines, cancellation, completion boundary, and saving and reloading of settings stay as they are.
 
-**Out of scope,** unless approved separately: permanent tool execution, a tool registry, an agentic loop and a datetime tool, which are [Milestone 07](#11-moved-to-milestone-07); another spoken language ([D19](../roadmap/deferred-work.md#d19-a-fourth-language)), better voices, cloud providers, D18, Silero, the Raspberry Pi, memory and retrieval, permissions and sandboxing, redesign of context management, several agents, and any agent framework.
+**Out of scope,** unless approved separately: permanent tool execution, a tool registry, an agentic loop and a datetime tool, which are [Milestone 08](#11-moved-to-milestone-08); another spoken language ([D19](../roadmap/deferred-work.md#d19-a-fourth-language)), better voices, cloud providers, D18, Silero, the Raspberry Pi, memory and retrieval, permissions and sandboxing, redesign of context management, several agents, and any agent framework.
 
 ## 5. Prompt architecture
 
@@ -289,13 +289,13 @@ A malformed call may never appear by itself. Then it stays **not observed**, and
 
 | Result | Consequence |
 |---|---|
-| The model calls the tool when needed, hardly ever otherwise, follows the result and ends | Milestone 07 can begin as [described below](#11-moved-to-milestone-07) |
+| The model calls the tool when needed, hardly ever otherwise, follows the result and ends | Milestone 08 can begin as [described below](#11-moved-to-milestone-08) |
 | It calls well, but answers badly from the result | The skill words the answer, and the model only chooses. That is routing by a model, and needs no loop |
-| Unnecessary calls or repetition are common | No permanent tools with this model. The result is recorded, and Milestone 07 needs another approach |
+| Unnecessary calls or repetition are common | No permanent tools with this model. The result is recorded, and Milestone 08 needs another approach |
 
 **Preliminary criteria, accepted by Kenneth on 2026-12-30:** at least 9 of 10 needed calls, at most 1 of 20 unnecessary ones, and no run that reaches five rounds with a normal result.
 
-**Result, 2026-12-30:** [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md). **None of the three rows fits.** The model never called without need and never went in circles, and it used a single result rightly. But with a true description of the tools it called the clock in only **33 of 60** needed runs, and invented an answer in 23. With thinking it was right in 12 of 12 runs, of two questions only, and in 3 to 9 seconds. **Without thinking, this model does not meet the criteria for tool calling** (accepted by Kenneth on 2026-12-30). Permanent tools and the comparison of models stay in Milestone 07.
+**Result, 2026-12-30:** [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md). **None of the three rows fits.** The model never called without need and never went in circles, and it used a single result rightly. But with a true description of the tools it called the clock in only **33 of 60** needed runs, and invented an answer in 23. With thinking it was right in 12 of 12 runs, of two questions only, and in 3 to 9 seconds. **Without thinking, this model does not meet the criteria for tool calling** (accepted by Kenneth on 2026-12-30). Permanent tools and the comparison of models stay in Milestone 08.
 
 **Measured separately, each with its own number:** correct arguments, correct interpretation of the result, and final success of the task. A run may call the right tool and still answer wrongly.
 
@@ -355,7 +355,7 @@ By Kenneth, 2026-12-30:
 | **06.4d** | Inference observability and diagnostic inspection. Added by Kenneth | [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md), in three checkpoints. **1, metadata and Activity: implemented and accepted on 2026-12-31.** **2, capture and storage: accepted on 2026-12-31. 3, inspection on the page and export: accepted on 2026-12-31.** Completed with [how the language of an answer was decided](../adr/0013-inference-observability-and-diagnostics.md#4-how-the-language-was-decided). **No further observability is planned in this milestone** |
 | **06.5** | Translation as the first model-assisted skill | **Implemented, tested live by Kenneth with the Donkey and accepted on 2026-12-31.** [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md) compared the generic labels. The examples are gone from the labels. **`TranslationSkill` is registered,** with the automatic language policy only. |
 | **06.5b** | All static instructions as files in one package. Added by Kenneth | [Package](../../src/hic_svnt_nexus/prompts/README.md), [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package). **Reviewed independently and accepted on 2026-12-31** |
-| **06.6** | Evaluation, regression, test with the Donkey, review, closure | Begun with the [independent code review](milestone-06-code-review.md): three findings corrected. Evaluation accepted with exceptions. [State of the closure](#13-acceptance-and-closure) |
+| **06.6** | Evaluation, regression, test with the Donkey, review, closure | Begun with the [independent code review](milestone-06-code-review.md): three findings corrected. Evaluation accepted with exceptions. **Closed on 2026-12-31,** see [section 13](#13-acceptance-and-closure) |
 
 **Integration before translation** shows whether the architecture carries what exists already, before something new depends on it.
 
@@ -372,22 +372,24 @@ By Kenneth, 2026-12-30:
 | 5 | Judges of translations | Kenneth and Irene |
 | 6 | Live experiments by Claude | EXP-018 and EXP-019, with the configured local model. No cloud inference |
 | 7 | Purpose of the milestone | Prompt architecture. Translation is its first application |
-| 8 | Tools | EXP-019 stays, as an investigation. Permanent execution, registry, loop and datetime tool are Milestone 07 |
+| 8 | Tools | EXP-019 stays, as an investigation. Permanent execution, registry, loop and datetime tool are Milestone 08 |
 | 9 | Evaluation | Stays, and resumes the relevant part of D3. Milestone 03 stays open |
-| 10 | EXP-020 | Authorized as a small, local experiment. Permanent tools and broader comparisons of models wait for Milestone 07 |
+| 10 | EXP-020 | Authorized as a small, local experiment. Permanent tools and broader comparisons of models wait for Milestone 08 |
 | 11 | Date and time | EXP-020 accepted as an experimental result. Date and time stay deterministic, and calculations in code where appropriate. **Selective context is a requirement to investigate:** not every inference needs the present moment |
 | 12 | Semantic routing | Not in this milestone. Researched in a separate project, `decision-routing-lab`, which does not block translation |
 | 13 | Next | Design discussion first. No further live experiment and no application code before the design is agreed |
 | 14 | Routing | Composable infrastructure, without changing behaviour. No decision model, no live inference, no hosted dependency. The lab's results are not awaited. Accepted with the [decisions R-A to R-E](milestone-06-routing-design.md#12-decisions) |
 | 15 | Learning | Significant concepts and decisions become Teachable Moments, **while the work goes on** and not at the end. See [section 12](#12-learning-deliverables) |
 
-**Next:** the merge, after Kenneth's authorization.
+**Closed.** What comes next is in the [roadmap](../roadmap.md).
+
+*Permanent tools were planned as Milestone 07 when these decisions were made. Kenneth renumbered them on 2026-12-31.*
 
 Decisions 2 and 3 go into the ADR of that design.
 
-## 11. Moved to Milestone 07
+## 11. Moved to Milestone 08
 
-**Milestone 07, Agentic Tool Execution,** has permanent tool execution, the tool registry, the agentic loop and the datetime tool. It has no specification yet, and is in the register as [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution). What was already considered is kept here for it. A design with its own ADR has to follow EXP-019 and needs approval, because it changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) and ends the single pass of [ADR 0002](../adr/0002-harness-execution-architecture.md). Both name tool calls as the reason to reconsider them. Lessons 4.1 to 4.5 of the course and chapters 5 and 6 of the book are to be [studied before](../learning/agent-harness-engineering.md#2-agentic-tool-loop).
+**Milestone 08, Tools, Tool Registry and Agentic Execution Loop,** has permanent tool execution, the tool registry, the agentic loop and the datetime tool. It was Milestone 07 until 2026-12-31, when Kenneth put the [execution architecture](../roadmap.md#milestone-07) before it. It has no specification yet, and is in the register as [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution). What was already considered is kept here for it. A design with its own ADR has to follow EXP-019 and needs approval, because it changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) and ends the single pass of [ADR 0002](../adr/0002-harness-execution-architecture.md). Both name tool calls as the reason to reconsider them. Lessons 4.1 to 4.5 of the course and chapters 5 and 6 of the book are to be [studied before](../learning/agent-harness-engineering.md#2-agentic-tool-loop).
 
 **Direction, not decided:**
 
@@ -428,7 +430,7 @@ Subjects may be joined or divided if the evidence suggests it.
 
 ## 13. Acceptance and closure
 
-**Kenneth accepted the milestone functionally on 2026-12-31,** with the evaluation infrastructure and its first result as a historical snapshot. **This is no unqualified pass** of the [criteria for translation](#accepted-when):
+**Kenneth accepted the milestone formally on 2026-12-31,** with the final regression, the independent review, the documentation, the evaluation infrastructure and its first result as a historical snapshot. It was merged into `main` as `78f312e` with pull request #12. **This is no unqualified pass** of the [criteria for translation](#accepted-when):
 
 | Accepted for now | State |
 |---|---|
@@ -439,4 +441,4 @@ Subjects may be joined or divided if the evidence suggests it.
 | No judgment about the quality of translations | [D28](../roadmap/deferred-work.md#d28-judging-the-quality-of-translations) |
 | Three of six directions with the Donkey | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
 
-Two follow-ups wait until after this milestone, and neither blocks it: execution pipelines and entry points ([issue #10](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)), and end-to-end evaluation with a first baseline ([issue #11](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation)). Tests, review and the condition for the merge are in the [handoff](../handoffs/milestone06.md#4-tests-review-and-evaluation).
+Two follow-ups wait until after this milestone, and neither blocks it: execution pipelines and entry points ([issue #10](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)), and end-to-end evaluation with a first baseline ([issue #11](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation)). Tests, review and closure are in the [handoff](../handoffs/milestone06.md#4-tests-review-and-evaluation).

@@ -14,7 +14,7 @@ The [design](../specifications/milestone-06-llm-router-design.md) has the exact 
 
 A skill declares its arguments beside its name and description. Prompt, schema and checks follow from them.
 
-- **Why:** a new skill must not change the engine or the router. The same declaration can serve the tools of Milestone 07.
+- **Why:** a new skill must not change the engine or the router. The same declaration can serve the tools of Milestone 08.
 - **Only skills that declare arguments are offered.** Being registered is not enough.
 - *Alternatives:* a list of complete calls works only where all of them can be written down. A library for schemas would describe more than two kinds of arguments, which nobody needs yet.
 

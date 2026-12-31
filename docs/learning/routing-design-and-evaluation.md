@@ -555,7 +555,7 @@ The experiments did not establish that native tool calling is unsuitable for all
 
 They established that autonomous tool calling with the tested local model and configuration did not meet our reliability criterion.
 
-Native tool execution and iterative model interaction were therefore reserved for Milestone 07.
+Native tool execution and iterative model interaction were therefore reserved for Milestone 08.
 
 The new milestone must address reliable execution, validation, dependencies, failure handling and evaluation rather than assume that exposing tools to a model is sufficient.
 

@@ -159,7 +159,7 @@ The body of `POST /api/chat`, built by the Ollama adapter. The values from the p
 
 ### Constrained classification, and not tool calling
 
-| | **Here** | **Native tool calling** (Milestone 07) |
+| | **Here** | **Native tool calling** (Milestone 08) |
 |---|---|---|
 | Question to the model | *Which of these labels is it?* | *Here are tools. Use one if you need it* |
 | Where skills are described | In our own text | In a field `tools`, which the service puts into the prompt |
