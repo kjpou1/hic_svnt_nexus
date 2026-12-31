@@ -36,7 +36,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
 | [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
 | [D21. Translation skill](#d21-translation-skill) | **Delivered** with Milestone 06 |
-| [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 08 |
+| [D22. Agentic tool execution](#d22-agentic-tool-execution) | In progress as Milestone 08; first version accepted |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
 | [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
@@ -366,7 +366,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D22. Agentic tool execution
 
-- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. The [specification](../specifications/milestone-08-agentic-execution.md) is under review. The boundaries for MCP servers are approved, and nothing is built.
+- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. The [specification](../specifications/milestone-08-agentic-execution.md) says what is built. **The [first version](../specifications/milestone-08-agentic-execution.md#the-first-version-in-the-chat), MCP tools in the browser chat, was accepted on 2026-12-31.**
+- **Still open:** Activity and LangSmith for runs with tools, usage and costs, a native tool for date and time, tools for the voice, the reliability of the model, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14), and enforcing that [earlier permissions](../specifications/milestone-08-agentic-execution.md#permissions-given-before-they-had-an-effect) are authorized again.
 - **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
 - **Added by Kenneth on 2026-12-31:** [workspace isolation and sandboxing](../roadmap.md#workspace-isolation-and-sandboxing), because of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is investigated before any tool for files or commands. No solution is approved.
 - **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is the first experiment, and not an approved provider.

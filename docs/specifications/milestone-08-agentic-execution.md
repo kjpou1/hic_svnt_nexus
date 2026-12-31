@@ -1,8 +1,8 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
 **Date:** 2026-12-31, revised the same day  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.8 (a) is accepted, the others to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it. B1, B3, B4 and a new [order](#order) were approved on 2026-12-31, and are recorded in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md). 08.8 (a), the provider contract for tools, was accepted on the same day. Then Kenneth asked for a working chat with tools first, before the remaining checkpoints: see [the first version](#the-first-version-in-the-chat).** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.8 (a) and the [first version in the chat](#the-first-version-in-the-chat) are accepted, the rest to 08.12 is [proposed](#g-checkpoints-and-acceptance)  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it. B1, B3, B4 and a new [order](#order) were approved on 2026-12-31, and are recorded in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md). 08.8 (a), the provider contract for tools, was accepted on the same day. Then Kenneth asked for a working chat with tools first, before the remaining checkpoints, and accepted [the first version](#the-first-version-in-the-chat) on the same day after five live tests.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -1351,7 +1351,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 ## The first version in the chat
 
-**Kenneth decided on 2026-12-31 to build a working chat with tools before the rest of 08.8 (b) to 08.11.** Built, tested with scripted models and servers of our own, and not yet accepted. What the parts below propose still applies to what is missing.
+**Kenneth decided on 2026-12-31 to build a working chat with tools before the rest of 08.8 (b) to 08.11.** **Accepted by Kenneth on the same day,** after automated tests with scripted models and servers of our own, and [five live tests](#live-acceptance). What the parts below propose still applies to what is missing.
 
 | | First version |
 |---|---|
@@ -1363,11 +1363,40 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | **Prompt** | Built from the tools of the run, with advice for web search if there is one |
 | **Records** | Every model call and tool call, without arguments and results. Diagnostics hold only the first request of a run with tools |
 
-**Missing:** the display in Activity of several model calls and of tools, their export to LangSmith, costs, native tools, and any measurement of how reliably the model uses tools.
+### Live acceptance
+
+**Preliminary evidence, and no evaluation:** one run for each request, made and judged by Kenneth on 2026-12-31 in the browser chat, with `qwen3.5:9b` and Tavily.
+
+| Request | What was executed | Result |
+|---|---|---|
+| Today's news about Luxembourg | Tavily search | Passed |
+| Latest news about Italian tennis | Tavily search, chosen by the model itself | Passed |
+| Explain the Italian imperfect tense | Direct answer, no tool | Execution passed. **Errors of grammar in the answer** |
+| What time is it? | `DateTimeSkill` | Passed |
+| Translate "I would like a coffee" into Italian | `TranslationSkill` | Passed |
+
+- **It shows** that the whole way works, and that this model chose a search without being told to, once.
+- **It does not show** how reliably it does so. In [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md), with another prompt, it made 33 of 60 needed calls.
+- **A direct answer can be wrong without a sign of it,** as in the third test.
+- **The Activity exports of these runs are not in the repository yet.** They will hold less than what happened: Activity shows only the last model call of a run, and no tools.
+
+### Permissions given before they had an effect
+
+**Rule, set by Kenneth on 2026-12-31: a permission that was configured while it had no effect needs an explicit authorization before it is activated in production.** Whoever gave it agreed to something else.
+
+- **Why:** the Settings page said *This has no effect yet* when tools could already be permitted. With this version, such permissions of an enabled server count from the next start on.
+- **Nexus does not enforce the rule yet.** It cannot tell when a permission was given. Until it can, this is a step for a person: before the first start with this version, check the permitted tools in Settings, and withdraw those that nobody wants to be used.
+
+### What is missing
+
+- The display in Activity of several model calls and of tools, and their export to LangSmith. **So token counts are too low for runs with tools.**
+- Usage and costs, native tools such as [date and time](#order), and tools for the voice.
+- A measurement of how reliably the model uses tools (08.7, 08.10), and the ownership of data (08.6, issue #14).
+- After the first result no other tool can be called, so the model cannot search and then open a page.
 
 ## Order
 
-**Changed with the approval of Kenneth on 2026-12-31:** 08.8 (a), 08.8 (b), 08.8a, 08.9, then 08.6 and 08.7, then 08.10 and the rest. The numbers stay. **08.6 and 08.7 are still conditions for enabling anything,** and 08.6 also for storing content of tools.
+**Changed with the approval of Kenneth on 2026-12-31:** 08.8 (a), 08.8 (b), 08.8a, 08.9, then 08.6 and 08.7, then 08.10 and the rest. The numbers stay. **08.6 and 08.7 are still conditions for enabling anything,** and 08.6 also for storing content of tools. *Changed on the same day: Kenneth accepted the browser chat with tools before both. It stores no content of tools.*
 
 | | Checkpoint | Needs | Contact outside | Result |
 |---|---|---|---|---|

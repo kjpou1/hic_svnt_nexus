@@ -29,7 +29,7 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 
 ### Proposed scope
 
-**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) says what is approved and built.** Registration, discovery and manual calls of MCP tools are. Agentic execution has a [first version in the chat](specifications/milestone-08-agentic-execution.md#the-first-version-in-the-chat).
+**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) says what is approved and built.** Registration, discovery and manual calls of MCP tools are. The [first version of agentic execution](specifications/milestone-08-agentic-execution.md#the-first-version-in-the-chat), in the browser chat, was accepted on 2026-12-31.
 
 **Order, decided by Kenneth on 2026-12-31: MCP first.** Registration in the frontend, discovery and a manual call in the Lab come before the agentic loop, and work without a model. The numbers below are no order.
 
@@ -37,9 +37,9 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 |---|---|---|
 | 1 | [Workspace isolation and sandboxing](#workspace-isolation-and-sandboxing) | Investigated before any tool for files or commands |
 | 2 | **Native tool contract and registry:** how Nexus describes, finds and calls its own tools | Proposed |
-| 3 | **Bounded agentic loop:** the model may call tools repeatedly, up to a limit | Proposed. [EXP-019](learning/experiments/EXP-019-Tool-Calling.md) has to be considered: without thinking, the present model called a needed tool in only 33 of 60 runs |
-| 4 | **MCP client:** use tools of external servers, through the same contract | Proposed |
-| 5 | **Web search,** as the first external tool that is really useful | Proposed |
+| 3 | **Bounded agentic loop:** the model may call tools repeatedly, up to a limit | **First version accepted,** for the browser chat. Its reliability is not measured. [EXP-019](learning/experiments/EXP-019-Tool-Calling.md) has to be considered: without thinking, the present model called a needed tool in only 33 of 60 runs |
+| 4 | **MCP client:** use tools of external servers, through the same contract | **Built** |
+| 5 | **Web search,** as the first external tool that is really useful | **In use in the chat,** with Tavily |
 | 6 | **Evaluation and observability of tool execution** | Proposed |
 
 **Tavily MCP is the first experiment, and not an approved provider for web search.** A search sends words of the user to a service outside, so it needs an explicit configuration and a decision about privacy first ([AGENTS.md](../AGENTS.md)).
