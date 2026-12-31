@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from hic_svnt_nexus.harness.context import RunId
-from hic_svnt_nexus.harness.inspection import InspectedCall, InspectedDecision
+from hic_svnt_nexus.harness.inspection import DeclaredSkill, InspectedCall, InspectedDecision
 from hic_svnt_nexus.harness.records import ModelCallRecord
-from hic_svnt_nexus.harness.skill import SkillCall
+from hic_svnt_nexus.harness.skill import Argument, SkillCall
 from hic_svnt_nexus.observability.diagnostics import (
     MAX_RECORD_BYTES,
     DiagnosticsPolicy,
@@ -96,7 +96,9 @@ async def test_body_and_answer_are_kept_character_for_character(tmp_path: Path) 
         run.add_call(InspectedCall(RUN, START + timedelta(seconds=1), later, None, "Unfinis"))
         run.add_call(CALL)
         chosen = SkillCall("datetime", {"query": "time"}, "es")
-        run.add_decision(InspectedDecision(RUN, "c1", "selected", None, chosen))
+        query = Argument("query", "What to tell", {"time": "The time"})
+        declared = DeclaredSkill("datetime", "Tells the time", (query,))
+        run.add_decision(InspectedDecision(RUN, "c1", "selected", None, chosen, (declared,)))
         diagnostics.add_call(run_id=RunId("d" * 32))
         await diagnostics.store.settle()
         found = await diagnostics.store.find_run(RUN)
@@ -109,6 +111,11 @@ async def test_body_and_answer_are_kept_character_for_character(tmp_path: Path) 
         [decision] = found.decisions
         assert (decision.call_id, decision.skill) == ("c1", "datetime")
         assert (decision.arguments, decision.language) == ({"query": "time"}, "es")
+        described = {"name": "query", "description": "What to tell"}
+        described |= {"choices": {"time": "The time"}, "required": True}
+        assert decision.declared == (
+            {"name": "datetime", "description": "Tells the time", "arguments": [described]},
+        )
         assert found.turn is None
         assert await diagnostics.store.find_run("e" * 32) is None
 

@@ -21,7 +21,7 @@ from hic_svnt_nexus.harness.inference import (
     InferenceRequest,
     Message,
 )
-from hic_svnt_nexus.harness.inspection import InspectedDecision, inspect
+from hic_svnt_nexus.harness.inspection import DeclaredSkill, InspectedDecision, inspect
 from hic_svnt_nexus.harness.records import ModelCallRecord, RunClock
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteDecision, RouteReason, Unrouted
 from hic_svnt_nexus.harness.routing_prompt import RoutingPolicy, RoutingPrompt
@@ -54,7 +54,11 @@ class LLMRouter:
     ) -> None:
         self._provider = provider
         self._policy = policy
+        skills = tuple(skills)
         self._prompt = RoutingPrompt.build(skills, policy)
+        self._declared = tuple(
+            DeclaredSkill(skill.name, skill.description, tuple(skill.arguments)) for skill in skills
+        )
         self._skills = self._prompt.skills
         self._offered = tuple(
             OfferedSkill(name, tuple(argument.name for argument in arguments))
@@ -107,7 +111,9 @@ class LLMRouter:
             chosen = result if isinstance(result, SkillCall) else None
             inspect(
                 context.inspector.add_decision,
-                InspectedDecision(context.run_id, call.call_id, decision.outcome, reason, chosen),
+                InspectedDecision(
+                    context.run_id, call.call_id, decision.outcome, reason, chosen, self._declared
+                ),
             )
         return decision
 

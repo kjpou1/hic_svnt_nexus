@@ -16,6 +16,7 @@ import {
   shortId,
   verifiedUsage,
 } from "./format.js";
+import { forgetInspections } from "./inspect.js";
 import { createTimeline } from "./timeline.js";
 
 const POLL_INTERVAL_MS = 5000;
@@ -216,6 +217,7 @@ function deselect() {
 }
 
 function closeDetail() {
+  forgetInspections();
   detail.close();
   deselect();
 }
@@ -389,6 +391,7 @@ function showState(name) {
   setText(updated, "");
   activity = null;
   rendered = "";
+  forgetInspections();
   if (detail.open) detail.close();
   selected = null;
 }
@@ -482,6 +485,7 @@ element("activity-reset").addEventListener("click", () => {
   refresh();
 });
 addEventListener("hashchange", () => {
+  if (view.hidden) forgetInspections();
   // It would cover the other pages.
   if (view.hidden && detail.open && !besideTable.matches) closeDetail();
   refresh();

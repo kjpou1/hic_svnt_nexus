@@ -38,7 +38,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D21. Translation skill](#d21-translation-skill) | **Resumed** as part of Milestone 06 |
 | [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 07 |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
-| [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; deferred |
+| [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 and T2. Unsupervised tasks, and a type error in tests](#test-maintenance) | Test maintenance |
 
@@ -385,7 +385,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D24. Height of the request table
 
-- **State:** found on 2026-12-30 while the routing details were checked. **Deferred by Kenneth.**
+- **State:** found on 2026-12-30 while the routing details were checked, and deferred by Kenneth. **Corrected on 2026-12-31** with the inspection of model calls, which needs the panel beside the table. Table and details keep at least 28 rem, and the page scrolls.
 - **Finding:** on the Activity page, voice turns, summary and timeline keep their full height, and the table of requests gets what is left. With five voice turns and a window of 1500 by 900 pixels, this was **0 pixels.** The table cannot be seen, and a row cannot be clicked.
 - **Workaround:** a higher window, or a filter that lists fewer voice turns. The keyboard reaches the rows.
 - **Probable cause:** `.requests` and `.workspace` in `frontend/css/activity.css` may shrink to nothing (`min-height: 0`).

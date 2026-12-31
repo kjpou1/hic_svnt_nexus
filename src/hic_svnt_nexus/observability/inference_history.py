@@ -42,6 +42,8 @@ class StoredDecision:
     skill: str | None
     arguments: Mapping[str, object] | None = field(repr=False)
     language: str | None
+    # The skills that were offered, each with its description and arguments.
+    declared: tuple[Mapping[str, object], ...]
     secrets_removed: int
 
 
@@ -103,5 +105,6 @@ def _read_decision(stored: dict[str, Any]) -> StoredDecision:
         stored["skill"],
         stored["arguments"],
         stored["language"],
+        tuple(stored.get("declared", ())),
         int(stored["secrets_removed"]),
     )

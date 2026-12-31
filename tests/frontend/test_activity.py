@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from conftest import FRONTEND
+from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.records import CALL, RUN
 from fixtures.server import serving
 from playwright.async_api import Browser, Locator, Page, Route, expect
@@ -18,10 +19,15 @@ from playwright.async_api import Browser, Locator, Page, Route, expect
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import (
     BackendConfig,
+    InferenceConfig,
+    InferenceDiagnosticsConfig,
     JsonlConfig,
+    LlmRoutingConfig,
     ObservabilityConfig,
+    RoutingConfig,
     Settings,
 )
+from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
@@ -72,6 +78,7 @@ def examples() -> list[RequestRecord]:
 class ActivityPage:
     page: Page
     file: Path
+    runtime: NexusRuntime
 
     def store(self, *records: RequestRecord) -> None:
         with self.file.open("a", encoding="utf-8") as file:
@@ -116,13 +123,22 @@ async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Open
     errors: list[str] = []
 
     async def open_page(
-        records: Sequence[RequestRecord] = (), *, enabled: bool = True, width: int = 1600
+        records: Sequence[RequestRecord] = (),
+        *,
+        enabled: bool = True,
+        width: int = 1600,
+        ollama: OllamaServer | None = None,
     ) -> ActivityPage:
         file = tmp_path / "requests.jsonl"
         app = create_app(
             Settings(
                 backend=BackendConfig(frontend_dir=FRONTEND),
-                observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=enabled, path=file)),
+                inference=ollama.settings() if ollama else InferenceConfig(),
+                routing=RoutingConfig(llm=LlmRoutingConfig(enabled=ollama is not None)),
+                observability=ObservabilityConfig(
+                    jsonl=JsonlConfig(enabled=enabled, path=file),
+                    inference_diagnostics=InferenceDiagnosticsConfig(enabled=ollama is not None),
+                ),
             )
         )
         server = serving(app)
@@ -132,7 +148,7 @@ async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Open
         closing.append(context)
         page = await context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        activity = ActivityPage(page, file)
+        activity = ActivityPage(page, file, app.state.runtime)
         activity.store(*records)
         await page.goto(f"{url}/#activity")
         return activity
@@ -431,6 +447,147 @@ async def test_router_call_can_be_opened(open_activity: Opener) -> None:
     assert await routing.evaluate("element => element.scrollWidth <= element.clientWidth")
     # The call of the answer.
     await expect(activity.detail).to_contain_text(re.compile(r"Answer format\s*Free text"))
+
+
+QUESTION = "Che ora  è <b>adesso</b>?"
+DECISION = ' {"intent":"datetime","language":"it",\n"arguments":{"query":"time"}}'
+
+
+async def ask(activity: ActivityPage, text: str) -> None:
+    """Send a message to the running Nexus, and wait until its request is listed."""
+    count = await activity.rows.count()
+    client = activity.page.request
+    base = activity.page.url.split("#")[0]
+    created = await client.post(f"{base}api/conversations")
+    path = f"{base}api/conversations/{(await created.json())['id']}/messages"
+    await client.post(path, data={"text": text})
+    await activity.runtime.diagnostics.settle()
+    for _ in range(20):
+        await activity.refresh()
+        if await activity.rows.count() > count:
+            return
+        await activity.page.wait_for_timeout(100)
+    raise AssertionError("the request is not listed")
+
+
+@pytest.mark.parametrize("width", [1600, 390])
+async def test_routing_call_is_inspected_exactly(open_activity: Opener, width: int) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama, width=width)
+        await ask(activity, QUESTION)
+        await activity.rows.click()
+        details = activity.detail.locator(".call-details")
+        await details.locator("summary").first.click()
+        inspect = details.get_by_role("button", name="Inspect")
+        await expect(details).not_to_contain_text("che ora", ignore_case=True)
+        await inspect.click()
+
+        [sent], [body] = ollama.requests, ollama.bodies
+        system, user = sent["messages"]
+
+        async def text_of(name: str) -> str | None:
+            return await details.get_by_role("region", name=name, exact=True).text_content()
+
+        await expect(details.get_by_role("region", name="System prompt")).to_be_visible()
+        assert await text_of("System prompt") == system["content"]
+        assert await text_of("User message") == user["content"] == QUESTION
+        assert await text_of("Raw response") == DECISION
+        await details.get_by_text("Show the schema").click()
+        assert json.loads(await text_of("Show the schema") or "") == sent["format"]
+        await details.get_by_text("Show it exactly as submitted").click()
+        assert (await text_of("Show it exactly as submitted") or "").encode() == body
+
+        skills = details.locator(".declared")
+        await expect(skills).to_contain_text(re.compile(r"datetime .*query required · "))
+        await expect(skills).to_contain_text("time ")  # A choice.
+        parameters = details.locator("section").filter(has_text="Inference parameters")
+        for name, value in sent["options"].items():
+            expected = re.compile(rf"options\.{name}\s*{re.escape(json.dumps(value))}")
+            await expect(parameters.first).to_contain_text(expected)
+        await expect(parameters.first).to_contain_text(re.compile(r"stream\s*true"))
+        for text in (
+            r"Validated decision\s*Outcome\s*Skill selected",
+            r"Skill\s*datetime",
+            r"Argument query\s*time",
+            r"Language\s*it",
+            "not native tool calling",
+        ):
+            await expect(details).to_contain_text(re.compile(text))
+        assert await activity.detail.evaluate("e => e.scrollWidth <= e.clientWidth")
+
+
+async def test_inspected_content_is_forgotten(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await ask(activity, QUESTION)
+        content = activity.page.locator(".inspection-content")
+
+        async def inspect() -> None:
+            await activity.detail.locator(".call-details summary").first.click()
+            await activity.detail.get_by_role("button", name="Inspect").click()
+            await expect(content).to_contain_text(QUESTION)
+
+        await activity.rows.click()
+        await inspect()
+        await activity.detail.get_by_role("button", name="Hide content").click()
+        await expect(content).to_be_empty()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(content).to_contain_text(QUESTION)
+        await activity.page.get_by_role("link", name="Overview").click()
+        await expect(content).to_be_empty()
+        await activity.page.get_by_role("link", name="Activity").click()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(content).to_contain_text(QUESTION)
+        await activity.detail.get_by_role("button", name="Close details").click()
+        await expect(content).to_be_empty()
+
+        # Deleted meanwhile.
+        await activity.runtime.diagnostics.clear()
+        await activity.rows.click()
+        await activity.detail.locator(".call-details summary").first.click()
+        await activity.detail.get_by_role("button", name="Inspect").click()
+        await expect(content).to_contain_text("Nothing is stored about the content of this call")
+
+
+async def test_calls_of_one_request_are_inspected_apart(open_activity: Opener) -> None:
+    answer = '{"intent":"general_question","language":null,"arguments":{}}'
+    async with ollama_serving(OllamaServer(answer)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        await activity.page.evaluate("""() => {
+            navigator.clipboard.writeText = async (text) => { window.copied = text; };
+        }""")
+        await ask(activity, QUESTION)
+        await activity.rows.click()
+        buttons = activity.detail.get_by_role("button", name="Inspect")
+        await buttons.last.click()  # The call for the answer.
+        content = activity.detail.locator(".inspection-content").last
+        await expect(content.get_by_role("region", name="System prompt")).to_have_text(
+            ollama.requests[1]["messages"][0]["content"]
+        )
+        await expect(content).not_to_contain_text("Validated decision")
+        await expect(content).not_to_contain_text("tool calling")
+
+        await content.get_by_role("button", name="Copy as JSON").click()
+        await expect(content).to_contain_text("Copied as JSON")
+        copied = json.loads(await activity.page.evaluate("copied"))
+        assert copied["contains_conversation_text"] is True
+        calls = copied["inspected"]["calls"]
+        assert [call["submitted"].encode() for call in calls] == ollama.bodies
+        assert copied["request"]["run_id"] == copied["inspected"]["run_id"]
+
+
+async def test_requests_keep_their_room_below_many_voice_turns(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await expect(activity.rows).to_have_count(7)
+    await activity.page.locator("#voice-history").evaluate("e => (e.style.minHeight = '60rem')")
+    box = await activity.page.locator("#activity-requests").bounding_box()
+    assert box is not None
+    assert box["height"] >= 200
+    await activity.row("bbbb0001").click()
+    await expect(activity.detail).to_be_visible()
+    detail = await activity.detail.bounding_box()
+    assert detail is not None
+    assert detail["height"] >= 400
 
 
 async def test_cancelled_routing_call_is_not_hidden(open_activity: Opener) -> None:

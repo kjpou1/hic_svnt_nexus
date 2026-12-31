@@ -13,7 +13,7 @@ from typing import Protocol
 from hic_svnt_nexus.harness.context import RunId
 from hic_svnt_nexus.harness.records import ModelCallRecord
 from hic_svnt_nexus.harness.router import RouteOutcome, RouteReason
-from hic_svnt_nexus.harness.skill import SkillCall
+from hic_svnt_nexus.harness.skill import Argument, SkillCall
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,6 +32,15 @@ class InspectedCall:
 
 
 @dataclass(frozen=True, slots=True)
+class DeclaredSkill:
+    """What a skill had declared about itself when it was offered to a model."""
+
+    name: str
+    description: str
+    arguments: tuple[Argument, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class InspectedDecision:
     """What a router made of an answer."""
 
@@ -42,6 +51,9 @@ class InspectedDecision:
     reason: RouteReason | None
     # Accepted, with its arguments. None if the answer was not, or chose no skill.
     call: SkillCall | None = field(repr=False)
+    # All that the model could choose from. Also says what the model is not told, such as
+    # which arguments are required.
+    declared: tuple[DeclaredSkill, ...] = ()
 
 
 class RunInspector(Protocol):

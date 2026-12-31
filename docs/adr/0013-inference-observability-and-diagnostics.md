@@ -1,6 +1,6 @@
 # ADR 0013: what is recorded about a model call, and what can be inspected
 
-Status: design accepted by Kenneth Pouncey, 2026-12-31, in three checkpoints. **Checkpoint 1 is implemented and accepted on the same day. Checkpoint 2 is implemented and awaits review.** Checkpoint 3, the page and the export, is not built. It extends the records of [Milestone 03](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) and the diagnostics of [ADR 0008](0008-local-diagnostic-content.md).
+Status: design accepted by Kenneth Pouncey, 2026-12-31, in three checkpoints. **Checkpoints 1 and 2 are implemented and accepted on the same day. Checkpoint 3, the page and the export, is implemented and accepted on the same day.** It extends the records of [Milestone 03](../specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) and the diagnostics of [ADR 0008](0008-local-diagnostic-content.md).
 
 ## Context
 
@@ -81,6 +81,15 @@ LLMRouter ── validated decision, with the call_id ────────�
 - A call that ran into the time limit of the router is `cancelled` in its stored measurements, because that is all the call noticed. The decision beside it, and the request record, say `timeout`.
 - The validated decision has no language if the client had already given one, because then the answer of the model is not used for it.
 - What an adapter does not submit as one body cannot be shown.
+
+## How checkpoint 3 does it
+
+- ***Inspect* in the Request details,** for each call apart: of a router, of the answer, and of an interrupted routing. The page asks for the content only then.
+- **What is shown comes from the stored body:** system prompt, messages in their order, schema, parameters under the names of the service, and the body exactly as submitted. A body with other names would still be shown as a whole. Then the raw response and the validated decision.
+- **The declarations of the offered skills are stored with the decision,** as they were at that moment: description, arguments, choices, and which are required. **The model is not told the last,** so neither the prompt nor the schema could show it. An interrupted routing has no decision, and so only prompt and schema.
+- **It says what it is:** constrained output, and not native tool calling.
+- **Forgotten** when it is hidden, when the details close or show another request, and when another page of Nexus is opened. Not when the browser shows another tab, so that somebody can compare.
+- **The export is a copy to the clipboard,** as JSON, of the request record with all its calls, decisions and the voice turn if it is stored. It begins with `contains_conversation_text: true`, and the button says so.
 
 ## Alternatives
 

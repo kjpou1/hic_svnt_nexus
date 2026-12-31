@@ -439,6 +439,7 @@ async def test_each_call_can_be_inspected_exactly(
             assert decision["call_id"] == routing["call_id"]
             assert (decision["outcome"], decision["skill"]) == ("no_match", None)
             assert decision["reason"] is None
+            assert [skill["name"] for skill in decision["declared"]] == ["datetime"]
             assert detail["contains_conversation_text"] is True
             assert detail["turn"] is None
             # A second request has its own calls, with the first one as history.

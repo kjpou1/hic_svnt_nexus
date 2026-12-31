@@ -636,6 +636,22 @@ class DiagnosticStore:
                 "skill": call and call.skill,
                 "arguments": json.loads(arguments),
                 "language": call and call.language,
+                "declared": [
+                    {
+                        "name": skill.name,
+                        "description": skill.description,
+                        "arguments": [
+                            {
+                                "name": argument.name,
+                                "description": argument.description,
+                                "choices": argument.choices and dict(argument.choices),
+                                "required": argument.required,
+                            }
+                            for argument in skill.arguments
+                        ],
+                    }
+                    for skill in decision.declared
+                ],
                 "secrets_removed": removed,
             },
         )

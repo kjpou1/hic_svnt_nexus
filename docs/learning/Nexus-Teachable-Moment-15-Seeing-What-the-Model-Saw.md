@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-31  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
-**Checkpoint:** inference observability, checkpoints 1 and 2 of 3. To be extended with checkpoint 3  
-**Status:** Living learning document. **Metadata of each model call is recorded and shown. Its content can be stored, and read through the API. The page does not show it yet.** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) is authoritative.
+**Checkpoint:** inference observability, all three checkpoints  
+**Status:** Living learning document. **Metadata of each model call is recorded and shown. Its content can be stored, and inspected in Activity, if somebody turns that on.** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) is authoritative.
 
 **Kind of evidence:** our code, tests with a scripted model, and the four live requests of [the router's test](../specifications/milestone-06-llm-router-design.md#13-live-verification). Chapters 4, 5 and 6 of the book were searched for these subjects, and the matching passages read again.
 
@@ -160,10 +160,25 @@ A body may be too large for a record. A cut one looks complete to a hurried read
 
 **Sources:** these are our own decisions, continued from [ADR 0008](../adr/0008-local-diagnostic-content.md). The book does not discuss them.
 
-## 10. Open until checkpoint 3
+## 10. Reading one call
 
-- Showing it on the page, on demand
-- What an export has to say about itself
+*Activity → a request → Model call → Inspect* shows the call in the order in which it happened:
+
+| Part | Question that it answers |
+|---|---|
+| **System prompt** | What was the model told? |
+| **Offered skills and their arguments** | What could it choose from, and what did our code require? |
+| **Response schema** | What was it *able* to say? |
+| **User message** | What was it asked? |
+| **Inference parameters** | How was it asked to answer? |
+| **Raw response** | What did it say? |
+| **Validated decision** | What did our code make of that? |
+
+**Compare the last two first.** If they agree, the reason is in what the model was told. If they do not, our code refused something, and the decision names why.
+
+One line cannot be found in the prompt: whether an argument is *required*. The skill declares it, and only our code uses it. So the declarations are stored too, as they were at that moment. **A tool that showed only what the model saw could not explain why its answer was refused.**
+
+An export is the moment when content leaves the rules of the store: no retention reaches the clipboard. So the button says what it copies, and the JSON says it about itself, for whoever finds the file next month.
 
 ## 11. Knowledge check
 

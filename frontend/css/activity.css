@@ -632,6 +632,82 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What a model was sent and answered. */
+
+.inspection {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.inspection > button {
+  justify-self: start;
+}
+
+.inspection-content {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.inspection-content:empty {
+  display: none;
+}
+
+.inspection-content :is(section, p) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inspection-content h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.875rem;
+}
+
+.inspection-content pre {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--raised);
+}
+
+.inspection-content details pre {
+  margin-top: 0.5rem;
+}
+
+.inspection-content summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stages .inspection-content .note {
+  text-align: start;
+}
+
+/* These lists are not the rows of the routers around them. */
+.stages .declared li {
+  display: list-item;
+  margin-top: 0.3rem;
+}
+
+.declared,
+.declared ul {
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.declared {
+  margin-bottom: 0.5rem;
+}
+
 .track {
   position: relative;
   grid-column: 1 / -1;
@@ -718,6 +794,11 @@
     max-height: calc(100dvh - 2.5rem);
   }
 
+  /* Prompts need longer lines than measurements. */
+  .detail:not(:modal):has(.inspection-content:not(:empty)) {
+    width: min(44rem, 45vw);
+  }
+
   .table-scroll {
     max-height: 32rem;
   }
@@ -728,6 +809,11 @@
   .console-content {
     flex: 1;
     min-height: 0;
+  }
+
+  /* If there is less, because of many voice turns above, the page scrolls after all. */
+  .workspace {
+    min-height: 28rem;
   }
 
   .workspace-main {
