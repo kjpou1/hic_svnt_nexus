@@ -146,6 +146,28 @@ The regex rules were developed using the pilot data, and the GLiNER threshold wa
 
 The mean score combines correct routing of tool requests and rejection of unsupported actions. It is not simply overall request accuracy.
 
+![Bar chart of the median intent-routing latency of seven routers. Semantic Router is fastest with 3 ms, the selected Qwen3.5-9B needs 401 ms, and Clef-Flash is slowest with 1,025 ms.](images/router-median-latency.png)
+
+### Memory
+
+| Router                   | Once loaded, or after the first request | Highest reading |
+| ------------------------ | --------------------------------------: | --------------: |
+| Semantic Router / MiniLM |                                  0.9 GB |          0.9 GB |
+| GLiNER2.5-multi-Decide   |                                  2.3 GB |          3.5 GB |
+| Liquid d1-2B             |                                  3.0 GB |          5.2 GB |
+| Perplexity Decider Flash |                                  6.4 GB |          7.1 GB |
+| Clef-Flash               |                                  7.6 GB |         13.1 GB |
+| Qwen3.5-9B               |                           7.7 to 8.0 GB |         20.4 GB |
+| Qwen3.5-4B               |                                  4.1 GB |         21.2 GB |
+
+![Bar chart of the highest memory reading of seven routers, from 0.9 GB for Semantic Router to 20.4 GB for the selected Qwen3.5-9B and 21.2 GB for Qwen3.5-4B.](images/router-peak-memory.png)
+
+The peaks of the two Qwen models do not show the size of the models. That is why the smaller one has the higher peak.
+
+Under Ollama, their memory rose during hundreds of requests, fell and rose again. The probable cause is that the server keeps earlier prompts for reuse, up to a limit. This was not confirmed. A limit for that cache could matter more than the choice of model.
+
+The methods of measurement differ. Perplexity's first value is resident memory and its highest is the peak reported by MLX. The peak of Qwen3.5-9B comes from the later Experiment 002.
+
 ### Unsupported action rejection
 
 | Model                    | Incorrect tool selections on 159 unsupported requests |
@@ -166,7 +188,7 @@ Thresholds improved rejection for some decision models, but the thresholds were 
 - A confidence score is not automatically a reliable basis for escalation.
 - Differences of a few percentage points were not sufficient to establish a definitive winner.
 
-Source: `decision-routing-lab/results/leaderboard.md` and the Experiment 001 reports.
+Source: `decision-routing-lab/results/leaderboard.md` and the reports of Experiments 001 and 002.
 
 ## 7. Experiment 005 — Intent and Arguments
 
@@ -824,4 +846,5 @@ The objective was to build a harness in which routing strategies can be implemen
 - `results/001-qwen-reference/README.md`
 - `results/001-qwen-4b/README.md`
 - `results/001-decision-models/README.md`
+- `results/002-candidate-retrieval/README.md`
 - `results/005-intent-and-arguments/README.md`
