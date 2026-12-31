@@ -29,7 +29,7 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 
 ### Proposed scope
 
-**Proposed by Kenneth on 2026-12-31. There is no specification, no design is approved, and nothing is built.**
+**Proposed by Kenneth on 2026-12-31. The [specification](specifications/milestone-08-agentic-execution.md) is a draft that waits for review. No design is approved, and nothing is built.**
 
 | | Subject | State |
 |---|---|---|

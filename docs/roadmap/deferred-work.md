@@ -365,7 +365,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D22. Agentic tool execution
 
-- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. No specification, and nothing is authorized or built.
+- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. The [specification](../specifications/milestone-08-agentic-execution.md) is a draft, and nothing is authorized or built.
 - **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
 - **Added by Kenneth on 2026-12-31:** [workspace isolation and sandboxing](../roadmap.md#workspace-isolation-and-sandboxing), because of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is investigated before any tool for files or commands. No solution is approved.
 - **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is a candidate to be investigated, and not an approved provider.
