@@ -123,7 +123,7 @@ Implemented in 06.4, see [ADR 0011](../adr/0011-prompts-and-model-access-for-ski
 
 | Question | Answer |
 |---|---|
-| Which parts exist, and who owns them? | **Fewer than we thought.** Identity and style are one sentence for voice, so only the sentence about abilities is shared. Texts belong to [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py), or to a skill. The harness orders them and knows no text |
+| Which parts exist, and who owns them? | **Fewer than we thought.** Identity and style are one sentence for voice, so only the sentence about abilities is shared. Texts are files in [prompts/](../../src/hic_svnt_nexus/prompts/README.md), put together by `core/prompts.py` or by a skill. The harness orders them and knows no text |
 | Where does stand what depends on the run? | The sentence for the language stays before the history. A place behind it is agreed for facts that change often, and **empty** |
 | How does a costly change become visible? | By the tokens from the cache in each record. *The live test of `LLMRouter` showed one: [the conversation reused nothing](../specifications/milestone-06-llm-router-design.md#13-live-verification) after a call of the router* |
 | How is a version recorded? | As a name and a **fingerprint:** 12 characters computed from the fixed texts |

@@ -133,7 +133,7 @@ Read for this on 2026-12-30; which parts exactly is in the [references](../refer
 
 ### Questions for the design
 
-**Answers are proposed in the [design proposal](milestone-06-prompt-design.md), for discussion.** It departs from the first thoughts below in questions 1 and 5.
+**Answers are proposed in the [design proposal](milestone-06-prompt-design.md), for discussion.** It departs from the first thoughts below in questions 1 and 5. *Question 1 was decided again on 2026-12-31: text files, but all in [one package](../../src/hic_svnt_nexus/prompts/README.md).*
 
 | # | Question | First thought, not decided |
 |---|---|---|

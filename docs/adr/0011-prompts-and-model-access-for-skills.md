@@ -1,6 +1,6 @@
 # ADR 0011: prompts have an owner, and skills a bounded access to the model
 
-Status: written and implemented on 2026-12-30, on Kenneth Pouncey's instruction to proceed with what translation needs. Decisions 1 and 2 were approved before. **Decision 3 follows the recommendation of the [design](../specifications/milestone-06-prompt-design.md).** Kenneth accepted the checkpoint as proposed on 2026-12-31.
+Status: written and implemented on 2026-12-30, on Kenneth Pouncey's instruction to proceed with what translation needs. Decisions 1 and 2 were approved before. **Decision 3 follows the recommendation of the [design](../specifications/milestone-06-prompt-design.md).** Kenneth accepted the checkpoint as proposed on 2026-12-31. **Decision 1 was replaced on the same day, at Kenneth's request:** texts are files in one package.
 
 ## Context
 
@@ -10,11 +10,18 @@ Translation needs a model with a narrow prompt of its own. It must not need a ch
 
 ## Decisions
 
-### 1. Prompts are Python modules with nothing but texts, one for each owner
+### 1. All static instructions are text files in one package
 
-[core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py) has those of chat, voice and routing. A skill keeps its own beside it. **The harness has no sentence about Nexus,** and an engine with a provider has to be given a policy.
+[hic_svnt_nexus/prompts/](../../src/hic_svnt_nexus/prompts/README.md) has a folder for `conversation`, for `routing`, and below `skills` for each skill that asks a model. Its README says which file is what, and how to add one.
 
-- *Alternative:* text files. They need loading and packaging, for a few short sentences.
+- **Why:** whoever wants to know what Nexus tells a model should find it in one place, without reading the code that runs it.
+- **The owner still decides.** [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py) and the `prompt.py` of a skill name each file, its order and its values. No folder is loaded as a whole.
+- **What skills declare for routing stays with the skill,** because prompt, schema and check are generated from it.
+- **One function, `load_prompt(name)`, and no registry.** Each text has one user, who knows its name when the code is written. Nothing looks prompts up at run time, replaces them or chooses between versions. Identity, fingerprint and diagnostics exist already. *To be reconsidered* if a prompt has to be chosen or changed while Nexus runs.
+- **Read when a module is imported,** so a missing file stops Nexus at its start.
+- *Until 2026-12-31:* Python modules with nothing but texts, one beside each owner. That needs no loading and no packaging, but the texts stood in several places.
+
+ **The harness has no sentence about Nexus,** and an engine with a provider has to be given a policy.
 
 ### 2. A prompt is identified by a name and a fingerprint
 
@@ -60,4 +67,4 @@ The order of a request, `inference.system_prompt`, and no present moment for the
 
 - a skill needs more than one call, or a tool;
 - an answer is so long that it should appear word by word;
-- somebody who does not write Python maintains the prompts.
+- a prompt has to be chosen or changed while Nexus runs.

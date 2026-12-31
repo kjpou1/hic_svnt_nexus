@@ -48,6 +48,8 @@ The statement about abilities then exists **once.** That matters, because withou
 
 ## 4. Files or Python?
 
+***Decided differently on 2026-12-31:*** *Kenneth chose B, with all files in [one package](../../src/hic_svnt_nexus/prompts/README.md), so that they are easy to find. See [ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package). What follows is the comparison of 2026-12-30.*
+
 | | For | Against |
 |---|---|---|
 | **A. Python modules with nothing but texts** *(recommended)* | Nothing to load, find or package. Ruff and Pyright see them. A missing one is an error at import | Needs an editor for code |
@@ -171,7 +173,7 @@ ADR 0011 is written before 06.4a. No dependency is added, the provider contract 
 
 | # | Question | Recommendation |
 |---|---|---|
-| **A** | Where do prompts live? | Python modules with only texts, one for each owner ([4](#4-files-or-python)) |
+| **A** | Where do prompts live? | Python modules with only texts, one for each owner. *Replaced by files in one package* ([4](#4-files-or-python)) |
 | **B** | Does the chat get the present moment in this milestone? | No. Rules for later, and no code ([6](#6-selective-context)) |
 | **C** | Limits of the model access? | One call for each run, complete text, no history added ([7](#7-the-model-access-for-skills)) |
 | **D** | What identifies a prompt? | Name and fingerprint, also in the export to LangSmith ([8](#8-which-prompt-was-it)) |
@@ -241,12 +243,12 @@ The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new p
 |---|---|---|---|
 | **Conversation** | `CHAT` or `VOICE`, in a `GenerationPolicy` | `build_request()`: language, history, message | The adapter |
 | **Routing** | `ROUTING`, and what the skills declare | `RoutingPrompt.build()` once, and `LLMRouter` for each request | The adapter |
-| **A skill** | Its own `prompt.py` | The skill, as a `SkillPrompt` | The adapter |
+| **A skill** | Its files in `prompts/skills/`, put together by its `prompt.py` | The skill, as a `SkillPrompt` | The adapter |
 | **Tool calling** *(Milestone 07)* | Its instruction, and what the skills declare | To be designed. The request will need a place for tools, which changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) | The adapter |
 
 **Rules for a new prompt:**
 
-1. Its text is in `core/prompts.py`, or with its skill. The code that puts it together has no instructions of its own.
+1. Its text is a file in [prompts/](../../src/hic_svnt_nexus/prompts/README.md). The code that puts it together has no instructions of its own.
 2. What is fixed is built once and comes first. What belongs to the request comes last.
 3. It has a `PromptIdentity`, over its fixed parts and never over the words of a user.
 4. What a skill can do is said by the skill, and nowhere else.

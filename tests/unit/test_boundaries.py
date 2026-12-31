@@ -52,6 +52,10 @@ def nexus_modules(path: str) -> set[str]:
     return {module for module in modules if module.startswith("hic_svnt_nexus.")}
 
 
+def test_texts_of_prompts_depend_on_nothing() -> None:
+    assert nexus_modules("prompts") == set()
+
+
 def test_audio_formats_depend_on_nothing_and_speech_only_on_them() -> None:
     assert nexus_modules("core/audio.py") == set()
     assert nexus_modules("voice/speech.py") == {"hic_svnt_nexus.core.audio"}

@@ -1,0 +1,88 @@
+# Prompts
+
+**Every static instruction that a model gets is a file in this package.** Whoever wants to know or change what Nexus tells a model looks here, and not in the code that runs it.
+
+The package has the texts and one small function, `load_prompt()`. **It decides nothing.** The component that asks the model names the files it needs, puts them in order and fills in the values.
+
+```text
+prompts/conversation/system.md ──┐
+prompts/conversation/abilities.md ┴─► core/prompts.py ─► harness ─► model
+     the texts                         the owner: which files,
+                                       in which order, which values
+```
+
+## Which file is what
+
+| File | What it is | Put together in |
+|---|---|---|
+| [conversation/system.md](conversation/system.md) | Who Nexus is in the written chat. `inference.system_prompt` can replace the whole instruction | [core/prompts.py](../core/prompts.py) |
+| [conversation/voice-system.md](conversation/voice-system.md) | The same for spoken answers | [core/prompts.py](../core/prompts.py) |
+| [conversation/abilities.md](conversation/abilities.md) | What the model cannot do. Follows both of them | [core/prompts.py](../core/prompts.py) |
+| [conversation/voice-language.md](conversation/voice-language.md) | Added if speech recognition knows the language | [core/prompts.py](../core/prompts.py), [harness/generation.py](../harness/generation.py) |
+| [routing/system.md](routing/system.md) | How to choose a skill | [core/prompts.py](../core/prompts.py), [harness/routing_prompt.py](../harness/routing_prompt.py) |
+| [routing/request-language.md](routing/request-language.md) | The question about the language of the request | The same |
+| [routing/labels/](routing/labels/) | What each label without a skill means. The file has the name of the label | The same |
+| [skills/translation/system.md](skills/translation/system.md) | How to translate | [skills/translation/prompt.py](../skills/translation/prompt.py) |
+| [skills/translation/user.md](skills/translation/user.md) | The frame around the text of the user | [skills/translation/prompt.py](../skills/translation/prompt.py) |
+
+## How to use it
+
+### Change a wording
+
+1. Edit the file. The code stays as it is.
+2. Restart Nexus. Files are read once, at the start.
+3. Run `uv run pytest tests/unit/test_prompts.py`. **It fails, and that is intended:** the fingerprint is another one. Enter the new one in the test, so that the change is a decision.
+4. Think about what was measured with the earlier wording. The experiments are named in the module that puts the prompt together.
+
+### Give a new skill its prompt
+
+Only a skill that asks a model needs one. For a skill `summary`:
+
+1. Create `prompts/skills/summary/system.md`, with the name of the package in `hic_svnt_nexus/skills/`:
+
+   ```text
+   Summarize the user's text in {language}. Reply with the summary only.
+   ```
+
+2. Load it in `skills/summary/prompt.py`, and fill in the values for each request:
+
+   ```python
+   from hic_svnt_nexus.harness.inference import GenerationOptions
+   from hic_svnt_nexus.harness.prompts import PromptIdentity, SkillPrompt
+   from hic_svnt_nexus.prompts import load_prompt
+
+   _SYSTEM = load_prompt("skills/summary/system")
+   _IDENTITY = PromptIdentity.of("summary", _SYSTEM)  # The text before any value is filled in.
+
+
+   def build_prompt(text: str, language: str) -> SkillPrompt:
+       system = _SYSTEM.format(language=language)
+       return SkillPrompt(_IDENTITY, system, text, GenerationOptions(300, temperature=0))
+   ```
+
+3. Ask with `await context.model.generate(build_prompt(...))`. Record, diagnostics and *Inspect* on the Activity page work without anything else.
+4. Add its fingerprint to `tests/unit/test_prompts.py`, and a line to the table above.
+
+[skills/translation/prompt.py](../skills/translation/prompt.py) is a complete example. It also separates the text of the user from the instructions.
+
+### Divide a prompt
+
+Add a file with a name that says what it is, such as `abilities.md`, and load it where the prompt is put together. Do this if two prompts share a text, or if a part is only sometimes needed, and not for its own sake.
+
+### See what a model really gets
+
+*Inspect* in the Request details on the Activity page shows the complete request, if *Store model calls* is on in Settings.
+
+## What is not here
+
+- **What a skill says about itself for routing:** its `description` and `arguments` are in its `skill.py`. The [prompt](../harness/routing_prompt.py), the schema and the check of the answer are generated from them, together with the words that connect the lists, such as `Labels:` and `One of:`.
+- **Values** such as the names of languages, and everything that a user said.
+- Skills without a folder here, such as `datetime`, ask no model.
+
+## Rules
+
+- `skills/` has the names of the packages in `hic_svnt_nexus/skills/`.
+- **A file is sent as it is,** without its last line break. A line break inside is sent too, so a paragraph is one line. No headings or comments: the model would read them.
+- `{name}` is filled in by the component. Other braces have to be doubled in such a file.
+- **Nothing is loaded by itself.** A component names each file in the code, `load_prompt("routing/system")`. A test finds files that nobody uses.
+- **Another wording is another prompt.** Its fingerprint changes in the records, tests with that fingerprint fail, and what was measured with the earlier one no longer applies.

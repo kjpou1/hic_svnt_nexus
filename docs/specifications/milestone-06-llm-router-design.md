@@ -354,4 +354,4 @@ By Kenneth, 2026-12-30:
 | **L-D** | A failed router fails the run, with `routing_failed` |
 | **L-E** | Same provider and limit, 10 s |
 | **L-F** | The language of the request is kept apart from a target language |
-| **Prompts A, D** | Texts in Python modules; name and fingerprint |
+| **Prompts A, D** | Texts in Python modules, [since 2026-12-31 in files](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package); name and fingerprint |

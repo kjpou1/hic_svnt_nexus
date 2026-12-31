@@ -1,63 +1,37 @@
-"""Texts that Nexus gives to a model, and nothing else.
+"""Puts together the instructions for conversations and for routing.
 
-The descriptions of skills belong to the skills. Changing a text changes its fingerprint in
-the records, and what was measured with the earlier one no longer applies.
+The texts are in ``hic_svnt_nexus/prompts``. Changing one changes its fingerprint in the
+records, and what was measured with the earlier one no longer applies. The descriptions of
+skills belong to the skills.
 """
 
 from hic_svnt_nexus.harness.routing_prompt import NoSkill, RoutingPolicy
+from hic_svnt_nexus.prompts import load_prompt
 
 _LANGUAGES = {"en": "English", "it": "Italian", "es": "Spanish"}
 
 # Keep it in every prompt that answers a conversation. Without it, the model invented times and
 # dates (EXP-019). It must be true for the runs that get it.
-ABILITIES = (
-    "Say so when you do not know something. You have no tools and no access to the "
-    "internet, to devices or to live information such as the current time."
-)
-CHAT = (
-    "You are Nexus, a personal assistant. Answer concisely, in the language of the user. "
-    + ABILITIES
-)
+ABILITIES = load_prompt("conversation/abilities")
+CHAT = f"{load_prompt('conversation/system')} {ABILITIES}"
 # An answer is heard and not read, and each character takes time to be spoken.
-VOICE = (
-    "You are Nexus, a personal assistant, and your answer is spoken aloud. Answer in one "
-    "short sentence of about 100 characters, or in two if needed. Use plain words "
-    "only: no lists, symbols, links or formatting. " + ABILITIES
-)
+VOICE = f"{load_prompt('conversation/voice-system')} {ABILITIES}"
 # Otherwise, a model may stay with the language of earlier turns.
-VOICE_LANGUAGES = {
-    code: f"The user now speaks {name}. Answer in {name}, whatever language was used before."
-    for code, name in _LANGUAGES.items()
-}
+_VOICE_LANGUAGE = load_prompt("conversation/voice-language")
+VOICE_LANGUAGES = {code: _VOICE_LANGUAGE.format(language=name) for code, name in _LANGUAGES.items()}
 
-# These labels name no examples: each could be something that a later skill does (EXP-021).
 ROUTING = RoutingPolicy(
-    instruction=(
-        "You route requests sent to a personal assistant. Choose the one label that fits the "
-        "user's request and fill in its arguments. Copy text arguments exactly as the user wrote "
-        "them. Use null for an argument the user did not give. Do not answer the request."
-    ),
+    instruction=load_prompt("routing/system"),
+    # In this order. The descriptions name no examples: each could be something that a later
+    # skill does (EXP-021).
     no_skill={
-        "general_question": NoSkill(
-            "no_match",
-            "Anything else that a conversation can answer in words",
-        ),
+        "general_question": NoSkill("no_match", load_prompt("routing/labels/general_question")),
         "unsupported_action": NoSkill(
-            "unsupported",
-            "Something that must happen outside this conversation and that no other label can do",
+            "unsupported", load_prompt("routing/labels/unsupported_action")
         ),
-        "ambiguous": NoSkill(
-            "ambiguous",
-            "Several labels, or several values of an argument, fit equally well, and the request "
-            "does not say which one is meant",
-        ),
-        "uncertain": NoSkill(
-            "uncertain",
-            "Another label may be meant, but the request is too unclear or incomplete to tell",
-        ),
+        "ambiguous": NoSkill("ambiguous", load_prompt("routing/labels/ambiguous")),
+        "uncertain": NoSkill("uncertain", load_prompt("routing/labels/uncertain")),
     },
-    language_question=(
-        "In which language is the request itself written? Not a language that it only mentions."
-    ),
+    language_question=load_prompt("routing/request-language"),
     languages=_LANGUAGES,
 )

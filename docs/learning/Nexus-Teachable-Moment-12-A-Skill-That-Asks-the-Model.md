@@ -31,7 +31,7 @@ A harness exists so that this is solved once.
 | Source | Idea | Here |
 |---|---|---|
 | **Book,** chapter 8 | An agent for one task gets its own prompt, and sees only what the task needs. Limits are enforced by code | **Adapted,** without an agent: one call and no loop |
-| **Course,** lesson 2.4 | Prompts are kept apart from the logic | **Adapted:** apart, with one owner each, but as Python modules |
+| **Course,** lesson 2.4 | Prompts are kept apart from the logic | **Adapted:** as text files in [one package](../../src/hic_svnt_nexus/prompts/README.md) since 2026-12-31, but the owner names each file and puts them together |
 | **Both** | A tool gets a context from the harness | **Adapted:** `RunContext` has one more field |
 
 One call for each run, bound to a task, is **independent.** It follows from our leases, and we found nothing like it in the parts we read.
@@ -81,6 +81,8 @@ The engine turned every exception of a skill into `skill_failed`. For defects th
 The prompts of chat and voice moved to [core/prompts.py](../../src/hic_svnt_nexus/core/prompts.py), and the shared sentence about abilities now exists once. Everything that we measured holds only for the exact old texts. So we stored all requests before, in 20 combinations of channel, language and setting, and compared them afterwards. **They were identical. No new evaluation is needed, because the model cannot notice the difference.**
 
 Had we improved a word on the way, we would have had to measure again, and would not have known which of the two changes mattered. **Move first, change later.**
+
+*On 2026-12-31 all texts moved again, into [files](../../src/hic_svnt_nexus/prompts/README.md), and were compared in the same way. The fingerprints made it easy to see: none changed.*
 
 From now on, each call records which prompt it had, as a name and a fingerprint of the text.
 

@@ -52,7 +52,8 @@ Nexus has two input and output pipelines. Both feed one agent harness, and the h
 | Skills | Harness contract | `harness/skill.py`, implemented in `skills/` |
 | Model calls | Harness contract | `harness/inference.py`, implemented in `inference/llm/` |
 | Access of a skill to the model, once for each run | Harness | `harness/prompts.py`, `harness/generation.py` |
-| The texts of prompts | Runtime for chat, voice and routing; each skill for its own | `core/prompts.py`, `skills/` |
+| The texts of prompts | One package, which decides nothing | `prompts/` |
+| Which texts belong together, their order and values | Runtime for chat, voice and routing; each skill for its own | `core/prompts.py`, `skills/*/prompt.py` |
 | Conversation history | Harness contract | `harness/context.py`, implemented in `memory/` |
 | Creating, connecting and stopping all of these | Runtime | `core/runtime.py` |
 
@@ -266,7 +267,7 @@ flowchart LR
 
 | Stage | Where |
 | --- | --- |
-| **Definition:** texts without a request | [core/prompts.py](../src/hic_svnt_nexus/core/prompts.py), and each skill for itself |
+| **Definition:** texts without a request | The files in [prompts/](../src/hic_svnt_nexus/prompts/README.md), put together by [core/prompts.py](../src/hic_svnt_nexus/core/prompts.py) and the `prompt.py` of each skill |
 | **Rendered prompt:** messages, options and schema for one request | `build_request()` for a conversation, [routing_prompt.py](../src/hic_svnt_nexus/harness/routing_prompt.py) with `LLMRouter` for routing, the skill for a skill |
 | **Provider request:** what is really sent | The adapter in `inference/llm/` |
 

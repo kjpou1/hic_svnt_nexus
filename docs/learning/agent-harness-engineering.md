@@ -195,14 +195,14 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** a prompt is a product of the harness, with parts, an owner and a version, and not a string in the code.
 - **Course:** lesson 2.4 and `harness/prompts/`. Whole prompts in text files, read once at the start: for the agent, its subagents and compaction. Every sentence should do one of four jobs: identity, capabilities, constraints or output conventions.
 - **Book:** chapter 4, *System Prompt Construction*: sections, with the static ones before a boundary and the dynamic ones after it. Chapter 8: a prompt of its own for each kind of agent, which sees only what its task needs. Chapter 9: the rendered prompt is passed on and not rendered again, so that the cache of the service still fits.
-- **Nexus:** two constants, in [generation.py](../../src/hic_svnt_nexus/harness/generation.py) and [runtime.py](../../src/hic_svnt_nexus/core/runtime.py), and one sentence for the language at the end.
+- **Nexus:** all static instructions are files in [prompts/](../../src/hic_svnt_nexus/prompts/README.md). Each owner names its files, their order and their values.
 - **Relation, for each part:**
 
 | Part | Relation |
 |---|---|
 | The two present prompts; the language after the static text | **Independent.** That the order resembles the boundary of the book was noticed afterwards |
 | The text to translate marked as data, in [EXP-018](experiments/EXP-018-Translation.md) | **Independent.** It came from a failure in our own experiment |
-| Prompts in text files | **To be decided.** The course is the direct inspiration |
+| Prompts in text files | **Adapted** from the course on 2026-12-31. Read once at the start, but in smaller parts, which code puts together ([ADR 0011](../adr/0011-prompts-and-model-access-for-skills.md#1-all-static-instructions-are-text-files-in-one-package)) |
 | Visible separation of static and dynamic parts; narrow prompts for skills | **To be decided.** They would be adapted from the book |
 | Cache scopes and passing on rendered prompts | Probably **departed:** they solve a problem of cost at a scale that Nexus does not have. **The order for the cache matters here too,** for waiting and not for money |
 
