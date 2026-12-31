@@ -1297,6 +1297,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 | --- | --- | --- |
 | `period` | `1h`, `24h` (default), `7d`, `all`; by the start of the request | Summary and list |
 | `model` | A name; empty for requests without a model | Summary and list |
+| `client` | `http` for a browser, or the name of a device. Since checkpoint 07.5 of Milestone 07 | Summary and list |
 | `outcome` | `completed`, `failed`, `cancelled`, `refused` | List only: a completion rate among failures would mean nothing |
 
 | Field | Content |
@@ -1304,7 +1305,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 | `storage` | `ok`, `empty`, `damaged` (there are lines, but no readable record), `disabled` or `unavailable` |
 | `summary` | Counts, averages and token totals, each with the number of requests or calls behind it |
 | `coverage` | What was read, as opposed to what was asked for; see below |
-| `models` | All names in the records that were read |
+| `models`, `clients` | All names in the records that were read |
 | `matching`, `requests` | How many match, and the newest 200 of them, each with its `group` |
 
 - **Unknown is never zero.** A total or average without any known value is `null`.
@@ -1330,7 +1331,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 
 Summary, filters, timeline, sortable table, and details beside them, or above them on small screens. It asks every 5 s while it is visible. The selection survives a refresh, even if the request leaves the list. If a refresh fails, the last data stays and is marked.
 
-The timeline shows one group at a time, because a request of 4 s would be invisible in 24 hours. The details keep what Nexus measured apart from what the provider reported. Since Milestone 06, they also show [how the request was routed](milestone-06-routing-design.md#6-composition-and-records). Reported durations have no position in time, because the provider does not say when each began. Another stage, such as speech recognition, would be an entry in `STAGES` in `js/activity/detail.js`, once records hold it.
+The timeline shows one group at a time, because a request of 4 s would be invisible in 24 hours. The details keep what Nexus measured apart from what the provider reported. Since Milestone 06, they also show [how the request was routed](milestone-06-routing-design.md#6-composition-and-records). Reported durations have no position in time, because the provider does not say when each began. Since checkpoint 07.5 of Milestone 07, all of this is in the view *Diagnostics*, and *Execution* has [a flowchart of what happened](milestone-07-execution-architecture.md#c4-three-views-of-a-request). Another stage, such as speech recognition, would be an entry in `STAGES` in `js/activity/detail.js`, once records hold it.
 
 The scripts of the frontend are now in one folder for each page, and `shared/`, as Kenneth asked during the implementation.
 

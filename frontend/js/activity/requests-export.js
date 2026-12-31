@@ -1,4 +1,4 @@
-// Copies of the listed requests. The records are on the page already and hold nothing that was
+// Copies of the listed requests, and of a single one. The records are on the page already and hold nothing that was
 // said. What models were sent and answered is asked for only by the button that says so, from
 // the same place as in the details, and is not kept here.
 
@@ -85,6 +85,19 @@ function flatten({ measured_by_nexus: measured, language, model_call: call, ...r
     ...(route?.attempts ?? []).flatMap(flattenAttempt),
     ["interrupted_call_ids", (route?.interrupted_model_calls ?? []).map(({ call_id: id }) => id).join(" ")],
     ...flattenCall("model_call", call),
+  ]);
+}
+
+/** For the details of one request. As with a voice turn, only the table is without what was said. */
+export function createRequestExport(record) {
+  const createJson = async () => {
+    const [copy] = await withContent([record]);
+    const content = copy.inspected ? "with what was said" : "but nothing that was said is stored";
+    return [`${JSON.stringify(copy, null, 2)}\n`, `as JSON, ${content}`];
+  };
+  return createCopyButtons("Copy this request", "JSON contains what was said, if it is stored. CSV does not.", [
+    { icon: "json", name: "Copy as JSON with stored model calls, with what was said", create: createJson },
+    { icon: "csv", name: "Copy measurements as CSV, without what was said", create: () => [rowsAsCsv([flatten(record)]), "as CSV"] },
   ]);
 }
 

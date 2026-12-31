@@ -95,7 +95,9 @@ async def test_this_computer_may_use_it_even_with_lan(tmp_path: Path, host: str)
 
 
 @pytest.mark.parametrize(
-    "query", ["period=1y", "outcome=unknown", "model=" + "x" * 201], ids=lambda query: query[:12]
+    "query",
+    ["period=1y", "outcome=unknown", "model=" + "x" * 201, "client=" + "x" * 201],
+    ids=lambda query: query[:12],
 )
 async def test_unknown_filters_are_refused(tmp_path: Path, query: str) -> None:
     async with running(tmp_path / "x.jsonl") as http:

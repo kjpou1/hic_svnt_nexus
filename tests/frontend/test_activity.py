@@ -252,6 +252,28 @@ async def test_filters(open_activity: Opener) -> None:
     await expect(activity.rows).to_have_count(7)
 
 
+async def test_client_filter(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    voice = {"client_id": ClientId("donkey")}
+    records = [run("aaaa0000", now, 1), run("bbbb0000", now, 1, **voice)]
+    activity = await open_activity([*records, run("cccc0000", now, 1, **voice)])
+    await expect(activity.rows).to_have_count(3)
+    client = activity.page.get_by_label("Client", exact=True)
+    await expect(client.locator("option")).to_have_text(["All", "donkey", "test"])
+    await client.select_option("donkey")
+    await expect(activity.rows).to_have_count(2)
+    await expect(activity.bars).to_have_count(2)
+    # As with the model, the summary describes the same requests.
+    await expect(activity.summary.nth(0)).to_contain_text("2 completed")
+    # The choice stays with every refresh, also for the copies, which take the listed ones.
+    await activity.refresh()
+    await expect(client).to_have_value("donkey")
+    await activity.page.get_by_label("Outcome", exact=True).select_option("Failed")
+    await activity.page.get_by_role("button", name="Show all requests").click()
+    await expect(activity.rows).to_have_count(3)
+    await expect(client).to_have_value("")
+
+
 async def test_sorting_keeps_unknown_values_last(open_activity: Opener) -> None:
     activity = await open_activity(examples())
     await expect(activity.rows).to_have_count(7)
@@ -873,6 +895,88 @@ async def test_stored_calls_are_copied_only_when_asked_for(open_activity: Opener
         assert not any(
             json.loads(line)["contains_conversation_text"] for line in lines.splitlines()
         )
+
+
+async def test_one_request_is_copied_from_its_details(open_activity: Opener) -> None:
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        page = activity.page
+        await simulate_clipboard(page)
+        await ask(activity, QUESTION)
+        asked: list[str] = []
+        page.on("request", lambda request: asked.append(request.url))
+        await activity.rows.first.get_by_role("button").click()
+        group = activity.detail.get_by_role("group", name="Copy this request")
+        as_json = group.get_by_role("button", name="Copy as JSON")
+        status = group.get_by_role("status")
+
+        await group.get_by_role("button", name="as CSV").click()
+        await expect(status).to_have_text("Copied as CSV")
+        table = await page.evaluate("window.copy")
+        [row] = csv.DictReader(io.StringIO(table))
+        assert row["contains_conversation_text"] == "false"
+        assert "adesso" not in table
+        # Only a click on the other button asks for what was said.
+        assert not [url for url in asked if "/api/inference" in url]
+
+        await as_json.click()
+        await expect(status).to_have_text("Copied as JSON, with what was said")
+        found = json.loads(await page.evaluate("window.copy"))
+        assert found["contains_conversation_text"] is True
+        assert found["request"]["run_id"] == found["inspected"]["run_id"] == row["run_id"]
+        assert found["inspected"]["calls"][0]["answer"] == DECISION
+        assert "adesso" not in await activity.detail.inner_text()
+
+        await activity.runtime.diagnostics.clear()
+        await as_json.click()
+        await expect(status).to_have_text("Copied as JSON, but nothing that was said is stored")
+        found = json.loads(await page.evaluate("window.copy"))
+        assert (found["contains_conversation_text"], found["inspected"]) == (False, None)
+
+
+async def test_a_refused_request_is_copied_from_its_details(open_activity: Opener) -> None:
+    activity = await open_activity(examples())
+    await simulate_clipboard(activity.page)
+    await activity.page.locator("#activity-outcome").select_option("refused")
+    await expect(activity.rows).to_have_count(1)
+    await activity.rows.first.get_by_role("button").click()
+    group = activity.detail.get_by_role("group", name="Copy this request")
+    await group.get_by_role("button", name="Copy as JSON").click()
+    await expect(group.get_by_role("status")).to_contain_text("nothing that was said is stored")
+    found = json.loads(await activity.page.evaluate("window.copy"))
+    assert found["request"]["kind"] == "refused_request"
+
+
+@pytest.mark.parametrize("width", [1600, 390, 320])
+async def test_copies_of_one_request_are_there_in_every_view(
+    open_activity: Opener, width: int
+) -> None:
+    activity = await open_activity(examples(), width=width)
+    await simulate_clipboard(activity.page)
+    await activity.row("bbbb0001").click()
+    group = activity.detail.get_by_role("group", name="Copy this request")
+    as_json = group.get_by_role("button", name="Copy as JSON with stored model calls")
+    as_csv = group.get_by_role("button", name="Copy measurements as CSV")
+    for name in ("Diagnostics", "Execution", "Performance", "Diagnostics"):
+        await activity.detail.get_by_role("tab", name=name).click()
+        # One pair for all views, and not a copy in each.
+        await expect(group).to_have_count(1)
+        assert await group.evaluate("e => !e.closest('[role=tabpanel]')")
+        for button, form in ((as_json, "as JSON"), (as_csv, "as CSV")):
+            await expect(button).to_be_in_viewport(ratio=1)
+            await activity.page.evaluate("window.copy = ''")
+            await button.click()
+            await expect(group.get_by_role("status")).to_contain_text(f"Copied {form}")
+            assert "bbbb0001" in await activity.page.evaluate("window.copy")
+    # The names of the buttons are readable in front of the tabs.
+    await as_csv.hover()
+    tip = await as_csv.evaluate(
+        "e => { const s = getComputedStyle(e, '::after'); return [s.content, s.zIndex]; }"
+    )
+    tabs = await activity.detail.get_by_role("tablist").evaluate("e => getComputedStyle(e).zIndex")
+    assert tip[0] == '"Copy measurements as CSV, without what was said"'
+    assert int(tip[1]) > int(tabs)
+    assert await activity.detail.evaluate("e => e.scrollWidth <= e.clientWidth")
 
 
 async def test_requests_keep_their_room_below_many_voice_turns(open_activity: Opener) -> None:

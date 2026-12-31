@@ -4,6 +4,7 @@
 import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
 import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
+import { createTurnFlow } from "./execution.js";
 import { createListExport, createTurnExport, describeRemoved } from "./export.js";
 import {
   OUTCOMES,
@@ -142,7 +143,7 @@ function createDetail(detail) {
       return item;
     }),
   );
-  const parts = [createTurnExport(detail), stages, facts, values, moments];
+  const parts = [createTurnExport(detail), createTurnFlow(turn.record), stages, facts, values, moments];
   if (turn.shortened.length) {
     const cut = document.createElement("p");
     cut.textContent = `Cut because of its length: ${turn.shortened.join(", ")}`;

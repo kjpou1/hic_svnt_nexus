@@ -112,7 +112,7 @@ LLMRouter ── validated decision, with the call_id ────────�
 
 ## How checkpoint 3 does it
 
-- ***Inspect* in the Request details,** for each call apart: of a router, of the answer, and of an interrupted routing. The page asks for the content only then.
+- ***Inspect* in the Request details, in the view *Diagnostics*,** for each call apart: of a router, of the answer, and of an interrupted routing. The page asks for the content only then.
 - **What is shown comes from the stored body:** system prompt, messages in their order, schema, parameters under the names of the service, and the body exactly as submitted. A body with other names would still be shown as a whole. Then the raw response and the validated decision.
 - **The declarations of the offered skills are stored with the decision,** as they were at that moment: description, arguments, choices, and which are required. **The model is not told the last,** so neither the prompt nor the schema could show it. An interrupted routing has no decision, and so only prompt and schema.
 - **It says what it is:** constrained output, and not native tool calling.

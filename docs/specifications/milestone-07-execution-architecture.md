@@ -1,8 +1,8 @@
 # Milestone 07 — Execution Architecture and Reusable Entry Points
 
 **Date:** 2026-12-31  
-**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page  
-**Status:** **07.1a, 07.2, 07.3 and 07.4 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
+**Checkpoints:** 07.0 audit, 07.1 specification, 07.1a navigable architecture documentation, 07.2 runtime lifecycle and ADR 0014, 07.3 recorded configuration of an evaluation, 07.4 data for the page, 07.5 execution flow  
+**Status:** **07.1a and 07.2 to 07.5 are accepted, and decisions [D1 to D7](#d-decisions) are approved,** by Kenneth on 2026-12-31. The later checkpoints have not begun.  
 **Requirements:** [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in the register as [D29](../roadmap/deferred-work.md#d29-execution-pipelines-and-entry-points)
 
 **Principle, by Kenneth:** *We are not trying to make the architecture more complicated. We are trying to make the architecture we already built visible, understandable and navigable.*
@@ -72,9 +72,9 @@ Checked by comparing the settings before and after `prepare_settings`:
 | **G3** | The programmatic entry point was not documented as an interface. One had to read the evaluation to find it | Medium. **Closed by 07.1a** |
 | **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L285), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
 | **G5** | The events are enough for the answer and the outcome of a run. Times, routing and model calls are only in the record, and it goes only to observers. So the evaluation waits for a file to get them | Low. It works, and one caller needs it |
-| **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L204) dropped it | **High** for an honest execution flow. **The API has it since 07.4,** the page not yet |
-| **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium. **The API has them since 07.4,** the page not yet |
-| **G8** | **A request does not lead to its voice turn.** The way back existed only from the turn to the request | High for the end-to-end view. **Possible since 07.4,** the page does not use it yet |
+| **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L204) dropped it | **High** for an honest execution flow. **The API has it since 07.4, the page since 07.5** |
+| **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium. **The API has them since 07.4,** the page not before 07.6 |
+| **G8** | **A request does not lead to its voice turn.** The way back existed only from the turn to the request | High for the end-to-end view. **Possible since 07.4, and used by the page since 07.5** |
 | **G9** | Voice turns are stored only with voice diagnostics on, for 24 h by default. Without them, no end-to-end view is possible afterwards ([D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)) | A decision, see [D5](#d-decisions) |
 | **G10** | The bars in the details show route, skill and model, but not the call within routing. Nothing says what is nested | Medium |
 | **G11** | [Nexus execution flow](../learning/nexus-execution-flow.md) described `00a5651`, before Milestones 05 and 06. 34 of 104 cited passages had changed since | Medium. **Closed by 07.1a** |
@@ -193,13 +193,13 @@ async with NexusRuntime(settings) as runtime:
 
 ## C4. Three views of a request
 
-The Request details get three views. Everything that exists today stays, most of it in *Diagnostics*.
+The Request details have three views. Everything that existed before stays, in *Diagnostics*. **The views and *Execution* are built in 07.5,** and *Performance* only says that it is not available yet.
 
 | View | Answers | Content |
 |---|---|---|
-| **Execution** (first) | What happened? | **A flowchart** of the stages that ran, with their results and durations |
+| **Diagnostics** (first) | Why exactly? | Routing, model calls, tokens, language, history, *Inspect* and copies, as today |
+| **Execution** | What happened? | **A flowchart** of the stages that ran, with their results and durations |
 | **Performance** | Where did the time go? | **Summary, duration bars, distribution and waterfall,** see [C5](#c5-performance) |
-| **Diagnostics** | Why exactly? | Routing, model calls, tokens, language, history, *Inspect* and copies, as today |
 
 **The flowchart is a requirement,** and not only a list with indents:
 
@@ -237,6 +237,32 @@ flowchart TD
 | **Not known** | `internal_error` after routing, interrupted attempts, and everything that an old record does not have |
 
 **A refused request has one line:** it was refused, and why. Nothing ran.
+
+### As built in 07.5
+
+[`trace.js`](../../frontend/js/activity/trace.js) derives the steps from the records and draws nothing. [`execution.js`](../../frontend/js/activity/execution.js) draws them, and looks for the voice turn. There is no new dependency.
+
+| State | Sign besides the colour | Example |
+|---|---|---|
+| Done | Check mark | *LLMRouter · Decided* |
+| No match | Dash, dashed border | *PhraseRouter · No match* |
+| Decision | Diamond | *General question · Routing decision* |
+| Not supported, or not accepted | Crossed circle | *No skill can do this* |
+| Failed | Cross | *Conversation model · The model was unavailable* |
+| Cancelled or interrupted | Square | *Playback · Interrupted by somebody* |
+| Not known | Question mark, dashed border | *Whether it completed is not recorded* |
+
+- **Copies of one request** as JSON and as CSV are above the views, so that all of them have it. The code is from `6f816b0` on the branch `feature/settings-and-activity-controls`, unchanged, because this branch began before it. *Find run* and the custom range of time are still only there.
+- **The routing decision has a box of its own,** as in the design that Kenneth supplied for 07.5. It has no duration, because it is not a piece of work.
+- **The end is always one box:** *Answered*, *Not answered*, *Failed*, *Cancelled* or *Refused*. A request that completed without an answer says *Not answered* here, and *not answered* in the table.
+- **A voice request has its harness steps within the box *Harness*.** A model call is within its step, and says that its time is a part of it. So nothing invites to add them up.
+- **The order is *Diagnostics*, *Execution*, *Performance*, and each request begins with *Diagnostics*,** whatever view was open for the last one. Kenneth decided this on 2026-12-31 during the review of 07.5, instead of *Execution* first ([D6](#d-decisions)). It keeps the way of working that exists, and the new views are one click away.
+- **A view is made when it is first opened.** So the voice turn is not looked for before *Execution* is.
+- **The voice turn is asked for only if the request did not come over HTTP.** The answer has no texts. If there is no turn, the page says so, with the reason if it is known, and *Look again*.
+- **A voice turn shows the same flowchart when it is opened** in *Voice turns*, also if it never reached the harness.
+- **While details are open beside the table,** that part of the page is higher than before. Otherwise, a flowchart would hardly be visible below many voice turns.
+
+**Filter by client,** asked for by Kenneth during 07.5: *Client* beside *Model* and *Outcome*. `GET /api/activity` has the parameter `client`, and names all clients that occur in `clients`. Like the model, it applies to the summary, the timeline and the table.
 
 ## C5. Performance
 
@@ -319,7 +345,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **D3** | How does a program get the record of its run? | **As now:** the outcome from the events, the details from the stored records | An `observer` argument of the runtime. Simpler for the evaluation, but a new public interface for one user |
 | **D4** | How are overrides recorded? | **Calculated, with a reason, only permitted values, `format` 1** ([C2](#c2-recorded-configuration-of-an-evaluation-g1-g2)) | `format` 2: clearer, but the old snapshot needs a second reader |
 | **D5** | What if voice diagnostics are off? | **No end-to-end view for that turn, and the page says why.** D16 stays deferred | Voice turns without text in the standard records. Works always and for longer. But it is a third kind of record, with consequences for LangSmith, totals and privacy, that Kenneth postponed on 2026-12-29 |
-| **D6** | Where do the views go, and what do they show? | **Three views in the Request details,** *Execution* first, with the [flowchart](#c4-three-views-of-a-request) and the [four parts of *Performance*](#c5-performance) | One long page with two more sections. Nothing moves, but it is long already |
+| **D6** | Where do the views go, and what do they show? | **Three views in the Request details:** *Diagnostics* first, then *Execution* and *Performance*, with the [flowchart](#c4-three-views-of-a-request) and the [four parts of *Performance*](#c5-performance) | *Execution* first, as approved at first and revised by Kenneth on 2026-12-31. One long page with two more sections. Nothing moves, but it is long already |
 | **D7** | An ADR? | **Yes, a short ADR 0014:** no pipeline abstraction, the interface for programs, overrides are recorded | Only this specification. The question about pipelines has come up twice already |
 
 **Kenneth approved D1 first, and D2 to D7 later on 2026-12-31,** after a review that led to the cases of a failed start in C1 and the visual requirements in C4 and C5.
@@ -337,7 +363,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 | **07.2** | `async with` for the runtime, ADR 0014 | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.3** | Recorded overrides in the evaluation | **Implemented and accepted by Kenneth on 2026-12-31** |
 | **07.4** | Four fields and the filter `run` | **Implemented and accepted by Kenneth on 2026-12-31** |
-| **07.5** | *Execution* and the division into views | D6 |
+| **07.5** | *Execution*, the division into views, and the filter by client | **Implemented, and accepted by Kenneth on 2026-12-31 after a visual review** |
 | **07.6** | *Performance* | 07.4, 07.5 |
 | **07.7** | Regression, live check by Kenneth, documentation, handoff | All |
 
@@ -414,6 +440,7 @@ During the work, only affected tests run. One full regression runs before a push
 - **Tested for 07.2:** start and stop, each case of a failed start, an error and a cancellation in the block, a second entry, the server and the evaluation, and the example as published. Four defects were put into the code on purpose, and the tests found each. The affected suites ran, 785 tests. **The full regression, the browser tests and a live Nexus did not.**
 - **Tested for 07.3:** with a scripted model only, the whole command included. Seven defects were put into the code on purpose, and the tests found each. The stored snapshot was read and compared, and not changed. **No live evaluation was run,** so no real result has the new fields yet.
 - **Tested for 07.4:** answered, unsupported, failed, cancelled and incomplete records, records without the fields, and 0 against `null`. For the link: a turn of a simulated Donkey, a request of the browser, another run, an expired turn, storage turned off, damaged identifiers, and access from elsewhere. A test asks the page's two questions and looks for the spoken words in the answers.
+- **Tested for 07.5:** in real browsers against the real backend and store, with invented records: each path of the table *Tests*, a turn that is missing, late or not readable, the way to a model call, and that the flowchart asks for nothing that was said. The layout was measured at 1600, 1100, 390 and 320 pixels, and inspected in light and dark. **No request of a real Donkey was used.**
 - **Found on the way:** a runtime deletes older diagnostics also if it stores none, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is not changed in this milestone unless Kenneth decides so.
 - **Corrected after the review:** the first example was not safe beside a running Nexus. It read `NEXUS_` variables, and a test with an invented file showed that it deletes old diagnostics in the folder where it is started. The present one does neither.
 - **Not done:** no test, no regression, no live inference and no evaluation was run. No diagram was checked by observing a running Nexus.

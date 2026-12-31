@@ -300,6 +300,18 @@ def test_outcome_narrows_the_list_but_not_the_summary(path: Path) -> None:
     assert refused.record.reason == "conversation_busy"
 
 
+def test_client_applies_to_everything(path: Path) -> None:
+    records = [run(1, -60), replace(run(2, -30), client_id=ClientId("donkey"))]
+    refused = replace(refusal(-10), client_id=ClientId("donkey"))
+    result = evaluate(path, *records, refused, client="donkey")
+    assert result.summary is not None
+    assert (result.summary.total, result.matching) == (2, 2)
+    assert {item.record.client_id for item in result.requests} == {"donkey"}
+    # Whatever the filters, all are offered.
+    assert result.clients == sorted({"donkey", records[0].client_id})
+    assert evaluate(path, *records, client="unknown").matching == 0
+
+
 def test_model_and_period_apply_to_everything(path: Path) -> None:
     other = replace(CALL, model="other")
     records = [run(1, -7200), run(2, -60, model_call=other), run(3, -30, model_call=None)]

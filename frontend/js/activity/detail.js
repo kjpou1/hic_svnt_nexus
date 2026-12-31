@@ -7,24 +7,12 @@ import {
   percent,
   rate,
 } from "./format.js";
+import { createExecution } from "./execution.js";
 import { createInspection, forgetInspections } from "./inspect.js";
-import { REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
+import { createRequestExport } from "./requests-export.js";
+import { FAILURES, REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
 import { describe } from "../shared/dom.js";
 import { languageName } from "../shared/languages.js";
-
-const FAILURES = {
-  routing_failed: "Routing failed",
-  skill_failed: "The skill failed",
-  timeout: "A step took too long",
-  internal_error: "Internal error",
-  model_busy: "The model was busy",
-  model_unavailable: "The model was unavailable",
-  model_failed: "The model gave no usable answer",
-  answer_truncated: "The answer reached the token limit",
-  invalid_request: "The message was not acceptable",
-  conversation_not_found: "The conversation was unknown",
-  conversation_busy: "The conversation was busy",
-};
 
 // Why no further router was asked, or why one was.
 const CHAIN = {
@@ -144,6 +132,9 @@ function callEntries({ purpose, provider, model, prompt, answer_schema: schema, 
   ];
 }
 
+/** Where each model call of the shown request is in Diagnostics. */
+const places = new Map();
+
 /** A skill as it was offered to a model, with the arguments that the model could fill in. */
 const describeSkill = ({ name, arguments: names }) =>
   `${name ?? "Not known"}${names.length ? ` (${names.map((n) => n ?? "not known").join(", ")})` : ""}`;
@@ -154,6 +145,7 @@ const inspection = (call, record) => (call.call_id ? [createInspection(record, c
 /** The measurements of a router's call, for whoever opens them. */
 function routerCallDetails(call, offered, record) {
   const root = create("details", "call-details");
+  places.set(call, root);
   const skills = offered.length ? [["Skills offered", offered.map(describeSkill).join(", ")]] : [];
   root.append(
     create("summary", "", "Model call"),
@@ -336,24 +328,110 @@ function languageSection({ language, measured_by_nexus: { skill } }) {
   return [section(title, facts(entries), ...explainLanguage(language, name))];
 }
 
+// The three views. Diagnostics alone can show what was said, and only after a click there.
+
+const VIEWS = { diagnostics: "Diagnostics", execution: "Execution", performance: "Performance" };
+
+/** `contents` has a function for each view, which is called when the view is first shown. */
+
+function createViews(contents) {
+  const tabs = create("div", "detail-tabs");
+  tabs.role = "tablist";
+  tabs.setAttribute("aria-label", "Views of the request");
+  const names = Object.keys(VIEWS);
+  const buttons = {};
+  const panels = {};
+  let chosen;
+
+  function show(name) {
+    if (name !== "diagnostics") forgetInspections();
+    chosen = name;
+    if (!panels[name].hasChildNodes()) panels[name].append(...contents[name]());
+    for (const each of names) {
+      const isShown = each === name;
+      buttons[each].setAttribute("aria-selected", String(isShown));
+      buttons[each].tabIndex = isShown ? 0 : -1;
+      panels[each].hidden = !isShown;
+    }
+  }
+
+  for (const name of names) {
+    const button = (buttons[name] = create("button", "", VIEWS[name]));
+    button.type = "button";
+    button.role = "tab";
+    button.id = `detail-tab-${name}`;
+    button.setAttribute("aria-controls", `detail-panel-${name}`);
+    button.addEventListener("click", () => show(name));
+    const panel = (panels[name] = create("div", "detail-view"));
+    panel.role = "tabpanel";
+    panel.id = `detail-panel-${name}`;
+    panel.setAttribute("aria-labelledby", button.id);
+    tabs.append(button);
+  }
+  tabs.addEventListener("keydown", (event) => {
+    const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const next = names[(names.indexOf(chosen) + move + names.length) % names.length];
+    show(next);
+    buttons[next].focus();
+  });
+  show("diagnostics");
+  return { elements: [tabs, ...names.map((name) => panels[name])], show };
+}
+
+/** Lead from the flowchart to the measurements of a call. Its content still needs a click. */
+function showPlace(place) {
+  if (!place) return;
+  if (place.tagName === "DETAILS") place.open = true;
+  const target = place.querySelector("summary, h3");
+  if (target.tagName === "H3") target.tabIndex = -1;
+  place.scrollIntoView({ block: "start" });
+  target.focus({ preventScroll: true });
+  place.dataset.found = "";
+  setTimeout(() => delete place.dataset.found, 2000);
+}
+
+const PERFORMANCE = "This view is not available yet. The measured times are in Execution and Diagnostics.";
+
 export function renderDetail(body, record) {
   forgetInspections();
+  places.clear();
   const outcome = outcomeOf(record);
   const status = create("p", "detail-outcome");
   const label = create("span", "outcome", outcome);
   label.dataset.outcome = outcome;
   status.append(label);
   const reason = record.failure ?? record.reason;
-  if (reason) status.append(create("span", "", FAILURES[reason] ?? reason.replaceAll("_", " ")));
+  if (reason) status.append(create("span", "", words(FAILURES, reason)));
+  if (record.response === "unsupported") status.append(create("span", "", "Not answered"));
 
+  let views;
+  const showCall = (call) => {
+    views.show("diagnostics");
+    showPlace(places.get(call));
+  };
+  views = createViews({
+    diagnostics: () => diagnostics(record),
+    execution: () => [createExecution(record, showCall)],
+    performance: () => [create("p", "note", PERFORMANCE)],
+  });
+  body.replaceChildren(
+    status,
+    ...(record.run_id ? [identifier(record.run_id)] : []),
+    // Above the views, so that all of them have it.
+    createRequestExport(record),
+    ...views.elements,
+  );
+}
+
+function diagnostics(record) {
   if (record.kind === "refused_request") {
     const note = "It was refused before it became a run, so there is no run ID and nothing was measured.";
-    body.replaceChildren(
-      status,
+    return [
       facts([["Refused", dateTime(record.started_at)], ["Client", record.client_id]]),
       create("p", "note", note),
-    );
-    return;
+    ];
   }
   const call = record.model_call;
   const route = record.measured_by_nexus.route;
@@ -363,9 +441,9 @@ export function renderDetail(body, record) {
     ["Total duration", duration(record.measured_by_nexus.seconds)],
     ...(call && !record.measured_by_nexus.skill ? [["First visible text", duration(firstTextSeconds(record))]] : []),
   ];
-  body.replaceChildren(
-    status,
-    identifier(record.run_id),
+  const answer = call ? providerSection(call) : null;
+  if (call) places.set(call, answer);
+  return [
     facts([
       ["Started", dateTime(record.started_at)],
       ["Client", record.client_id],
@@ -375,7 +453,7 @@ export function renderDetail(body, record) {
     ...routingSection(record),
     ...languageSection(record),
     ...(call
-      ? [providerSection(call), historySection(call), ...inspection(call, record)]
+      ? [answer, historySection(call), ...inspection(call, record)]
       : [create("p", "note", routed ? "No model was called for the answer." : "No model was called.")]),
-  );
+  ];
 }

@@ -21,10 +21,13 @@ async def get_activity(
     model: Annotated[
         str | None, Query(max_length=200, description="Empty for requests without a model")
     ] = None,
+    client: Annotated[
+        str | None, Query(max_length=200, description="Such as http, or the name of a device")
+    ] = None,
     outcome: Annotated[
         OutcomeFilter | None, Query(description="Narrows the list, but not the summary")
     ] = None,
 ) -> Activity:
     """Summarize and list recent requests. Nothing they said is stored or returned."""
     response.headers["Cache-Control"] = "no-store"
-    return await runtime.activity.query(period, model, outcome, datetime.now(UTC))
+    return await runtime.activity.query(period, model, outcome, datetime.now(UTC), client)

@@ -339,6 +339,8 @@ class Activity(BaseModel):
     coverage: Coverage | None = None
     models: list[str] = []
     """All that occur in the records that were read, whatever the filters."""
+    clients: list[str] = []
+    """The same for clients: ``http`` for a browser, otherwise the name of a device."""
     matching: int = 0
     """How many match all filters; ``requests`` holds the newest of them."""
     requests: list[ActivityRequest] = []
@@ -440,7 +442,12 @@ class ActivityLog:
         self._reading: Future[Reading] | None = None
 
     async def query(
-        self, period: Period, model: str | None, outcome: OutcomeFilter | None, now: datetime
+        self,
+        period: Period,
+        model: str | None,
+        outcome: OutcomeFilter | None,
+        now: datetime,
+        client: str | None = None,
     ) -> Activity:
         """Describe recent requests; an empty ``model`` selects those without one."""
         if not self._config.enabled:
@@ -452,7 +459,7 @@ class ActivityLog:
             return Activity(storage="unavailable")
         if not reading.records and reading.unreadable_files:
             return Activity(storage="unavailable")
-        return summarize(reading, period, model, outcome, now)
+        return summarize(reading, period, model, outcome, now, client)
 
     async def _read(self) -> Reading:
         reading = self._reading
@@ -488,6 +495,7 @@ def summarize(
     model: str | None,
     outcome: OutcomeFilter | None,
     now: datetime,
+    client: str | None = None,
 ) -> Activity:
     """Select records and calculate totals from them, without counting unknown as zero."""
     records = reading.records
@@ -498,6 +506,7 @@ def summarize(
         for group, record in zip(_groups(records), records, strict=True)
         if (start is None or record.started_at >= start)
         and (model is None or (record.model or "") == model)
+        and (client is None or record.client_id == client)
     ]
     listed = [item for item in selected if outcome is None or item[1].outcome == outcome]
     # Records are stored when requests end, so this is where the part that was read begins.
@@ -521,6 +530,7 @@ def summarize(
             unreadable_files=reading.unreadable_files,
         ),
         models=sorted({record.model for record in records if record.model}),
+        clients=sorted({record.client_id for record in records}),
         matching=len(listed),
         requests=[
             ActivityRequest(group=group, record=record) for group, record in listed[:MAX_LISTED]

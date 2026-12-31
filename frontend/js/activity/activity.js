@@ -33,6 +33,7 @@ const problem = element("activity-problem");
 const updated = element("activity-updated");
 const period = element("activity-period");
 const model = element("activity-model");
+const client = element("activity-client");
 const outcome = element("activity-outcome");
 const rows = element("activity-rows");
 const detail = element("activity-detail");
@@ -122,6 +123,12 @@ function modelCell(cell, record) {
   if (secondary.textContent) cell.append(" ", secondary);
 }
 
+function createSmall(text) {
+  const small = document.createElement("small");
+  small.textContent = text;
+  return small;
+}
+
 function createRow(record) {
   const row = document.createElement("tr");
   row.dataset.key = keyOf(record);
@@ -141,6 +148,7 @@ function createRow(record) {
       label.dataset.outcome = outcomeOf(record);
       label.textContent = outcomeOf(record);
       cell.append(label);
+      if (record.response === "unsupported") cell.append(" ", createSmall("not answered"));
     } else if (column.id === "model") {
       modelCell(cell, record);
     } else {
@@ -202,12 +210,12 @@ const findRun = (id) => activity?.requests.map(({ record }) => record).find((r) 
 /** From a voice turn. A filter may hide the request, so without it, all are listed. */
 async function showRun({ id, onMissing }) {
   if (!findRun(id)) {
-    const before = [period.querySelector(":checked"), model.value, outcome.value];
+    const before = [period.querySelector(":checked"), model.value, client.value, outcome.value];
     clearFilters();
     await refresh();
     if (!findRun(id)) {
       before[0].checked = true;
-      [, model.value, outcome.value] = before;
+      [, model.value, client.value, outcome.value] = before;
       onMissing();
       refresh();
       return;
@@ -370,6 +378,18 @@ function renderModels({ models }) {
   model.value = chosen;
 }
 
+function renderClients({ clients = [] }) {
+  const chosen = client.value;
+  // A chosen client stays available, even if its records have been replaced.
+  const names = new Set(chosen ? [...clients, chosen] : clients);
+  const serialized = JSON.stringify([...names]);
+  if (client.dataset.options === serialized) return;
+  client.dataset.options = serialized;
+  const options = [...names].map((name) => new Option(name === "http" ? "Browser (http)" : name, name));
+  client.replaceChildren(new Option("All", ""), ...options);
+  client.value = chosen;
+}
+
 // States without data
 
 const STATES = {
@@ -443,12 +463,13 @@ function render(answer) {
   delete content.dataset.stale;
   renderCoverage(answer);
   // The start of the period moves with every answer.
-  const serialized = JSON.stringify([answer.summary, answer.models, answer.matching, answer.requests]);
+  const serialized = JSON.stringify([answer.summary, answer.models, answer.clients, answer.matching, answer.requests]);
   if (serialized === rendered) return;
   rendered = serialized;
 
   renderSummary(answer);
   renderModels(answer);
+  renderClients(answer);
   const none = answer.requests.length === 0;
   element("activity-none").hidden = !none;
   element("activity-timeline").hidden = none;
@@ -467,6 +488,7 @@ function render(answer) {
 function filters() {
   const parameters = { period: period.querySelector(":checked").value };
   if (outcome.value) parameters.outcome = outcome.value;
+  if (client.value) parameters.client = client.value;
   if (model.value === "none") parameters.model = "";
   else if (model.value.startsWith("=")) parameters.model = model.value.slice(1);
   return parameters;
@@ -498,11 +520,12 @@ async function refresh() {
   timer = setTimeout(refresh, POLL_INTERVAL_MS);
 }
 
-for (const control of [period, model, outcome]) control.addEventListener("change", refresh);
+for (const control of [period, model, client, outcome]) control.addEventListener("change", refresh);
 element("activity-refresh").addEventListener("click", refresh);
 function clearFilters() {
   period.querySelector('[value="all"]').checked = true;
   model.value = ALL_MODELS;
+  client.value = "";
   outcome.value = "";
 }
 

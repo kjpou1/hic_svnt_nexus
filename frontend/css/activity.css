@@ -825,6 +825,11 @@
     min-height: 28rem;
   }
 
+  /* A flowchart needs more height than the table does. */
+  .workspace:has(> .detail[open]:not(:modal)) {
+    min-height: min(56rem, 100dvh - 2.5rem);
+  }
+
   .workspace-main {
     min-height: 0;
   }
