@@ -132,7 +132,7 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
 
-**MCP servers** have a file of their own, `config/mcp.toml`, beside `nexus.toml`. Manage them on the Settings page, under *MCP Servers*: it creates the file and saves each change at once. **This version does not connect to them yet.**
+**MCP servers** have a file of their own, `config/mcp.toml`, beside `nexus.toml`. Manage them on the Settings page, under *MCP Servers*: it creates the file and saves each change at once. ***Test and discover* asks an enabled server for its tools,** and is the only thing that contacts it. Calling a tool comes with the Experiment Lab.
 
 - Put the key into `.env`, and only the name of its variable into the page. The page never asks for a key or shows it. Only `.env` counts here, and not the process environment.
 - `available in .env` means that there is a value, and not that the server accepts it.

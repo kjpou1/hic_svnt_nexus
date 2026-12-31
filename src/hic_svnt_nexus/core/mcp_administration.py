@@ -1,7 +1,8 @@
 """Managing the MCP servers of ``mcp.toml`` while Nexus runs; see ADR 0015.
 
-Independent of the settings: another file, another version, another activation. **Nothing here
-contacts a server.**
+Independent of the settings: another file, another version, another activation. **Only
+``McpAdministration.discover`` contacts a server.** This module decides whether it may be
+contacted, and ``integrations/mcp`` does it.
 
 A server belongs to an *association*: its name, its address, its kind of access and the variable
 of its key. The file holds a fingerprint of the one that a person has confirmed. Without it, the
@@ -13,7 +14,9 @@ import logging
 import os
 import tomllib
 from collections.abc import Callable, Coroutine, Iterable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any, Literal
 
 import tomlkit
@@ -43,6 +46,12 @@ from hic_svnt_nexus.core.config_files import (
     write_backup,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.integrations.mcp.contact import (
+    AccessDeniedError,
+    ContactError,
+    ServerAccess,
+)
+from hic_svnt_nexus.integrations.mcp.servers import Contact, Discovery, McpServers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +65,7 @@ _NAME: TypeAdapter[str] = TypeAdapter(McpServerName)
 _FIELDS = ("url", "auth.type", "auth.api_key_env", "connection_timeout", "request_timeout")
 
 type Condition = Literal["current", "changed", "invalid", "unconfirmed"]
+type PermissionState = Literal["permitted", "changed", "missing", "unconfirmed"]
 type KeyState = Literal["not_needed", "available", "missing", "unusable", "unreadable"]
 
 
@@ -92,6 +102,26 @@ class ServerEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class Permission:
+    """A tool that an agent may use, once there is agentic execution."""
+
+    tool: str
+    # ``changed`` and ``missing``: by the last discovery. ``unconfirmed``: written by hand.
+    # Only ``permitted`` counts.
+    state: PermissionState
+
+
+@dataclass(frozen=True, slots=True)
+class Found:
+    """What the last discovery has found, without the tools themselves."""
+
+    at: datetime
+    protocol: str
+    tools: int
+    skipped: int
+
+
+@dataclass(frozen=True, slots=True)
 class ServerState:
     name: str
     url: str
@@ -104,10 +134,12 @@ class ServerState:
     connection_timeout: float
     request_timeout: float
     enabled: bool
-    # Without it, neither ``enabled`` nor ``permitted`` counts.
+    # Without it, neither ``enabled`` nor ``permissions`` count.
     confirmed: bool
-    # The tools that an agent may use, once there is agentic execution.
-    permitted: tuple[str, ...]
+    permissions: tuple[Permission, ...]
+    # Since the start of Nexus, for the association of now. ``None``: not contacted.
+    contact: Contact | None
+    found: Found | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,12 +199,14 @@ class _Change:
     deleted: tuple[str, ...] = ()
     # Servers whose tools lose their permissions.
     withdrawn: tuple[str, ...] = ()
+    # All permitted tools of a server, with the fingerprints of their definitions.
+    permitted: Mapping[str, Mapping[str, str]] = field(default_factory=dict[str, Any])
 
     @property
     def needs_check(self) -> bool:
         """Whether nexus.toml matters. Disabling and deleting must work in any case."""
         changed = [values for values in self.values.values() if values != {"enabled": False}]
-        return bool(self.added or changed)
+        return bool(self.added or self.permitted or changed)
 
 
 class McpAdministration:
@@ -185,6 +219,8 @@ class McpAdministration:
         self._path = source.config_file.with_name(FILE_NAME)
         self._lock = asyncio.Lock()
         self._active = self._start()
+        # The one way to the tools, for the page, the Lab and later the agent.
+        self.servers = McpServers(self._get_access)
 
     def _start(self) -> _Active:
         """Use the file as it is. A defect turns MCP off, and never stops Nexus."""
@@ -248,7 +284,9 @@ class McpAdministration:
                     request_timeout=server.request_timeout,
                     enabled=server.enabled,
                     confirmed=server.is_confirmed(name),
-                    permitted=server.tools.include,
+                    permissions=_describe_permissions(server, self.servers.discovery(name)),
+                    contact=self.servers.contact(name),
+                    found=_summarize(self.servers.discovery(name)),
                 )
                 for name, server in active.config.servers.items()
             ),
@@ -276,6 +314,53 @@ class McpAdministration:
             return "available" if is_usable_key(found[name]) else "unusable"
 
         return {name: judge(server.auth.api_key_env) for name, server in config.servers.items()}
+
+    # Contacting
+
+    async def _get_access(self, name: str) -> ServerAccess:
+        """Decide whether a server may be contacted now. Raises ``AccessDeniedError``.
+
+        The file is read each time: a change by an editor, or by another Nexus, also counts.
+        """
+        return await asyncio.to_thread(self._judge_access, name, self._active)
+
+    def _judge_access(self, name: str, active: _Active) -> ServerAccess:
+        server = active.config.servers.get(name)
+        if server is None:
+            raise AccessDeniedError("unknown_server")
+        if not server.enabled:
+            raise AccessDeniedError("disabled")
+        try:
+            is_current = _identify(self._read()) == active.file
+        except ConfigurationError:
+            is_current = False
+        if not is_current or active.problem or not active.is_saved:
+            raise AccessDeniedError("not_activated")
+        if not server.is_confirmed(name):
+            raise AccessDeniedError("not_confirmed")
+        variable = server.auth.api_key_env
+        if variable is None:
+            return ServerAccess(name, server, None)
+        try:
+            # Again, because nexus.toml may name the variable since then.
+            if variable in self._reserved_names():
+                raise AccessDeniedError("variable_of_nexus")
+            key = read_mcp_keys([variable], self._source.env_file).get(variable)
+        except ConfigurationError:
+            raise AccessDeniedError("key_unreadable") from None
+        if key is None:
+            raise AccessDeniedError("key_missing")
+        if not is_usable_key(key):
+            raise AccessDeniedError("key_unusable")
+        # Before the server could repeat it.
+        self._runtime.diagnostics.learn_secrets([key.get_secret_value()])
+        return ServerAccess(name, server, key)
+
+    async def discover(self, name: str) -> McpState:
+        """Contact a server, and ask for its tools. How it went is in the state."""
+        with suppress(ContactError):
+            await self.servers.discover(name)
+        return await self.state()
 
     # Changing
 
@@ -367,6 +452,33 @@ class McpAdministration:
 
         return await self._alone("disabled", name, work)
 
+    async def permit(
+        self, file: str | None, name: str, tool: str, fingerprint: str | None
+    ) -> McpState:
+        """Permit a tool for an agent, or withdraw that with ``None``.
+
+        ``fingerprint`` is of the definition that the person has read. It must be the one of
+        the last discovery. **Nothing uses this yet.**
+        """
+
+        def change(config: McpConfig) -> _Change:
+            server = _find(config, name)
+            permitted = {
+                known: server.tools.fingerprints.get(known, "") for known in server.tools.include
+            }
+            if fingerprint is None:
+                permitted.pop(tool, None)
+            else:
+                discovery = self.servers.discovery(name)
+                found = discovery.find(tool) if discovery else None
+                if found is None or found.definition.fingerprint != fingerprint:
+                    raise NotConfirmedError
+                permitted[tool] = fingerprint
+            return _Change(permitted={name: permitted})
+
+        action = "changed in its permissions"
+        return await self._save(action, name, file, change)
+
     async def activate(self, file: str | None, confirmed: Mapping[str, Association]) -> McpState:
         """Use the file as somebody has written it, completely or not at all.
 
@@ -429,7 +541,10 @@ class McpAdministration:
                     action,
                     (active.file or "none")[:12],
                 )
+            # What is running for a server that was disabled, deleted or changed ends now.
+            await self.servers.apply(self._active.config)
 
+        # Outside the lock, because it waits for what it has ended.
         # A lost request must not release the lock while a thread still writes.
         await _finish(locked())
         return await self.state()
@@ -549,6 +664,29 @@ def _find_enabling(
     )
 
 
+def _describe_permissions(
+    server: McpServerConfig, discovery: Discovery | None
+) -> tuple[Permission, ...]:
+    def judge(tool: str) -> PermissionState:
+        mark = server.tools.fingerprints.get(tool)
+        if mark is None:
+            return "unconfirmed"
+        if discovery is None:
+            return "permitted"
+        found = discovery.find(tool)
+        if found is None:
+            return "missing"
+        return "permitted" if found.definition.fingerprint == mark else "changed"
+
+    return tuple(Permission(tool, judge(tool)) for tool in server.tools.include)
+
+
+def _summarize(discovery: Discovery | None) -> Found | None:
+    if discovery is None:
+        return None
+    return Found(discovery.at, discovery.protocol, len(discovery.tools), len(discovery.skipped))
+
+
 def _create(entry: ServerEntry) -> McpServerConfig:
     auth: dict[str, object] = {"type": entry.auth}
     if entry.api_key_env is not None:
@@ -585,10 +723,10 @@ def _edit(original: bytes | None, change: _Change) -> str:
         text = _NEW_FILE if original is None else original.decode()
         expected = tomllib.loads(text)
         for name in change.deleted:
-            text = _remove(text, f"servers.{name}", ("auth", "tools"))
+            text = _remove(text, f"servers.{name}", ("auth", "tools", "tools.fingerprints"))
             set_value(expected, f"servers.{name}", None, dict)
         for name in change.withdrawn:
-            text = _remove(text, f"servers.{name}.tools", ())
+            text = _remove(text, f"servers.{name}.tools", ("fingerprints",))
             set_value(expected, f"servers.{name}.tools", None, dict)
         document = tomlkit.parse(text)
         for path in _list_removed(change):
@@ -597,6 +735,14 @@ def _edit(original: bytes | None, change: _Change) -> str:
             for path, value in values.items():
                 set_value(expected, f"servers.{name}.{path}", value, dict)
                 set_value(document, f"servers.{name}.{path}", value, tomlkit.table)
+        for name, permitted in change.permitted.items():
+            # Not by paths, because the name of a tool may have dots.
+            tools = {
+                "include": list(permitted),
+                "fingerprints": {tool: mark for tool, mark in permitted.items() if mark},
+            }
+            expected["servers"][name]["tools"] = tools
+            _set_tools(document["servers"][name], tools)  # type: ignore[index]
         text = tomlkit.dumps(document)
         for name, values in change.added.items():
             text = _append(text, name, values)
@@ -609,6 +755,20 @@ def _edit(original: bytes | None, change: _Change) -> str:
     except (ValueError, TOMLKitError, KeyError, TypeError, AttributeError):
         pass  # Their messages may quote the file.
     raise SettingsRefusedError(("", "the file cannot be changed safely; edit it by hand"))
+
+
+def _set_tools(server: Any, tools: Mapping[str, Any]) -> None:
+    """Keep the comments beside ``tools`` where the library can."""
+    if "tools" not in server:
+        server["tools"] = tomlkit.table()
+    table = server["tools"]
+    table["include"] = tools["include"]
+    if "fingerprints" in table:
+        del table["fingerprints"]
+    marks = tomlkit.table()
+    for tool, mark in tools["fingerprints"].items():
+        marks[tool] = mark
+    table["fingerprints"] = marks
 
 
 def _list_removed(change: _Change) -> Iterable[str]:

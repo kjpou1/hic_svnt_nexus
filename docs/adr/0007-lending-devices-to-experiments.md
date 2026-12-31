@@ -34,6 +34,8 @@ As for conversations ([ADR 0001](0001-http-streaming-for-conversations.md)): JSO
 
 They get the same voice requests and playback as conversations. `lab/` never imports `harness/`, and only the route and the script import `lab/`.
 
+**One exception, approved by Kenneth on 2026-12-31 for Milestone 08:** `lab/` may import `harness/tools/contract.py`, and nothing else of the harness. That module says what a tool, its result and its errors are. It uses only the standard library, and knows no engine, router, model or protocol. **Reason:** the Lab has to call the tools that agents will use, and a type of its own would be a second way. A test permits exactly this module.
+
 ## Consequences
 
 - An experiment interrupts normal use of its device, which is visible.

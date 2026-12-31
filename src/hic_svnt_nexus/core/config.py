@@ -69,6 +69,7 @@ MAX_SPEECH_TIMEOUT = 60.0
 SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_nan=False)]
 # Single underscores only: "__" separates the parts of an environment variable.
 ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
+ToolName = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 McpServerName = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$", max_length=32)
 ]
@@ -523,7 +524,10 @@ class McpAuthConfig(_ConfigModel):
 class McpToolsConfig(_ConfigModel):
     """What an agent may use. Nothing uses it before agentic execution exists."""
 
-    include: tuple[Annotated[str, StringConstraints(min_length=1, max_length=128)], ...] = ()
+    include: tuple[ToolName, ...] = ()
+    # Which definition of each a person has permitted. Written by the page. Without one that
+    # fits, a name in ``include`` permits nothing.
+    fingerprints: dict[ToolName, Annotated[str, StringConstraints(max_length=200)]] = {}
 
 
 class McpServerConfig(_ConfigModel):

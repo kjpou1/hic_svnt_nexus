@@ -1,7 +1,7 @@
 # Settings: page, saving and reload
 
 **Status:** approved in principle by Kenneth on 2026-12-28, with the [decisions](#12-decisions) below, and **accepted on 2026-12-29** after an independent review of `dc97f8f`. **S1 and S2 are implemented.** The recorded trials on the Donkey are deferred as [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation).
-**Extended on 2026-12-31:** [section 13](#13-mcp-servers), MCP servers. Approved as boundaries in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md). **Managing servers is implemented, and contacting them is not.** Sections 1 to 12 describe `nexus.toml` and stay valid.  
+**Extended on 2026-12-31:** [section 13](#13-mcp-servers), MCP servers. Approved as boundaries in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md). **Managing servers and discovering their tools are implemented.** Sections 1 to 12 describe `nexus.toml` and stay valid.  
 **Changed from the second version:** a change is activated only by an explicit action, and no longer automatically. *Save* and *Reload* are separate.
 **Builds on:** the [direction of Milestone 03](milestone-03-inference.md#frontend-settings-and-persistence-direction), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md) and [D4](../roadmap/deferred-work.md#d4-provider-discovery-and-settings).
 
@@ -249,7 +249,7 @@ Made by Kenneth on 2026-12-28:
 
 ## 13. MCP servers
 
-**Approved as boundaries by Kenneth on 2026-12-31. The management of servers is implemented with checkpoint 08.3, accepted on the same day. Nothing contacts a server yet.** The reasons are in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and the investigation in [Milestone 08](milestone-08-agentic-execution.md#c3-the-mcp-section-in-settings). Contact with servers comes with 08.4.
+**Approved as boundaries by Kenneth on 2026-12-31. The management of servers is implemented with checkpoint 08.3, accepted on the same day. Contact with servers and the permissions of tools are implemented with 08.4, accepted on the same day.** The reasons are in [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and the investigation in [Milestone 08](milestone-08-agentic-execution.md#c3-the-mcp-section-in-settings). **Only *Test and discover* contacts a server.**
 
 **A section of the same page with rules of its own.** It writes `mcp.toml`, beside the `nexus.toml` in use, and has no drafts in common with the other groups. *Save*, *Reload* and *Discard* above do not touch it, and it causes no conflict for them.
 
@@ -263,7 +263,8 @@ Made by Kenneth on 2026-12-28:
 | **Enable** | With a key, asks first: *`TAVILY_API_KEY` will be sent to `https://mcp.tavily.com`*. The request repeats both, and is refused if the entry differs | No |
 | **Disable** | At once, **also while a change by an editor waits for *Activate***. Cancels running calls. Permissions stay | No |
 | **Activate** | After a change by an editor: checks the file, and uses it as a whole or not at all. **Shows each new or changed association of a server with address, kind of access and variable, and asks.** Confirming withdraws the permissions of its tools | No |
-| **Test and discover** | From 08.4. Only for an enabled server | **Yes, only when pressed** |
+| **Permit for agents** | For one tool, beside its description and schema. Holds for exactly this definition. **Without effect** until there is agentic execution, and the page says so | No |
+| **Test and discover** | Only for an enabled server, whose file is active. *Disable* works meanwhile, and ends it | **Yes, only when pressed** |
 
 - **Each change is saved and active in one step, or neither.** There is no *saved but not active* here, except after a change by an editor.
 - **The name cannot be changed,** because it becomes a part of the names of its tools. Another name means deleting and adding.
@@ -273,7 +274,7 @@ Made by Kenneth on 2026-12-28:
 
 | Subject | Words | Never |
 |---|---|---|
-| **Server** | *Disabled*, *Enabled*. After a restart, a server without a confirmed association: *Needs confirmation*. Until 08.4: *Not contacted*. From then on, after each start: *Not checked since Nexus started* | *Connected* |
+| **Server** | *Disabled*, *Enabled*. After a restart, a server without a confirmed association: *Needs confirmation*. After each start: *Not checked since Nexus started* | *Connected* |
 | **Last contact** | *Answered at 14:32*, or the step that failed, with the time | A result without a time |
 | **Key** | *No key needed*, *`TAVILY_API_KEY` is available in `.env`*, *`TAVILY_API_KEY` is missing in `.env`* | *Configured*, *Valid*, *Signed in* |
 | **Sign-in** | *Not tried*, *Refused at 14:32*, *Not refused at 14:32*. **Only a successful call of a tool shows that a key works** | A conclusion from an available key or a list of tools |
@@ -282,15 +283,18 @@ Made by Kenneth on 2026-12-28:
 
 ### API
 
-**As implemented with 08.3.** The last contact follows with 08.4:
+**As implemented with 08.3 and 08.4:**
 
 | Route | |
 |---|---|
-| `GET /api/mcp` | Hash and condition of the file (`current`, `changed`, `unconfirmed`, `invalid`), the associations to confirm with their old values, and each active server: entry, enabled, confirmed, state of the key |
+| `GET /api/mcp` | Hash and condition of the file (`current`, `changed`, `unconfirmed`, `invalid`), the associations to confirm with their old values, and each active server: entry, enabled, confirmed, state of the key, permissions, last contact, and how many tools were found |
 | `POST /api/mcp/servers` | Add. Always disabled, whatever is sent |
 | `PATCH /api/mcp/servers/{name}` | Edit |
 | `DELETE /api/mcp/servers/{name}` | Delete |
 | `POST /api/mcp/servers/{name}/enable`, `/disable` | *Enable* with variable and origin, as confirmed |
+| `POST /api/mcp/servers/{name}/discover` | **Contacts the server.** Answers with the state also if the contact fails: `contact` has the code, the step and the time. 409 if nothing may be sent, such as `disabled`, `not_activated`, `key_missing` or `busy` |
+| `GET /api/mcp/servers/{name}/tools` | The tools of the last discovery with description, schema, fingerprint and claims, and those that are not offered, with the reason |
+| `POST /api/mcp/servers/{name}/permissions` | Permit one tool by the fingerprint that was shown, or withdraw it with `null` |
 | `POST /api/mcp/activate` | Use the file as it is, with the associations that were confirmed |
 
 - Each change sends the hash of `mcp.toml` that the page showed, or `null` without a file. 422 and 403 mean the same as in [section 8](#8-api). 409 has a code: `file_changed`, `not_activated` (the file has something that has to be activated first), `not_confirmed` (another address, access or variable than confirmed) or `no_file`. 404 means an unknown server.
@@ -329,10 +333,10 @@ Made by Kenneth on 2026-12-28:
 
 **For 08.4, against servers of our own:**
 
-- [ ] A redirect to another host, port or subdomain, and from HTTPS to HTTP: **the second server receives no request at all.** The page says why.
-- [ ] A redirect within the origin works, and an endless one ends.
-- [ ] The key is not handed to the library. A test makes the library ask for another origin, and nothing leaves.
-- [ ] Disabling, deleting and a change of the address during a contact end it.
-- [ ] 401 and 403 are *refused*. A list of tools without a refusal is *not refused*, and nothing more.
+- [x] A redirect to another host, port or subdomain, and from HTTPS to HTTP: **the second server receives no request at all.** The page says why.
+- [x] A redirect within the origin works, and an endless one ends.
+- [x] The key is not handed to the library. A test makes the library ask for another origin, and nothing leaves.
+- [x] Disabling, deleting and a change of the address during a contact end it.
+- [x] 401 and 403 are *refused*. A list of tools without a refusal is *not refused*, and nothing more.
 
 **The [mockups](milestone-08-agentic-execution.md#design-reference) are a reference for the design, and bind nobody.**

@@ -1,4 +1,4 @@
-"""Managing MCP servers, on this computer only. Nothing here contacts one.
+"""Managing MCP servers, on this computer only. Only ``discover`` contacts one.
 
 The rules are those of ``core/mcp_administration.py`` and ADR 0015. No key is accepted or
 returned: only the name of its variable, and whether .env has a value for it.
@@ -22,6 +22,7 @@ from hic_svnt_nexus.core.mcp_administration import (
     ServerEntry,
     UnknownServerError,
 )
+from hic_svnt_nexus.integrations.mcp.contact import AccessDeniedError
 
 _MAX_BYTES = 10_000
 
@@ -38,8 +39,8 @@ class _Change(BaseModel):
     file: str | None = Field(max_length=64)
 
 
-class _Disable(BaseModel):
-    """Nothing: this must never fail because of the version of the file."""
+class _Nothing(BaseModel):
+    """*Disable* must never fail because of the version of the file, and *discover* reads it."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -65,6 +66,12 @@ class _Enable(_Change):
     # What the person has confirmed.
     origin: Text
     api_key_env: Text | None
+
+
+class _Permit(_Change):
+    tool: Text
+    # Of the definition that the person has read. Without one, the permission is withdrawn.
+    fingerprint: Annotated[str, Field(max_length=200)] | None
 
 
 class _Association(BaseModel):
@@ -98,6 +105,8 @@ async def _attempt(work: Awaitable[McpState]) -> dict[str, Any]:
         raise HTTPException(409, {"code": "file_changed"}) from err
     except NotActivatedError as err:
         raise HTTPException(409, {"code": "not_activated"}) from err
+    except AccessDeniedError as err:
+        raise HTTPException(409, {"code": err.code}) from err
     except NotConfirmedError as err:
         raise HTTPException(409, {"code": "not_confirmed"}) from err
     except SettingsRefusedError as err:
@@ -150,8 +159,54 @@ async def disable_server(
     name: str, request: Request, administration: Administration
 ) -> dict[str, Any]:
     """Turn a server off at once, also while the file has changed or is not usable."""
-    await read_json_body(request, _Disable)
+    await read_json_body(request, _Nothing)
     return await _attempt(administration.disable(name))
+
+
+@router.post("/servers/{name}/discover")
+async def discover_tools(
+    name: str, request: Request, administration: Administration
+) -> dict[str, Any]:
+    """**Contact a server** and ask for its tools. Nothing that a person wrote is sent.
+
+    A contact that fails is an answer too: ``contact`` in the state says how it ended.
+    """
+    await read_json_body(request, _Nothing)
+    return await _attempt(administration.discover(name))
+
+
+@router.get("/servers/{name}/tools")
+async def show_tools(
+    name: str, administration: Administration, response: Response
+) -> dict[str, Any]:
+    """The tools of the last discovery, complete and as the server describes them."""
+    response.headers["Cache-Control"] = "no-store"
+    discovery = administration.servers.discovery(name)
+    if discovery is None:
+        raise HTTPException(404, {"code": "not_discovered"})
+    return {
+        "at": discovery.at,
+        "tools": [
+            {
+                "name": tool.name,
+                "description": tool.definition.description,
+                "input_schema": tool.definition.input_schema,
+                "fingerprint": tool.definition.fingerprint,
+                "claims": tool.claims,
+            }
+            for tool in discovery.tools
+        ],
+        "skipped": [{"name": tool, "reason": reason} for tool, reason in discovery.skipped],
+    }
+
+
+@router.post("/servers/{name}/permissions")
+async def change_permission(
+    name: str, request: Request, administration: Administration
+) -> dict[str, Any]:
+    """Permit a tool for an agent, or withdraw it. It has no effect before there is one."""
+    body = await read_json_body(request, _Permit, _MAX_BYTES)
+    return await _attempt(administration.permit(body.file, name, body.tool, body.fingerprint))
 
 
 @router.post("/activate")

@@ -2,6 +2,7 @@
 
 import ast
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -221,6 +222,37 @@ def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)
 
 
+def test_the_tool_contract_depends_on_the_standard_library_only() -> None:
+    for module in imported_modules(PACKAGE / "harness/tools/contract.py"):
+        assert module.split(".")[0] in sys.stdlib_module_names, f"imports {module}"
+
+
+def test_there_is_one_way_to_mcp_servers_and_it_needs_no_model() -> None:
+    libraries = ("mcp", "mcp_types", "httpx2", "jsonschema", "referencing")
+    folder = PACKAGE / "integrations/mcp"
+    for file in PACKAGE.rglob("*.py"):
+        used = {module.split(".")[0] for module in imported_modules(file)}
+        if not file.is_relative_to(folder):
+            assert not used.intersection(libraries), f"{file}"
+    # Neither engines, routers, conversations, models nor the Lab. So whoever wants a tool, by
+    # hand or for a model, comes to it and not the other way round.
+    allowed = (
+        "hic_svnt_nexus.integrations.mcp.",
+        "hic_svnt_nexus.core.config",
+        "hic_svnt_nexus.harness.tools.contract",
+    )
+    modules = nexus_modules("integrations/mcp")
+    assert all(module.startswith(allowed) for module in modules), modules
+
+
+def test_the_mcp_library_is_not_loaded_at_the_start() -> None:
+    code = "import sys, hic_svnt_nexus.backend.app; print('mcp' in sys.modules)"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "False"
+
+
 def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
     for file in PACKAGE.rglob("*.py"):
         modules = imported_modules(file)
@@ -234,6 +266,8 @@ def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
                 "hic_svnt_nexus.voice.tuning",
                 "hic_svnt_nexus.voice.vad",
                 "hic_svnt_nexus.core.audio",
+                # The only exception to "never the harness"; see ADR 0007.
+                "hic_svnt_nexus.harness.tools.contract",
             )
             assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"
         elif file != PACKAGE / "backend/routes/lab.py":

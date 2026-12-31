@@ -1,6 +1,6 @@
 # ADR 0015: MCP servers: configuration, access and credentials
 
-Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as A1 to A6 of [Milestone 08](../specifications/milestone-08-agentic-execution.md#before-the-first-implementation), A3 with a change. This record belongs to checkpoint 08.2, accepted on the same day with a clarification about [associations](#an-association-is-confirmed-also-after-a-change-by-hand). **Checkpoint 08.3 implements the file, the associations and the management. Decision 4 and everything that contacts a server follow with 08.4.**
+Status: the decisions were approved by Kenneth Pouncey on 2026-12-31, as A1 to A6 of [Milestone 08](../specifications/milestone-08-agentic-execution.md#before-the-first-implementation), A3 with a change. This record belongs to checkpoint 08.2, accepted on the same day with a clarification about [associations](#an-association-is-confirmed-also-after-a-change-by-hand). **Checkpoint 08.3 implements the file, the associations and the management, and 08.4 decision 4 and the contact with servers.**
 
 ## Context
 
@@ -95,7 +95,7 @@ The page can set and change the name. **It never shows, accepts or changes a key
 - From HTTPS to HTTP is another origin. So is another port or a subdomain.
 - With a key, the address needs HTTPS, except on loopback. Certificates are always checked. Proxies from the environment are ignored, and no cookies are kept.
 
-The SDK for Python, read at `v2.4.1`, follows redirects only within the origin too. **That is a second layer, and not the reason to feel safe:** it may change with a version, and the choice of the library is still open.
+The SDK for Python, read at `v2.4.1`, follows redirects only within the origin too. **That is a second layer, and not the reason to feel safe:** it may change with a version, and so our own check stays.
 
 *Alternative:* follow no redirect at all. Simpler, but a missing `/` would then look like a broken server, and the check of the origin is needed anyway.
 
@@ -112,7 +112,7 @@ The SDK for Python, read at `v2.4.1`, follows redirects only within the origin t
 
 ## Decision 6: changes apply at once, and nobody is contacted silently
 
-- **A change on the page is saved and active in one step, or neither.** Disabling, deleting, and a change by rule 4 also cancel calls of that server that are running. A cancelled call may already have had its effect.
+- **A change on the page is saved and active in one step, or neither.** Disabling, deleting, and a change by rule 4 also cancel calls of that server that are running. A cancelled call may already have had its effect, and then ends with `outcome_unknown`. Once the change was answered, nothing more is sent to that server, not even the end of a session.
 - **A change in an editor needs *Activate*.**
 - **Disabling never waits for that.** It stops the use at once in every state of the file, and changes only `enabled` in it. If the file cannot be changed, the page says that a restart may enable the server again.
 - **If *Activate* would turn on a server that is off, it shows origin and variable, and asks.**

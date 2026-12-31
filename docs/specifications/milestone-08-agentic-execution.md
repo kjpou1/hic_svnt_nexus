@@ -1,8 +1,8 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
 **Date:** 2026-12-31, revised the same day  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 and 08.3 are accepted, 08.4 to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. Nothing else is built, and nothing contacts a server.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 to 08.12 are [proposed](#g-checkpoints-and-acceptance)  
+**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -45,6 +45,30 @@
 18. The [mockups](#design-reference) are a reference for the design, and bind nobody.
 
 **The first objective, in the words of the assignment:** *Open Nexus, register Tavily through Settings, establish connectivity, discover its tools, select its search capability in the Experiment Lab, enter a search query, invoke it and inspect the returned results.* With inference disabled. [Each step has its checkpoint](#the-first-objective-step-by-step).
+
+## One capability for tools
+
+**Added by Kenneth on 2026-12-31:** the Lab exercises the same discovery, validation, authorization and execution that `AgentEngine` will use. It is another entrance to this capability, and no implementation of its own. The agentic execution uses what exists, and duplicates nothing. The capability works without a model, a conversation or `AgentEngine`.
+
+```mermaid
+flowchart LR
+    S["Settings page"] --> M
+    L["Experiment Lab, 08.5"] --> M
+    A["Agentic execution, 08.9"] -.-> M
+    M["McpServers<br/>access, discovery, arguments,<br/>definition, call"] --> C["client<br/>MCP library"] --> T["BoundTransport<br/>origin, key, limits"] --> X["Server"]
+    M --> K["Tool, ToolResult, ToolError"]
+```
+
+| Step of every call | Where | The caller decides |
+|---|---|---|
+| **1. Which definition was agreed to** | [`McpServers.tool`](../../src/hic_svnt_nexus/integrations/mcp/servers.py), by its fingerprint | **Only this.** By hand: the one that the person sees. For an agent: the one that was permitted |
+| 2. Arguments fit the schema | `McpTool.execute` | Nothing |
+| 3. Server is enabled, confirmed, and its file is active | `McpAdministration`, asked for each contact | Nothing |
+| 4. The server still has this definition | In the same connection | Nothing |
+| 5. Step 3 again, right before the call | | Nothing |
+| 6. The call, once | | Nothing |
+
+**The check of arguments was planned for 08.5, and is in 08.4,** so that it can never be a part of the Lab. Tests of the imports hold this: only `integrations/mcp/` uses the library, and it knows neither engine, router, conversation, model nor Lab.
 
 ## The result in short
 
@@ -137,7 +161,7 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 | **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L101), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L197) |
 | **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L68), [options](../../src/hic_svnt_nexus/harness/inference.py#L46) |
 | **Ollama adapter** | The only adapter. Refuses `tool_calls` as `unsupported_response`, drops thinking, takes `think` from the profile | [`_read_text`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L247), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L303) |
-| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L196), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L405) |
+| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L405) |
 | **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L99) |
 | **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L77) |
 | **History** | `Turn` holds the words of the user and the answer, nothing else | [context.py](../../src/hic_svnt_nexus/harness/context.py#L59) |
@@ -147,7 +171,7 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 | **Content** | Only in the optional local diagnostics | [inspection.py](../../src/hic_svnt_nexus/harness/inspection.py#L59), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) |
 | **Prompt** | Chat and voice share the sentence *You have no tools and no access to the internet ...* | [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md) |
 | **HTTP logs** | Loggers of HTTPX and HTTPCore are silenced by name, because they can contain content | [client.py](../../src/hic_svnt_nexus/inference/client.py#L18) |
-| **Boundaries** | Tests enforce that the harness imports only itself and the standard library | [test_boundaries.py](../../tests/unit/test_boundaries.py#L22) |
+| **Boundaries** | Tests enforce that the harness imports only itself and the standard library | [test_boundaries.py](../../tests/unit/test_boundaries.py#L23) |
 | **Empty places** | `harness/loop.py`, `harness/tools/`, `integrations/` and `docker/sandbox/` have no content | |
 
 ## Findings in the code: configuration, page and Lab
@@ -163,11 +187,11 @@ New in this version, because phase 1 builds on them:
 | **Access without login** | A limited exception for voice, speech services, skills and routing, on this computer only ([decision 1](settings-page.md#12-decisions)). The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) otherwise demands authentication before settings in a browser | **Needs an extension of the exception, or a login** |
 | **Protection of routes** | Loopback client, loopback `Host`, own `Origin`, `application/json` ([dependencies.py](../../src/hic_svnt_nexus/backend/dependencies.py#L34)) | Reuse for all MCP routes. It holds without inference and with `--lan` |
 | **Keys** | Settings name a variable, never the key. The page only learns *available* or *missing*. The variable is read when it is needed | Same rule. A new key needs no restart to be found |
-| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L132), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L741)) | A server added later would have a key that this filter does not know |
-| **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L241)) | A key in the address, as Tavily offers it, is already impossible with this check |
+| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L132), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
+| **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
 | **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L156)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
-| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L224)) | Where the tool contract lives is a decision |
+| **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L256)) | Where the tool contract lives is a decision |
 | **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
 ## What EXP-019 established
@@ -410,8 +434,8 @@ tavily_search = "sha256:..."
 |---|---|---|
 | Reading, hash, copy, backup and replacing in [`administration.py`](../../src/hic_svnt_nexus/core/config_files.py#L39) | **Yes, moved to one small module** that both files use | It copies the rights of the file that is there. For the first save it has to set them |
 | [`_edit`](../../src/hic_svnt_nexus/core/administration.py#L765): change with comments kept, then compare the values | The principle, and its library | It knows paths of single settings. Servers are whole tables |
-| Models that refuse unknown entries, and [errors without values](../../src/hic_svnt_nexus/core/config.py#L93) | **Completely** | |
-| [`EnvVarName`](../../src/hic_svnt_nexus/core/config.py#L75), refusal of `NEXUS_...`, and [reading of `.env`](../../src/hic_svnt_nexus/core/config.py#L819) | **Yes** | The present function for keys asks the process first, so MCP needs one that does not. And the rules of A3 |
+| Models that refuse unknown entries, and [errors without values](../../src/hic_svnt_nexus/core/config.py#L94) | **Completely** | |
+| [`EnvVarName`](../../src/hic_svnt_nexus/core/config.py#L76), refusal of `NEXUS_...`, and [reading of `.env`](../../src/hic_svnt_nexus/core/config.py#L823) | **Yes** | The present function for keys asks the process first, so MCP needs one that does not. And the rules of A3 |
 | Checks for our own page and for this computer | **Completely** | |
 | `SettingsAdministration` | **No.** It would get a second file, a second snapshot and different rules | A small class of its own, with its own lock. A test of a server does not hold it |
 | Loading with Pydantic's settings sources | **No,** because there are no variables or options to combine | `tomllib` and a model |
@@ -1089,7 +1113,7 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 
 ## Before the first contact with a server
 
-**Approved by Kenneth on 2026-12-31 as recommended: A7 to A11, A13, A15 and A17.** Each has a section below. A12, A14 and A16 are for 08.5, and are not asked for yet. **Three conditions:**
+**Approved by Kenneth on 2026-12-31 as recommended: A7 to A11, A13, A15 and A17.** Each has a section below. **A12, A14 and A16,** for 08.5, were approved as recommended on the same day. **Three conditions:**
 
 1. **The tool contract stays independent of the transport,** and the exception to ADR 0007 is narrow and has a reason.
 2. **Raw arguments and answers of tools are not stored automatically** in the ordinary records of Activity.
@@ -1142,7 +1166,7 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 | **For** | The section on the page always works. One tested installation | Installations without MCP stay smaller |
 | **Against** | 14 packages for everybody | The page has a section that may not work, and each check runs in two variants |
 
-The SDK is imported only at the first contact, so the start of Nexus stays as fast as it is. 08.4 measures this.
+The SDK is imported only at the first contact, which takes about 0.3 s once. The start of Nexus does not load it, which a test checks.
 
 ### A9. Where does the tool contract live?
 
@@ -1162,6 +1186,7 @@ The SDK is imported only at the first contact, so the start of Nexus stays as fa
 |---|---|
 | **Gain** | No background task, no reconnecting, and *Disable* or a new address has nothing old to replace |
 | **Price** | Each action waits for a connection, and with older servers for a handshake |
+| **Measured** | On this computer, median of 30 calls: about 2 ms for a connection, 1 to 2 ms to compare, 1 ms for the call. **A server on the internet will take much longer,** which EXP-022 measures |
 | **Reconsider** | If the measured time is too long for a loop. Then only the inside of `integrations/mcp/` changes |
 
 ### A11. Tavily, with or without a key
@@ -1327,7 +1352,7 @@ The SDK is imported only at the first contact, so the start of Nexus stays as fa
 | **08.2** | **Boundaries.** [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), and [section 13](settings-page.md#13-mcp-servers) of the Settings specification. **Accepted on 2026-12-31** | A1 to A6, approved | None | Rules on paper |
 | **08.3** | **Registration in the frontend.** `mcp.toml` with its example, Git and the guard of the tests first. Then the MCP section: add, edit, delete, enable, disable, activate. P1 and P2. **No SDK yet** | 08.2 | **None, and a test proves it** | A saved server that openly says *not checked* |
 | **08.4** | **Contract, client and discovery.** P3. (a) Contract and client, against a server of our own. (b) *Test and discover* and the inspection of tools, then with Tavily. (c) Selection of tools for the agent | 08.3, A7 to A11, A13, A15, A17 | Tavily, **without any words of a user** | **The MCP section is complete** |
-| **08.5** | **The experiment in the Lab.** (a) Check of arguments, JSON editor, result, *Stop*. (b) Controls made from the schema. (c) **EXP-022** with Tavily | 08.4, A12, A14, A16 | Only in (c): Tavily, **with approved queries** | **The first objective is reached** |
+| **08.5** | **The experiment in the Lab.** (a) JSON editor, result, *Stop*. The check of arguments came with 08.4. (b) Controls made from the schema. (c) **EXP-022** with Tavily | 08.4, A12, A14, A16 | Only in (c): Tavily, **with approved queries** | **The first objective is reached** |
 | *08.5a* | [Fixtures from the Lab](#extension-2-fixtures-from-the-experiment-lab), saving only. **Between (b) and (c) of 08.5** | 08.5 (b) | None | A call can be kept as an inspected file |
 | **08.6** | **Ownership of data,** issue #14 | A6. Can also come earlier | None | |
 | | ***Phase 2*** | | | |

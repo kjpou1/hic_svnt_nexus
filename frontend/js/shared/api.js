@@ -72,12 +72,12 @@ export const stopVoiceTrace = () => changeVoiceTrace("stop");
 export const getSettings = () => getJson("/api/settings");
 export const getVoices = () => getJson("/api/settings/voices");
 
-async function sendSettings(path, method, body) {
+async function sendSettings(path, method, body, timeout = TIMEOUT_MS * 3) {
   const response = await request(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+    signal: AbortSignal.timeout(timeout),
   });
   return response.json();
 }
@@ -106,6 +106,17 @@ export const enableMcpServer = (file, name, origin, variable) =>
   sendSettings(`${mcpServer(name)}/enable`, "POST", { file, origin, api_key_env: variable });
 /** Works in every state of the file, so it names no version of it. */
 export const disableMcpServer = (name) => sendSettings(`${mcpServer(name)}/disable`, "POST", {});
+
+/** **Contacts the server.** `seconds` are its own time limits; how it went is in the answer. */
+export const discoverMcpTools = (name, seconds) =>
+  sendSettings(`${mcpServer(name)}/discover`, "POST", {}, seconds * 1000 + TIMEOUT_MS * 2);
+
+/** The tools of the last discovery, with the texts of the server. */
+export const getMcpTools = (name) => getJson(`${mcpServer(name)}/tools`, [], TIMEOUT_MS * 3);
+
+/** Permit a tool for an agent, by the fingerprint of what was read. `null` withdraws it. */
+export const permitMcpTool = (file, name, tool, fingerprint) =>
+  sendSettings(`${mcpServer(name)}/permissions`, "POST", { file, tool, fingerprint });
 
 /** Use the file as an editor has written it. `confirmed` has the associations by server. */
 export const activateMcpFile = (file, confirmed) =>

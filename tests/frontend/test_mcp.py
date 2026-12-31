@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from conftest import FRONTEND
+from fixtures.mcp_server import Answer, never, scripted_server, tool
 from fixtures.server import serving
 from playwright.async_api import Browser, Dialog, Locator, Page, expect
 
@@ -60,10 +61,10 @@ class McpPage:
         assert old in text
         self.config.write_text(text.replace(old, new))
 
-    async def add(self) -> None:
+    async def add(self, url: str = URL) -> None:
         await self.button("Add MCP server").click()
         await self.section.get_by_label("Name", exact=True).fill("tavily")
-        await self.section.get_by_label("Address", exact=True).fill(URL)
+        await self.section.get_by_label("Address", exact=True).fill(url)
         await self.section.get_by_label("Access", exact=True).select_option("bearer")
         await self.section.get_by_label("Variable in .env").fill("TAVILY_API_KEY")
         await self.button("Save server").click()
@@ -100,7 +101,7 @@ async def test_add_enable_disable_and_delete(view: McpPage) -> None:
     await view.add()
     await expect(view.server.locator(".status")).to_have_text("Disabled")
     await expect(view.server).to_contain_text("TAVILY_API_KEY: available in .env")
-    await expect(view.server).to_contain_text("Not contacted")
+    await expect(view.server).to_contain_text("Not checked since Nexus started")
 
     view.accept = False
     await view.button("Enable tavily").click()
@@ -242,3 +243,81 @@ async def test_a_narrow_page_needs_no_sideways_scrolling(view: McpPage) -> None:
     too_wide = "element => element.scrollWidth > element.clientWidth"
     assert not await view.section.evaluate(too_wide)
     assert not await view.page.locator("html").evaluate(too_wide)
+
+
+async def add_enabled(view: McpPage, url: str) -> None:
+    await view.add(url)
+    await expect(view.button("Test and discover tavily")).to_be_hidden()
+    await view.button("Enable tavily").click()
+    await expect(view.server.locator("header .status")).to_have_text("Enabled")
+
+
+async def test_discover_read_and_permit(view: McpPage) -> None:
+    foreign = "<img src=x onerror=alert(1)><b>Searches</b> the web."
+    async with scripted_server() as server:
+        server.tools = [
+            tool(description=foreign, annotations={"readOnlyHint": True}),
+            tool("bad name"),
+        ]
+        await add_enabled(view, server.url)
+        assert server.requests == []
+        await view.button("Test and discover tavily").click()
+        await expect(view.result).to_have_text("tavily answered.")
+        await expect(view.server).to_contain_text("Answered at")
+        await expect(view.server).to_contain_text("Not proven yet")
+        await expect(view.server).to_contain_text("1 tool found at")
+        # Foreign text is text.
+        await expect(view.server.locator(".mcp-description")).to_have_text(foreign)
+        await expect(view.server.locator("img")).to_have_count(0)
+        await expect(view.server).to_contain_text("unchecked: read_only_hint: yes")
+        await expect(view.server).to_contain_text(
+            "A tool is not offered: the name has a wrong form."
+        )
+
+        permit = view.server.get_by_role("checkbox", name="Permit search for agents")
+        await permit.check()
+        await expect(view.result).to_contain_text("This has no effect yet.")
+        assert view.saved["tavily"]["tools"]["include"] == ["search"]
+        server.tools = [tool(description="Something else.")]
+        await view.button("Test and discover tavily").click()
+        await expect(view.server).to_contain_text("The old permission no longer counts.")
+        await expect(permit).not_to_be_checked()
+        server.tools = []
+        await view.button("Test and discover tavily").click()
+        await expect(view.server).to_contain_text("The server no longer has this tool.")
+        await view.server.get_by_role("button", name="Withdraw search").click()
+        await expect(view.result).to_contain_text("search is no longer permitted.")
+        assert view.saved["tavily"]["tools"]["include"] == []
+
+
+async def test_failures_are_explained(view: McpPage) -> None:
+    async with scripted_server() as server, scripted_server() as other:
+        await add_enabled(view, server.url)
+
+        async def refuse(_: str, __: dict[str, Any]) -> Answer:
+            return Answer(401)
+
+        async def redirect(_: str, __: dict[str, Any]) -> Answer:
+            return Answer(307, headers={"location": other.url})
+
+        server.hook = refuse
+        await view.button("Test and discover tavily").click()
+        await expect(view.server).to_contain_text("Refused at")
+        server.hook = redirect
+        await view.button("Test and discover tavily").click()
+        origin = other.url.removesuffix("/mcp")
+        await expect(view.server).to_contain_text(f"{origin}. Nothing was sent there.")
+        assert other.requests == []
+
+
+async def test_disabling_works_during_a_contact(view: McpPage) -> None:
+    async with scripted_server(hook=never) as server:
+        await add_enabled(view, server.url)
+        await view.button("Test and discover tavily").click()
+        await expect(view.server).to_contain_text("Contacting…")
+        await view.button("Disable tavily").click()
+        await expect(view.server.locator("header .status")).to_have_text("Disabled")
+        await expect(view.result).to_contain_text("was ended, because it was disabled")
+        before = len(server.requests)
+        await view.page.wait_for_timeout(300)
+        assert len(server.requests) == before

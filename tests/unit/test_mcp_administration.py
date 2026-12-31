@@ -17,7 +17,9 @@ from hic_svnt_nexus.core.mcp_administration import (
     McpState,
     NotActivatedError,
     NotConfirmedError,
+    Permission,
     ServerEntry,
+    ServerState,
     UnknownServerError,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
@@ -92,8 +94,12 @@ async def start_enabled(files: Files, permit: bool = True) -> McpAdministration:
             file.write('\n[servers.tavily.tools]\ninclude = ["search"]\n')
     administration = files.start()
     [server] = (await administration.state()).servers
-    assert server.enabled and server.confirmed and server.permitted == (("search",) * permit)
+    assert server.enabled and server.confirmed and permitted(server) == ["search"] * permit
     return administration
+
+
+def permitted(server: ServerState) -> list[str]:
+    return [permission.tool for permission in server.permissions]
 
 
 def confirm_all(state: McpState) -> dict[str, Association]:
@@ -148,7 +154,7 @@ async def test_another_association_disables_and_withdraws(files: Files, entry: S
     seen = (await administration.state()).file
     state = await administration.edit(seen, "tavily", entry)
     [server] = state.servers
-    assert (server.enabled, server.permitted, server.confirmed) == (False, (), True)
+    assert (server.enabled, server.permissions, server.confirmed) == (False, (), True)
     assert "tools" not in files.server()
     assert (await files.start().state()).condition == "current"
 
@@ -158,7 +164,7 @@ async def test_time_limits_change_nothing_else(files: Files) -> None:
     entry = ServerEntry(URL, "bearer", "TAVILY_API_KEY", 7.0, 30.0)
     state = await administration.edit((await administration.state()).file, "tavily", entry)
     [server] = state.servers
-    assert (server.enabled, server.permitted) == (True, ("search",))
+    assert (server.enabled, permitted(server)) == (True, ["search"])
     assert (server.connection_timeout, server.request_timeout) == (7.0, 30.0)
 
 
@@ -168,6 +174,11 @@ async def test_everything_else_in_the_file_stays(files: Files) -> None:
     state = await administration.state()
     state = await administration.activate(state.file, confirm_all(state))
     assert "enabled = true  # on" in files.mcp.read_text()
+    with files.mcp.open("a") as file:
+        file.write('[servers.tavily.tools]\ninclude = ["a.b"]\n')
+        file.write('[servers.tavily.tools.fingerprints]\n"a.b" = "sha256:x"\n')
+    state = await administration.activate((await administration.state()).file, {})
+    assert state.servers[0].permissions == (Permission("a.b", "permitted"),)
     state = await administration.delete(state.file, "tavily")
     assert [server.name for server in state.servers] == ["other"]
     text = files.mcp.read_text()
@@ -295,7 +306,7 @@ async def test_an_association_changed_by_hand_must_be_confirmed(
 
     state = await administration.activate(state.file, {"tavily": association})
     [server] = state.servers
-    assert (server.confirmed, server.permitted, server.enabled) == (True, (), True)
+    assert (server.confirmed, server.permissions, server.enabled) == (True, (), True)
     assert (state.condition, state.unconfirmed) == ("current", ())
     assert "tools" not in files.server()
     assert (await files.start().state()).condition == "current"
@@ -310,7 +321,7 @@ async def test_a_renamed_server_is_another_one(files: Files, restart: bool) -> N
     state = await administration.state()
     assert [entry.name for entry in state.unconfirmed] == ["renamed"]
     state = await administration.activate(state.file, confirm_all(state))
-    assert state.servers[0].permitted == ()
+    assert state.servers[0].permissions == ()
 
 
 async def test_an_old_file_with_a_fitting_fingerprint_is_shown_too(files: Files) -> None:
@@ -332,7 +343,7 @@ async def test_other_changes_by_hand_need_no_confirmation_but_the_activation(fil
     assert state.servers[0].request_timeout == 20.0
     state = await administration.activate(state.file, {})
     [server] = state.servers
-    assert (server.request_timeout, server.permitted) == (9.0, ("search",))
+    assert (server.request_timeout, permitted(server)) == (9.0, ["search"])
 
 
 async def test_the_fingerprint_has_names_and_no_key(files: Files) -> None:

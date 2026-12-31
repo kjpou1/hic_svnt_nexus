@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from fixtures.mcp_server import scripted_server, tool
 from httpx import ASGITransport, AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
@@ -137,6 +138,9 @@ async def test_only_this_computer_and_this_page(config: Path) -> None:
         ("DELETE", SERVER),
         ("POST", f"{SERVER}/enable"),
         ("POST", f"{SERVER}/disable"),
+        ("POST", f"{SERVER}/discover"),
+        ("GET", f"{SERVER}/tools"),
+        ("POST", f"{SERVER}/permissions"),
         ("POST", f"{URL}/activate"),
     )
 
@@ -153,9 +157,11 @@ async def test_only_this_computer_and_this_page(config: Path) -> None:
     async with client(config) as nexus:
         assert await statuses(nexus, {"Origin": "http://evil.example"}) == {403}
         assert await statuses(nexus, {"Sec-Fetch-Site": "cross-site"}) == {403}
-        assert await statuses(nexus) == {200, 404, 422}  # Nobody can be disabled.
+        assert await statuses(nexus) == {200, 404, 409, 422}  # Nobody can be disabled.
         text = {"Content-Type": "text/plain"}
-        for method, url in requests[1:]:
+        for method, url in requests:
+            if method == "GET":
+                continue
             assert (await nexus.request(method, url, content="{}", headers=text)).status_code == 415
 
 
@@ -164,3 +170,78 @@ async def test_without_a_file_there_is_no_mcp() -> None:
     async with AsyncClient(transport=transport, base_url="http://localhost:8000") as nexus:
         response = await nexus.get(URL)
     assert (response.status_code, response.json()["detail"]) == (409, {"code": "no_file"})
+
+
+async def test_tools_are_found_read_and_permitted(config: Path) -> None:
+    async with scripted_server(tools=[tool(), tool("a.b")]) as server, client(config) as nexus:
+        body = {"file": None, "name": "tavily", **ENTRY, "url": server.url}
+        state = (await nexus.post(f"{URL}/servers", json=body)).json()
+        refused = await nexus.post(f"{SERVER}/discover", json={})
+        assert (refused.status_code, refused.json()["detail"]) == (409, {"code": "disabled"})
+        assert (await nexus.get(f"{SERVER}/tools")).status_code == 404
+        origin = state["servers"][0]["origin"]
+        body = {"file": state["file"], "origin": origin, "api_key_env": "TAVILY_API_KEY"}
+        await nexus.post(f"{SERVER}/enable", json=body)
+        assert server.requests == []
+
+        state = (await nexus.post(f"{SERVER}/discover", json={})).json()
+        [entry] = state["servers"]
+        assert (entry["contact"]["error"], entry["found"]["tools"]) == (None, 2)
+        shown = await nexus.get(f"{SERVER}/tools")
+        assert shown.headers["cache-control"] == "no-store"
+        assert KEY not in shown.text
+        for found in shown.json()["tools"]:
+            body = {"file": state["file"], "tool": found["name"]}
+            wrong = await nexus.post(f"{SERVER}/permissions", json=body | {"fingerprint": "x"})
+            assert wrong.json()["detail"] == {"code": "not_confirmed"}
+            body |= {"fingerprint": found["fingerprint"]}
+            state = (await nexus.post(f"{SERVER}/permissions", json=body)).json()
+        permissions = [
+            {"tool": "search", "state": "permitted"},
+            {"tool": "a.b", "state": "permitted"},
+        ]
+        assert state["servers"][0]["permissions"] == permissions
+        async with client(config) as restarted:
+            [again] = (await restarted.get(URL)).json()["servers"]
+            assert (again["permissions"], again["contact"], again["found"]) == (
+                permissions,
+                None,
+                None,
+            )
+
+        # Another definition, and a tool that is gone.
+        server.tools = [tool(description="Now something else.")]
+        state = (await nexus.post(f"{SERVER}/discover", json={})).json()
+        assert [p["state"] for p in state["servers"][0]["permissions"]] == ["changed", "missing"]
+        for name in ("search", "a.b"):
+            body = {"file": state["file"], "tool": name, "fingerprint": None}
+            state = (await nexus.post(f"{SERVER}/permissions", json=body)).json()
+        assert state["servers"][0]["permissions"] == []
+        assert server.methods.count("tools/call") == 0
+
+
+async def test_a_failed_contact_is_told_with_its_step(config: Path) -> None:
+    async with scripted_server() as server, client(config) as nexus:
+        body = {"file": None, "name": "tavily", **ENTRY, "url": server.url}
+        state = (await nexus.post(f"{URL}/servers", json=body)).json()
+        body = {
+            "file": state["file"],
+            "origin": state["servers"][0]["origin"],
+            "api_key_env": "TAVILY_API_KEY",
+        }
+        await nexus.post(f"{SERVER}/enable", json=body)
+        config.with_name(".env").write_text("")
+        missing = await nexus.post(f"{SERVER}/discover", json={})
+        assert missing.json()["detail"] == {"code": "key_missing"}
+        assert server.requests == []
+        # The value of now is used, without a restart.
+        config.with_name(".env").write_text("TAVILY_API_KEY=another-key-0123\n")
+        await nexus.post(f"{SERVER}/discover", json={})
+        assert server.requests[0][2]["authorization"] == "Bearer another-key-0123"
+        # A change by hand stops all contacts until it is activated.
+        file = config.with_name("mcp.toml")
+        file.write_text(file.read_text() + "# Mine.\n")
+        before = len(server.requests)
+        waiting = await nexus.post(f"{SERVER}/discover", json={})
+        assert waiting.json()["detail"] == {"code": "not_activated"}
+        assert len(server.requests) == before

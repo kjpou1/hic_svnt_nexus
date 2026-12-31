@@ -7,9 +7,12 @@ import {
   addMcpServer,
   deleteMcpServer,
   disableMcpServer,
+  discoverMcpTools,
   editMcpServer,
   enableMcpServer,
   getMcpServers,
+  getMcpTools,
+  permitMcpTool,
 } from "../shared/api.js";
 import { describe, instantiate, setStatus, setText } from "../shared/dom.js";
 
@@ -31,6 +34,12 @@ let busy = false;
 let actions = 0;
 /** What the form is about: the server as it was, or `null` for a new one, and the version of the file. */
 let editing = null;
+/** Servers that are being contacted. They do not make the page busy: *Disable* has to work meanwhile. */
+const contacting = new Set();
+/** The tools of each server, with the time of their discovery. */
+const tools = new Map();
+/** Servers whose tools are unfolded, also after the list was built anew. */
+const unfolded = new Set();
 /** What is on the page, so that nothing is replaced under somebody's fingers without need. */
 let shown = "";
 
@@ -53,6 +62,49 @@ const REASONS = {
   less_than_equal: "is too long",
   string_pattern_mismatch: "has the wrong form",
   literal_error: "is not supported",
+};
+
+/** Why a contact failed. Nothing here comes from the server. */
+const FAILURES = {
+  unavailable: "the server cannot be reached, or has an error of its own",
+  redirected: "the server sends requests to another address",
+  unauthenticated: "the server refused the access",
+  rejected: "the server refused the request",
+  timeout: "the time limit was reached",
+  too_large: "the answer is too large",
+  invalid_response: "the answer is not usable. Is this the address of an MCP server?",
+};
+const STEPS = { connect: "while connecting", list: "while asking for the tools", call: "during a call" };
+
+/** Why nothing was sent, by the code of the answer. */
+const DENIALS = {
+  disabled: "the server is disabled",
+  busy: "a contact is already running",
+  not_activated: "the file was changed. Activate it first",
+  not_confirmed: "its address, access or variable is not confirmed. Activate it first",
+  key_missing: "its key is missing in .env",
+  key_unusable: "the value in .env has characters that no key can have",
+  key_unreadable: ".env cannot be read",
+  variable_of_nexus: "its variable belongs to Nexus itself",
+  unknown_server: "it no longer exists",
+};
+
+const SKIPPED = {
+  name: "the name has a wrong form",
+  duplicate: "the name exists twice",
+  description_too_long: "the description is too long",
+  schema_too_deep: "the schema is too deep",
+  schema_too_long: "the schema is too long",
+  hidden_characters: "the text has hidden characters",
+  contains_key: "the text contains your key",
+  foreign_reference: "the schema refers to another address",
+  schema_invalid: "the schema is not valid",
+};
+
+const PERMISSIONS = {
+  changed: "The server has changed this tool. The old permission no longer counts.",
+  missing: "The server no longer has this tool.",
+  unconfirmed: "Written by hand and not confirmed, so it does not count.",
 };
 
 const LABELS = {
@@ -116,6 +168,99 @@ function describeFailure(error) {
 
 // Showing
 
+const timeOf = (text) => new Date(text).toLocaleTimeString();
+
+function describeConnection({ contact }) {
+  if (!contact) return "Not checked since Nexus started";
+  if (!contact.error) return `Answered at ${timeOf(contact.at)}, after ${contact.seconds.toFixed(1)} s`;
+  return `Failed at ${timeOf(contact.at)}, ${STEPS[contact.step]}`;
+}
+
+/** An answer is no proof that the key works: some servers look at it only when a tool is called. */
+function describeSignIn({ auth, contact }) {
+  if (auth === "none") return null;
+  if (contact?.error === "unauthenticated") return `Refused at ${timeOf(contact.at)}`;
+  return contact && !contact.error ? `Not refused at ${timeOf(contact.at)}. Not proven yet` : "Not tried";
+}
+
+function describeProblem({ contact }) {
+  if (!contact?.error) return "";
+  const elsewhere = contact.elsewhere ? `: ${contact.elsewhere}. Nothing was sent there` : "";
+  return `The contact failed: ${FAILURES[contact.error] ?? contact.error}${elsewhere}.`;
+}
+
+function createTool(server, tool) {
+  const { root, field } = instantiate("mcp-tool-template");
+  // Only as text: everything here may have been written by a stranger.
+  field("name").textContent = tool.name;
+  field("description").textContent = tool.description || "No description.";
+  field("schema").textContent = JSON.stringify(tool.input_schema, null, 2);
+  const claims = Object.entries(tool.claims).map(([name, value]) => `${name}: ${value ? "yes" : "no"}`);
+  field("claims").textContent = claims.length ? `The server claims, unchecked: ${claims.join(", ")}` : "";
+  const permission = server.permissions.find((entry) => entry.tool === tool.name);
+  const box = field("permit");
+  box.checked = permission?.state === "permitted";
+  box.setAttribute("aria-label", `Permit ${tool.name} for agents`);
+  const explanation = PERMISSIONS[permission?.state];
+  field("permit-label").textContent = `Permit for agents${explanation ? `. ${explanation}` : ""}`;
+  box.addEventListener("change", () => {
+    const { file } = state;
+    const mark = box.checked ? tool.fingerprint : null;
+    act(
+      () => permitMcpTool(file, server.name, tool.name, mark),
+      mark ? `${tool.name} is permitted for agents. This has no effect yet.` : `${tool.name} is no longer permitted.`,
+    ).then((saved) => {
+      if (!saved) box.checked = !box.checked;
+    });
+  });
+  return root;
+}
+
+/** A permission without a tool can only be withdrawn. */
+function createLostPermission(server, { tool, state: condition }) {
+  const item = document.createElement("li");
+  item.className = "mcp-tool";
+  const text = document.createElement("p");
+  text.textContent = `${tool}: ${PERMISSIONS[condition] ?? "Permitted for agents. Press Test and discover to see it."}`;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quiet-button";
+  button.textContent = `Withdraw ${tool}`;
+  button.addEventListener("click", () => {
+    const { file } = state;
+    act(() => permitMcpTool(file, server.name, tool, null), `${tool} is no longer permitted.`);
+  });
+  item.append(text, button);
+  return item;
+}
+
+function fillTools(server, field) {
+  const { found, permissions } = server;
+  const known = tools.get(server.name);
+  const current = found && known?.at === found.at ? known : null;
+  const lost = permissions.filter(({ tool }) => !current?.tools.some(({ name }) => name === tool));
+  const details = field("tools");
+  details.hidden = !found && lost.length === 0;
+  details.open = unfolded.has(server.name);
+  details.addEventListener("toggle", () => {
+    if (details.open) unfolded.add(server.name);
+    else unfolded.delete(server.name);
+  });
+  field("tools-summary").textContent = found
+    ? `${found.tools} ${found.tools === 1 ? "tool" : "tools"} found at ${timeOf(found.at)}`
+    : "Permitted tools";
+  field("tools-list").append(
+    ...(current?.tools ?? []).map((tool) => createTool(server, tool)),
+    ...(found && !current ? [] : lost).map((permission) => createLostPermission(server, permission)),
+    ...(current?.skipped ?? []).map(({ name, reason }) => {
+      const item = document.createElement("li");
+      item.className = "note";
+      item.textContent = `${name || "A tool"} is not offered: ${SKIPPED[reason] ?? reason}.`;
+      return item;
+    }),
+  );
+}
+
 function createServer(server) {
   const { root, field } = instantiate("mcp-server-template");
   const name = field("name");
@@ -130,8 +275,19 @@ function createServer(server) {
     ["Transport", "Streamable HTTP"],
     ["Key", KEYS[server.key](server.api_key_env)],
     ["Time limits", `${server.connection_timeout} s to connect, ${server.request_timeout} s for a request`],
-    ["Connection", "Not contacted"],
+    ["Connection", contacting.has(server.name) ? "Contacting…" : describeConnection(server)],
+    ...(describeSignIn(server) ? [["Sign-in", describeSignIn(server)]] : []),
+    ...(server.found ? [["Protocol", server.found.protocol]] : []),
   ]);
+  const problem = describeProblem(server);
+  field("problem").textContent = problem;
+  field("problem").hidden = !problem;
+  fillTools(server, field);
+  const discoverButton = field("discover");
+  // A server that is off is never contacted, so there is nothing to press.
+  discoverButton.hidden = !server.enabled;
+  if (contacting.has(server.name)) discoverButton.dataset.contacting = "";
+  discoverButton.addEventListener("click", () => discover(server));
   const toggle = field("toggle");
   toggle.textContent = server.enabled ? "Disable" : "Enable";
   // Turning off has to work in every state of the file.
@@ -139,7 +295,7 @@ function createServer(server) {
   toggle.addEventListener("click", () => (server.enabled ? disable(server) : enable(server)));
   field("edit").addEventListener("click", () => openForm(server));
   field("delete").addEventListener("click", () => remove(server));
-  for (const button of root.querySelectorAll("button")) {
+  for (const button of root.querySelectorAll(".mcp-actions button")) {
     button.setAttribute("aria-label", `${button.textContent} ${server.name}`);
   }
   return root;
@@ -177,7 +333,7 @@ function renderPending() {
 }
 
 function render() {
-  const next = JSON.stringify(state);
+  const next = JSON.stringify([state, [...contacting], [...tools].map(([name, { at }]) => [name, at])]);
   if (next !== shown) {
     shown = next;
     const focused = document.activeElement?.getAttribute("aria-label");
@@ -190,8 +346,9 @@ function render() {
   // Until the file is activated, a change would be refused.
   const ready = state?.condition === "current" && !busy;
   for (const button of list.querySelectorAll("button")) {
-    button.disabled = "always" in button.dataset ? busy : !ready;
+    button.disabled = "always" in button.dataset ? busy : !ready || "contacting" in button.dataset;
   }
+  for (const box of list.querySelectorAll("input")) box.disabled = !ready;
   addButton.disabled = !ready || !form.hidden;
   activateButton.disabled = busy;
   form.querySelector("[type=submit]").disabled = busy;
@@ -220,6 +377,46 @@ async function refresh() {
     setText(result, problem);
   }
   state = next;
+  await loadTools();
+  render();
+}
+
+/** Only after a discovery, because they can be long. */
+async function loadTools() {
+  for (const { name, found } of state?.servers ?? []) {
+    if (!found || tools.get(name)?.at === found.at) continue;
+    try {
+      tools.set(name, await getMcpTools(name));
+    } catch {
+      // The next poll tries again. Until then, only their number is shown.
+    }
+  }
+}
+
+async function discover(server) {
+  const { name } = server;
+  contacting.add(name);
+  actions += 1;
+  result.classList.remove("error");
+  setText(result, `Contacting ${name}…`);
+  render();
+  let text = "";
+  let failed = true;
+  try {
+    const answer = await discoverMcpTools(name, server.connection_timeout + server.request_timeout);
+    const after = answer.servers.find((entry) => entry.name === name);
+    failed = !after?.enabled || !after.contact || Boolean(after.contact.error);
+    if (!after?.enabled) text = `The contact with ${name} was ended, because it was disabled.`;
+    else text = failed ? `${name}: the contact failed.` : `${name} answered.`;
+    if (!failed) unfolded.add(name);
+  } catch (error) {
+    const reason = DENIALS[error.detail?.code];
+    text = reason ? `Nothing was sent: ${reason}.` : "Nexus did not answer. How the contact ended is not known yet.";
+  }
+  contacting.delete(name);
+  await refresh();
+  result.classList.toggle("error", failed);
+  setText(result, text);
   render();
 }
 
@@ -244,6 +441,7 @@ async function act(work, done) {
   }
   busy = false;
   if (failure) await refresh();
+  else await loadTools();
   result.classList.toggle("error", Boolean(failure));
   setText(result, failure || (typeof done === "function" ? done(state) : done));
   render();

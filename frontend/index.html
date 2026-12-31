@@ -430,7 +430,7 @@
             <h2 id="mcp-heading">MCP Servers</h2>
             <span id="mcp-status" class="status" role="status" data-tone="pending">Unknown</span>
           </header>
-          <p class="note">External tools for Nexus. Each change here is saved at once, in a file of its own, and is independent of Save and Reload above. This version only manages servers: it does not connect to them yet.</p>
+          <p class="note">External tools for Nexus. Each change here is saved at once, in a file of its own, and is independent of Save and Reload above. Nexus contacts a server only when you press Test and discover, and sends nothing that you wrote.</p>
           <div id="mcp-pending" class="notice waiting" hidden>
             <p id="mcp-pending-text"></p>
             <ul id="mcp-unconfirmed"></ul>
@@ -483,11 +483,27 @@
           <span class="status" data-field="state"></span>
         </header>
         <dl class="facts" data-field="facts"></dl>
+        <p class="error" data-field="problem" hidden></p>
+        <details class="mcp-tools" data-field="tools" hidden>
+          <summary data-field="tools-summary"></summary>
+          <p class="note">Descriptions and schemas were written by the server. A permission is for exactly what is shown here, and has no effect until Nexus can use tools by itself.</p>
+          <ul data-field="tools-list"></ul>
+        </details>
         <div class="mcp-actions">
           <button type="button" class="quiet-button" data-field="toggle"></button>
+          <button type="button" class="quiet-button" data-field="discover">Test and discover</button>
           <button type="button" class="quiet-button" data-field="edit">Edit</button>
           <button type="button" class="quiet-button" data-field="delete">Delete</button>
         </div>
+      </li>
+    </template>
+    <template id="mcp-tool-template">
+      <li class="mcp-tool">
+        <h4 data-field="name"></h4>
+        <p class="note" data-field="claims"></p>
+        <p class="mcp-description" data-field="description"></p>
+        <details><summary>Schema of the arguments</summary><pre data-field="schema" tabindex="0"></pre></details>
+        <label><input type="checkbox" data-field="permit"> <span data-field="permit-label"></span></label>
       </li>
     </template>
     <template id="exchange-template">
