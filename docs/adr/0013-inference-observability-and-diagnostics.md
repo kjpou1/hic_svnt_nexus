@@ -52,6 +52,7 @@ The engine gives routers a function, `RunContext.note_model_call`, and `ModelCal
 | `policy`, `policy_source` | `automatic`, `fixed` or `random`, and whether it was a `settings` or the `default` |
 | `response`, `response_source` | The language of the answer, and what decided it: `policy`, `router`, `request` or `skill` |
 
+- **`skill` means that the skill chose the language itself,** also if it is the one of the request. It says so with `SkillResult.chose_language`, because comparing two languages cannot tell. *Until the independent code review of 2026-12-31, a translation into the language of the request was recorded as `request` or `router`. Older records keep that.*
 - **The page explains it from the record,** and never from today's settings, which may be others.
 - **Nothing decides differently.** The client only says how it knows the language.
 - **Without a skill** there is no policy, and the language of the answer is not known: the model chooses it.

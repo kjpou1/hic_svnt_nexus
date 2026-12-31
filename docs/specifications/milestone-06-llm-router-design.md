@@ -281,7 +281,7 @@ It stays off by default until an evaluation with a set of requests, in the writt
 3. `_read()` checks the answer against the same declaration. Both arguments are texts, so both must stand in the request.
 4. `AgentEngine` finds the skill by the name in the `SkillCall`, and gives it `context.model`, which every skill gets.
 5. The skill turns *spagnolo* into `es`, or says that it cannot. It knows a list of names, also regional ones such as *Mexican Spanish*, which means `es` and nothing more. **Any other word beside the name makes it refuse,** so *Portuguese, not Spanish* is not Spanish. **The router never knows what a language is worth to a skill.**
-6. `SkillResult.language` names the language of the answer. Record and voice already used it.
+6. `SkillResult.language` names the language of the answer. Record and voice already used it. *Since the independent code review, `SkillResult.chose_language` also says that the skill decided on it. Any skill can use it.*
 
 `test_routing_prompt.py` has the fingerprint of the prompt with both registered skills. `test_new_skill_needs_no_change_of_engine_or_router` proves the same with a skill that exists only in the test.
 
@@ -303,7 +303,7 @@ If the model copies only `Spanish` from *into Portuguese, not Spanish*, nothing 
 **For a translation, the model often names the target as the language of the request,** mostly for requests in English. In EXP-021, 9 of 54 requests were affected with the prompt that is used now, all of them translations into a supported language.
 
 - **Not affected:** the translation and its language, which the named target alone decides. Voice, where speech recognition decides the language. All other requests in EXP-021.
-- **Affected:** the record of a request in the written chat, where the routed language is wrong. If it equals the target, the source of the answer's language is recorded as `router` instead of `skill`. The sentence about an unsupported language could come in another language, which did not happen there.
+- **Affected:** the record of a request in the written chat, where the routed language is wrong. The source of the answer's language is right since the independent code review of 2026-12-31: `skill`, also if the wrong language equals the target. Older records say `router` then. The sentence about an unsupported language could come in another language, which did not happen there.
 - **Not corrected in this milestone,** by decision of Kenneth. [D17](../roadmap/deferred-work.md#d17-recognition-and-choice-of-language) has it.
 
 ## 12. Results on 2026-12-30

@@ -332,7 +332,7 @@ class AgentEngine:
                         model.close()
                         recording.model_call = model.record
                 # A skill may have a reason for another one, such as a translation.
-                if result.language and result.language != language:
+                if result.language and (result.chose_language or result.language != language):
                     recording.response_language = result.language
                     recording.response_language_source = "skill"
                 yield SkillFinished(run_id, call.skill, recording.skill.seconds)

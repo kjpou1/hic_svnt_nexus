@@ -27,6 +27,7 @@ from hic_svnt_nexus.core.speech import VoiceActivationError
 from hic_svnt_nexus.harness.context import ClientId, RunContext, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import RunCompleted
+from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import (
     InferenceFinished,
     InferenceStarted,
@@ -431,6 +432,51 @@ async def test_other_policies_never_reach_a_translation(policy: LanguagePolicy) 
         nexus.stt.understood, nexus.stt.language = "Come si dice buonanotte in inglese?", "it"
         await nexus.ask()
         assert (nexus.last.skill, nexus.last.reply_language) == ("translation", "en")
+
+
+@pytest.mark.parametrize(
+    ("spoken", "routed", "target", "response", "source"),
+    [
+        ("en", None, "Italian", "it", "skill"),
+        # The same language as expected, and still chosen by the skill.
+        ("it", None, "italiano", "it", "skill"),
+        (None, "en", "English", "en", "skill"),
+        # In the written chat, the model may take the target for the language of the request.
+        (None, "it", "Italian", "it", "skill"),
+        # The sentence about an unsupported language follows the request.
+        ("it", None, "Portuguese", "it", "request"),
+        (None, "es", "Portuguese", "es", "router"),
+        ("es", None, "Portuguese, not Spanish", "es", "request"),
+    ],
+)
+async def test_record_says_who_chose_the_language_of_a_translation(
+    spoken: str | None, routed: str | None, target: str, response: str, source: str
+) -> None:
+    records = list[RequestRecord]()
+    store = InMemoryConversationStore()
+    router = _Router()
+    router.call = SkillCall("translation", {"text": "x", "target_language": target}, routed)
+    engine = AgentEngine(
+        router,
+        SkillRegistry([TranslationSkill()]),
+        store,
+        observer=records.append,
+        provider=ScriptedProvider(
+            InferenceStarted("local", "small"),
+            TextDelta("translated"),
+            InferenceFinished("stop", TokenUsage(30, 9)),
+        ),
+        generation=GenerationPolicy("x"),
+    )
+    async with engine.open_run(
+        RunRequest(store.create(), ClientId("test"), "x", language=spoken)
+    ) as events:
+        assert isinstance([event async for event in events][-1], RunCompleted)
+    [record] = records
+    stored = to_json(record, {"translation"}, MOMENT)["language"]
+    assert isinstance(stored, dict)
+    assert (stored["request"], stored["response"]) == (spoken or routed, response)
+    assert stored["response_source"] == source
 
 
 async def test_a_new_skill_appears_by_itself(start: Start) -> None:

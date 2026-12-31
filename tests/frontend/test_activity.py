@@ -569,6 +569,11 @@ FIXED = "whatever the language of the request is"
         ({"response_language_source": "skill"}, [], "the skill datetime chose it itself"),
         ({"response_language": "en"}, [r"Response language\s*English"], None),
         (
+            {"response_language": "en", "response_language_source": "skill"},
+            [r"Response language\s*English"],
+            "both in English. The skill datetime chose the language of the answer itself",
+        ),
+        (
             {
                 "request_language": None,
                 "request_language_source": None,
@@ -765,6 +770,22 @@ async def test_routing_and_language_are_columns_of_the_table(open_activity: Open
     assert (row["language_request"], row["language_response"]) == ("en", "it")
     assert row["language_response_source"] == "policy"
     assert "[object" not in table
+
+
+async def test_copies_name_a_skill_that_chose_the_language_of_the_request(
+    open_activity: Opener,
+) -> None:
+    changes = {"response_language": "en", "response_language_source": "skill"}
+    activity = await open_activity([routed("selected", **(SPOKEN | changes))])
+    await simulate_clipboard(activity.page)
+    [row] = csv.DictReader(io.StringIO(await copied(activity, CSV_NAME, "Copied 1 request as CSV")))
+    line = json.loads(await copied(activity, JSONL_NAME, "Copied 1 request as JSONL"))
+    for language in (
+        {name: row[f"language_{name}"] for name in ("request", "response", "response_source")},
+        line["request"]["language"],
+    ):
+        assert (language["request"], language["response"]) == ("en", "en")
+        assert language["response_source"] == "skill"
 
 
 async def test_stored_calls_are_copied_only_when_asked_for(open_activity: Opener) -> None:

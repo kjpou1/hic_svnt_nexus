@@ -32,6 +32,9 @@ class SkillResult:
     language: str | None = None
     # The same response worded for listening, if that differs.
     spoken_text: str | None = None
+    # Whether the skill itself decided on ``language``, and did not only follow the language that
+    # it was given. Both can be the same one, and only the skill knows the difference.
+    chose_language: bool = False
 
 
 class Skill(Protocol):

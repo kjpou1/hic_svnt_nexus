@@ -130,4 +130,4 @@ class TranslationSkill:
         if context.model is None:
             raise RunFailure("model_unavailable")
         translation = await context.model.generate(build_prompt(text, target))
-        return SkillResult(translation.strip(), target)
+        return SkillResult(translation.strip(), target, chose_language=True)

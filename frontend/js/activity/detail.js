@@ -292,9 +292,14 @@ const POLICIES = {
   random: "Random: one of several",
 };
 
-/** Why the answer is not in the language of the request, or nothing if it is. */
+/** Why the answer has its language, or nothing if it only follows the request. */
 function explainLanguage({ request, response, policy, response_source: source }, skill) {
-  if (!request || !response || request === response) return [];
+  if (!request || !response) return [];
+  if (request === response) {
+    if (source !== "skill") return [];
+    const chosen = `The request and the answer were both in ${languageName(response)}. The skill ${skill} chose the language of the answer itself, whatever that of the request was.`;
+    return [create("p", "language-reason", chosen)];
+  }
   const reasons = {
     policy:
       policy === "random"

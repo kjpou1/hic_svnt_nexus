@@ -76,7 +76,8 @@ async def test_target_decides_the_language_and_nothing_else_does(policy: str | N
     result = await TranslationSkill().execute(
         arguments(target="spagnolo"), context(model, "", policy)
     )
-    assert (result.text, result.language) == ("Buenos días", "es")
+    # Also if it is the language that was expected.
+    assert (result.text, result.language, result.chose_language) == ("Buenos días", "es", True)
     assert "into Spanish" in model.prompts[0].system
 
 
@@ -167,6 +168,8 @@ async def test_a_negated_target_gets_the_fixed_answer_without_the_model() -> Non
         "I can only translate into English, Italian and Spanish.",
         [],
     )
+    # This sentence follows the request.
+    assert not result.chose_language
 
 
 @pytest.mark.parametrize(
