@@ -168,6 +168,31 @@ function describeStage(record, { name, outcome, seconds }) {
   return step(VOICE_STAGES[name] ?? name, state, played ?? result, { seconds, note: reason });
 }
 
+const REQUEST_STATES = {
+  completed: ["done", "Request completed"],
+  failed: ["failed", "Request failed"],
+  cancelled: ["cancelled", "Request cancelled"],
+};
+
+/** What became of the request, by its own record. The voice pipeline may have judged otherwise. */
+function describeOwnOutcome({ outcome, response }) {
+  if (outcome === "completed" && response === "unsupported") return ["unsupported", "Request completed without an answer"];
+  return REQUEST_STATES[outcome] ?? ["unknown", "Request outcome not recorded"];
+}
+
+/** What the voice pipeline made of the request, unless it went on with an answer. */
+function describeHandling(turn, { outcome }, request) {
+  if (outcome === "completed") return "";
+  const reason = turn.failed_stage === "run" && turn.failure ? describeReason(turn) : "";
+  // The harness gave this reason, and the pipeline only had it spoken.
+  if (reason && turn.outcome === "failure_spoken") return reason;
+  // The stage only repeats how the request ended.
+  if (!reason && (request.outcome === "failed" || request.response === "unsupported")) return "";
+  const why = reason || (["failed", "rejected"].includes(outcome) ? "reason not recorded" : "");
+  const [, result] = STAGE_STATES[outcome] ?? ["unknown", words({}, outcome)];
+  return `Voice pipeline: ${[result, why].filter(Boolean).join(", ")}`;
+}
+
 const ANSWER_STATES = { played: "done", cut: "cancelled" };
 const END_STATES = {
   failure_spoken: "failed",
@@ -180,7 +205,7 @@ const END_STATES = {
   stopped: "cancelled",
 };
 
-function describeTurnEnd(record) {
+function describeTurnEnd(record, request) {
   const [label] = describeOutcome(record);
   const place = VOICE_STAGES[record.failed_stage];
   const state =
@@ -192,7 +217,7 @@ function describeTurnEnd(record) {
   const isOver = !["answered", "failure_spoken"].includes(record.outcome);
   const notes = [
     // The step says why, unless there is none.
-    isOver && place ? `Ended at ${place}` : "",
+    isOver && place ? `${request ? "The voice turn ended" : "Ended"} at ${place}` : "",
     record.failure && !record.stages.some(({ name }) => name === record.failed_stage) ? describeReason(record) : "",
     record.cleanup_unknown ? "Whether its work has ended is not known" : "",
   ];
@@ -205,7 +230,10 @@ export function traceTurn(record, request = null) {
   const steps = record.stages.map((stage) => {
     const found = describeStage(record, stage);
     if (stage.name !== "run") return found;
-    if (request) return { ...found, note: "", steps: describeRun(request).steps };
+    if (request) {
+      const [state, result] = describeOwnOutcome(request);
+      return { ...found, state, result, note: describeHandling(record, stage, request), steps: describeRun(request).steps };
+    }
     return { ...found, note: found.note || (record.run_id ? "" : "No request was started") };
   });
   // Never left out, even if the turn does not have the stage.
@@ -214,5 +242,5 @@ export function traceTurn(record, request = null) {
     const group = step("Harness", "unknown", "Not recorded in the voice turn", { steps: describeRun(request).steps });
     steps.splice(place, 0, group);
   }
-  return [step(wake, "start", `from ${record.device_id}`), ...steps, describeTurnEnd(record)];
+  return [step(wake, "start", `from ${record.device_id}`), ...steps, describeTurnEnd(record, request)];
 }

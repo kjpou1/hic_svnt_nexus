@@ -485,7 +485,9 @@ async def test_volume_is_heard_before_it_is_saved(view: SettingsPage) -> None:
     asked: list[dict[str, object]] = []
 
     async def preview(route: Route) -> None:
-        asked.append(route.request.post_data_json)
+        body = route.request.post_data_json
+        assert body is not None
+        asked.append(body)
         if len(asked) == 3:
             await route.fulfill(status=503, json={"detail": "Speech synthesis failed: busy"})
             return

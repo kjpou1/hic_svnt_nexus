@@ -595,12 +595,109 @@ async def test_spoken_message_about_a_failure_is_no_answer(view: ExecutionPage) 
             turn("e", failure="model_unavailable", stages=stages("failed"), **said),
         ],
     )
-    for letter, harness, end in (("d", "rejected", "unsupported"), ("e", "failed", "failed")):
+    # The state of the request itself, and the reason that the harness gave for it.
+    reasons = {"d": "no skill can do this", "e": "the model cannot be reached"}
+    for letter, harness, end in (("d", "unsupported", "unsupported"), ("e", "failed", "failed")):
         await view.open(letter)
         await expect(view.flow).to_contain_text("Playback")
         path = await view.path()
         assert dict(path)["Harness"] == harness
         assert path[-1] == ["No answer, and said so", end]
+        box = view.steps.filter(has=view.page.get_by_text("Harness", exact=True))
+        await expect(box).to_contain_text(reasons[letter])
+        await expect(box).not_to_contain_text("Voice pipeline")
+
+
+def ended_at_harness(outcome: Any = "failed") -> tuple[StageRecord, ...]:
+    """As the voice pipeline records it: no synthesis, and the tone instead of an answer."""
+    began = STAGES[2]
+    return (*STAGES[:2], replace(began, outcome=outcome), StageRecord("tone", 9.0, 0.4))
+
+
+DEADLINE = "the answer was not ready within 25 seconds"
+TOO_LONG = "the answer was too long to be spoken"
+
+
+@pytest.mark.parametrize(
+    ("request_record", "failure", "harness", "result", "reason"),
+    [
+        (cancelled_conversation, "deadline", "cancelled", "Request cancelled", DEADLINE),
+        (cancelled_routing, "deadline", "cancelled", "Request cancelled", DEADLINE),
+        (conversation, "reply_too_long", "done", "Request completed", TOO_LONG),
+    ],
+    ids=["deadline", "deadline-while-routing", "too-long"],
+)
+async def test_voice_pipeline_that_ends_a_request_says_why(
+    view: ExecutionPage,
+    request_record: Any,
+    failure: str,
+    harness: str,
+    result: str,
+    reason: str,
+) -> None:
+    ended: dict[str, Any] = {
+        "outcome": "failed",
+        "failed_stage": "run",
+        "failure": failure,
+        "playback": "none",
+        "failure_tone": "played",
+        "response_seconds": None,
+        "stages": ended_at_harness(),
+    }
+    await view.store(
+        replace(request_record("7"), client_id=ClientId("donkey")), turns=[turn("7", **ended)]
+    )
+    await view.open("7")
+    await expect(view.flow).to_contain_text("Failure tone")
+    box = view.steps.filter(has=view.page.get_by_text("Harness", exact=True))
+    # What became of the request, and what the voice pipeline made of it, are two things.
+    await expect(box).to_contain_text(result)
+    await expect(box).to_contain_text(f"Voice pipeline: Failed, {reason}")
+    path = await view.path()
+    assert dict(path)["Harness"] == harness
+    assert path[-1] == ["Failed", "failed"]
+    await expect(view.steps.last).to_contain_text("The voice turn ended at Harness")
+    assert "Speech synthesis" not in dict(path)
+
+
+async def test_missing_reason_of_the_voice_pipeline_is_not_invented(view: ExecutionPage) -> None:
+    donkey: dict[str, Any] = {"client_id": ClientId("donkey")}
+    ended: dict[str, Any] = {"outcome": "failed", "playback": "none", "response_seconds": None}
+    superseded = ended | {"outcome": "superseded", "failed_stage": "run"}
+    await view.store(
+        conversation("7", **donkey),
+        replace(cancelled_conversation("8"), **donkey),
+        conversation("9", outcome=None, **donkey),
+        replace(failed_conversation("e"), **donkey),
+        turns=[
+            turn("7", stages=ended_at_harness(), **ended),
+            turn("8", stages=ended_at_harness("interrupted")[:-1], **superseded),
+            turn("9", stages=ended_at_harness(), **ended),
+            # The speech was late too, so the only reason that is stored belongs to that.
+            turn(
+                "e",
+                stages=(*ended_at_harness()[:-1], replace(STAGES[3], outcome="failed")),
+                failed_stage="tts",
+                failure="deadline",
+                **ended,
+            ),
+        ],
+    )
+    box = view.steps.filter(has=view.page.get_by_text("Harness", exact=True))
+    for letter, text in (
+        ("7", "Request completed · Voice pipeline: Failed, reason not recorded"),
+        ("8", "Request cancelled · Voice pipeline: Interrupted"),
+        ("9", "Request outcome not recorded · Voice pipeline: Failed, reason not recorded"),
+        ("e", "Request failed"),
+    ):
+        await view.open(letter)
+        await expect(view.flow).to_contain_text("Listening")
+        await expect(box.locator(".flow-result")).to_have_text(text)
+        assert DEADLINE not in await box.inner_text()
+        if letter == "8":
+            assert "Failed" not in await view.flow.inner_text()
+    synthesis = view.steps.filter(has=view.page.get_by_text("Speech synthesis", exact=True))
+    await expect(synthesis).to_contain_text(DEADLINE)
 
 
 async def test_missing_turn_is_told_and_can_be_looked_for_again(view: ExecutionPage) -> None:
