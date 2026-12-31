@@ -80,6 +80,15 @@ function describeUnconfirmed({ name, association, previous, enabled, permitted }
   return parts.join(" ");
 }
 
+const describeEnabling = ({ name, origin, api_key_env: variable }) =>
+  `${name}: off now, and will be enabled. ${variable ? `${variable} will be sent to ${origin}.` : `No key is sent to ${origin}.`}`;
+
+/** Everything that the activation needs a person for. */
+const listQuestions = ({ unconfirmed, enabling }) => [
+  ...unconfirmed.map(describeUnconfirmed),
+  ...enabling.map(describeEnabling),
+];
+
 function describeFailure(error) {
   if (!(error instanceof ApiError)) {
     return "Nexus did not answer. Whether anything was changed is not known; the page shows it as soon as Nexus answers.";
@@ -125,6 +134,8 @@ function createServer(server) {
   ]);
   const toggle = field("toggle");
   toggle.textContent = server.enabled ? "Disable" : "Enable";
+  // Turning off has to work in every state of the file.
+  if (server.enabled) toggle.dataset.always = "";
   toggle.addEventListener("click", () => (server.enabled ? disable(server) : enable(server)));
   field("edit").addEventListener("click", () => openForm(server));
   field("delete").addEventListener("click", () => remove(server));
@@ -150,15 +161,15 @@ function renderPending() {
   if (!waits) return;
   const text = {
     invalid: `Nexus cannot use the file of the MCP servers: ${state.problem}. What is shown below stays active. Correct the file.`,
-    changed: "The file of the MCP servers was changed outside this page. It has no effect until you activate it.",
+    changed: "The file of the MCP servers differs from what Nexus uses. It has no effect until you activate it.",
     unconfirmed: "The file has servers that nobody has confirmed. They cannot be used until you activate them.",
   }[state.condition];
-  const asks = state.unconfirmed.length > 0 && state.condition !== "invalid";
-  setText(element("mcp-pending-text"), asks ? `${text} Check where each key would be sent:` : text);
+  const questions = listQuestions(state);
+  setText(element("mcp-pending-text"), questions.length ? `${text} Check where each key would be sent:` : text);
   element("mcp-unconfirmed").replaceChildren(
-    ...state.unconfirmed.map((entry) => {
+    ...questions.map((question) => {
       const item = document.createElement("li");
-      item.textContent = describeUnconfirmed(entry);
+      item.textContent = question;
       return item;
     }),
   );
@@ -178,7 +189,9 @@ function render() {
   }
   // Until the file is activated, a change would be refused.
   const ready = state?.condition === "current" && !busy;
-  for (const button of list.querySelectorAll("button")) button.disabled = !ready;
+  for (const button of list.querySelectorAll("button")) {
+    button.disabled = "always" in button.dataset ? busy : !ready;
+  }
   addButton.disabled = !ready || !form.hidden;
   activateButton.disabled = busy;
   form.querySelector("[type=submit]").disabled = busy;
@@ -215,7 +228,7 @@ async function poll() {
   setTimeout(poll, POLL_INTERVAL_MS);
 }
 
-/** Do `work`, and return whether it succeeded. */
+/** Do `work`, and return whether it succeeded. `done` is a text, or makes one from the state. */
 async function act(work, done) {
   if (busy) return false;
   busy = true;
@@ -232,7 +245,7 @@ async function act(work, done) {
   busy = false;
   if (failure) await refresh();
   result.classList.toggle("error", Boolean(failure));
-  setText(result, failure || done);
+  setText(result, failure || (typeof done === "function" ? done(state) : done));
   render();
   return !failure;
 }
@@ -249,8 +262,13 @@ function enable(server) {
 }
 
 function disable({ name }) {
-  const { file } = state;
-  act(() => disableMcpServer(file, name), `${name} is disabled.`);
+  act(
+    () => disableMcpServer(name),
+    ({ condition, enabling }) =>
+      condition === "invalid" || enabling.some((entry) => entry.name === name)
+        ? `${name} is disabled now, but the file could not be changed. Set enabled = false there, or a restart may enable it again.`
+        : `${name} is disabled.`,
+  );
 }
 
 async function remove({ name, api_key_env: variable }) {
@@ -265,8 +283,9 @@ async function remove({ name, api_key_env: variable }) {
 
 activateButton.addEventListener("click", () => {
   const { file, unconfirmed } = state;
-  const question = unconfirmed.length
-    ? `Confirm these servers?\n\n${unconfirmed.map(describeUnconfirmed).join("\n\n")}`
+  const questions = listQuestions(state);
+  const question = questions.length
+    ? `Confirm these servers?\n\n${questions.join("\n\n")}`
     : "Use the MCP servers as they are in the file now?";
   if (!confirm(question)) return;
   const confirmed = Object.fromEntries(unconfirmed.map(({ name, association }) => [name, association]));

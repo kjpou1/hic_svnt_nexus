@@ -14,7 +14,7 @@
 | [C. Phase 1: MCP without a model](#c-phase-1-mcp-without-a-model) | States, Settings, connection, contract, authorization, Lab with generated forms, Tavily, OpenClaw |
 | [D. Phase 2: agentic execution](#d-phase-2-agentic-execution) | Loop, registry, records, evaluation |
 | [E. Ownership and isolation](#e-ownership-and-isolation) | Issue #14: what is a prerequisite, and what is not |
-| [F. Decision register](#f-decision-register) | **A1 to A6, approved.** The others are open |
+| [F. Decision register](#f-decision-register) | **A1 to A6, approved. A7 to A11, A13, A15 and A17 too, with conditions.** Two [approved extensions](#approved-extensions) |
 | [G. Checkpoints and acceptance](#g-checkpoints-and-acceptance) | Order, exclusions, criteria |
 | [H. Risks, security and open questions](#h-risks-security-and-open-questions) | |
 | [I. Sources](#i-sources-and-how-this-was-checked) | What was read, and what was not |
@@ -559,7 +559,7 @@ The current revision is [2026-07-28](https://modelcontextprotocol.io/specificati
 | **Support** | Active, with a [policy for stable interfaces](https://github.com/modelcontextprotocol/python-sdk/blob/main/VERSIONING.md) | Only critical fixes | Active | Ours alone |
 | **Tests** | A server in the same process, without network | Not checked | Not checked | Ours |
 
-**Recommended: the official SDK, version 2.** The protocol has just changed deeply, and real servers of both generations exist. Writing that ourselves is no simplification. **Price:** a second HTTP library, server parts that we do not use, and code for OAuth that stays off. Not checked: whether everything is available for the Raspberry Pi.
+**Recommended: the official SDK, version 2.** The protocol has just changed deeply, and real servers of both generations exist. Writing that ourselves is no simplification. **Price:** a second HTTP library, server parts that we do not use, and code for OAuth that stays off. The compiled packages exist for the Raspberry Pi with 64-bit Linux.
 
 ## C6. Authorization
 
@@ -1089,7 +1089,13 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 
 ## Before the first contact with a server
 
-**For information. No approval is asked for yet.** Needed for 08.4: A7 to A11, A13, A15 and A17. For 08.5: A12, A14 and A16.
+**Approved by Kenneth on 2026-12-31 as recommended: A7 to A11, A13, A15 and A17.** Each has a section below. A12, A14 and A16 are for 08.5, and are not asked for yet. **Three conditions:**
+
+1. **The tool contract stays independent of the transport,** and the exception to ADR 0007 is narrow and has a reason.
+2. **Raw arguments and answers of tools are not stored automatically** in the ordinary records of Activity.
+3. **Disabling a server prevents every later call,** and what happens to a call that is running is defined and tested. See [below](#what-disabling-does-to-a-running-call).
+
+**The contact with Tavily waits for the confirmation of its billing** by Kenneth, see [A11](#a11-tavily-with-or-without-a-key).
 
 | | Question | Recommended |
 |---|---|---|
@@ -1104,6 +1110,59 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 | **A15** | Can tools be selected for the agent already in phase 1? | Yes, in `include`, with a fingerprint. Without effect, and shown again before agentic execution is turned on |
 | **A16** | Which part of JSON Schema gets controls? | The [table above](#controls-made-from-a-schema). JSON for the rest. `pattern` is left to the server |
 | **A17** | Are `raw` and `timings` part of the shared result? | Yes, optional. The alternative is a second way for the Lab only |
+
+### What disabling does to a running call
+
+| Moment | What happens |
+|---|---|
+| **After *Disable* was answered** | No new contact with this server begins. Each action checks the state right before its contact, and again before the call of the tool |
+| **An action that is running** | Is cancelled, and its connection is closed. *Disable* waits for that, for a short and limited time |
+| **Nothing of the call was sent yet** | It ends with `disabled`. The tool has not run |
+| **The call was sent, and no answer came** | It ends with `outcome_unknown`. **The tool may have run, and nobody repeats it** |
+| **The answer is there already** | It is shown. Withholding it would undo nothing |
+| **Deleting, a changed association, *Activate*** | The same for each server that is afterwards missing, disabled or associated differently |
+
+### A7. Which client?
+
+**Recommended: the official SDK, version 2,** fixed by the lockfile, and imported only in `integrations/mcp/`. The comparison is in [C5](#which-client).
+
+| | |
+|---|---|
+| **Gain** | Speaks both generations of the protocol. Has a server for tests without a network |
+| **Price** | 14 packages, a second HTTP library, and code for servers and OAuth that is not used |
+| **Alternative** | Write it ourselves: no package, but two generations of a protocol that has just changed, maintained by us alone |
+| **Checked on 2026-12-31** | The compiled ones, `cryptography`, `cffi` and `rpds-py`, exist for Python 3.12 on 64-bit ARM Linux, such as a Raspberry Pi. Not installed there |
+
+### A8. Normal dependency, or an extra?
+
+**Recommended: normal.**
+
+| | Normal | Extra, like LangSmith |
+|---|---|---|
+| **For** | The section on the page always works. One tested installation | Installations without MCP stay smaller |
+| **Against** | 14 packages for everybody | The page has a section that may not work, and each check runs in two variants |
+
+The SDK is imported only at the first contact, so the start of Nexus stays as fast as it is. 08.4 measures this.
+
+### A9. Where does the tool contract live?
+
+**Recommended: `harness/tools/`, one module,** and the Lab may import exactly this one. The options are in [C4](#c4-the-smallest-shared-contract).
+
+| | |
+|---|---|
+| **Gain** | One contract for Lab, MCP and native tools. The harness can use it later without a move |
+| **Price** | An exception to ADR 0007, where the Lab imports nothing of the harness. A test keeps it to one module |
+| **Alternative** | A type of the Lab's own: no exception, but then the Lab does not test the production path |
+
+### A10. One connection for each action?
+
+**Recommended: yes, and measured.** The comparison is in [C5](#c5-connection-and-discovery).
+
+| | |
+|---|---|
+| **Gain** | No background task, no reconnecting, and *Disable* or a new address has nothing old to replace |
+| **Price** | Each action waits for a connection, and with older servers for a handshake |
+| **Reconsider** | If the measured time is too long for a loop. Then only the inside of `integrations/mcp/` changes |
 
 ### A11. Tavily, with or without a key
 
@@ -1120,7 +1179,121 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 | **What it tests** | Not the handling of keys | **The path that other servers need too** |
 | **In Nexus** | Needs a field for own headers | Needs none |
 
-**Consequence:** two protections move from *later* to *before the first contact*: the account without payment, and the filter for the key.
+**Consequence:** two protections move from *later* to *before the first contact*: the account without payment, and the filter for the key. The filter is built with 08.3.
+
+**Still needed from Kenneth:** the confirmation that the account has no *pay as you go* and no payment method. It is the only limit that is enforced outside Nexus. Without it, 08.4 can be built against a server of our own, and only the contact with Tavily waits.
+
+### A13. Does a changed definition block the tool?
+
+**Recommended: yes.** In the Lab until the new definition was shown, for an agent until the tool is permitted again.
+
+| | |
+|---|---|
+| **Gain** | A server cannot give a permitted tool another meaning. It is the same rule as for associations: a permission never survives a change of what it was given for |
+| **Price** | A corrected typing error in a description withdraws a permission too. Each call needs one more request, to compare |
+| **Alternative** | Warn only: less work, but a model would go on using what nobody has read |
+
+### A15. Can tools be selected for the agent already in phase 1?
+
+**Recommended: yes,** with a fingerprint for each tool, without any effect, and the page says so.
+
+| | |
+|---|---|
+| **Gain** | The section is complete, and the withdrawal of permissions is tested with real ones before a model exists |
+| **Price** | A switch that does nothing yet. A person may believe that it does |
+| **Protection** | Agentic execution gets a switch of its own later, and shows all permitted tools before it is turned on |
+| **Alternative** | Wait for phase 2: more honest at first sight, but 08.4 would not show how permissions behave |
+
+### A17. Are `raw` and `timings` part of the shared result?
+
+**Recommended: yes, both optional.** Native tools leave them empty, and `raw` is never given to a model.
+
+| | |
+|---|---|
+| **Gain** | The Lab shows everything through the production path. [Fixtures](#extension-2-fixtures-from-the-experiment-lab) are made from the same result |
+| **Price** | Two fields that a loop does not need, and up to twice the memory for one result |
+| **Alternative** | A second way for the Lab only: a smaller contract, but two ways to one server |
+
+**Neither extension below needs a change of the contract now.** A field with a default can be added later without breaking anything.
+
+## Approved extensions
+
+**Approved by Kenneth on 2026-12-31, with their placement. Nothing is built.** Neither delays 08.4.
+
+### Extension 1: resource usage and costs
+
+**Goal:** one way to say what a request or a call has used and cost, for model providers, skills, native tools and MCP tools, shown in Activity.
+
+**Usage and cost are two things.** Usage is a fact, such as tokens, credits, calls or seconds. Cost is an amount in a currency, **always together with where it comes from:**
+
+| Basis | Meaning | Example |
+|---|---|---|
+| **Measured** | The service reported what it charged for this call | An amount in the answer of a provider |
+| **Estimated** | Usage multiplied by a price list, with its version and date | Tokens of a paid model |
+| **Zero metered** | Nobody counts this call. **Declared in code or configuration, and never assumed.** It does not mean free: electricity and hardware are outside | A local model, the clock |
+| **Unknown** | No report and no price | A paid MCP tool that says nothing |
+
+| Rule | Why |
+|---|---|
+| **Unknown is never shown or added as 0** | A sum would look complete. It says instead: *0.03 EUR estimated, and 2 calls unknown* |
+| Sums are kept apart by basis and currency | An estimate does not become a fact by adding |
+| **Credits stay credits** | Their price depends on the plan |
+| **Only the lowest step has a cost:** a model call or a tool call. Skills, runs and routers add up what is below them | Nothing is counted twice |
+| An estimate is stored with the version of its price list | A new price does not change the past |
+| Failed and unclear calls count too | The service may have charged them |
+| Only numbers and registered names, no arguments and no results | The records stay free of content |
+
+| Source today | Usage | Cost |
+|---|---|---|
+| Local model through Ollama | Tokens, verified, in the records already | Zero metered |
+| Native tools and skills | Duration, calls | Zero metered, plus their model calls |
+| MCP tools | Calls and duration | Unknown, unless the server reports something. Whether Tavily's does is not checked |
+| Paid providers | No adapter exists | Measured or estimated |
+
+**It continues [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs),** and keeps its decision: the request records are the only source, without a second instrumentation.
+
+**Calls in the Lab appear in Activity, as an origin of their own and without private content.** Decided by Kenneth. Until now, experiments left no record there, because no request was answered. **Each record names its origin: `production`, `experiment` or `evaluation`,** so that their costs can be told apart, and sums are never mixed unnoticed. Evaluations write to files of their own today, and get the origin when they are counted.
+
+**Not proposed:** budgets, alerts, prices loaded from the network, and an account with a service.
+
+**Placement: 08.8a and 08.10a.** 08.8 changes the records for several calls anyway, so they are changed once. The display comes before 08.11, where a model may cause costs for the first time. Until then, the [account without payment](#c6-authorization) protects, and the page says *This may cost something*.
+
+### Extension 2: fixtures from the Experiment Lab
+
+**Goal:** a call by hand can be saved as JSON, and replayed in tests and evaluations without any contact outside.
+
+| Step | Rule |
+|---|---|
+| **1. Save** | *Save as fixture* after a call. Never automatic |
+| **2. Clean** | Known keys and common forms of keys are removed, by the filter that exists. No headers, variable, address of the server or `raw` |
+| **3. Check** | **A person sees exactly the file that will be written, and confirms.** The filter cannot recognize names, private queries or passwords |
+| **4. Keep** | In a private folder that Git ignores, `data/mcp-fixtures/` |
+| **5. Adopt** | A person moves it to `tests/fixtures/mcp/` or `evals/datasets/`, and commits it. **Nexus never does** |
+
+| In the file | |
+|---|---|
+| Version of the format, id with a version such as `tavily-search-basic-v1`, time, what was removed | An adopted file is not changed. A new recording gets a new version |
+| Tool: name, description, schema, fingerprint | The replay offers the same definition to a model |
+| Arguments | |
+| Result: the fields of [`ToolResult`](#c4-the-smallest-shared-contract) or the error code, and the durations | Errors and time limits are worth recording too |
+
+**Saving comes first, and is simple:** one inspected, cleaned and versioned JSON file for each call. **Replay is no condition for the first live search,** by decision of Kenneth. It is built with its first user, 08.7 or 08.10, and only as large as that one needs.
+
+**Replay is another `Tool`** that reads from files. The code that calls it does not know the difference, which the contract of 08.4 makes possible.
+
+| Rule | Why |
+|---|---|
+| **No matching fixture is an error, and never a real call** | Otherwise a test costs money unnoticed |
+| Tests compare the arguments exactly | Deterministic |
+| **Evaluations need a rule for other arguments,** because a model words its query freely. Proposed: the case names its fixture, any valid arguments get it, and the real ones are recorded and judged | Otherwise almost each run of a model would find nothing |
+| The stored text is foreign, and stays data | It may contain instructions to a model, which is also a useful test |
+| A fixture shows what a server said *then* | Whether the server has changed is seen by the fingerprint, in the Lab |
+
+**What is reused from [`evals/`](../../evals/README.md):** the datasets as JSONL with versions in their names, a hash of each input in the first line of a result, verdicts, and the comparison with a baseline. **Not reused:** the runner of the translation, because it is made for translations. No general framework.
+
+**It changes a rule:** the Lab stores nothing today. **A risk that a filter does not solve:** results of a search are texts of others. Before one is published in the repository, a person has to decide whether that is allowed. Invented results of the same form are the safe choice for committed tests.
+
+**Placement: 08.5a, after the controls and before EXP-022.** So the at most 30 paid calls are recorded once, and 08.7 and 08.10 have their stored results, which they need anyway. **The first live search does not wait for the replay,** and not for more than the saving itself.
 
 ## Can wait until the agentic phase
 
@@ -1155,12 +1328,15 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 | **08.3** | **Registration in the frontend.** `mcp.toml` with its example, Git and the guard of the tests first. Then the MCP section: add, edit, delete, enable, disable, activate. P1 and P2. **No SDK yet** | 08.2 | **None, and a test proves it** | A saved server that openly says *not checked* |
 | **08.4** | **Contract, client and discovery.** P3. (a) Contract and client, against a server of our own. (b) *Test and discover* and the inspection of tools, then with Tavily. (c) Selection of tools for the agent | 08.3, A7 to A11, A13, A15, A17 | Tavily, **without any words of a user** | **The MCP section is complete** |
 | **08.5** | **The experiment in the Lab.** (a) Check of arguments, JSON editor, result, *Stop*. (b) Controls made from the schema. (c) **EXP-022** with Tavily | 08.4, A12, A14, A16 | Only in (c): Tavily, **with approved queries** | **The first objective is reached** |
+| *08.5a* | [Fixtures from the Lab](#extension-2-fixtures-from-the-experiment-lab), saving only. **Between (b) and (c) of 08.5** | 08.5 (b) | None | A call can be kept as an inspected file |
 | **08.6** | **Ownership of data,** issue #14 | A6. Can also come earlier | None | |
 | | ***Phase 2*** | | | |
 | **08.7** | **Investigation of the local model, EXP-023,** outside the application like EXP-019. Three languages, thinking, wording, also with a real schema of MCP, but with stored results | | None | Numbers for B2, B5, B8 |
 | **08.8** | **ADR 0016 and contracts** of provider, events and adapter. Records and Activity for several calls | 08.7, B1 to B6, B9 | None | Behavior unchanged |
+| *08.8a* | [Usage and costs](#extension-1-resource-usage-and-costs) in the records. An ADR of its own | 08.8 | None | Each model call and tool call says what it used, and how its cost is known |
 | **08.9** | **Loop, registry and clock tool,** accepted by deterministic tests. **Off** | 08.8 | None | Harness correct |
 | **08.10** | **Evaluation in Nexus** with the clock, then with tools of MCP and stored results | 08.9 | None | Is the model reliable? |
+| *08.10a* | Usage and costs in Activity, by origin: production, experiments, evaluations | 08.8a | None | Sums that name what is unknown |
 | **08.11** | **Enabling for the chat,** tool by tool. A search service, if chosen | 08.6, 08.10, B7, B10 to B13 | By configuration | A decision by Kenneth |
 | **08.12** | Validation, documentation, study record, closure | All | | |
 
@@ -1307,7 +1483,7 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 
 1. Which protocol version does Tavily's server speak today? Its documentation points to the older one.
 2. Does Tavily's remote server check the key when it is contacted, or only when a tool is called?
-3. Do the compiled packages of the SDK exist for the Raspberry Pi?
+3. ~~Do the compiled packages of the SDK exist for the Raspberry Pi?~~ Yes, for 64-bit Linux, checked on 2026-12-31. Not installed there.
 4. What does a second runtime do that finds the lock: end, or run without storage?
 5. How does the model behave with thinking in more than two questions, in Italian and Spanish, and with the voice prompt?
 6. Does Ollama count thinking towards `num_predict` in every case? EXP-019 suggests it with one run.

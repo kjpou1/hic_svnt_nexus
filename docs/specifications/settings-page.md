@@ -261,7 +261,7 @@ Made by Kenneth on 2026-12-28:
 | **Edit** | Time limits change in place. **A changed address, kind of access or variable disables the server and withdraws all permissions of its tools.** The page says so before saving | No |
 | **Delete** | Asks first. Removes the entry and its permissions, and cancels running calls. **The key stays in `.env`,** and the page says so | No |
 | **Enable** | With a key, asks first: *`TAVILY_API_KEY` will be sent to `https://mcp.tavily.com`*. The request repeats both, and is refused if the entry differs | No |
-| **Disable** | At once. Cancels running calls. Permissions stay | No |
+| **Disable** | At once, **also while a change by an editor waits for *Activate***. Cancels running calls. Permissions stay | No |
 | **Activate** | After a change by an editor: checks the file, and uses it as a whole or not at all. **Shows each new or changed association of a server with address, kind of access and variable, and asks.** Confirming withdraws the permissions of its tools | No |
 | **Test and discover** | From 08.4. Only for an enabled server | **Yes, only when pressed** |
 
@@ -294,7 +294,9 @@ Made by Kenneth on 2026-12-28:
 | `POST /api/mcp/activate` | Use the file as it is, with the associations that were confirmed |
 
 - Each change sends the hash of `mcp.toml` that the page showed, or `null` without a file. 422 and 403 mean the same as in [section 8](#8-api). 409 has a code: `file_changed`, `not_activated` (the file has something that has to be activated first), `not_confirmed` (another address, access or variable than confirmed) or `no_file`. 404 means an unknown server.
-- **While the file waits for *Activate*, all other actions are refused, also *Disable*.** Otherwise they would write on top of something that nobody has checked.
+- **While the file waits for *Activate*, all other actions are refused, except *Disable*.** Otherwise they would write on top of something that nobody has checked.
+- ***Disable* works in every state of the file,** so it sends no hash. It stops the use at once, and writes only `enabled = false` into the file, which goes on waiting. If that is impossible, for example because the file is broken, the page says so. The server is off, but a restart with a repaired file may enable it again.
+- **If *Activate* would turn on a server that is off now, the page names it, its origin and its variable, and asks.**
 - **The name of the variable is shown,** unlike `api_key_env` in section 9, because the page sets it. A value that has not the form of a name is refused and not repeated.
 
 ### Protection and records

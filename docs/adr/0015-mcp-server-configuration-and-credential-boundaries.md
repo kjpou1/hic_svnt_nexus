@@ -114,6 +114,8 @@ The SDK for Python, read at `v2.4.1`, follows redirects only within the origin t
 
 - **A change on the page is saved and active in one step, or neither.** Disabling, deleting, and a change by rule 4 also cancel calls of that server that are running. A cancelled call may already have had its effect.
 - **A change in an editor needs *Activate*.**
+- **Disabling never waits for that.** It stops the use at once in every state of the file, and changes only `enabled` in it. If the file cannot be changed, the page says that a restart may enable the server again.
+- **If *Activate* would turn on a server that is off, it shows origin and variable, and asks.**
 - **Before each contact, the file is compared with the active state.** If they differ, nobody is contacted until somebody activates it. So a withdrawal in one Nexus also stops a second one before its next contact.
 - **Starting, saving, enabling and activating contact no server.** Only a person who asks for a test, a list of tools or a call does.
 - *Save* and *Reload* of the Settings page do not touch MCP, and the other way round.

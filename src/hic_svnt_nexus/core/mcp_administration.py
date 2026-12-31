@@ -13,7 +13,7 @@ import logging
 import os
 import tomllib
 from collections.abc import Callable, Coroutine, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 import tomlkit
@@ -124,12 +124,23 @@ class Unconfirmed:
 
 
 @dataclass(frozen=True, slots=True)
+class Enabling:
+    """A server that is off now, and that the activation of the file would turn on."""
+
+    name: str
+    origin: str
+    api_key_env: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class McpState:
     # The version of the file, which each change has to name. ``None`` without a file.
     file: str | None
     condition: Condition
     problem: str | None
     unconfirmed: tuple[Unconfirmed, ...]
+    # Only with a confirmed association; the others are in ``unconfirmed``.
+    enabling: tuple[Enabling, ...]
     # Those that this Nexus knows, and not what an editor has written meanwhile.
     servers: tuple[ServerState, ...]
 
@@ -140,6 +151,9 @@ class _Active:
 
     file: str | None = None
     config: McpConfig = field(default_factory=McpConfig)
+    # Whether ``config`` is what that file says. It is not if a server was disabled, and the
+    # file could not be changed.
+    is_saved: bool = True
     # Why the file could not be used at the start.
     problem: str | None = None
 
@@ -200,6 +214,7 @@ class McpAdministration:
     def _describe(self, active: _Active) -> McpState:
         file, condition, problem = active.file, "current", active.problem
         unconfirmed: tuple[Unconfirmed, ...] = ()
+        enabling: tuple[Enabling, ...] = ()
         try:
             content = self._read()
             file = _identify(content)
@@ -208,7 +223,8 @@ class McpAdministration:
             condition, problem = "invalid", str(err)
         else:
             unconfirmed = _find_unconfirmed(config, active.config)
-            if file != active.file or active.problem:
+            enabling = _find_enabling(config, active.config, unconfirmed)
+            if file != active.file or active.problem or not active.is_saved:
                 condition, problem = "changed", None
             elif unconfirmed:
                 condition = "unconfirmed"
@@ -218,6 +234,7 @@ class McpAdministration:
             condition=condition,
             problem=problem,
             unconfirmed=unconfirmed,
+            enabling=enabling,
             servers=tuple(
                 ServerState(
                     name=name,
@@ -320,12 +337,35 @@ class McpAdministration:
 
         return await self._save("enabled", name, file, change)
 
-    async def disable(self, file: str | None, name: str) -> McpState:
-        def change(config: McpConfig) -> _Change:
-            _find(config, name)
-            return _Change(values={name: {"enabled": False}})
+    async def disable(self, name: str) -> McpState:
+        """Turn a server off, whatever the state of the file is.
 
-        return await self._save("disabled", name, file, change)
+        So this needs no version of the file. What an editor has written stays there and still
+        waits for the activation. Only ``enabled`` is changed in it, if that is possible:
+        otherwise the next start or activation would turn the server on again.
+        """
+        change = _Change(values={name: {"enabled": False}})
+
+        def work() -> _Active:
+            active = self._active
+            servers = dict(active.config.servers)
+            servers[name] = _find(active.config, name).model_copy(update={"enabled": False})
+            stopped = replace(
+                active, config=active.config.model_copy(update={"servers": servers}), is_saved=False
+            )
+            try:
+                content = self._read()
+                if name not in parse_mcp_config(content or b"").servers:
+                    return stopped
+                written = self._write(content, change)
+            except (ConfigurationError, SettingsConflictError, SettingsRefusedError) as err:
+                # Turning it off matters more than the file. The state says that they differ.
+                _LOGGER.warning("%s could not be changed: %s", FILE_NAME, type(err).__name__)
+                return stopped
+            is_active = _identify(content) == active.file and active.is_saved
+            return written if is_active and not active.problem else stopped
+
+        return await self._alone("disabled", name, work)
 
     async def activate(self, file: str | None, confirmed: Mapping[str, Association]) -> McpState:
         """Use the file as somebody has written it, completely or not at all.
@@ -364,7 +404,7 @@ class McpAdministration:
             if _identify(content) != file:
                 raise SettingsConflictError
             # Otherwise, this would activate what an editor has written, without a question.
-            if file != active.file or active.problem:
+            if file != active.file or active.problem or not active.is_saved:
                 raise NotActivatedError
             if _find_unconfirmed(active.config, active.config):
                 raise NotActivatedError
@@ -494,6 +534,19 @@ def _find_unconfirmed(config: McpConfig, active: McpConfig) -> tuple[Unconfirmed
             Unconfirmed(name, association, previous, server.enabled, len(server.tools.include))
         )
     return tuple(result)
+
+
+def _find_enabling(
+    config: McpConfig, active: McpConfig, unconfirmed: tuple[Unconfirmed, ...]
+) -> tuple[Enabling, ...]:
+    asked = {entry.name for entry in unconfirmed}
+    return tuple(
+        Enabling(name, server.origin, server.auth.api_key_env)
+        for name, server in config.servers.items()
+        if server.enabled
+        and name not in asked
+        and not (name in active.servers and active.servers[name].enabled)
+    )
 
 
 def _create(entry: ServerEntry) -> McpServerConfig:

@@ -185,7 +185,8 @@ async def test_a_change_by_an_editor_shows_old_and_new_and_asks(view: McpPage) -
         "Now https://evil.example/, with the key in TAVILY_API_KEY (bearer). It will be enabled."
     )
     await expect(view.server).to_contain_text(URL)
-    await expect(view.button("Disable tavily")).to_be_disabled()
+    await expect(view.button("Delete tavily")).to_be_disabled()
+    await expect(view.button("Disable tavily")).to_be_enabled()
 
     view.accept = False
     before = view.config.read_text()
@@ -201,6 +202,23 @@ async def test_a_change_by_an_editor_shows_old_and_new_and_asks(view: McpPage) -
     view.config.write_text("broken")
     await expect(view.pending).to_contain_text("cannot use the file")
     await expect(view.button("Activate")).to_be_hidden()
+
+
+async def test_disabling_never_waits_for_the_activation(view: McpPage) -> None:
+    await view.add()
+    await view.button("Enable tavily").click()
+    await expect(view.server.locator(".status")).to_have_text("Enabled")
+    good = view.config.read_text()
+    view.config.write_text("broken")
+    await expect(view.pending).to_contain_text("cannot use the file")
+    await view.button("Disable tavily").click()
+    await expect(view.server.locator(".status")).to_have_text("Disabled")
+    await expect(view.result).to_contain_text("the file could not be changed")
+    view.config.write_text(good)
+    await expect(view.pending).to_contain_text(
+        "tavily: off now, and will be enabled. TAVILY_API_KEY will be sent to "
+        "https://mcp.example.com."
+    )
 
 
 async def test_the_poll_keeps_the_form_and_the_focus(view: McpPage) -> None:

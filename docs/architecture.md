@@ -658,7 +658,7 @@ flowchart LR
 | **C7** | Replaceable | [`NexusRuntime.prepare_answers`](../src/hic_svnt_nexus/core/runtime.py#L187), [`create_tuning`](../src/hic_svnt_nexus/core/speech.py#L118), [`DiagnosticStore.configure`](../src/hic_svnt_nexus/observability/diagnostics.py#L284) |
 | **C8** | Reload | [`SettingsAdministration._reload`](../src/hic_svnt_nexus/core/administration.py#L315), [`_with_reloadable`](../src/hic_svnt_nexus/core/administration.py#L671) |
 
-**MCP servers are apart from this.** [`McpAdministration`](../src/hic_svnt_nexus/core/mcp_administration.py#L164) reads and writes `mcp.toml`, with its own version and activation, and only `nexus serve` creates one. It shares nothing with `SettingsAdministration` but the safe writing of a file, in [`config_files.py`](../src/hic_svnt_nexus/core/config_files.py). It contacts nobody. The reasons are in [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md).
+**MCP servers are apart from this.** [`McpAdministration`](../src/hic_svnt_nexus/core/mcp_administration.py#L178) reads and writes `mcp.toml`, with its own version and activation, and only `nexus serve` creates one. It shares nothing with `SettingsAdministration` but the safe writing of a file, in [`config_files.py`](../src/hic_svnt_nexus/core/config_files.py). It contacts nobody. The reasons are in [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md).
 
 **Three policies with similar names:**
 

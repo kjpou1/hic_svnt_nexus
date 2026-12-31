@@ -229,6 +229,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - A projection is an estimate: other models count tokens differently, and prices change.
 - **Reason for deferral** of the other two: the file and LangSmith answer today's questions. There is no paid provider yet.
 - **Dependencies:** the security blockers above before access from the network. For costs, a maintained source of prices.
+- **Approved on 2026-12-31, not built:** usage and costs for models, skills and tools as an [extension of Milestone 08](../specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs). It takes the costs out of this entry, except projections.
 - **Reconsider:** when a question about longer periods comes up that the file cannot answer, or before a paid provider is activated.
 - **Related:** [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#11-what-the-second-session-teaches).
 

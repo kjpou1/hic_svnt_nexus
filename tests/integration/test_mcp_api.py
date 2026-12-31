@@ -62,9 +62,10 @@ async def test_the_life_of_a_server(config: Path) -> None:
         enabled = (await nexus.post(f"{SERVER}/enable", json=body)).json()
         assert enabled["servers"][0]["enabled"]
 
-        late = await nexus.post(f"{SERVER}/disable", json={"file": body["file"]})
+        late = await nexus.request("DELETE", SERVER, json={"file": body["file"]})
         assert (late.status_code, late.json()["detail"]["code"]) == (409, "file_changed")
-        disabled = (await nexus.post(f"{SERVER}/disable", json={"file": enabled["file"]})).json()
+        disabled = (await nexus.post(f"{SERVER}/disable", json={})).json()
+        assert not disabled["servers"][0]["enabled"]
 
         body = {"file": disabled["file"], **ENTRY, "url": "http://mcp.example.com/"}
         refused = await nexus.patch(SERVER, json=body)
@@ -152,7 +153,7 @@ async def test_only_this_computer_and_this_page(config: Path) -> None:
     async with client(config) as nexus:
         assert await statuses(nexus, {"Origin": "http://evil.example"}) == {403}
         assert await statuses(nexus, {"Sec-Fetch-Site": "cross-site"}) == {403}
-        assert await statuses(nexus) == {200, 422}
+        assert await statuses(nexus) == {200, 404, 422}  # Nobody can be disabled.
         text = {"Content-Type": "text/plain"}
         for method, url in requests[1:]:
             assert (await nexus.request(method, url, content="{}", headers=text)).status_code == 415

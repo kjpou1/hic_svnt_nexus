@@ -38,6 +38,12 @@ class _Change(BaseModel):
     file: str | None = Field(max_length=64)
 
 
+class _Disable(BaseModel):
+    """Nothing: this must never fail because of the version of the file."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class _Edit(_Change):
     url: Text
     auth: Text
@@ -143,8 +149,9 @@ async def enable_server(
 async def disable_server(
     name: str, request: Request, administration: Administration
 ) -> dict[str, Any]:
-    body = await read_json_body(request, _Change)
-    return await _attempt(administration.disable(body.file, name))
+    """Turn a server off at once, also while the file has changed or is not usable."""
+    await read_json_body(request, _Disable)
+    return await _attempt(administration.disable(name))
 
 
 @router.post("/activate")

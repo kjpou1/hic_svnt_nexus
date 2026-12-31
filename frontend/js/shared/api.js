@@ -104,8 +104,8 @@ export const deleteMcpServer = (file, name) => sendSettings(mcpServer(name), "DE
 /** `origin` and `variable` are what the person has confirmed, and Nexus compares them. */
 export const enableMcpServer = (file, name, origin, variable) =>
   sendSettings(`${mcpServer(name)}/enable`, "POST", { file, origin, api_key_env: variable });
-export const disableMcpServer = (file, name) =>
-  sendSettings(`${mcpServer(name)}/disable`, "POST", { file });
+/** Works in every state of the file, so it names no version of it. */
+export const disableMcpServer = (name) => sendSettings(`${mcpServer(name)}/disable`, "POST", {});
 
 /** Use the file as an editor has written it. `confirmed` has the associations by server. */
 export const activateMcpFile = (file, confirmed) =>

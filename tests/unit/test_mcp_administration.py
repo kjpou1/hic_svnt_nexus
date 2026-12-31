@@ -129,7 +129,7 @@ async def test_enabling_needs_what_the_person_has_seen(files: Files) -> None:
     assert not files.server()["enabled"]
     state = await administration.enable(state.file, "tavily", ORIGIN, "TAVILY_API_KEY")
     assert state.servers[0].enabled
-    state = await administration.disable(state.file, "tavily")
+    state = await administration.disable("tavily")
     assert not state.servers[0].enabled
     assert tomllib.loads(files.backup.read_text())["servers"]["tavily"]["enabled"]
 
@@ -247,7 +247,7 @@ async def test_a_key_saved_in_nexus_toml_but_not_active_is_reserved_too(files: F
     state = await administration.enable(state.file, "tavily", ORIGIN, "TAVILY_API_KEY")
     # Turning something off must not depend on another file.
     files.nexus.write_text("broken")
-    state = await administration.disable(state.file, "tavily")
+    state = await administration.disable("tavily")
     assert (await administration.delete(state.file, "tavily")).servers == ()
 
 
@@ -352,13 +352,84 @@ async def test_a_conflict_changes_nothing(files: Files) -> None:
     content = files.mcp.read_bytes()
     works: tuple[Callable[[], Awaitable[McpState]], ...] = (
         lambda: administration.delete(seen, "tavily"),
-        lambda: administration.disable(None, "tavily"),
+        lambda: administration.delete(None, "tavily"),
         lambda: administration.activate(seen, {}),
     )
     for work in works:
         with pytest.raises(SettingsConflictError):
             await work()
     assert files.mcp.read_bytes() == content
+
+
+# Disabling in every state of the file
+
+
+@pytest.mark.parametrize("change", ["association", "time limit"])
+async def test_disabling_works_while_the_file_waits(files: Files, change: str) -> None:
+    administration = await start_enabled(files)
+    if change == "association":
+        files.replace(URL, "https://evil.example/")
+    else:
+        files.replace("request_timeout = 20.0", "request_timeout = 9.0")
+    state = await administration.disable("tavily")
+    [server] = state.servers
+    assert not server.enabled
+    # The change by hand is kept, still waits, and was not activated by the way.
+    assert (server.url, server.request_timeout, state.condition) == (URL, 20.0, "changed")
+    assert (len(state.unconfirmed), state.enabling) == (int(change == "association"), ())
+    assert not files.server()["enabled"]
+    assert not (await files.start().state()).servers[0].enabled
+    state = await administration.activate(state.file, confirm_all(state))
+    assert (state.condition, state.servers[0].enabled) == ("current", False)
+
+
+@pytest.mark.parametrize("content", ["broken", "[servers.tavily]\nenabled = true\n", None])
+async def test_disabling_works_with_a_file_that_cannot_be_used(
+    files: Files, content: str | None
+) -> None:
+    administration = await start_enabled(files)
+    good = files.mcp.read_text()
+    if content is None:
+        files.mcp.unlink()
+    else:
+        files.mcp.write_text(content)
+    state = await administration.disable("tavily")
+    assert not state.servers[0].enabled
+    assert (files.mcp.read_text() if files.mcp.exists() else None) == content
+    # Once it can be used again, turning the server on is a question of its own.
+    files.mcp.write_text(good)
+    state = await administration.state()
+    assert state.condition == "changed"
+    [entry] = state.enabling
+    assert (entry.name, entry.origin, entry.api_key_env) == ("tavily", ORIGIN, "TAVILY_API_KEY")
+    with pytest.raises(NotActivatedError):
+        await administration.delete(state.file, "tavily")
+
+
+async def test_disabling_works_without_a_disk(
+    files: Files, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    administration = await start_enabled(files)
+
+    def fail(*_: object) -> None:
+        raise OSError(28, "No space left")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", fail)
+        state = await administration.disable("tavily")
+    assert (state.servers[0].enabled, state.condition) == (False, "changed")
+    assert [entry.name for entry in state.enabling] == ["tavily"]
+    state = await administration.disable("tavily")
+    assert not files.server()["enabled"]
+    state = await administration.activate(state.file, {})
+    assert (state.servers[0].enabled, state.condition) == (False, "current")
+
+
+async def test_disabling_an_unconfirmed_server_confirms_nothing(files: Files) -> None:
+    files.mcp.write_text(BY_HAND)
+    state = await files.start().disable("tavily")
+    assert (state.condition, state.servers[0].enabled) == ("unconfirmed", False)
+    assert len(state.unconfirmed) == 2
 
 
 # Defects
@@ -415,7 +486,7 @@ async def test_a_failed_write_leaves_the_old_file(
     with monkeypatch.context() as patch:
         patch.setattr(os, step, fail)
         with pytest.raises(SettingsRefusedError, match="cannot be written") as caught:
-            await administration.disable(state.file, "tavily")
+            await administration.delete(state.file, "tavily")
     assert str(files.mcp) not in str(caught.value)
     assert files.mcp.read_bytes() == content
     assert await administration.state() == state
@@ -425,7 +496,7 @@ async def test_a_failed_write_leaves_the_old_file(
 async def test_unknown_servers(files: Files) -> None:
     administration = files.start()
     with pytest.raises(UnknownServerError):
-        await administration.disable(None, "nobody")
+        await administration.disable("nobody")
     assert not files.mcp.exists()
 
 
