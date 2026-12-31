@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30  
 **Checkpoint:** 06.3c  
-**Status:** **Implemented after a revision by Kenneth, tested live by Kenneth and accepted, all on 2026-12-30. Off by default,** because [four requests](#13-live-verification) are no evaluation. The reasons are in [ADR 0012](../adr/0012-model-assisted-routing.md).
+**Status:** **Implemented after a revision by Kenneth, tested live by Kenneth and accepted, all on 2026-12-30.** `TranslationSkill` was added on 2026-12-31. **Off by default,** because [a few live requests](#13-live-verification) and 54 invented ones are no evaluation. Checked against the code at `893c2a7`. The reasons are in [ADR 0012](../adr/0012-model-assisted-routing.md).
 
 **Goal:** a second router behind the phrases. With one request, the local model chooses a skill *and* fills in its arguments. It uses the [chain that exists](milestone-06-routing-design.md).
 
@@ -66,7 +66,15 @@ The [diagrams of the architecture](../architecture.md#inside-llmrouter) show the
 
 ### The system prompt, annotated
 
-Complete, as the model gets it with the skill `datetime` alone. With `translation`, its lines follow after 5. `test_routing_prompt.py` compares it word for word.
+Complete, as the model gets it with the skill `datetime` alone. `test_routing_prompt.py` compares it word for word. **With `translation`, three lines follow after 5:**
+
+```text
+- translation: Says given words or sentences in another language. Not for questions about a language itself.
+  - text: Which exact words should be translated? Without quotation marks.
+  - target_language: Into which language? Its name, as the user wrote it. Null if the user names none.
+```
+
+**The rest, line by line:**
 
 | | Text | Source | Job |
 |---|---|---|---|
@@ -105,7 +113,7 @@ The schema is an `anyOf` with one branch for each label. This is the one for `da
  "required": ["intent", "language", "arguments"], "additionalProperties": false}
 ```
 
-The branches of the other four labels have an empty `arguments`. Each argument is `required` here, also an optional one: the model must name it, and may say `null`. **Neither prompt nor schema tells the model which arguments are optional.** No skill of today has one.
+The branch for `translation` has `text` and `target_language`, both `{"type": ["string", "null"]}`. The branches of the four labels without a skill have an empty `arguments`. Each argument is `required` here, also an optional one: the model must name it, and may say `null`. **Neither prompt nor schema tells the model which arguments are optional.** No skill of today has one.
 
 ### The provider request
 
@@ -212,7 +220,7 @@ Two optional fields, `InferenceRequest.answer_schema` and `GenerationOptions.pre
 | | Where |
 |---|---|
 | Of the router | `route.attempts[].model_call`, new. Its offset counts from the start of the attempt |
-| Of the answer | `model_call` of the run, as before |
+| Of the answer, by the conversation or by a skill | `model_call` of the run, as before |
 
 - Same form for both, now with the name and the fingerprint of the prompt.
 - **Activity:** an attempt says which model was asked, and its tokens. The totals of the page are about answers, as before.
@@ -234,15 +242,15 @@ Both values can be changed in the file, or on the Settings page under **Inferenc
 
 ## 10. What is not known
 
-**The code is tested, and the decisions of the model are not evaluated.** The live test showed that it works, not how often. The lab measured something similar and not the same:
+**The code is tested, and the decisions of the model are hardly evaluated.** The live test showed that it works, not how often. The lab measured something similar and not the same:
 
 | | Lab | Nexus |
 |---|---|---|
-| Skills | Six | One |
+| Skills | Six | Two |
 | Its `datetime` | Also other places and calculated dates; the weakest one in the first experiment, 5 of 9 | Only here and now |
 | Language of the request | Not asked | A field of its own |
 | Labels for doubt | None | Two |
-| Result | Intent and all arguments right in 109 of 123. *Exploratory* by its own words, without review by native speakers | [Four live requests](#13-live-verification), judged by Kenneth |
+| Result | Intent and all arguments right in 109 of 123. *Exploratory* by its own words, without review by native speakers | All 54 invented requests of [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md) right, not independent of the design, and [live requests](#13-live-verification), judged by Kenneth |
 
 **To watch first:**
 
@@ -253,15 +261,29 @@ Both values can be changed in the file, or on the Settings page under **Inferenc
 
 It stays off by default until an evaluation with a set of requests, in the written chat too.
 
-## 11. For the translation skill
+## 11. How TranslationSkill was added
 
-| Needed | Where |
+**One class, its prompt, and one entry in the runtime** (commit `893c2a7`). The criterion from the beginning of this document is met:
+
+| Part | Changed for it? |
 |---|---|
-| `TranslationSkill` with `text` and `target_language` | `skills/translation/` |
-| Its registration | One entry in the runtime |
-| Engine, `LLMRouter`, chain, records | **Nothing** |
+| `skills/translation/skill.py`, `prompt.py` | **New.** Name, description, arguments, the names of languages, the prompt, the sentence for an unsupported language |
+| `core/runtime.py` | `SkillRegistry([DateTimeSkill(…), TranslationSkill()])`. And `check_skills()` refuses a language policy that a skill cannot have |
+| `harness/skill.py` | A small contract, `LanguageDecidingSkill`: *the arguments of this skill decide the language of its answer.* Only the settings read it |
+| `LLMRouter`, `RoutingPrompt`, `CompositeRouter` | **No line** |
+| `AgentEngine`, `ModelCall`, the records | **No line** |
+| `ROUTING` in `core/prompts.py` | [The examples left two labels](#no-examples-in-the-generic-labels). No text about translation came in |
 
-`test_new_skill_needs_no_change_of_engine_or_router` runs an invented translation skill through both. **The real one is registered since 2026-12-31, and neither was changed for it.** That it accepts only the automatic language policy is declared by the skill, with `decides_language`, and checked by the settings.
+**Why nothing else was needed,** step by step:
+
+1. `_create_llm_router()` takes every registered skill that declares arguments. It does not ask which.
+2. `RoutingPrompt.build()` writes its lines and its branch of the schema from the declaration.
+3. `_read()` checks the answer against the same declaration. Both arguments are texts, so both must stand in the request.
+4. `AgentEngine` finds the skill by the name in the `SkillCall`, and gives it `context.model`, which every skill gets.
+5. The skill turns *spagnolo* into `es`, or says that it cannot. **The router never knows what a language is worth to a skill.**
+6. `SkillResult.language` names the language of the answer. Record and voice already used it.
+
+`test_routing_prompt.py` has the fingerprint of the prompt with both registered skills. `test_new_skill_needs_no_change_of_engine_or_router` proves the same with a skill that exists only in the test.
 
 ### No examples in the generic labels
 
@@ -307,7 +329,18 @@ It stays off by default until an evaluation with a set of requests, in the writt
 - **A warm decision takes about 0.6 to 0.7 s,** as the lab let us expect. Loading fits into the 10 s.
 - **The conversation lost its cache, as feared in section 10.** Its answer reused 0 of 200 tokens, although three earlier turns were sent. That took 0.39 s here and grows with the history. *One case, and the cause is not proven.*
 
-**Not shown by these records:** a request from the written chat, and with it the language named by the model; `ambiguous`, `uncertain` and `failed`; several requests at once.
+**With `TranslationSkill`, by Kenneth on 2026-12-31, with the Donkey: successful and accepted.** From the stored records again, eight requests, all with the prompt `eb26efe1d83f`:
+
+| | Requests | Time to decide | Time of the skill |
+|---|---:|---:|---:|
+| English to Italian | 5 | 0.93 to 3.44 s | 0.13 to 0.31 s |
+| English to Spanish | 1 | 1.43 s | 0.32 s |
+| Italian to English | 1 | 0.86 s | 0.26 s |
+| Unsupported language, no second call | 1 | 0.77 s | Under 1 ms |
+
+In all seven translations, the language of the answer came from the skill, and differed from that of the request. **The decision takes longer than the translation.** Why one took 3.44 s was not examined.
+
+**Not shown by the records of 2026-12-30:** a request from the written chat, and with it the language named by the model; `ambiguous`, `uncertain` and `failed`; several requests at once.
 
 ## 14. Decisions
 

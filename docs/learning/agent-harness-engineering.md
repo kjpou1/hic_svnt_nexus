@@ -84,7 +84,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Relation: departed.** Local inference is slow and a small model may be wrong about facts such as the time. With Milestone 04, a skill answered in 2.1 s and the model in 3.0 s (medians, [EXP-014](experiments/EXP-014-Household-Languages.md#waiting-time)).
 - **Learned:** exact phrases are safe but brittle. "Che ora sono?" is understandable to a person, but matches no phrase; see [finding 5](milestone-04-engineering-findings.md#5-the-language-is-sometimes-wrong).
 - **Measured on 2026-12-30,** with our own questions: 6 of 12 requests for the clock caught, and none of 32 others wrongly. [Teachable Moment 14](Nexus-Teachable-Moment-14-From-Utterance-to-Skill.md) explains intent, slots and layers.
-- **Limits:** one skill, no arguments. Accuracy with real requests was never measured. Semantic routing was never tried here. It is researched in a separate project, `decision-routing-lab`.
+- **Limits:** phrases take no arguments from a request, only the model does. Accuracy with real requests was never measured. Semantic routing was never tried here. It is researched in a separate project, `decision-routing-lab`.
 - **Learned on 2026-12-31** ([EXP-021](experiments/EXP-021-Generic-Labels-and-a-New-Skill.md)): a model that has to choose from a list chooses, also if nothing on it fits. *Into Portuguese* became Spanish. The same value, copied from the request as a text, can be checked by code. How a skill declares an argument mattered here, and the wording of the generic labels did not.
 - **Since 2026-12-30:** a [chain of routers](../adr/0010-composable-routing.md) behind the same interface, with named reasons instead of `None`, and a record of each attempt. Phrases are its only member. The Activity page shows the attempts of each request. Accepted after a test with the Donkey. The nearest relative in the book is not its loop but its chain for permissions, in chapter 6. **Second member, off by default:** a [model that chooses a skill with its arguments](../adr/0012-model-assisted-routing.md), from what the skills declare about themselves. [Tried live](../specifications/milestone-06-llm-router-design.md#13-live-verification) with four requests, not evaluated.
 - **To study:** how tool selection by a model and a deterministic router can live together. This decides how the loop (2) begins.
@@ -94,7 +94,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** a small contract separates choosing a capability from executing it.
 - **Course:** `harness/tools/registry.py`. A decorator registers a function in one global registry, and derives its schema for the model.
 - **Book:** chapter 6. Each tool declares its schema, permissions and concurrency, with careful defaults.
-- **Nexus:** the contract in [skill.py](../../src/hic_svnt_nexus/harness/skill.py), a [registry](../../src/hic_svnt_nexus/skills/registry.py), and one skill, [date and time](../../src/hic_svnt_nexus/skills/datetime/skill.py).
+- **Nexus:** the contract in [skill.py](../../src/hic_svnt_nexus/harness/skill.py), a [registry](../../src/hic_svnt_nexus/skills/registry.py), and two skills, [date and time](../../src/hic_svnt_nexus/skills/datetime/skill.py) and, since 2026-12-31, [translation](../../src/hic_svnt_nexus/skills/translation/skill.py), which asks a model.
 - **Relation: adapted.** A registry and a contract, but it is created by the runtime and passed to the engine, not global. No model can call it.
 - **A trap in the words:** a *skill* in chapter 12 is a text that teaches the model something. **A skill in Nexus is code, and closer to what both sources call a tool.**
 - **Learned:** the same skill serves text and voice without a change, because it knows neither.
@@ -150,7 +150,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** the harness, and not the model, decides what may be done and where it runs.
 - **Course:** lesson 2.4 separates soft limits in the prompt from hard ones in code. Lesson 4.5 has lists of allowed and forbidden commands, and chapter 5 a container.
 - **Book:** chapters 1 and 6. Several modes of permission and a fixed order of checks.
-- **Nexus:** **no permissions and no sandbox,** and nothing that needs them yet: the only skill reads the clock. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
+- **Nexus:** **no permissions and no sandbox,** and nothing that needs them yet: one skill reads the clock, and the other translates a text. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
 - **Relation:** not started.
 - **Learned:** "You have no tools" in our prompt is a soft limit. That the engine cannot call one is the hard limit.
 - **Limits:** this is required before the first skill with side effects.

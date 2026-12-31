@@ -86,7 +86,7 @@ The [Experiment Lab](../src/hic_svnt_nexus/lab/README.md) is not a third pipelin
 
 The engine asks one `Router`. It gets a skill call, or a reason why there is none: `no_match`, `unsupported`, `uncertain`, `ambiguous` or `failed`. The runtime provides a `CompositeRouter`, which asks several routers in order and is a `Router` itself. **Phrases come first.** If `routing.llm` is turned on, which it is not by default, a model is asked next. It chooses among the skills that declare their arguments, and code checks its answer. The rules are in [ADR 0010](adr/0010-composable-routing.md) and [ADR 0012](adr/0012-model-assisted-routing.md).
 
-*The three diagrams below were checked against the source at `3b2706c` on 2026-12-31. They show `routing.llm` turned on. `TranslationSkill` was added after that commit, with [checkpoint 06.5](specifications/milestone-06-prompt-architecture.md#9-order), and changed neither `LLMRouter` nor `AgentEngine`.*
+*The three diagrams below were checked against the source at `893c2a7` on 2026-12-31. They show `routing.llm` turned on. That commit registered `TranslationSkill`, and changed neither `LLMRouter` nor `AgentEngine`: [how that was possible](specifications/milestone-06-llm-router-design.md#11-how-translationskill-was-added).*
 
 ### Inside LLMRouter
 
@@ -260,7 +260,7 @@ flowchart LR
 
 - **An attempt has the outcome, and neither the chosen skill nor its arguments.** The executed skill is in `RunRecord.skill`. The arguments are only in `InspectedDecision`, and only if the answer was accepted.
 - **After a timeout of the router,** the attempt and the decision say `timeout`, and the inspected call says `cancelled`, because that is all the call noticed.
-- **To read both together:** `GET /api/inference/runs/{run_id}` returns the stored calls and decisions of a run, and the Activity page finds the right ones by `call_id`.
+- **To read both together:** `GET /api/inference/runs/{run_id}` returns the stored calls and decisions of a run, and the Activity page finds the right ones by `call_id`. It can also [copy the listed requests](adr/0013-inference-observability-and-diagnostics.md#copying-the-listed-requests), with or without that content.
 
 ## How a prompt reaches a model
 

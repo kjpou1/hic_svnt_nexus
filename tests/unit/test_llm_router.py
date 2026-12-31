@@ -54,7 +54,7 @@ LANGUAGES = {"en": "English", "it": "Italian", "es": "Spanish"}
 
 
 class Translation:
-    """What a later skill may look like. Nothing in the harness knows about it."""
+    """A skill of these tests, with an optional argument. Nothing in the harness knows it."""
 
     name = "translation"
     description = "Translates a text into another language."
@@ -73,7 +73,7 @@ class Translation:
 
 
 class AssistedTranslation(Translation):
-    """The same with a prompt of its own, as ``TranslationSkill`` will ask the model."""
+    """The same with a prompt of its own, as ``TranslationSkill`` asks the model."""
 
     async def execute(self, arguments: Mapping[str, object], context: RunContext) -> SkillResult:
         assert context.model is not None

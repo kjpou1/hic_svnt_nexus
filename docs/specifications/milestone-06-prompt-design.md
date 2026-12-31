@@ -159,15 +159,13 @@ No new settings. Prompts of skills are code, because a change needs an evaluatio
 
 ADR 0011 is written before 06.4a. No dependency is added, the provider contract is unchanged, and the boundaries in `tests/unit/test_boundaries.py` hold.
 
-**Translation does not wait for the routing research.** `LLMRouter` finds it, by [decision T-B](#14-what-translation-still-needs). *Until 2026-12-31, phrases with slots were planned here.* A better router could later replace it, and the skill would stay.
+**Translation does not wait for the routing research.** `LLMRouter` finds it, by [decision T-B](#14-what-translation-needed). *Until 2026-12-31, phrases with slots were planned here.* A better router could later replace it, and the skill would stay.
 
-## 11. Still open for 06.5
+## 11. What was open for 06.5
 
-*The first and the last point were answered on 2026-12-31: V6 is used, and a text that contains a mark gets other marks, and is never changed ([below](#14-what-translation-still-needs)).*
-
-- **Which prompt?** Marks and repetition with the short prompt obeyed no text in 108 calls, but nobody has compared it with the longer prompt on ordinary sentences. **That needs a small live run, which needs Kenneth's approval.**
-- **The judgments** of Kenneth and Irene on EXP-018.
-- What happens to a text that contains the mark itself.
+- **Which prompt?** V6 of EXP-018. The short prompt with marks was never compared with it on ordinary sentences.
+- **What happens to a text that contains the mark itself?** It gets other marks, and is never changed ([section 14](#14-what-translation-needed)).
+- **Still open: the judgments** of Kenneth and Irene on EXP-018.
 
 ## 12. Decisions for Kenneth
 
@@ -210,7 +208,7 @@ ADR 0011 is written before 06.4a. No dependency is added, the provider contract 
 
 The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new place. Their requests and results are unchanged.
 
-## 14. What translation still needs
+## 14. What translation needed
 
 **Both approved by Kenneth on 2026-12-31:**
 

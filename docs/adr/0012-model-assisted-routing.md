@@ -43,9 +43,10 @@ It is never added to the inference of the answer.
 
 ## Limitations
 
-- Four live requests were decided to Kenneth's satisfaction. That says nothing about how often the model is wrong.
+- The live requests of 2026-12-30 and 2026-12-31 were decided to Kenneth's satisfaction. That says nothing about how often the model is wrong.
 - The prompt of the router can push the conversation out of the cache of the model.
-- An invented value from a list cannot be recognized.
+- An invented value from a list cannot be recognized. [EXP-021](../learning/experiments/EXP-021-Generic-Labels-and-a-New-Skill.md) met this, so `TranslationSkill` takes its target as a text that is copied from the request.
+- For a translation in the written chat, the language of the request is [often wrong](../specifications/milestone-06-llm-router-design.md#known-limitation-the-language-of-a-request-in-the-written-chat).
 - The router does not see earlier turns.
 
 ## Reconsider when

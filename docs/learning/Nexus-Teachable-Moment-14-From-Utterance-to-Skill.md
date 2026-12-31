@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30  
 **Milestone:** 06 — Prompt Architecture and Model-Assisted Skills  
-**Checkpoint:** begun before 06.3. To be extended in 06.5, when translation needs its first slots  
+**Checkpoint:** begun before 06.3. Extended with 06.5, when translation got its first slots  
 **Status:** Living learning document. **[A model as a router](#a-model-that-fills-in-a-form) is built and was tried live with four requests.** The [specification](../specifications/milestone-06-prompt-architecture.md) is authoritative.
 
 **Kind of evidence:** our router, run without a model on the questions of [EXP-019](experiments/EXP-019-Tool-Calling.md) and [EXP-020](experiments/EXP-020-Date-and-Time-in-the-Prompt.md), and the results of both. And the records of four live requests. **Semantic routing with embeddings was read about, and never tried in Nexus.**
@@ -246,10 +246,10 @@ So the model gets a form, and has to fill it in. The architecture has diagrams o
 
 ```json
 {"intent": "translation", "language": "en",
- "arguments": {"text": "Good morning", "target_language": "it"}}
+ "arguments": {"text": "Good morning", "target_language": "Italian"}}
 ```
 
-**Who writes the form?** My first design had a list of finished calls: *time*, *date*, *weekday*. It was simple, and right for the one skill that we have. Kenneth rejected it with one question: what happens with translation? Its text is different each time, so no list can hold it. **A design for the only example that exists is a design for that example.** Now each skill declares its arguments, and the router makes the form from them. A test proves it with a translation skill that exists only there.
+**Who writes the form?** My first design had a list of finished calls: *time*, *date*, *weekday*. It was simple, and right for the one skill that we had. Kenneth rejected it with one question: what happens with translation? Its text is different each time, so no list can hold it. **A design for the only example that exists is a design for that example.** Now each skill declares its arguments, and the router makes the form from them. A test proved it with a translation skill that exists only there, and on 2026-12-31 [the real one](../specifications/milestone-06-llm-router-design.md#11-how-translationskill-was-added) did.
 
 **This is no tool calling.** The model must choose exactly one label, writes its choice as text, and never learns what came of it. A tool is an offer that it may ignore, and its result comes back. [The two compared](../specifications/milestone-06-llm-router-design.md#constrained-classification-and-not-tool-calling), and [how the prompt is built](Nexus-Teachable-Moment-11-A-Prompt-Is-Built.md#a-second-prompt-built-from-other-parts).
 
@@ -257,7 +257,7 @@ So the model gets a form, and has to fill it in. The architecture has diagrams o
 
 1. **A constrained answer is not a checked answer.** The schema shapes what the model writes. It does not make it finished or right.
 2. **Doubt needs no number.** Our model gives no confidence, and a number that it writes would be one more invention. But a missing argument is visible doubt. So is a text that does not stand in the request.
-3. **Check what can be checked.** Models in the lab filled gaps with inventions. For copied text, a single comparison finds this. For a value from a list nothing does, because each looks equally possible. Whoever writes the skill has to know the difference.
+3. **Check what can be checked.** Models in the lab filled gaps with inventions. For copied text, a single comparison finds this. For a value from a list nothing does, because each looks equally possible. Whoever writes the skill has to know the difference. **We learned it again in [EXP-021](experiments/EXP-021-Generic-Labels-and-a-New-Skill.md):** with a list of three languages, *into Portuguese* became Spanish. Now the target is a copied text.
 4. **Two things with the same name need two places.** *Translate Good morning into Italian* is an English request about Italian. If both languages were called `language`, Nexus would sooner or later answer in the wrong one.
 
 **What four live requests taught.** Kenneth spoke to the Donkey, and the [records](../specifications/milestone-06-llm-router-design.md#13-live-verification) show the price of each decision:
@@ -285,7 +285,9 @@ Five voice turns of one day took 6 to 9 s until the answer. The records name the
 - `uncertain` and `ambiguous` may be talked about, and never acted upon. The original outcome is recorded.
 - Each attempt is recorded, with the reason why the chain went on or stopped.
 
-**Open:** how a rule takes slots from the original text (06.5); how a tool and the router share one skill (Milestone 07); whether layer 3 is needed at all, which the separate research may inform.
+**Answered in 06.5:** no rule takes slots from a text. The model copies them, and code compares them with the original.
+
+**Open:** how a tool and the router share one skill (Milestone 07); whether layer 3 is needed at all, which the separate research may inform.
 
 ## 11. Rules that follow
 

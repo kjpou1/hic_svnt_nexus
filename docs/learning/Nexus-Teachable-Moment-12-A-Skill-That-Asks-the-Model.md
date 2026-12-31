@@ -94,10 +94,11 @@ Three places believed that a run has *either* a skill *or* a model call:
 
 None of them was a mistake before. **An assumption that was always true is written down nowhere, until the first case that breaks it.**
 
-## 9. Open until 06.5
+## 9. What 06.5 answered
 
-- Which prompt does translation get, and how is the text marked as data? See [Teachable Moment 09](Nexus-Teachable-Moment-09-Instructions-and-Data.md).
-- How long does it take, if router and skill both ask the model? *Expected: about 0.7 s for the decision, from the [live test](../specifications/milestone-06-llm-router-design.md#13-live-verification), and the translation on top.*
+- **Which prompt does translation get?** V6 of [EXP-018](experiments/EXP-018-Translation.md): the text between marks, and the task again behind it. A text that contains a mark gets other marks, and is never changed. See [Teachable Moment 09](Nexus-Teachable-Moment-09-Instructions-and-Data.md).
+- **How long does it take, if router and skill both ask the model?** In [seven live translations](../specifications/milestone-06-llm-router-design.md#13-live-verification), 0.9 to 3.4 s for the decision, and 0.1 to 0.3 s for the translation. *We had expected 0.7 s and the translation on top.* Deciding costs more than the work itself.
+- **Did the engine have to change?** [No](../specifications/milestone-06-llm-router-design.md#11-how-translationskill-was-added).
 
 ## 10. Knowledge check
 

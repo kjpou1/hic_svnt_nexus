@@ -132,7 +132,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Still mandatory:** the small reproducible evaluation set with documented results, before Milestone 03 is accepted. A general framework and automated scoring are enhancements.
 - **Reason for deferral:** the behaviour worth evaluating is that of the integrated assistant, which exists only since 03.4A. Its live acceptance was not an evaluation.
 - **Schedule:** postponed by Kenneth on 2026-12-28 until after voice interaction. The small set stays required for Milestone 03.
-- **Planned on 2026-12-30:** evaluations of models begin with the proposed [translation skill](#d21-translation-skill). The small set for Milestone 03 stays required.
+- **Planned on 2026-12-30:** evaluations of models begin with the [translation skill](#d21-translation-skill). The small set for Milestone 03 stays required.
 - **Resumed in part on 2026-12-30** by Kenneth, for prompts, translation and the investigation of tool calling, with the [evaluation of Milestone 06](../specifications/milestone-06-prompt-architecture.md#8-evaluation). Nothing is built or measured yet. Conversations and context recall are not included, so this alone does not meet what Milestone 03 demands.
 - **Not a substitute:** records and traces hold no text, so they cannot show whether an answer was good. An evaluation needs prompts written for it.
 - **Dependencies:** integration (03.4), basic context (03.3), and local measurements (D1).
@@ -355,7 +355,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **State:** **resumed by Kenneth on 2026-12-30** as the [first model-assisted skill of Milestone 06](../specifications/milestone-06-prompt-architecture.md#6-translation-the-first-model-assisted-skill). Its direction is accepted. The skill was registered, tested live and accepted by Kenneth on 2026-12-31. It was not part of Milestone 05.
 - **Capability:** Nexus translates what somebody asks for.
 - **Model evaluations begin with it,** because its answers come from a model and exact comparisons cannot judge them. They may contribute to [D3](#d3-evaluation-harness), but do not replace what Milestone 03 demands.
-- **To settle in its specification,** which has a proposal for each: how a skill uses a model, which none does yet; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
+- **What had to be settled,** and is, in its specification: how a skill uses a model, which none did before; how it is requested, because exact phrases cannot contain any text; which languages it has, see [D19](#d19-a-fourth-language); and the language that is spoken. The language to translate to is an argument of the skill, and not the same as `RunContext.response_language`; see the [decision](../specifications/milestone-05-multilingual-conversation.md#decisions-about-the-harness).
 
 ## D22. Agentic tool execution
 
