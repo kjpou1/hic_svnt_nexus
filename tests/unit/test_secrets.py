@@ -67,6 +67,36 @@ def test_what_only_looks_like_a_key_in_json_is_none(known: str, text: str) -> No
     assert SecretFilter([known]).clean(body) == (body, 0)
 
 
+@pytest.mark.parametrize(
+    ("known", "body"),
+    [
+        ("", r'"sk\u002d0123456789abcdef0123"'),
+        ("", r'"\u001bsk-0123456789abcdef0123"'),
+        ("own/key/0123456789", r'"own\/key\/0123456789"'),
+        (OWN, json.dumps(OWN)),
+        # A string within a string.
+        ("", r'"\"sk\\u002d0123456789abcdef0123\""'),
+    ],
+)
+def test_a_string_alone_is_json_too(known: str, body: str) -> None:
+    cleaned, count = SecretFilter([known]).clean(body)
+    text = json.loads(cleaned)
+    assert text.strip('"\x1b') == REMOVED
+    assert count == 1
+
+
+@pytest.mark.parametrize(
+    ("known", "body"),
+    [
+        ("n0123456789", r'"a\n0123456789"'),
+        ("abcdefgh\\", r'"abcdefgh\"x"'),
+        ("", r'"plain é \u0041\/"'),
+    ],
+)
+def test_a_string_alone_without_a_key_stays_as_it_was_written(known: str, body: str) -> None:
+    assert SecretFilter([known]).clean(body) == (body, 0)
+
+
 def test_strings_without_a_key_stay_as_they_were_written() -> None:
     kept = r'"a" : "\u0041\/ é", "n": [1.0, 1e5],  "0123456789": 1234567890'
     secrets = SecretFilter([OWN, "1234567890"])

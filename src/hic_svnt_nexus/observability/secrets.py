@@ -43,7 +43,8 @@ class SecretFilter:
         in it only the strings that had a credential are written anew.
         """
         try:
-            is_json = isinstance(json.loads(text), (dict, list))
+            # A string alone is JSON too. Anything else has no strings to look at.
+            is_json = isinstance(json.loads(text), (dict, list, str))
         except (ValueError, RecursionError):
             is_json = False
         return self._clean_strings(text) if is_json else self._clean_text(text)

@@ -95,7 +95,7 @@ data/voice-diagnostics/2026-12-28T07.jsonl      hours in UTC
 | **Size** | If a new line would exceed the limit, the oldest files go first. If only the current one is left, it is replaced too |
 | **When** | At the start, before each write and every 10 minutes, **also while collection is off** |
 | **Access** | Directory `0700`, files `0600`. The path is fixed, so that no setting can write elsewhere. `data/` is ignored by Git |
-| **Records** | 64 KiB at most. A text over 4000 characters is cut and marked. If the record is still too large, its texts are cut to 1000 |
+| **Records** | 64 KiB at most. A text over 4000 characters is cut and marked. **It is cut before keys are looked for,** so [the beginning of a key at that place may stay](../adr/0013-inference-observability-and-diagnostics.md#how-checkpoint-2-does-it). If the record is still too large, its texts are cut to 1000 |
 
 A turn takes 2 to 3 KB [estimate], so 10 MiB hold about 4,000 turns. Within 24 hours, the size should never matter.
 

@@ -92,7 +92,7 @@ LLMRouter ── validated decision, with the call_id ────────�
 **Known credentials are removed from the stored copy when the line is written:** every key that the configuration names, and common forms of others (`sk-…`, `Bearer …`, tokens of GitHub, AWS, Slack and LangSmith, JSON Web Tokens, private keys). Each is replaced by `[secret removed]`, and `secrets_removed` counts them. **If it is not 0, the text is not exactly what was sent,** the page says so, and that is the only change ever made to it. If it is 0, the text is stored character for character.
 
 - **Only the copy is changed:** never what the model is sent, and never the answer that the user gets.
-- **JSON is read string by string, by its meaning,** since 2026-12-31. A key can be written with escapes in many ways, and replacing across an escape could make the JSON invalid. Only a string that had a credential is written anew. *Found by the [independent code review](../specifications/milestone-06-code-review.md#1-credential-redaction).*
+- **JSON is read string by string, by its meaning,** since 2026-12-31, also if it is a single string. A key can be written with escapes in many ways, and replacing across an escape could make the JSON invalid. Only a string that had a credential is written anew. *Found by the [independent code review](../specifications/milestone-06-code-review.md#1-credential-redaction).*
 - **Voice turns use the same function,** also since 2026-12-31. Older ones say `null`: nobody looked.
 
 **This is a second line of defence, and no guarantee.**
@@ -102,6 +102,8 @@ LLMRouter ── validated decision, with the call_id ────────�
 - Passwords and other secrets that look like words are not recognized, nor forms of keys that are not in the list.
 - **JSON that was cut off,** such as a truncated answer, and JSON within other text can only be read as text. A key with unusual escapes stays in it.
 - A key directly behind a letter, a digit or a terminal colour code is taken for a part of a word, unless the configuration names it.
+- **A text of a voice turn is cut to 4001 characters when it is captured, before anybody looks for keys.** If a key crosses that boundary, its beginning may stay, and `secrets_removed` does not count it. `shortened` says that the text was cut. *Accepted by Kenneth on 2026-12-31. The storage is not redesigned for it.*
+- A key of digits only that stands in JSON as a number, and not as a string, is not recognized.
 - A key that a person dictates or that is divided over several messages is not recognized.
 - Model calls and voice turns share one size limit, so many calls push out older voice turns earlier.
 - A call that ran into the time limit of the router is `cancelled` in its stored measurements, because that is all the call noticed. The decision beside it, and the request record, say `timeout`.
