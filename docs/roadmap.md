@@ -11,7 +11,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Begun on 2026-12-31.** The audit, the decisions and the architecture documentation are accepted. [Specification](specifications/milestone-07-execution-architecture.md) |
-| **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned. No specification yet |
+| **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned, with [workspace isolation and sandboxing](#workspace-isolation-and-sandboxing). No specification yet |
 
 ## Milestone 07
 
@@ -24,6 +24,35 @@ It addresses [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in
 ## Milestone 08
 
 Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-work.md#d22-agentic-tool-execution).
+
+### Workspace isolation and sandboxing
+
+**Added to the planned scope by Kenneth on 2026-12-31. No solution is approved, and nothing of it is built in Milestone 07.**
+
+**Order:** these boundaries are investigated **before** any tool gets access to files or executes commands.
+
+**Why now:** [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14) shows the problem without any tool. A second runtime, started in the folder of an existing Nexus, deletes stored diagnostics by its own limits. It was reproduced with invented files, and no real data was lost. Nothing says which runtime owns that storage. A tool that writes files or runs commands would make the same gap much larger.
+
+**Three different things,** which must not be mixed:
+
+| | Question | Protects against | Does not protect against |
+|---|---|---|---|
+| **Workspace organization** | Where do the files of a task belong? | Disorder, and files that nobody can assign | Anything. It is a convention |
+| **Runtime and data isolation** | Which runtime owns which storage, and who may clean it up? | **Accidents** between runtimes, runs and users. Issue #14 is one | Code that ignores the rule on purpose |
+| **Enforced security sandboxing** | What can code do, even if it tries? | Harmful or wrong commands, within the limits that are enforced from outside | What was handed into the sandbox, such as a folder that it may write to |
+
+**To investigate:**
+
+- Who owns the configuration, `.env`, `data/` and the working files of an agent? Today all are found relative to the folder in which Nexus was started.
+- Is a workspace made for each runtime, conversation or run? How long does it live, and who deletes it?
+- May two runtimes share storage at all, and how does one notice the other?
+- Must an agent be kept away from the private data of Nexus itself?
+- Which limits have to be enforced by the operating system or a container: files, network, processes, memory, time? What works on the Mac and on a Raspberry Pi?
+- Who approves an action, also by voice?
+
+`docker/sandbox/` exists, and is empty. **A container alone is not assumed to be enough** ([AGENTS.md](../AGENTS.md)). What our course says is in the [study record](learning/agent-harness-engineering.md#14-workspaces-and-isolation).
+
+### Number
 
 **Renumbered by Kenneth on 2026-12-31.** This was Milestone 07 before. Documents were changed to the new number. Commit messages, the pull request and issues of that time may still have the old one.
 

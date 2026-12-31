@@ -1,6 +1,6 @@
 # Agent harness engineering: our study record
 
-**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`.
+**Living document.** Started on 2026-12-28 as the study progress document, and extended on 2026-12-29 with what we took from our two sources. **It is an initial record:** the full coverage of Milestones 01 to 04 is still to be written. **Code:** `6830101`, the merge of Milestone 04. Written for `666fff0`, and compared with the merged code on 2026-12-29: `harness/` is the same, and what is called not implemented here still is. **Added on 2026-12-30:** [prompt construction](#13-prompt-construction), at `3eb2c01`. **Added on 2026-12-31:** [workspaces and isolation](#14-workspaces-and-isolation).
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), [findings of Milestone 04](milestone-04-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
@@ -50,6 +50,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | 11 | [Evaluation](#11-evaluation) | Prototype, for routing and translation only | Independent |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
 | 13 | [Prompt construction](#13-prompt-construction) | Validated for chat, voice, routing and one skill | Partly adapted, partly independent |
+| 14 | [Workspaces and isolation](#14-workspaces-and-isolation) | **Pending** | Not started |
 
 **Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
 
@@ -154,7 +155,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Relation:** not started.
 - **Learned:** "You have no tools" in our prompt is a soft limit. That the engine cannot call one is the hard limit.
 - **Limits:** this is required before the first skill with side effects.
-- **To study:** chapter 6, *The Permission System*; lesson 4.5 and course chapter 5. Open question: how does somebody confirm an action by *voice*, and who was it?
+- **To study:** chapter 6, *The Permission System*; lesson 4.5 and course chapter 5. Open question: how does somebody confirm an action by *voice*, and who was it? Where an action takes place is a question of its own: see [workspaces and isolation](#14-workspaces-and-isolation).
 
 ## 10. Observability
 
@@ -222,6 +223,33 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Teachable Moments:** [the list of the milestone](../specifications/milestone-06-prompt-architecture.md#12-learning-deliverables). Number 13 is deferred.
 - **To study:** how the statement about abilities follows from the tools of a run, with Milestone 08.
 
+## 14. Workspaces and isolation
+
+- **Principle:** every file has an owner. Only the owner decides how long it lives, and whoever cleans up has to know what is their own.
+- **Three things that sound alike:**
+
+| | It is | Kind of limit |
+|---|---|---|
+| **Workspace** | A place where the files of a task belong | A convention |
+| **Isolation of runtimes and data** | Each runtime has its own storage, or agreed rules for a shared one | A rule in our code. It prevents accidents |
+| **Sandbox** | Limits from outside that code cannot cross, even if it tries | A hard limit, as far as it is really enforced |
+
+- **Course:** it builds all three, one after the other.
+  - **Workspace:** one folder, `workspace/`, defined in one place ([config.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/config.py)). The knowledge base lies outside it on purpose, so that it survives when the workspace is emptied.
+  - **Filesystem abstraction:** the model gets `read`, `write`, `list`, `mkdir` and `delete`, and no real paths. Each path is resolved first, and refused if it leaves the workspace ([filesystem.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/tools/filesystem.py)). In the words of lesson 2.4, that is a hard limit, but **only for these tools.**
+  - **A shell goes around it.** Lesson 4.3 starts each command in the workspace, and its note says that all operations then stay there. **We read that differently:** the current folder is only where a command begins, and `cat /etc/passwd` works from everywhere. Lists of allowed commands help little if `python` is on them.
+  - **Sandbox:** chapter 5 moves the shell into a container, with only the workspace mounted ([docker_sandbox.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/sandbox/docker_sandbox.py)). The code sets no limit for network, memory or processes, and no other user. The workspace itself can still be changed or emptied.
+- **Book:** not searched for this yet.
+- **Nexus:** **no workspace and no sandbox.** Configuration, `.env` and `data/` are found relative to the folder in which it was started, so the folder decides about the data, and nobody checks who else uses it.
+- **Learned on 2026-12-31,** from [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14): an example for programs was meant to be harmless. In a test with invented files, it was started in a folder with older diagnostics and deleted them, although it stored nothing itself. No real data was lost.
+  - **Cleaning up is an action with side effects.** It needed no tool, no model and no attacker, only two runtimes with one folder.
+  - **"Old" is not "mine".** The store knew the age and the size of the files, and not whose they were.
+  - **The course has the same gap in another place.** At its start, the sandbox removes all containers whose name begins with `agent-harness-`, as leftovers. A second session would so remove the container of a first one that is still running. *Concluded from the code, and not tried.*
+  - **A sandbox would not have helped by itself.** With `data/` handed into it, the files would have been deleted just the same. First comes the question of ownership, and then the wall.
+  - The example and the evaluation now use a temporary folder. That is a workspace by convention, and enforces nothing.
+- **Relation:** not started. No solution is approved.
+- **To study before Milestone 08:** course chapters 3 and 5 as lectures; chapter 6 of the book, for permissions, and a search of the book for sandboxes; what macOS and a Raspberry Pi can enforce. The questions are in the [roadmap](../roadmap.md#workspace-isolation-and-sandboxing). **It comes before the first tool for files or commands.**
+
 ## Application infrastructure
 
 Good engineering, but not the engineering of an agent. **The test:** would it still be needed if the harness were replaced? The [architecture](../architecture.md#who-owns-what) shows who owns what.
@@ -249,7 +277,7 @@ In this order, as a proposal:
 1. ~~Prompt construction (13), with a small evaluation (11)~~: done with Milestone 06.
 2. **Tools with arguments (4)** and **the loop (2),** including its relation to the router (3): Milestone 08.
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
-4. **Permissions (9):** before any action with side effects.
+4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
 5. **Memory (8):** after a decision about people and privacy.
 
 ## Maintaining this document

@@ -289,6 +289,7 @@ A browser or programmatic request has no voice stages, and the view does not men
 ## C6. Not in this milestone
 
 - Issues [#11](https://github.com/kjpou1/hic_svnt_nexus/issues/11) and [#13](https://github.com/kjpou1/hic_svnt_nexus/issues/13), and everything of Milestone 08.
+- **Workspace management and sandboxing.** [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14) was found here, and is the reason why Kenneth added them to the [scope of Milestone 08](../roadmap.md#workspace-isolation-and-sandboxing). Until then, a program uses a [folder of its own](../components/execution.md#using-it-from-a-program).
 - **An entry point for text into the voice engine.** Issue #13 will probably need it for its evaluation. It should be designed there, with that need in view.
 - A command such as `nexus ask`, shared conversations for further channels ([D14](../roadmap/deferred-work.md#d14-conversations-for-further-channels)), requests that are still running, and trends over many requests ([D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs)).
 
