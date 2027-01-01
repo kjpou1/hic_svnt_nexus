@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 from conftest import FRONTEND
 from fixtures.mcp_server import Answer, never, scripted_server, tool
+from fixtures.satellite import eventually
 from fixtures.server import serving
 from playwright.async_api import Browser, Dialog, Locator, Page, expect
 
@@ -333,9 +334,11 @@ async def test_disabling_works_during_a_contact(view: McpPage) -> None:
         await add_enabled(view, server.url)
         await view.button("Test and discover tavily").click()
         await expect(view.server).to_contain_text("Contacting…")
+        await eventually(lambda: server.requests)
+        # Counted before the click: afterwards, a request that disabling caused would be included.
+        before = len(server.requests)
         await view.button("Disable tavily").click()
         await expect(view.server.locator("header .status")).to_have_text("Disabled")
         await expect(view.result).to_contain_text("was ended, because it was disabled")
-        before = len(server.requests)
         await view.page.wait_for_timeout(300)
         assert len(server.requests) == before
