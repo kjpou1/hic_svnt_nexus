@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import stat
+import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -147,10 +148,15 @@ async def test_every_setting_has_one_group_and_nothing_differs_at_the_start(file
     }
     policies = {
         f"skills.{skill}.{name}"
-        for skill in ("datetime", "translation")
+        for skill in ("datetime", "date_calculation", "time_difference", "translation")
         for name in ("language_mode", "languages", "voice_mode", "voices")
     }
-    assert [skill.name for skill in state.skills] == ["datetime", "translation"]
+    assert [skill.name for skill in state.skills] == [
+        "datetime",
+        "date_calculation",
+        "time_difference",
+        "translation",
+    ]
     reloadable = {s.path for s in state.settings if s.applies == "reload"}
     assert reloadable == {*RELOADABLE, *voices, *policies}
     assert {s.path for s in state.settings if s.editable} == {*EDITABLE, *voices, *policies}
@@ -565,7 +571,7 @@ async def test_a_failure_while_writing_leaves_the_old_file(
         raise OSError(28, "No space left", str(files.config))
 
     name = step.split()[-1]
-    monkeypatch.setattr(module.tempfile if name == "mkstemp" else os, name, fail)
+    monkeypatch.setattr(tempfile if name == "mkstemp" else os, name, fail)
     with pytest.raises(SettingsRefusedError, match="cannot be written") as caught:
         await administration.change(seen, {END: 0.7}, True)
     assert str(files.config) not in str(caught.value)

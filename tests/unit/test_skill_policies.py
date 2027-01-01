@@ -483,7 +483,13 @@ async def test_a_new_skill_appears_by_itself(start: Start) -> None:
     administration = start()
     administration._runtime.skills.register(_Recorder())
     state = await administration.state()
-    assert [skill.name for skill in state.skills] == ["datetime", "translation", "recorder"]
+    assert [skill.name for skill in state.skills] == [
+        "datetime",
+        "date_calculation",
+        "time_difference",
+        "translation",
+        "recorder",
+    ]
     [mode] = [s for s in state.settings if s.path == "skills.recorder.language_mode"]
     assert (mode.saved, mode.active, mode.editable) == ("automatic", "automatic", True)
     assert mode.limits is not None
@@ -617,5 +623,7 @@ async def test_an_unknown_skill_in_the_file_is_a_problem_of_the_file(start: Star
     assert "does not exist" in (state.problem or "")
     assert {s.path.split(".")[1] for s in state.settings if s.group == "skills"} == {
         "datetime",
+        "date_calculation",
+        "time_difference",
         "translation",
     }

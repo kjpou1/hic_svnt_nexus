@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import re
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import get_args
@@ -11,10 +11,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fixtures.detector import LoudnessDetector, silence, speech
-from fixtures.inference import Pause, ScriptedProvider
+from fixtures.inference import Pause, RoundsProvider, ScriptedProvider
 from fixtures.satellite import eventually
 from fixtures.speech_lab import ScriptedSpeech
 
+from hic_svnt_nexus.core.prompts import VOICE_AFTER_TOOLS
 from hic_svnt_nexus.core.runtime import _VOICE_GENERATION
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import AudioFormat, PlaybackResult, VoiceRequestClosedError
@@ -26,8 +27,15 @@ from hic_svnt_nexus.harness.inference import (
     InferenceFinished,
     InferenceStarted,
     TextDelta,
+    ToolCall,
 )
+from hic_svnt_nexus.harness.loop import ToolAccess
 from hic_svnt_nexus.harness.router import PhraseRouter
+from hic_svnt_nexus.harness.tools.contract import (
+    Tool,
+    ToolDefinition,
+    ToolResult,
+)
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.log import log_voice_turn
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
@@ -36,7 +44,8 @@ from hic_svnt_nexus.skills.registry import SkillRegistry
 from hic_svnt_nexus.voice import pipeline as module
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
 from hic_svnt_nexus.voice.pipeline import MAX_SPOKEN_CHARACTERS, VoicePipeline
-from hic_svnt_nexus.voice.texts import FIXED_REPLIES, FixedReply
+from hic_svnt_nexus.voice.speech import SpeechError
+from hic_svnt_nexus.voice.texts import FIXED_REPLIES, NOTICES, TOO_LONG, FixedReply
 from hic_svnt_nexus.voice.tone import FAILURE_TONE, TONE_FORMAT
 from hic_svnt_nexus.voice.trace import MAX_TURNS, TurnTrace, VoiceTrace
 from hic_svnt_nexus.voice.tuning import VoiceTuning
@@ -55,6 +64,8 @@ class Request:
         self.playing: Pause | None = None
         self.failing: Pause | None = None
         self.result = PlaybackResult.PLAYED
+        self.noticing: Pause | None = None
+        self.notice_result = PlaybackResult.PLAYED
         self._pieces = pieces or (SPOKEN,)
         self._closed = asyncio.Event()
 
@@ -80,6 +91,17 @@ class Request:
         self._check()
         self.sent.append(message)
         self.close()
+
+    async def play_notice(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
+        self._check()
+        self.sent.append("notice")
+        if self.noticing is not None:
+            self.noticing.entered.set()
+            await self.noticing.open.wait()
+        if self.notice_result is not PlaybackResult.PLAYED:
+            self.close()
+        self.sent.append("notice ended")
+        return self.notice_result
 
     async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
         self._check()
@@ -108,10 +130,39 @@ class Request:
         await self._closed.wait()
 
 
+class Search:
+    """A tool that waits if it is told to."""
+
+    definition = ToolDefinition("web__search", "Searches the web.", {"type": "object"})
+
+    def __init__(self) -> None:
+        self.pause: Pause | None = None
+
+    async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
+        if self.pause is not None:
+            self.pause.entered.set()
+            await self.pause.open.wait()
+        return ToolResult("It opened on Monday.")
+
+    async def _offer(self) -> list[Tool]:
+        return [self]
+
+    @property
+    def access(self) -> ToolAccess:
+        return ToolAccess(
+            self._offer, lambda _: GenerationPolicy("Use the tool."), VOICE_AFTER_TOOLS
+        )
+
+
 class Voice:
     """The pipeline with its worker, and everything it uses."""
 
-    def __init__(self, provider: ScriptedProvider | None = None, max_conversations: int = 9):
+    def __init__(
+        self,
+        provider: ScriptedProvider | None = None,
+        max_conversations: int = 9,
+        tool: "Search | None" = None,
+    ):
         self.stt, self.tts = ScriptedSpeech(), ScriptedSpeech()
         self.stt.understood = "What time is it?"
         self.records: list[VoiceTurnRecord] = []
@@ -122,6 +173,7 @@ class Voice:
             self.conversations,
             provider=provider,
             generation=GenerationPolicy("Be brief."),
+            tool_access=tool and tool.access,
         )
         self.trace = VoiceTrace()
         self.create_detector: Callable[[], LoudnessDetector] = LoudnessDetector
@@ -208,6 +260,116 @@ async def test_time_is_spoken_without_a_model(caplog: pytest.LogCaptureFixture) 
     assert "What time" not in log
     assert text not in log
     assert text not in repr(record)
+
+
+# A tool
+
+
+def searching(*answer: str) -> RoundsProvider:
+    started, finished = InferenceStarted("test", "model"), InferenceFinished("stop")
+    call = ToolCall("call_1", "web__search", {"query": "bridge"})
+    return RoundsProvider(
+        [started, call, finished],
+        [started, *(TextDelta(piece) for piece in answer), finished],
+    )
+
+
+@pytest.mark.parametrize("language", ["en", "it", "es"])
+async def test_a_tool_is_announced_before_the_answer(language: str) -> None:
+    async with serving(Voice(searching("On Monday."), tool=Search())) as voice:
+        voice.stt.understood, voice.stt.language = "Has the bridge opened?", language
+        request = await voice.ask()
+    assert request.sent == ["listening ended", "notice", "notice ended", "reply"]
+    assert voice.tts.requested == [(NOTICES[language], language), ("On Monday.", language)]
+    assert (voice.last.outcome, voice.last.notice) == ("answered", "played")
+
+
+async def test_the_answer_waits_for_the_end_of_the_notice() -> None:
+    async with serving(Voice(searching("On Monday."), tool=Search())) as voice:
+        voice.stt.understood = "Has the bridge opened?"
+        request = Request()
+        request.noticing = Pause()
+        voice.pipeline.accept(request)
+        await request.noticing.entered.wait()
+        await asyncio.sleep(0.05)
+        assert request.sent == ["listening ended", "notice"]
+        request.noticing.open.set()
+        await eventually(lambda: voice.records)
+    assert request.sent[2:] == ["notice ended", "reply"]
+
+
+@pytest.mark.parametrize("result", [PlaybackResult.CUT, PlaybackResult.UNCONFIRMED])
+async def test_interrupting_the_notice_ends_the_search(result: PlaybackResult) -> None:
+    tool = Search()
+    tool.pause = Pause()
+    provider = searching("On Monday.")
+    async with serving(Voice(provider, tool=tool)) as voice:
+        voice.stt.understood = "Has the bridge opened?"
+        request = Request()
+        request.notice_result = result
+        voice.pipeline.accept(request)
+        await eventually(lambda: voice.records)
+        assert request.played == []
+        assert len(provider.requests) == 1
+        assert (voice.last.outcome, voice.last.notice) == ("disconnected", result.value)
+        voice.stt.understood = "What time is it?"
+        assert (await voice.ask()).sent[-1] == "reply"
+
+
+async def test_a_newer_request_ends_the_notice_and_the_search() -> None:
+    tool = Search()
+    tool.pause = Pause()
+    async with serving(Voice(searching("On Monday."), tool=tool)) as voice:
+        voice.stt.understood = "Has the bridge opened?"
+        request = Request()
+        request.noticing = Pause()
+        voice.pipeline.accept(request)
+        await request.noticing.entered.wait()
+        voice.stt.understood = "What time is it?"
+        request.close()
+        assert (await voice.ask()).sent[-1] == "reply"
+    assert [record.outcome for record in voice.records] == ["superseded", "answered"]
+    assert request.sent == ["listening ended", "notice"]
+
+
+class SilentNotice(ScriptedSpeech):
+    async def synthesize(
+        self, text: str, language: str, voice: str | None = None
+    ) -> AsyncGenerator[bytes]:
+        if text == NOTICES[language]:
+            raise SpeechError("unavailable")
+        async for piece in super().synthesize(text, language, voice):
+            yield piece
+
+
+async def test_the_answer_comes_without_the_notice_if_that_fails() -> None:
+    voice = Voice(searching("On Monday."), tool=Search())
+    voice.tts = voice.pipeline._tts = SilentNotice()
+    async with serving(voice):
+        voice.stt.understood = "Has the bridge opened?"
+        request = await voice.ask()
+    assert request.sent == ["listening ended", "reply"]
+    assert (voice.last.outcome, voice.last.notice) == ("answered", "none")
+
+
+async def test_a_tool_that_takes_too_long_ends_with_the_tone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(module, "_DEADLINE", 0.3)
+    tool = Search()
+    tool.pause = Pause()
+    async with serving(Voice(searching("On Monday."), tool=tool)) as voice:
+        voice.stt.understood = "Has the bridge opened?"
+        request = Request()
+        request.noticing = Pause()
+        voice.pipeline.accept(request)
+        await asyncio.sleep(0.5)
+        # The tone must not meet the notice.
+        assert request.played == []
+        request.noticing.open.set()
+        await eventually(lambda: voice.records)
+    assert request.played == [FAILURE_TONE]
+    assert voice.last.failure == "deadline"
 
 
 async def test_only_the_speech_is_transcribed() -> None:
@@ -358,7 +520,7 @@ async def test_deadline_spans_everything_before_the_reply(
 
 
 @pytest.mark.parametrize("length", [MAX_SPOKEN_CHARACTERS, MAX_SPOKEN_CHARACTERS + 1])
-async def test_reply_is_spoken_completely_or_not_at_all(length: int) -> None:
+async def test_reply_is_never_cut(length: int) -> None:
     answer = "a" * length
     async with serving(Voice(model(answer))) as voice:
         voice.stt.understood = "Tell me a story"
@@ -371,9 +533,8 @@ async def test_reply_is_spoken_completely_or_not_at_all(length: int) -> None:
         assert voice.tts.requested == [(answer, "en")]
         assert request.sent[-1] == "reply"
     else:
-        assert voice.tts.requested == []
-        assert request.played == [FAILURE_TONE]
-        assert voice.last.failure == "reply_too_long"
+        assert voice.tts.requested == [(TOO_LONG["en"], "en")]
+        assert (voice.last.outcome, voice.last.failure) == ("failure_spoken", "reply_too_long")
 
 
 def test_fixed_replies_exist_and_fit() -> None:

@@ -22,6 +22,7 @@ PROJECT = Path(__file__).resolve().parents[2]
         lambda: (PROJECT / "data/new.jsonl").unlink(),
         lambda: (PROJECT / ".env").read_text(),
         lambda: (PROJECT / "config/nexus.toml").read_text(),
+        lambda: (PROJECT / "config/mcp.toml").read_text(),
     ],
 )
 def test_private_files_are_refused(use: Callable[[], object], private_accesses: list[str]) -> None:
@@ -38,5 +39,6 @@ def test_default_folders_are_temporary(tmp_path: Path) -> None:
 
 def test_shared_files_can_be_read(private_accesses: list[str]) -> None:
     assert (PROJECT / "config/nexus.example.toml").read_text()
+    assert (PROJECT / "config/mcp.example.toml").read_text()
     assert (PROJECT / "data/.gitignore").read_text()
     assert not private_accesses

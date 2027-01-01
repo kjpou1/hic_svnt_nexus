@@ -1,0 +1,28 @@
+# MCP servers of Hic Svnt Nexus.
+#
+# The Settings page writes config/mcp.toml (ignored by Git), so it need not be created by
+# hand. To do so anyway, copy this file to config/mcp.toml, beside nexus.toml, and press
+# Activate on the Settings page. It then asks you to confirm where which key is sent.
+#
+# Never put keys in this file. They belong into .env; only their names stand here.
+# No NEXUS_* variable changes this file. Nexus starts without it, and without any server.
+
+[servers.tavily]
+enabled = false                 # A disabled server is never contacted.
+transport = "streamable-http"   # The only one. Local programs (stdio) are not supported.
+url = "https://mcp.tavily.com/mcp/"
+connection_timeout = 5.0        # Seconds until the protocol is agreed, at most 60.
+request_timeout = 20.0          # Seconds for everything after that, at most 300.
+# association = "sha256:..."    # Written by Nexus: the address, access and variable that you
+                                # have confirmed. It finds changes by mistake. It contains no
+                                # key, and is no protection from somebody who edits this file.
+
+[servers.tavily.auth]
+type = "bearer"                 # Or "none", without api_key_env.
+api_key_env = "TAVILY_API_KEY"  # A name in .env. The process environment is not asked.
+
+# [servers.tavily.tools]
+# include = []                  # Tools that the chat may use without asking. Permit them on the
+                                # page: without "active" and the fingerprint that it writes, a
+                                # name does not count. "voice" lists those that the voice may use
+                                # too: only web searches, and only if they are permitted.

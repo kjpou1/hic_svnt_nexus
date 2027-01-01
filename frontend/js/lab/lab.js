@@ -1,8 +1,10 @@
-import { ApiError, getSpeechExperiments, runExperiment } from "../shared/api.js";
+import { ApiError, getSpeechExperiments, runExperiment, runToolCall } from "../shared/api.js";
 import { describe, setStatus, setText } from "../shared/dom.js";
 import { describeProbabilities } from "../shared/languages.js";
 import { stateOf } from "../overview/devices.js";
+import { renderAnswer } from "./answer.js";
 import { validated } from "./events.js";
+import { renderFixture } from "./fixture.js";
 import {
   EXPERIMENTS,
   GROUPS,
@@ -12,8 +14,20 @@ import {
   describeAction,
   describeError,
   describeRefusal,
+  describeRule,
   measurementEntry,
 } from "./experiments.js";
+import {
+  refreshTools,
+  renderTool,
+  setToolPanel,
+  startTools,
+  toolButton,
+  toolDefinition,
+  toolRequest,
+  toolSubject,
+  whyToolIsUnavailable,
+} from "./tool.js";
 
 // What the page says about a run. Only `passed`, `failed` and `error` are results.
 const STATUS = {
@@ -33,6 +47,7 @@ const AFTER_STOP =
 // Neither service can be told to stop at once.
 const STILL_COMPUTING =
   "The service may finish its computation anyway, and the next request then has to wait for it.";
+const ALREADY_COUNTED = "If the call was already sent, the service may have done it, and counted it.";
 const DIRECTIONS = { sent: "Nexus → device", received: "Device → Nexus" };
 
 const element = (id) => document.getElementById(id);
@@ -65,9 +80,13 @@ const speechChoices = {};
 
 const chosen = () => form.elements.experiment.value;
 const isSpeech = () => Boolean(EXPERIMENTS[chosen()].speech);
+const isTool = () => Boolean(EXPERIMENTS[chosen()].tool);
 const chosenDevice = () => devices?.find(({ id }) => id === deviceChoice.value);
-/** The device, or the sample or sentence, with which an experiment is run. */
-const chosenSubject = () => (isSpeech() ? speechChoice.value : deviceChoice.value);
+/** The device, the sample or sentence, or the tool, with which an experiment is run. */
+function chosenSubject() {
+  if (isTool()) return toolSubject();
+  return isSpeech() ? speechChoice.value : deviceChoice.value;
+}
 const keyOf = (subject, experiment) => `${subject} ${experiment}`;
 const chosenKey = () => keyOf(chosenSubject(), chosen());
 
@@ -89,7 +108,13 @@ export function showLabDevices(current) {
   // It can change only when Nexus is started again, so it is asked for after an outage.
   if (!devices) speech = null;
   else if (!speech) loadSpeech();
+  if (devices) lookForTools();
   renderAvailability();
+}
+
+/** Only while somebody looks at them. This asks Nexus, and no server. */
+function lookForTools() {
+  if (isTool() && !document.hidden && !element("view-lab").hidden) refreshTools();
 }
 
 async function loadSpeech() {
@@ -135,7 +160,14 @@ function whySpeechIsUnavailable() {
   return "";
 }
 
+function whyToolCallIsUnavailable() {
+  if (running) return `Stop closes the connection. ${ALREADY_COUNTED}`;
+  if (!devices) return "Whether the tool can be used is unknown while the backend is unavailable.";
+  return whyToolIsUnavailable();
+}
+
 function whyUnavailable() {
+  if (isTool()) return whyToolCallIsUnavailable();
   if (isSpeech()) return whySpeechIsUnavailable();
   if (!devices) return "Whether a device can be used is unknown while the backend is unavailable.";
   const device = chosenDevice();
@@ -159,9 +191,11 @@ function renderAvailability() {
   setText(availability, reason);
   startButton.disabled = Boolean(running || reason);
   stopButton.disabled = !running;
+  setText(startButton, isTool() ? toolButton() : "Start");
   for (const control of [choices, options, speechOptions, deviceChoice]) {
     control.disabled = Boolean(running);
   }
+  setToolPanel(isTool(), Boolean(running));
 }
 
 // The chosen experiment and its last run
@@ -180,7 +214,8 @@ function renderExperiment() {
   );
   options.hidden = chosen() !== "playback";
   speechOptions.hidden = !isSpeech();
-  element("lab-device-choice").hidden = isSpeech();
+  element("lab-device-choice").hidden = isSpeech() || isTool();
+  lookForTools();
   if (isSpeech()) setText(element("lab-choice-label"), settingLabel);
   renderSpeechChoices();
   renderAvailability();
@@ -198,6 +233,9 @@ function renderRun() {
   setText(element("lab-used"), describeSettings(run.events[0]?.settings));
   renderTranscript(run.events.find(({ type }) => type === "transcript"));
   renderChecks(run.events.filter(({ type }) => type === "check"));
+  renderRefused(run.events.find(({ type }) => type === "arguments_refused"));
+  renderAnswer(run.events.find(({ type }) => type === "tool_answered") ?? null);
+  renderFixture(run === running ? null : run);
   renderMeasurements(run.events.filter(({ type }) => type === "measurement"));
   renderTimeline(run);
   element("lab-heard").hidden = !run.events.some((event) => event.action === "listen");
@@ -248,6 +286,16 @@ function renderChecks(checks) {
       setStatus(verdict, passed ? "Passed" : "Failed", passed ? "good" : "bad");
       detail.textContent = `Observed: ${observed}`;
       item.append(verdict, checkLabel(name), detail);
+      return item;
+    }),
+  );
+}
+
+function renderRefused(refused) {
+  element("lab-refused").replaceChildren(
+    ...(refused?.problems ?? []).map((problem) => {
+      const item = document.createElement("li");
+      item.textContent = describeRule(problem);
       return item;
     }),
   );
@@ -311,7 +359,8 @@ function conclude(run, outcome, explanation) {
 
 function concludeWithout(run, signal, error) {
   if (signal.aborted) {
-    const remains = run.deviceId === null ? STILL_COMPUTING : STILL_AUDIBLE;
+    const { tool, speech: isService } = EXPERIMENTS[run.experiment];
+    const remains = tool ? ALREADY_COUNTED : isService ? STILL_COMPUTING : STILL_AUDIBLE;
     conclude(run, "stopped", `You ended the experiment, so it has no result. ${remains}`);
   } else if (error instanceof ApiError) {
     conclude(run, "refused", describeRefusal(error));
@@ -340,15 +389,19 @@ async function start() {
   if (startButton.disabled || !chosenSubject() || !form.reportValidity()) return;
   const experiment = chosen();
   const subject = chosenSubject();
-  const deviceId = isSpeech() ? null : subject;
-  const settings = chosenSettings();
+  const deviceId = isSpeech() || isTool() ? null : subject;
+  const settings = isTool() ? toolRequest() : chosenSettings();
+  if (settings === null) return;
   const controller = new AbortController();
   const { signal } = controller;
   const run = { experiment, subject, deviceId, events: [], status: "running", explanation: "", controller };
+  if (isTool()) run.asked = { tool: toolDefinition(), arguments: JSON.parse(settings).arguments };
   runs.set(keyOf(subject, experiment), run);
   setRunning(run);
   try {
-    const stream = runExperiment(deviceId, experiment, settings, signal);
+    const stream = EXPERIMENTS[experiment].tool
+      ? runToolCall(settings, signal)
+      : runExperiment(deviceId, experiment, settings, signal);
     for await (const event of validated(stream, experiment, deviceId)) {
       run.events.push(event);
       if (event.type === "experiment_finished") {
@@ -381,7 +434,7 @@ function setRunning(run) {
   if (!run && focused === stopButton) status.focus();
 }
 
-/** What a person said is replaced by the number of its words. */
+/** What a person said is replaced by the number of its words. The answer of a tool is saved completely. */
 function storable(event) {
   if (event.type !== "transcript" || !event.live) return event;
   // Named one by one, so that nothing else can be saved by accident.
@@ -393,7 +446,11 @@ function storable(event) {
 function save() {
   const run = runs.get(chosenKey());
   if (!run) return;
-  const lines = run.events.map((event) => `${JSON.stringify(storable(event))}\n`);
+  // The number of a call means nothing outside of this Nexus.
+  const events = run.events.filter(({ type }) => type !== "call_kept").map(storable);
+  // No event has these. With them, the call can be tried again without the service.
+  if (run.asked) events.splice(1, 0, { type: "tool_asked", ...run.asked });
+  const lines = events.map((event) => `${JSON.stringify(event)}\n`);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob(lines, { type: "application/x-ndjson" }));
   const time = String(run.events[0].started_at).slice(0, 19).replaceAll(":", "-");
@@ -430,6 +487,12 @@ for (const [title, names] of GROUPS) {
   choices.append(group);
 }
 
+startTools(() => {
+  if (!isTool()) return;
+  renderTool();
+  renderAvailability();
+  renderRun();
+});
 choices.addEventListener("change", renderExperiment);
 deviceChoice.addEventListener("change", () => {
   renderAvailability();

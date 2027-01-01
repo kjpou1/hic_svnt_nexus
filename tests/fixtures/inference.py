@@ -12,6 +12,7 @@ from hic_svnt_nexus.harness.inference import (
     InferenceRequest,
     InferenceStarted,
     TextDelta,
+    ToolCall,
 )
 
 
@@ -33,11 +34,14 @@ class ScriptedProvider:
         # last event. This does not model when an adapter releases its admission slot.
         self.active = 0
 
+    def _next_script(self) -> Sequence[InferenceEvent | InferenceError | Pause]:
+        return self._script
+
     async def stream(self, request: InferenceRequest) -> AsyncGenerator[InferenceEvent]:
         self.requests.append(request)
         self.active += 1
         try:
-            for step in self._script:
+            for step in self._next_script():
                 if isinstance(step, Pause):
                     step.entered.set()
                     await step.open.wait()
@@ -50,6 +54,17 @@ class ScriptedProvider:
             self.active -= 1
 
 
+class RoundsProvider(ScriptedProvider):
+    """Replays another script for each request. One request too many fails."""
+
+    def __init__(self, *rounds: Sequence[InferenceEvent | InferenceError | Pause]) -> None:
+        super().__init__()
+        self.rounds = list(rounds)
+
+    def _next_script(self) -> Sequence[InferenceEvent | InferenceError | Pause]:
+        return self.rounds.pop(0)
+
+
 def check_finished_stream(events: Sequence[object]) -> None:
     """Fail unless ``events`` is the complete output of a stream that ended normally.
 
@@ -60,7 +75,7 @@ def check_finished_stream(events: Sequence[object]) -> None:
     first, *between, last = events[0], *events[1:-1], events[-1]
     assert isinstance(first, InferenceStarted), "the stream must begin with InferenceStarted"
     assert isinstance(last, InferenceFinished), "the stream must end with InferenceFinished"
-    assert all(isinstance(event, TextDelta) for event in between), (
-        "only TextDelta may occur between the start and the finish"
+    assert all(isinstance(event, TextDelta | ToolCall) for event in between), (
+        "only TextDelta and ToolCall may occur between the start and the finish"
     )
     assert last.reason in get_args(CompletionReason), "the completion reason must be supported"

@@ -72,12 +72,12 @@ export const stopVoiceTrace = () => changeVoiceTrace("stop");
 export const getSettings = () => getJson("/api/settings");
 export const getVoices = () => getJson("/api/settings/voices");
 
-async function sendSettings(path, method, body) {
+async function sendSettings(path, method, body, timeout = TIMEOUT_MS * 3) {
   const response = await request(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+    signal: AbortSignal.timeout(timeout),
   });
   return response.json();
 }
@@ -88,6 +88,47 @@ export const saveSettings = (file, changes, reload) =>
 
 /** Activate what is saved, as far as that is possible without a restart. */
 export const reloadSettings = (file) => sendSettings("/api/settings/reload", "POST", { file });
+
+/** The file that would be written for the last call of a tool. Nothing is written. */
+export const previewFixture = (call, name) =>
+  sendSettings("/api/lab/fixtures/preview", "POST", { call, name });
+
+/** Write it. `checksum` is that of the content that the person has read. */
+export const saveFixture = (call, name, checksum) =>
+  sendSettings("/api/lab/fixtures", "POST", { call, name, checksum });
+
+/** The MCP servers that are active, and whether the file says something else. Contacts none. */
+export const getMcpServers = () => getJson("/api/mcp");
+
+const mcpServer = (name) => `/api/mcp/servers/${encodeURIComponent(name)}`;
+
+/** In each of these, `file` is the version of the file that the person has seen. */
+export const addMcpServer = (file, name, entry) =>
+  sendSettings("/api/mcp/servers", "POST", { file, name, ...entry });
+export const editMcpServer = (file, name, entry) =>
+  sendSettings(mcpServer(name), "PATCH", { file, ...entry });
+export const deleteMcpServer = (file, name) => sendSettings(mcpServer(name), "DELETE", { file });
+
+/** `origin` and `variable` are what the person has confirmed, and Nexus compares them. */
+export const enableMcpServer = (file, name, origin, variable) =>
+  sendSettings(`${mcpServer(name)}/enable`, "POST", { file, origin, api_key_env: variable });
+/** Works in every state of the file, so it names no version of it. */
+export const disableMcpServer = (name) => sendSettings(`${mcpServer(name)}/disable`, "POST", {});
+
+/** **Contacts the server.** `seconds` are its own time limits; how it went is in the answer. */
+export const discoverMcpTools = (name, seconds) =>
+  sendSettings(`${mcpServer(name)}/discover`, "POST", {}, seconds * 1000 + TIMEOUT_MS * 2);
+
+/** The tools of the last discovery, with the texts of the server. */
+export const getMcpTools = (name) => getJson(`${mcpServer(name)}/tools`, [], TIMEOUT_MS * 3);
+
+/** Permit a tool for an agent, by the fingerprint of what was read. `null` withdraws it, also for the voice. */
+export const permitMcpTool = (file, name, tool, fingerprint, voice = false) =>
+  sendSettings(`${mcpServer(name)}/permissions`, "POST", { file, tool, fingerprint, voice });
+
+/** Use the file as an editor has written it. `confirmed` has the associations by server. */
+export const activateMcpFile = (file, confirmed) =>
+  sendSettings("/api/mcp/activate", "POST", { file, confirmed });
 
 /** Speak a sentence with `voice`, and return the audio. Nothing is saved. */
 export async function previewVoice(voice) {
@@ -124,6 +165,17 @@ export async function* sendMessage(conversationId, text, signal) {
 
 /** What experiments with speech services offer, and whether each service is configured. */
 export const getSpeechExperiments = () => getJson("/api/lab/speech");
+
+/** **Calls a tool of a server.** `body` is JSON as text, so that no number is changed on the way. */
+export async function* runToolCall(body, signal) {
+  const response = await request("/api/lab/tool-call", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    signal,
+  });
+  yield* readJsonLines(response.body);
+}
 
 /**
  * Run an experiment of the Lab and yield its events. Aborting ends it. Without a device,

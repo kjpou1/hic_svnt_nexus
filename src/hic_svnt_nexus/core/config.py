@@ -8,9 +8,12 @@ Settings never contain credentials, only the names of the variables that hold
 them. ``resolve_api_key`` resolves the one that a provider needs, on activation.
 """
 
+import hashlib
+import json
 import os
 import re
 import tomllib
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from importlib.metadata import version
 from ipaddress import ip_address
@@ -66,6 +69,10 @@ MAX_SPEECH_TIMEOUT = 60.0
 SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_nan=False)]
 # Single underscores only: "__" separates the parts of an environment variable.
 ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
+ToolName = Annotated[str, StringConstraints(min_length=1, max_length=128)]
+McpServerName = Annotated[
+    str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$", max_length=32)
+]
 EnvVarName = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]*$")]
 
 
@@ -232,11 +239,11 @@ class InferenceProfile(_ConfigModel):
         return self
 
 
-def _check_plain_url(url: HttpUrl) -> HttpUrl:
+def _check_plain_url(url: HttpUrl, name: str = "base_url") -> HttpUrl:
     if url.username is not None or url.password is not None:
-        raise _RuleError("base_url must not contain credentials")
+        raise _RuleError(f"{name} must not contain credentials")
     if url.query is not None or url.fragment is not None:
-        raise _RuleError("base_url must not contain a query or fragment")
+        raise _RuleError(f"{name} must not contain a query or fragment")
     return url
 
 
@@ -493,6 +500,99 @@ class ObservabilityConfig(_ConfigModel):
     inference_diagnostics: InferenceDiagnosticsConfig = InferenceDiagnosticsConfig()
 
 
+class McpAuthConfig(_ConfigModel):
+    """How Nexus identifies itself to an MCP server."""
+
+    type: Literal["none", "bearer"] = "none"
+    # The name of a variable in .env that holds the key, never the key itself.
+    api_key_env: EnvVarName | None = None
+
+    @field_validator("api_key_env")
+    @classmethod
+    def _check_api_key_env(cls, name: str | None) -> str | None:
+        return None if name is None else _check_key_name(name)
+
+    @model_validator(mode="after")
+    def _check_type(self) -> Self:
+        if self.type == "bearer" and self.api_key_env is None:
+            raise _RuleError("api_key_env is needed for type bearer")
+        if self.type == "none" and self.api_key_env is not None:
+            raise _RuleError("api_key_env needs type bearer")
+        return self
+
+
+class McpToolsConfig(_ConfigModel):
+    """What an agent may use. A tool needs the first three."""
+
+    include: tuple[ToolName, ...] = ()
+    # Which definition of each a person has permitted. Written by the page. Without one that
+    # fits, a name in ``include`` permits nothing.
+    fingerprints: dict[ToolName, Annotated[str, StringConstraints(max_length=200)]] = {}
+    # Permitted since a permission has an effect, also written by the page. Earlier ones were
+    # given to something else, so each needs a new confirmation; see ADR 0016.
+    active: tuple[ToolName, ...] = ()
+    # Those of them that may also be used by voice. It adds to the permission, and is none.
+    voice: tuple[ToolName, ...] = ()
+
+
+class McpServerConfig(_ConfigModel):
+    """One remote MCP server; see ADR 0015."""
+
+    url: Annotated[HttpUrl, Field(max_length=2000)]
+    transport: Literal["streamable-http"] = "streamable-http"
+    enabled: bool = False
+    # Which address and which key a person has confirmed; see ``McpServerConfig.fingerprint``.
+    # Any text is accepted, because one that does not fit only needs a new confirmation.
+    association: Annotated[str, StringConstraints(max_length=200)] | None = None
+    # Until the protocol is agreed.
+    connection_timeout: Annotated[float, Field(gt=0, le=60, allow_inf_nan=False)] = 5.0
+    # For everything after that, together.
+    request_timeout: Annotated[float, Field(gt=0, le=300, allow_inf_nan=False)] = 20.0
+    auth: McpAuthConfig = McpAuthConfig()
+    tools: McpToolsConfig = McpToolsConfig()
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, url: HttpUrl) -> HttpUrl:
+        _check_plain_url(url, "url")
+        if url.scheme != "https" and not is_loopback(url.host or ""):
+            raise _RuleError("url must use https, except on this computer")
+        return url
+
+    @property
+    def origin(self) -> str:
+        """Scheme, host and port: the only place that may get the key."""
+        default = {"http": 80, "https": 443}[self.url.scheme]
+        port = "" if self.url.port in (None, default) else f":{self.url.port}"
+        return f"{self.url.scheme}://{self.url.host}{port}"
+
+    def fingerprint(self, name: str) -> str:
+        """Identify the association of this server called ``name``: where which key is sent.
+
+        It is made of names and addresses, and never of the value of a key. It finds changes
+        by mistake. It is no signature: whoever edits the file on purpose can calculate it.
+        """
+        parts = [name, str(self.url), self.auth.type, self.auth.api_key_env]
+        return f"sha256:{hashlib.sha256(json.dumps(parts).encode()).hexdigest()}"
+
+    def is_confirmed(self, name: str) -> bool:
+        return self.association == self.fingerprint(name)
+
+
+class McpConfig(_ConfigModel):
+    """The content of ``mcp.toml``. No variable and no option changes it."""
+
+    servers: dict[McpServerName, McpServerConfig] = {}
+
+    @model_validator(mode="after")
+    def _check_keys_are_not_shared(self) -> Self:
+        names = [server.auth.api_key_env for server in self.servers.values()]
+        used = [name for name in names if name is not None]
+        if len(set(used)) < len(used):
+            raise _RuleError("two servers use the same variable; each needs its own")
+        return self
+
+
 class Settings(BaseSettings):
     """Root configuration."""
 
@@ -633,20 +733,61 @@ def resolve_api_key(
     # The variable is not named, in case a key was entered in place of its name.
     if not key:
         raise ConfigurationError("the variable named by api_key_env is missing or empty")
-    # HTTP libraries quote other characters in their errors, which would reveal the key.
-    if not all("!" <= character <= "~" for character in key.get_secret_value()):
+    if not is_usable_key(key):
         raise ConfigurationError(
             "the variable named by api_key_env must hold printable ASCII without spaces"
         )
     return key
 
 
-def find_secrets(settings: Settings, env_file: Path | None) -> list[str]:
-    """Return every key that the configuration names, used or not, to keep them out of files."""
+def list_key_names(settings: Settings) -> set[str]:
+    """Return the variables of all keys that ``settings`` name, used or not."""
     names = {profile.api_key_env for profile in settings.inference.profiles.values()}
     names.add(settings.observability.langsmith.api_key_env)
-    keys = [_read_variable(name, env_file) for name in names if name is not None]
+    return {name for name in names if name is not None}
+
+
+def find_secrets(settings: Settings, env_file: Path | None) -> list[str]:
+    """Return every key that the configuration names, used or not, to keep them out of files."""
+    keys = [_read_variable(name, env_file) for name in list_key_names(settings)]
     return [key.get_secret_value() for key in keys if key]
+
+
+def parse_mcp_config(content: bytes) -> McpConfig:
+    """Read the content of ``mcp.toml``.
+
+    Raises ``ConfigurationError``, whose message contains no configured values.
+    """
+    try:
+        return McpConfig.model_validate(tomllib.loads(content.decode()))
+    except ValueError as err:
+        message = _describe(err)
+        problems = _list_problems(err) if isinstance(err, ValidationError) else ()
+    raise ConfigurationError(message, problems)
+
+
+def create_mcp_server(values: Mapping[str, object]) -> McpServerConfig:
+    """Check what somebody entered for one server. Raises ``ConfigurationError``, as above."""
+    try:
+        return McpServerConfig.model_validate(values)
+    except ValidationError as err:
+        message, problems = _describe(err), _list_problems(err)
+    raise ConfigurationError(message, problems)
+
+
+def read_mcp_keys(names: Iterable[str], env_file: Path | None) -> dict[str, SecretStr]:
+    """Return the keys of MCP servers that ``env_file`` holds; empty ones are left out.
+
+    Unlike ``resolve_api_key``, this never asks the environment of the process: a page chooses
+    these names, and the environment may hold the keys of other programs. See ADR 0015.
+    """
+    variables = _read_dotenv(env_file)
+    return {name: SecretStr(value) for name in names if (value := variables.get(name))}
+
+
+def is_usable_key(key: SecretStr) -> bool:
+    """HTTP libraries quote other characters in their errors, which would reveal the key."""
+    return all("!" <= character <= "~" for character in key.get_secret_value())
 
 
 def _read_settings(config_file: Path, env_file: Path | None, environment: bool) -> Settings:

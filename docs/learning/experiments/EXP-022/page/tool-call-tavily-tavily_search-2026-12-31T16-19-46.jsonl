@@ -1,0 +1,9 @@
+{"experiment":"tool-call","device_id":null,"device_version":null,"nexus_version":"0.1.0","settings":{"server":"tavily","tool":"tavily_search","fingerprint":"sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3"},"started_at":"2026-12-31T16:19:46.676796+00:00","type":"experiment_started"}
+{"name":"connect","value":0.34,"unit":"s","type":"measurement"}
+{"name":"compare","value":0.11,"unit":"s","type":"measurement"}
+{"name":"call","value":0.699,"unit":"s","type":"measurement"}
+{"name":"total","value":1.165,"unit":"s","type":"measurement"}
+{"name":"answer_size","value":5286,"unit":"bytes","type":"measurement"}
+{"type":"tool_answered","truncated":false}
+{"name":"tool_succeeded","passed":true,"observed":"no error was reported","type":"check"}
+{"outcome":"passed","error":null,"offset_seconds":1.166,"type":"experiment_finished"}

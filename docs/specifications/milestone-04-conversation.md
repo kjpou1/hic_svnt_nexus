@@ -158,7 +158,7 @@ The contract of `TextToSpeech` keeps its 1000 characters. **The preferred length
 | Case | Spoken | In the conversation |
 |---|---|---|
 | The model reaches 80 tokens | The fixed message of `answer_truncated`, which says that the answer was cut off | Nothing, as the harness does today |
-| A complete answer has more than 300 characters | Nothing. The [failure tone](#the-failure-tone), and the code `reply_too_long` in the record | The complete, unchanged answer |
+| A complete answer has more than 300 characters | A fixed message that says so, and the code `reply_too_long` in the record. Until 2027-01-01, only the [failure tone](#the-failure-tone) | The complete, unchanged answer |
 
 The second case is rare with 80 tokens, but possible. If the records show it regularly, the numbers are corrected, and the text is not cut.
 

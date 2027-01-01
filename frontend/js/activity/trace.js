@@ -15,7 +15,12 @@ import { describeOutcome, describeReason } from "./turn.js";
 const step = (label, state, result, more = {}) => ({ label, state, result, calls: [], ...more });
 
 export const ROUTERS = { phrases: "PhraseRouter", llm: "LLMRouter" };
-export const SKILLS = { datetime: "DateTimeSkill", translation: "TranslationSkill" };
+export const SKILLS = {
+  datetime: "DateTimeSkill",
+  date_calculation: "DateCalculationSkill",
+  time_difference: "TimeDifferenceSkill",
+  translation: "TranslationSkill",
+};
 
 const DECISIONS = {
   unsupported: ["No skill can do this", "unsupported"],

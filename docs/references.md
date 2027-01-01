@@ -17,6 +17,7 @@ Consulted for [Milestone 02](specifications/milestone-02-agent-harness.md).
 - **Read on 2026-12-29,** at `a6d5e45`, in parts: chapters 1, 4, 11, 12 and 17, and chapter 5 again. How each compares with Nexus is in the [study record](learning/agent-harness-engineering.md).
 - **Read on 2026-12-30,** at the same commit, for [Milestone 06](specifications/milestone-06-prompt-architecture.md#5-prompt-architecture): chapter 4 from *System Prompt Construction* to the end, chapter 9, and of chapter 8 only the passages about prompts, found by searching. Chapters 5 and 6 again and completely, for the [routing design](specifications/milestone-06-routing-design.md).
 - **Searched on 2026-12-31,** in the copy from the day before, for [ADR 0013](adr/0013-inference-observability-and-diagnostics.md): chapters 4, 5 and 6, for tracing, correlation and validation. Matching passages were read again, after the design.
+- **Read on 2026-12-31,** at the same commit, for the draft of [Milestone 08](specifications/milestone-08-agentic-execution.md#learning-material): chapters 6 and 15 completely, and chapter 5 in parts. Twelve chapters were searched for sandboxes. What chapter 15 says about sessions is out of date since MCP 2026-07-28.
 - **License:** GitHub detects none. Use it for ideas; do not copy its text or code.
 
 How its description compares with Nexus:
@@ -42,6 +43,15 @@ Async generators were already proposed in `AGENTS.md`; the book supported that c
 - **Read on 2026-12-30,** at the same commit, for Milestone 06: the note of lesson 2.4 again, the prompts `system.txt`, `subagent.txt` and `compaction.txt`, and how `agent.py`, `subagents.py` and `compactor.py` load them.
 - **Read on 2026-12-31,** at the same commit, for [workspaces and isolation](learning/agent-harness-engineering.md#14-workspaces-and-isolation): `tools/filesystem.py`, `tools/bash.py`, `sandbox/` and `config.py` in `harness/`, and the notes of lessons 2.4, 3.3, 3.5 and 4.3. Other files were only searched for the words. The lectures were not seen, and nothing was executed.
 - **License:** GitHub detects none. Do not copy its code.
+
+### OpenClaw
+
+- Documentation: <https://docs.openclaw.ai/tools/mcp>, <https://docs.openclaw.ai/cli/mcp/registry>
+- Repository: <https://github.com/openclaw/openclaw>
+- **What it is:** a personal agent platform that can use MCP servers. Its documentation describes its current state, and not a standard.
+- **Read on 2026-12-31,** at `f3ac06b`, for the draft of [Milestone 08](specifications/milestone-08-agentic-execution.md#c9-openclaw-as-a-reference): both pages, `src/config/mcp-config.ts` and `src/cli/mcp-cli-probe.ts`. The code of its connections was not read, and nothing was executed.
+- **Taken from it, as a proposal:** saved is not reachable, a test uses the production parts, and a disabled server stays saved. **Not taken:** all tools offered by default, stdio, lasting connections and commands. The comparison is in the specification.
+- **License:** MIT. No code was copied.
 
 ## Model inference
 

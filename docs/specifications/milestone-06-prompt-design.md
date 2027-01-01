@@ -244,7 +244,7 @@ The scripts of EXP-009, EXP-019 and EXP-020 import the moved text from its new p
 | **Conversation** | `CHAT` or `VOICE`, in a `GenerationPolicy` | `build_request()`: language, history, message | The adapter |
 | **Routing** | `ROUTING`, and what the skills declare | `RoutingPrompt.build()` once, and `LLMRouter` for each request | The adapter |
 | **A skill** | Its files in `prompts/skills/`, put together by its `prompt.py` | The skill, as a `SkillPrompt` | The adapter |
-| **Tool calling** *(Milestone 08)* | Its instruction, and what the skills declare | To be designed. The request will need a place for tools, which changes the contract of [ADR 0004](../adr/0004-inference-provider-contract.md) | The adapter |
+| **Tool calling** *(Milestone 08)* | The conversation, with abilities that follow the tools of the run | `build_request()`, and [`AgentLoop`](../../src/hic_svnt_nexus/harness/loop.py) for calls and results | The adapter |
 
 **Rules for a new prompt:**
 

@@ -568,7 +568,15 @@ def test_dotenv_template_has_no_keys(files: tuple[Path, Path]) -> None:
 
 @pytest.mark.parametrize(
     ("path", "ignored"),
-    [(".env", True), (".env.local", True), ("config/nexus.toml", True), (".env.example", False)],
+    [
+        (".env", True),
+        (".env.local", True),
+        ("config/nexus.toml", True),
+        ("config/mcp.toml", True),
+        ("config/mcp.toml.bak", True),
+        ("config/mcp.example.toml", False),
+        (".env.example", False),
+    ],
 )
 def test_private_files_are_ignored_by_git(path: str, ignored: bool) -> None:
     if not (ROOT / ".git").exists():

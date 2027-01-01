@@ -27,7 +27,7 @@ from hic_svnt_nexus.core.config import (
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
-from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord, ToolCallRecord
 from hic_svnt_nexus.harness.router import RouteAttempt
 from hic_svnt_nexus.observability import langsmith
 from hic_svnt_nexus.observability.jsonl import JsonlWriter, to_json
@@ -168,6 +168,14 @@ def test_cancelled_model_call_of_a_router_is_exported(service: LangSmithServer) 
     )
     [route], [call] = service.named("route"), service.named("small")
     assert (call["parent_run_id"], call["error"]) == (route["id"], "cancelled")
+
+
+def test_names_of_tools_stay_on_this_computer(service: LangSmithServer) -> None:
+    call = ToolCallRecord("c" * 32, "d" * 32, "private__search", "completed")
+    send(replace(RECORD, tool_calls=(call,), earlier_model_calls=(CALL,)))
+    sent = json.dumps(service.named("request"))
+    assert "private__search" not in sent
+    assert "tool_calls" not in sent
 
 
 def test_model_call_of_a_skill_is_a_part_of_the_skill(service: LangSmithServer) -> None:

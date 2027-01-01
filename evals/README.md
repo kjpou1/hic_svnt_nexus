@@ -5,7 +5,7 @@ These judge **how the real model behaves**. Software tests in [`tests/`](../test
 | Folder | Content |
 |---|---|
 | `datasets/` | Requests with expected outcomes, one JSONL file for each set. No code |
-| `benchmarks/` | Results. [Their state](benchmarks/translation/README.md): one historical snapshot, **no approved baseline** |
+| `benchmarks/` | Results of [translation](benchmarks/translation/README.md), and of one run of [routing with a fake search](benchmarks/routing/README.md). **No approved baseline** |
 | `evaluators/` | Empty. There is no general framework, on purpose |
 
 ## Translation
@@ -105,5 +105,7 @@ An evaluation does not run with the configuration of Nexus as it is. The first l
 **Read the part *For a person*, also if everything was right.** If the router is not sure, only its decision is scored, and not what the conversation then answers. In the first evaluation, 7 such answers had a forbidden language: [Teachable Moment 16](../docs/learning/Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md).
 
 ### Not covered
+
+**Tools and web search.** They were only tested in experiments: see [how we test prompts, tools and context](../docs/learning/prompt-experiment-method.md). An evaluation for them is [planned](../docs/roadmap/deferred-work.md#d30-evaluation-of-tools-and-search).
 
 Speech recognition, voices and devices, the browser page and HTTP, conversations with earlier turns, and requests that are not about translation.

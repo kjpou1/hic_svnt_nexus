@@ -2,6 +2,7 @@
 
 import ast
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,10 +32,12 @@ def test_harness_depends_only_on_itself_and_the_standard_library() -> None:
             assert allowed, f"{file.name} imports {module}"
 
 
-def test_inference_contract_depends_on_the_standard_library_only() -> None:
-    # Not even on the harness: a provider must not learn about runs or conversations.
-    for module in imported_modules(PACKAGE / "harness/inference.py"):
-        assert module.split(".")[0] in sys.stdlib_module_names, f"imports {module}"
+def test_inference_contract_depends_on_the_tool_contract_only() -> None:
+    # Not on the rest of the harness: a provider must not learn about runs or conversations.
+    tools = "hic_svnt_nexus.harness.tools.contract"
+    for file, allowed in (("inference.py", {tools}), ("tools/contract.py", set[str]())):
+        for module in imported_modules(PACKAGE / "harness" / file) - allowed:
+            assert module.split(".")[0] in sys.stdlib_module_names, f"{file} imports {module}"
 
 
 def test_protocol_utilities_depend_on_the_standard_library_only() -> None:
@@ -136,6 +139,7 @@ def test_what_was_said_reaches_few_places_only() -> None:
         # What models are sent and answer. No record, no log and no exporter is among them.
         "hic_svnt_nexus.harness.inspection": {
             "harness/engine.py",
+            "harness/loop.py",
             "harness/generation.py",
             "harness/llm_router.py",
             "harness/context.py",
@@ -221,6 +225,37 @@ def test_skill_contract_and_implementation_do_not_depend_on_routing() -> None:
         assert "hic_svnt_nexus.harness.router" not in imported_modules(PACKAGE / file)
 
 
+def test_the_tool_contract_depends_on_the_standard_library_only() -> None:
+    for module in imported_modules(PACKAGE / "harness/tools/contract.py"):
+        assert module.split(".")[0] in sys.stdlib_module_names, f"imports {module}"
+
+
+def test_there_is_one_way_to_mcp_servers_and_it_needs_no_model() -> None:
+    libraries = ("mcp", "mcp_types", "httpx2", "jsonschema", "referencing")
+    folder = PACKAGE / "integrations/mcp"
+    for file in PACKAGE.rglob("*.py"):
+        used = {module.split(".")[0] for module in imported_modules(file)}
+        if not file.is_relative_to(folder):
+            assert not used.intersection(libraries), f"{file}"
+    # Neither engines, routers, conversations, models nor the Lab. So whoever wants a tool, by
+    # hand or for a model, comes to it and not the other way round.
+    allowed = (
+        "hic_svnt_nexus.integrations.mcp.",
+        "hic_svnt_nexus.core.config",
+        "hic_svnt_nexus.harness.tools.contract",
+    )
+    modules = nexus_modules("integrations/mcp")
+    assert all(module.startswith(allowed) for module in modules), modules
+
+
+def test_the_mcp_library_is_not_loaded_at_the_start() -> None:
+    code = "import sys, hic_svnt_nexus.backend.app; print('mcp' in sys.modules)"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "False"
+
+
 def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
     for file in PACKAGE.rglob("*.py"):
         modules = imported_modules(file)
@@ -234,7 +269,16 @@ def test_lab_uses_contracts_and_nothing_depends_on_it() -> None:
                 "hic_svnt_nexus.voice.tuning",
                 "hic_svnt_nexus.voice.vad",
                 "hic_svnt_nexus.core.audio",
+                # The only exception to "never the harness"; see ADR 0007.
+                "hic_svnt_nexus.harness.tools.contract",
             )
             assert all(module.startswith(allowed) for module in nexus), f"{file} imports {nexus}"
-        elif file != PACKAGE / "backend/routes/lab.py":
+        elif file not in (PACKAGE / "backend/routes/lab.py", PACKAGE / "backend/app.py"):
             assert not any(m.startswith("hic_svnt_nexus.lab") for m in modules), f"{file}"
+
+
+def test_the_page_is_made_for_no_service() -> None:
+    frontend = PACKAGE.parents[1] / "frontend"
+    files = [file for file in frontend.rglob("*") if file.suffix in (".js", ".css", ".html")]
+    assert len(files) > 20
+    assert not [file for file in files if "tavily" in file.read_text().lower()]

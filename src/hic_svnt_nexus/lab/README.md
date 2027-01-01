@@ -7,6 +7,8 @@ A permanent place to try single parts of Nexus, and to see what really happens. 
 | **Implemented and accepted** (checkpoint 04.1) | Five experiments with a device, their page in the frontend with its HTTP route, and their script for the terminal |
 | **Implemented, awaiting review** (checkpoint 04.2b) | Two experiments with speech services, `recognition` and `synthesis`, by the same ways; see the [design](../../../docs/specifications/milestone-04-speech-services.md#7-experiments-in-the-lab). **With synthetic speech only** |
 | **Implemented, awaiting review** (checkpoint 04.3, step 1) | `listening` and `live-recognition`, with a device; see the [design](../../../docs/specifications/milestone-04-conversation.md#6-lab-experiments). **`live-recognition` may not be used before the privacy gate is confirmed** |
+| **Implemented and accepted** (checkpoint 08.5, a and b) | `tool-call`: one call of a tool of an MCP server, on the page only; see the [design](../../../docs/specifications/milestone-08-agentic-execution.md#c7-the-experiment-in-the-lab). **Its measurements with a server on the internet, EXP-022, are open** |
+| **Implemented and accepted** (checkpoint 08.5a) | Keeping a call as a fixture. **Nothing replays it yet** |
 | **Planned** (04.3) | `speaking`: a synthesized sentence on the device |
 | **Deferred** | Comparison of speech detectors ([D10](../../../docs/roadmap/deferred-work.md#d10-second-speech-detector-and-comparison)); **access from other computers**, which is [mandatory before use on a deployed Raspberry Pi](../../../docs/specifications/experiment-lab.md#remote-access-from-workstations) |
 
@@ -27,6 +29,12 @@ The [specification](../../../docs/specifications/experiment-lab.md) is authorita
  Terminal: scripts/speech_lab.py ──────────────┘    experiments  └──> TextToSpeech ──> Qwen3-TTS
 ```
 
+```text
+ Browser: Lab page ──> backend/routes/lab.py ──> lab/tools.py ──> Tool.execute()
+                            │                                        ^
+                            └──> McpServers.tool(what was read) ─────┘   (also used by production)
+```
+
 - **One implementation of each experiment.** Neither the script nor the route contains steps of its own. Both only choose an experiment and pass on its events, and the page only shows them.
 - **The real code.** Experiments use the same session, playback, recovery and speech adapters that conversations will use, so they test that code and not a copy.
 
@@ -34,6 +42,8 @@ The [specification](../../../docs/specifications/experiment-lab.md) is authorita
 |---|---|
 | `device.py` | The experiments with a device, as async generators |
 | `speech.py` | Those with a speech service, and the fixed lists of what is spoken |
+| `fixtures.py` | Keeping the last call of a tool as a private file, after a person has read exactly this file |
+| `tools.py` | The experiment with a tool. **It knows no MCP,** only [`harness/tools/contract.py`](../harness/tools/contract.py) |
 | `report.py` | What all share: the beginning, the end, and how they give up |
 | `events.py` | What they report |
 | [`backend/routes/lab.py`](../backend/routes/lab.py) | Who may use the Lab, the settings, and the loan or the service for the lifetime of a request |
@@ -146,6 +156,7 @@ Then use *Recognition* and *Synthesis* on the page, or the script, **which works
 | `live-recognition` | What does the STT service understand of a person? | The same, and the transcript, its language and time | Once |
 | `recognition` | What does the STT service understand, and how fast? | Time, length of the recording, word errors; the transcript beside what was spoken; the detected language as a check; the five most probable languages and all configured ones, if the service gives probabilities | No device |
 | `synthesis` | Does the TTS service produce a valid reply, and how fast? | Time to the first audio and to the end, length, characters for each second of computing, peak | No device |
+| `tool-call` | What does a tool answer to one call, and how long does it take? | Time to connect, to compare the definition, for the call, and in total; size of the answer | No device |
 
 **Results:** `passed`; `failed`, if a check did not pass; or `error` with a code, if the experiment could not be completed. Without `experiment_finished`, the result is unknown.
 
@@ -177,6 +188,8 @@ First extend the [specification](../../../docs/specifications/experiment-lab.md)
 
 **Tests**, with simulated devices ([`tests/integration/test_device_lab.py`](../../../tests/integration/test_device_lab.py)): it passes; each check can fail; each error has its code; closing it early leaves nothing behind; no content appears in events or logs.
 
+The one with a tool is in [`test_lab_tools.py`](../../../tests/integration/test_lab_tools.py), and its page in [`test_tool_lab.py`](../../../tests/frontend/test_tool_lab.py).
+
 Those with speech use scripted services, in [`test_speech_lab.py`](../../../tests/integration/test_speech_lab.py).
 
 The route is tested over real connections in [`test_lab_api.py`](../../../tests/integration/test_lab_api.py), and the page in three browsers in [`tests/frontend/test_lab.py`](../../../tests/frontend/test_lab.py).
@@ -186,6 +199,7 @@ The route is tested over real connections in [`test_lab_api.py`](../../../tests/
 ## Privacy and observability
 
 - **Only measurements leave an experiment with a device:** times, sizes, counts and loudness. Audio of the microphone is measured in memory and discarded. It never appears in events, logs or files. Only `live-recognition` sends it to a service, and only its page gets the transcript.
+- **`tool-call` sends what a person entered to the server of the tool,** as the button says. Arguments and answer are shown on the open page only. *Save result*, the log and `experiment_started` do not have them. **Only a [fixture](../../../docs/specifications/milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab) has them,** in `data/mcp-fixtures/`, and only after a person has read and confirmed it.
 - **Separate from production records.** No request was answered, so experiments create no request records and appear neither in Activity nor in LangSmith. The log contains only their start and result.
 - **No speech of a person can reach a speech service while `voice.enabled` is false,** which is the default. The experiments `recognition` and `synthesis` send only the fixed texts of `speech.py` and recordings made from them by synthetic voices. Their results may therefore contain transcripts. Nothing connects them to a microphone.
 - The [privacy gate](../../../docs/specifications/milestone-04-voice.md#privacy) stays closed. `scripts/speech_privacy_check.py` collects evidence for it, and only Kenneth can confirm it.

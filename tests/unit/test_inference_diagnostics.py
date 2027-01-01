@@ -114,7 +114,7 @@ async def test_body_and_answer_are_kept_character_for_character(tmp_path: Path) 
         assert (decision.call_id, decision.skill) == ("c1", "datetime")
         assert (decision.arguments, decision.language) == ({"query": "time"}, "es")
         described = {"name": "query", "description": "What to tell"}
-        described |= {"choices": {"time": "The time"}, "required": True}
+        described |= {"choices": {"time": "The time"}, "required": True, "between": None}
         assert decision.declared == (
             {"name": "datetime", "description": "Tells the time", "arguments": [described]},
         )

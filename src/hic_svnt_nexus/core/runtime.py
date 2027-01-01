@@ -2,13 +2,13 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from types import TracebackType
-from typing import Self
+from typing import Protocol, Self
 from uuid import uuid4
 
 import httpx
@@ -25,7 +25,19 @@ from hic_svnt_nexus.core.config import (
     resolve_api_key,
 )
 from hic_svnt_nexus.core.events import EventBus
-from hic_svnt_nexus.core.prompts import CHAT, ROUTING, VOICE, VOICE_LANGUAGES
+from hic_svnt_nexus.core.prompts import (
+    AFTER_TOOLS,
+    CHAT,
+    ROUTING,
+    ROUTING_WITH_TOOLS,
+    TODAY,
+    VOICE,
+    VOICE_AFTER_TOOLS,
+    VOICE_LANGUAGES,
+    adapt_to_tools,
+    can_search_web,
+    describe_voice_with_tools,
+)
 from hic_svnt_nexus.core.speech import (
     check_voice,
     create_speech_services,
@@ -36,14 +48,24 @@ from hic_svnt_nexus.core.speech import (
 )
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.manager import DeviceManager
+from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import InferenceProvider
 from hic_svnt_nexus.harness.llm_router import LLMRouter
+from hic_svnt_nexus.harness.loop import LoopLimits, ToolAccess
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
-from hic_svnt_nexus.harness.router import CompositeRouter, PhraseRouter, RouteStep
+from hic_svnt_nexus.harness.router import (
+    CompositeRouter,
+    PhraseRouter,
+    RouteDecision,
+    Router,
+    RouteStep,
+)
+from hic_svnt_nexus.harness.routing_prompt import RoutingPolicy
 from hic_svnt_nexus.harness.skill import DescribedSkill, LanguageDecidingSkill
+from hic_svnt_nexus.harness.tools.contract import Tool
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
@@ -53,6 +75,8 @@ from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy, Diagnost
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
 from hic_svnt_nexus.observability.secrets import SecretFilter
+from hic_svnt_nexus.skills.datetime.calculation import DateCalculationSkill, TimeDifferenceSkill
+from hic_svnt_nexus.skills.datetime.clock import LocalClock
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
@@ -72,10 +96,37 @@ _VOICE_GENERATION = GenerationPolicy(
     language_instructions=VOICE_LANGUAGES,
     prompt_name="conversation.voice",
 )
+# Everything has to fit into the 25 s of a voice turn, with routing and speech.
+_VOICE_LIMITS = LoopLimits(calls=2, seconds=12.0, busy_seconds=5.0)
+# The name and arguments of a call count as output too.
+_VOICE_TOOL_TOKENS = 120
 
 
 class InferenceActivationError(RuntimeError):
     """Inference is enabled but cannot be provided."""
+
+
+class AgentTools(Protocol):
+    """Where the tools come from that a person has permitted for agents."""
+
+    def has_tools(self, *, by_voice: bool = False) -> bool:
+        """Whether any is permitted, or also approved for the voice. Contacts nobody."""
+        ...
+
+    async def offer(self, *, by_voice: bool = False) -> Sequence[Tool]:
+        """Return those that can be called now. May ask their servers what they are."""
+        ...
+
+
+class _ToolAwareRouter:
+    """Routes like ``usual``, and like ``with_tools`` while tools are permitted."""
+
+    def __init__(self, usual: Router, with_tools: Router, has_tools: Callable[[], bool]) -> None:
+        self._usual, self._with_tools, self._has_tools = usual, with_tools, has_tools
+
+    async def route(self, context: RunContext) -> RouteDecision:
+        router = self._with_tools if self._has_tools() else self._usual
+        return await router.route(context)
 
 
 class NexusRuntime:
@@ -92,7 +143,14 @@ class NexusRuntime:
         self._voices_changed = asyncio.Event()
         assistant = settings.assistant
         # Shared by both engines, and shown on the Settings page.
-        self.skills = SkillRegistry([DateTimeSkill(assistant.timezone), TranslationSkill()])
+        self.skills = SkillRegistry(
+            [
+                DateTimeSkill(assistant.timezone),
+                DateCalculationSkill(assistant.timezone),
+                TimeDifferenceSkill(assistant.timezone),
+                TranslationSkill(),
+            ]
+        )
         check_skills(settings, self.skills)
         profile = _check_inference(settings) if settings.inference.enabled else None
         _check_routing(settings)
@@ -117,26 +175,39 @@ class NexusRuntime:
         )
         # In this order. A new way of routing is added here, and nowhere in the harness.
         routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
+        # For the chat and for the voice, which may have no tools while the chat has some.
+        chat_routes, voice_routes = routes.copy(), routes.copy()
+        # Only ``nexus serve`` sets it, so that no script and no evaluation calls a tool.
+        self.agent_tools: AgentTools | None = None
         if settings.routing.llm.enabled:
             assert provider is not None  # Checked above.
             # The provider of the conversation, so that both share its limit.
-            routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
+            router = _create_llm_router(settings, provider, self.skills, ROUTING)
+            with_tools = _create_llm_router(settings, provider, self.skills, ROUTING_WITH_TOOLS)
+            routes.append(RouteStep("llm", router))
+            for tool_routes, by_voice in ((chat_routes, False), (voice_routes, True)):
+                has_tools = partial(self._has_agent_tools, by_voice=by_voice)
+                tool_routes.append(
+                    RouteStep("llm", _ToolAwareRouter(router, with_tools, has_tools))
+                )
         names = [skill.name for skill in self.skills] + [step.name for step in routes]
         described = [skill for skill in self.skills if isinstance(skill, DescribedSkill)]
         names += [argument.name for skill in described for argument in skill.arguments]
         self._record_writers = _create_record_writers(settings, names, env_file)
         self.activity = ActivityLog(settings.observability.jsonl)
+        # Knows the keys of this Nexus. For whatever writes content to a file.
+        self.secrets = SecretFilter(find_secrets(settings, env_file))
         self.diagnostics = DiagnosticStore(
             create_diagnostics_policy(settings),
             _describe_start(settings),
-            secrets=SecretFilter(find_secrets(settings, env_file)),
+            secrets=self.secrets,
         )
+        clock = LocalClock(assistant.timezone)
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(
             AgentEngine,
-            CompositeRouter(routes),
-            self.skills,
-            self.conversations,
+            skills=self.skills,
+            conversations=self.conversations,
             step_timeout=assistant.step_timeout,
             max_text_length=assistant.max_message_length,
             provider=provider,
@@ -144,7 +215,16 @@ class NexusRuntime:
             inspection=self.diagnostics.begin_run,
             language_policies=lambda skill: self._language_policies.get(skill, LanguagePolicy()),
         )
-        self.text_engine = create_engine(generation=_generation_policy(settings.inference))
+        self.text_engine = create_engine(
+            CompositeRouter(chat_routes),
+            generation=_generation_policy(settings.inference),
+            tool_access=ToolAccess(
+                self._offer_agent_tools,
+                partial(_tool_policy, _generation_policy(settings.inference), clock),
+                AFTER_TOOLS,
+                today=lambda: clock.read().date(),
+            ),
+        )
         self.device_history = DeviceHistory(device.id for device in settings.devices)
         # Off until somebody starts it.
         self.voice_trace = VoiceTrace()
@@ -157,7 +237,11 @@ class NexusRuntime:
                 lambda: self.tuning,
                 self.speech_to_text,
                 self.text_to_speech,
-                create_engine(generation=_voice_policy(settings.inference)),
+                create_engine(
+                    CompositeRouter(voice_routes),
+                    generation=_voice_policy(settings.inference),
+                    tool_access=self._create_voice_access(clock),
+                ),
                 self.conversations.create,
                 self._observe_voice_turn,
                 # The only places that get what was said.
@@ -171,6 +255,31 @@ class NexusRuntime:
             self._voice.accept if self._voice else None,
         )
         self._started_at: datetime | None = None
+
+    def _has_agent_tools(self, *, by_voice: bool) -> bool:
+        return self.agent_tools is not None and self.agent_tools.has_tools(by_voice=by_voice)
+
+    async def _offer_agent_tools(self) -> Sequence[Tool]:
+        return () if self.agent_tools is None else await self.agent_tools.offer()
+
+    async def _offer_voice_tools(self) -> Sequence[Tool]:
+        """Those that a person has approved for the voice, and of them only web search."""
+        if self.agent_tools is None:
+            return ()
+        tools = await self.agent_tools.offer(by_voice=True)
+        return [tool for tool in tools if can_search_web([tool.definition])]
+
+    def _create_voice_access(self, clock: LocalClock) -> ToolAccess:
+        usual = replace(
+            _voice_policy(self.settings.inference), max_output_tokens=_VOICE_TOOL_TOKENS
+        )
+        return ToolAccess(
+            self._offer_voice_tools,
+            partial(_tool_policy, usual, clock, spoken=True),
+            VOICE_AFTER_TOOLS,
+            _VOICE_LIMITS,
+            today=lambda: clock.read().date(),
+        )
 
     @property
     def started_at(self) -> datetime | None:
@@ -450,12 +559,12 @@ def _check_routing(settings: Settings) -> None:
 
 
 def _create_llm_router(
-    settings: Settings, provider: InferenceProvider, skills: SkillRegistry
+    settings: Settings, provider: InferenceProvider, skills: SkillRegistry, policy: RoutingPolicy
 ) -> LLMRouter:
     return LLMRouter(
         provider,
         [skill for skill in skills if isinstance(skill, DescribedSkill)],
-        replace(ROUTING, timeout=settings.routing.llm.timeout),
+        replace(policy, timeout=settings.routing.llm.timeout),
     )
 
 
@@ -521,6 +630,32 @@ def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
         inference.max_output_tokens,
         inference.max_history_characters,
         prompt_name="conversation.chat" if prompt == CHAT else "conversation.custom",
+    )
+
+
+def _tool_policy(
+    usual: GenerationPolicy, clock: LocalClock, tools: Sequence[Tool], *, spoken: bool = False
+) -> GenerationPolicy:
+    """Return how to answer in a run with these tools, instead of ``usual``."""
+    definitions = [tool.definition for tool in tools]
+    # Only for a search: with the date, the model also calculates others, and often wrongly
+    # (EXP-020).
+    needs_date = can_search_web(definitions)
+    return replace(
+        usual,
+        system_prompt=(
+            describe_voice_with_tools(definitions)
+            if spoken
+            else adapt_to_tools(usual.system_prompt, definitions)
+        ),
+        prompt_name=f"{usual.prompt_name}.tools",
+        # The results need the room, and a small model has a window of about 4096 tokens.
+        max_history_characters=min(usual.max_history_characters, 2000),
+        fact=TODAY.format(date=f"{clock.read():%A, %d %B %Y}") if needs_date else "",
+        fact_wording=TODAY if needs_date else "",
+        # The defaults of the model make it change what a tool has answered (EXP-023).
+        temperature=0.2,
+        presence_penalty=0,
     )
 
 

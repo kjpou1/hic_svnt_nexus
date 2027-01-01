@@ -30,6 +30,7 @@ from hic_svnt_nexus.harness.inference import (
     Message,
     TextDelta,
     TokenUsage,
+    ToolCall,
 )
 
 OPTIONS = GenerationOptions(max_output_tokens=64)
@@ -147,7 +148,8 @@ def test_request_consists_of_immutable_values_only() -> None:
     assert type(REQUEST.messages) is tuple
     for part in (*REQUEST.messages, REQUEST.options):
         for field in fields(part):
-            assert isinstance(getattr(part, field.name), str | int | float | None)
+            value = getattr(part, field.name)
+            assert value == () or isinstance(value, str | int | float | None)
 
 
 def test_equal_requests_have_equal_hashes() -> None:
@@ -356,7 +358,7 @@ def check_types() -> None:
 
     InferenceFinished("content_filter")  # pyright: ignore[reportArgumentType]
     InferenceError("secret detail")  # pyright: ignore[reportArgumentType]
-    Message("tool", "text")  # pyright: ignore[reportArgumentType]
+    Message("function", "text")  # pyright: ignore[reportArgumentType]
     InferenceRequest([Message("user", "text")], OPTIONS)  # pyright: ignore[reportArgumentType]
 
 
@@ -367,5 +369,7 @@ def describe(event: InferenceEvent) -> str:
             return event.model
         case TextDelta():
             return event.text
+        case ToolCall():
+            return event.name
         case InferenceFinished():
             return event.reason

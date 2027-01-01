@@ -68,7 +68,7 @@ A limit on concurrent generations reflects what a service can handle, so the pro
 - **Added on 2026-12-31:** `InferenceStarted.submitted` may hold the body of the request as sent, without address and headers. Only [inference diagnostics](0013-inference-observability-and-diagnostics.md) use it.
 - Closing a stream does not prove that the service stopped computing or billing.
 - Two providers that share one server would each apply their own limit unless they are given a shared one.
-- Tools, images and visible reasoning have no representation.
+- Images and visible reasoning have no representation. **Tools have one since 2026-12-31:** [ADR 0016](0016-tool-calls-and-bounded-agentic-execution.md#decision-4-the-contract-for-tool-calls). The contract may import the tool contract for it, and nothing else of the harness.
 
 ## Reconsider when
 

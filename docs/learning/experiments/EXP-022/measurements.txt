@@ -1,0 +1,57 @@
+start       connect    compare       call      total  answer_size
+16:07:02      0.387      0.113      1.266      1.772      28001
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file de1354c8b6edfa5cc3a46cf3df32689ec45fa8e1274d79bd8c9ba3d573d13c73
+16:16:50      0.296      0.169      0.908      1.383      26697
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file 497ebb71d374906c52d978638bd75b487401734be77a87226dd4d7aaa6d6a867
+16:17:10      0.306      0.203      1.215      1.737      24600
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file e6637574eca5a24964bc3d81432b2ab73efa98b9d05369b0eda00f0a688d852e
+16:17:29      0.323      0.209      1.126      1.669      29937
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file 5fd0d3d9d3ed1d5906871a326e2039f0e329ea255efa6667d5630b8de83ed5b3
+16:17:44      0.355      0.142      0.811       1.32      30088
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file f46d9afa6107e39fef9abf000e694297e213dc4452fd9ecf036654da0f22cf17
+16:18:01       0.45      0.112      0.779      1.358      24972
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file 22a6ab1d4a4a7833b3e1fcacca281f812aec47abd88ba1006d615168e3c5befa
+16:19:46       0.34       0.11      0.699      1.165       5286
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file b8e81b894769c73470624c4bc66fceda1b45d8da6e83bd6d6be20e078951995a
+16:20:23      0.297      0.119      0.625      1.052       8491
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file 39452a8cc8f5812ee0ec63cf4bbc77aff0c8e085f25894b2661a0a063fbef37a
+16:20:51      0.339      0.115      0.627      1.097       9890
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file 52fe71e8a5fb68cd3efe2a5c49ee80d1d8718ecdb1fe1b77c88764cace040ac6
+16:21:14      0.357      0.115      0.622      1.117       8850
+          sha256:6c7efc829271d4e75a9196bb338285be0ab70ec3a77deb2aca43a81f36a10ee3  file aa84583bb787ea67e9b195d1e7578dcad7e83cba13523eabb3cb3235a0080e1c
+
+Runs 0 to 9
+                  mean    median       min       max
+connect          0.345     0.340     0.296     0.450
+compare          0.141     0.117     0.110     0.209
+call             0.868     0.795     0.622     1.266
+total            1.367     1.339     1.052     1.772
+answer_size  19681.200 24786.000  5286.000 30088.000
+connect and compare: 35.5% of the total
+
+Runs 1 to 9
+                  mean    median       min       max
+connect          0.340     0.339     0.296     0.450
+compare          0.144     0.119     0.110     0.209
+call             0.824     0.779     0.622     1.215
+total            1.322     1.320     1.052     1.737
+answer_size  18756.778 24600.000  5286.000 30088.000
+connect and compare: 36.6% of the total
+
+Runs 1 to 5: arguments not recorded
+                  mean    median       min       max
+connect          0.346     0.323     0.296     0.450
+compare          0.167     0.169     0.112     0.209
+call             0.968     0.908     0.779     1.215
+total            1.493     1.383     1.320     1.737
+answer_size  27258.800 26697.000 24600.000 30088.000
+connect and compare: 34.4% of the total
+
+Runs 6 to 9: one query, five results, one depth each
+                  mean    median       min       max
+connect          0.333     0.340     0.297     0.357
+compare          0.115     0.115     0.110     0.119
+call             0.643     0.626     0.622     0.699
+total            1.108     1.107     1.052     1.165
+answer_size   8129.250  8670.500  5286.000  9890.000
+connect and compare: 40.4% of the total

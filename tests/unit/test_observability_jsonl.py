@@ -32,7 +32,7 @@ from hic_svnt_nexus.harness.inference import (
     TokenUsage,
 )
 from hic_svnt_nexus.harness.prompts import PromptIdentity
-from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord
+from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord, ToolCallRecord
 from hic_svnt_nexus.harness.router import OfferedSkill, PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
@@ -148,6 +148,8 @@ async def test_stored_run(tmp_path: Path) -> None:
                 },
             },
         },
+        "earlier_model_calls": [],
+        "tool_calls": [],
     }
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
@@ -559,3 +561,24 @@ async def test_missing_thread_does_not_prevent_the_start(
     writer(STORED)
     await writer.stop()
     assert "no thread is available" in caplog.text
+
+
+async def test_tool_calls_are_stored_without_anything_that_a_model_wrote(tmp_path: Path) -> None:
+    call = ToolCallRecord("c" * 32, "d" * 32, "web__search", "completed", None, 0.5, 1.5, True)
+    invented = ToolCallRecord("e" * 32, "d" * 32, "private words", "not_executed", "unknown_tool")
+    path = tmp_path / "requests.jsonl"
+    async with writing(bounded(path)) as writer:
+        writer(replace(STORED, tool_calls=(call, invented)))
+    first, second = read(path)[0]["tool_calls"]
+    assert first == {
+        "call_id": "c" * 32,
+        "requested_by": "d" * 32,
+        "result_sent_to": None,
+        "name": "web__search",
+        "outcome": "completed",
+        "reason": None,
+        "offset_seconds": 0.5,
+        "seconds": 1.5,
+        "truncated": True,
+    }
+    assert (second["name"], second["reason"]) == ("unrecognized", "unknown_tool")

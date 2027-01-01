@@ -1,0 +1,478 @@
+##### base.py
+import asyncio, glob, json, sys, time
+from pathlib import Path
+S = Path("SCRATCH")
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolResult
+REAL = []
+for f in sorted(glob.glob("docs/learning/experiments/EXP-022/page/*T23-2*.jsonl")):
+    ev = {e["type"]: e for e in map(json.loads, open(f))}
+    REAL.append((ev["tool_asked"]["arguments"], ev["tool_answered"]["text"], f[-25:-6]))
+class StandIn:
+    answer = ""
+    def __init__(self, d): self.definition = d
+    async def execute(self, arguments): return ToolResult(StandIn.answer)
+def tools():
+    out = []
+    for t in json.loads((S / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            s = t["input_schema"]
+            out.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**s, "properties": {n: s["properties"][n] for n in s["required"]}})))
+    return out
+class Agents:
+    tools = tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+def settings(): return load_settings(S / "pick/nexus.toml", environment=False)
+def find(word): return next(t for a, t, _ in REAL if word.lower() in a["query"].lower())
+async def ask(rt, text, conversation=None):
+    began, first, answer, events_ = time.monotonic(), None, "", []
+    request = RunRequest(conversation or rt.conversations.create(), ClientId("night"), text)
+    async with rt.text_engine.open_run(request) as events:
+        async for e in events:
+            events_.append(e.type)
+            if e.type == "answer_delta" and first is None: first = time.monotonic() - began
+            if e.type == "run_completed": answer = e.response.text
+            if e.type == "run_failed": answer = f"FAILED {e}"
+    return time.monotonic() - began, first, answer, rt.last
+def calls(r):
+    out = []
+    for a in r.route_attempts:
+        c = getattr(a, "model_call", None)
+        if c: out.append(("router", c))
+    out += [("chat", c) for c in r.earlier_model_calls]
+    if r.model_call: out.append(("chat", r.model_call))
+    return out
+def show(c):
+    p = c.reported
+    if not p: return c.outcome
+    t, u = p.timings, p.usage
+    f = lambda v: "-" if v is None else f"{v:.2f}"
+    return f"{c.seconds:5.2f}s load {f(t.load_seconds)} read {f(t.prompt_seconds)} write {f(t.generation_seconds)} | in {u.input_tokens} cached {u.cached_input_tokens} out {u.output_tokens} first {f(c.first_text_seconds)}"
+##### bench.py
+import re, datetime as dt, statistics as st, uuid
+from contextlib import aclosing
+from base import *
+import formats as F
+from hic_svnt_nexus.core.runtime import _tool_policy
+from hic_svnt_nexus.skills.datetime.clock import LocalClock
+from hic_svnt_nexus.harness.inference import *
+import hic_svnt_nexus.harness.loop as loop
+TODAY = dt.date.today()
+# id, page word, question, right, wrong-if-right-missing note
+Q = [
+ ("canelo-en","canelo","When did Canelo Alvarez last win a fight?", r"(31(st)? (of )?October|October 31|October thirty)"),
+ ("canelo-it","canelo","Contro chi ha vinto l'ultima volta Canelo Alvarez?", r"Mbilli"),
+ ("record","canelo","What is Canelo Alvarez's boxing record now?", r"64.3.2|64 wins|sixty-four"),
+ ("strike-it","scioper","Quando è il prossimo sciopero dei treni in Italia?", r"10 gennaio"),
+ ("strike-en","scioper","When is the next train strike in Italy?", r"(10 January|January 10|10th|tenth)"),
+ ("strike-es","scioper","¿Cuándo es la próxima huelga de trenes en Italia?", r"10 de enero"),
+ ("esa","space agency","What is the latest news from the European Space Agency?", r"(Rome|crew|astronaut)"),
+ ("bepi","space agency","When did the BepiColombo spacecraft separate at Mercury?", r"(9 December|December 9|9th|ninth)"),
+ ("trains-fr","horaires","Quels sont les horaires des trains directs de Luxembourg à Paris demain ?", r"(7 ?h ?57|10 ?h ?08|14[h:]10|16[h:]10|07:57|7:57)"),
+ ("tropea","attrazioni","Cosa posso visitare a Tropea?", r"Santa Maria dell.Isola"),
+ ("steps","attrazioni","Quanti gradini ci sono per salire al Santuario di Santa Maria dell'Isola a Tropea?", r"\b(370|360|300|200)\b"),
+ ("mcp","context protocol","How does Streamable HTTP work in the Model Context Protocol?", r"POST"),
+ ("price","celebrations lux","How much is the New Year's Eve party at 16 Avenue de la Gare in Luxembourg?", r"145|one hundred (and )?forty"),
+ ("beach","beaches","What are the best beaches near Tropea?", r"(Rotonda|Zambrone|Formicoli|Marina dell.Isola|Rocco|Linguata)"),
+]
+async def final(rt, pol, question, query, result, ending, max_tokens=None, system=None):
+    opts = GenerationOptions(max_tokens or pol.max_output_tokens, temperature=pol.temperature, presence_penalty=pol.presence_penalty)
+    c = ToolCall("call_1", "tavily__tavily_search", {"query": query, "request": uuid.uuid4().hex[:8]})
+    req = InferenceRequest((Message("system", (system or pol.system_prompt) + "\n\n" + pol.fact), Message("user", question), Message("assistant", "", (c,)),
+        Message("tool", loop._mark(result) + ending, tool_call_id="call_1")), opts)
+    t0, first, text, fin = time.monotonic(), None, "", None
+    async with aclosing(rt.text_engine._provider.stream(req)) as s:
+        async for e in s:
+            if isinstance(e, TextDelta):
+                first = first or time.monotonic() - t0; text += e.text
+            if isinstance(e, InferenceFinished): fin = e
+    return dict(total=time.monotonic() - t0, first=first or 0, text=text, inp=fin.usage.input_tokens, out=fin.usage.output_tokens, read=fin.timings.prompt_seconds)
+def policy(rt): 
+    s = settings(); return _tool_policy(s.inference, LocalClock(s.assistant.timezone), Agents.tools)
+def page(word): return next((a["query"], t) for a, t, _ in REAL if word in a["query"].lower() and a.get("search_depth", "advanced") == "advanced")
+def summary(rows, order):
+    print(f"\n{'variant':16}{'right':>8}{'first':>8}{'total':>8}{'in':>7}{'out':>6}")
+    for v in order:
+        m = [r for r in rows if r['v'] == v]
+        print(f"{v:16}{sum(r['ok'] for r in m):>4}/{len(m):<3}{st.median(r['first'] for r in m):8.2f}{st.median(r['total'] for r in m):8.2f}{st.median(r['inp'] for r in m):7.0f}{st.median(r['out'] for r in m):6.0f}")
+    print("\nright per question:", *order)
+    for q in dict.fromkeys(r['q'] for r in rows):
+        print(f"{q:12}", *(f"{sum(r['ok'] for r in rows if r['q']==q and r['v']==v)}/{sum(1 for r in rows if r['q']==q and r['v']==v)}".center(len(v)) for v in order))
+##### more.py
+H = [("mbilli-where","canelo","Where did Canelo Alvarez beat Christian Mbilli?","Riyadh"),("next-fight","canelo","Who could be Canelo Alvarez's next opponent?","(ranked|likely)"),
+ ("golovkin","canelo","When did Canelo beat Golovkin for the second time in his record?","17 Sep|September 17, 2022|17 September 2022"),("bird","latest news lux","What is Luxembourg's bird of the year for 2027?","Goldcrest"),
+ ("vote","latest news lux","What does the CTIE say about electronic voting in Luxembourg?","(?i)electronic voting promises"),("16dic","scioper","C'è stato uno sciopero dei treni il 16 dicembre 2026?","(?i)16 dicembre 2026"),
+ ("winter","celebrations lux","Until when does the Winterlights festival in Luxembourg run?","3 January|January 3"),("arlon","celebrations lux","Until what time does the party at Van der Valk Luxembourg-Arlon go on?","0?3:00|3 ?(a\\.?m|AM)|three"),
+ ("million","space agency","How much money did ESA ministers move to exploration?","260"),("parmitano","space agency","What is Luca Parmitano doing?","Parmitano"),("cryosat","space agency","What did CryoSat-2 find in Antarctica?","CryoSat-2"),
+ ("first-fr","horaires","À quelle heure part le premier train de Luxembourg à Paris ?","(05:15|05:00|4 ?h|7h57)"),("origin","context protocol","Why must MCP servers validate the Origin header?","rebinding"),("session","context protocol","Which characters can an MCP session ID contain?","0x21"),
+ ("cipolla","attrazioni","Per quale prodotto è famosa Tropea?","cipolla"),("grotta","attrazioni","Come si chiama la grotta vicino a Tropea che si raggiunge in pedalò?","Palombaro"),("kids","beaches","Which beach near Tropea is good for kids?","(?i)kids")]
+##### formats.py
+"""Ways to hand a search result to the model. All return at most ``room`` characters."""
+import json, re, datetime as dt
+from hic_svnt_nexus.harness.tools.shorten import shorten
+M = {}
+for names in ("january february march april may june july august september october november december",
+              "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre",
+              "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+              "janvier février mars avril mai juin juillet août septembre octobre novembre décembre"):
+    for i, n in enumerate(names.split(), 1): M[n] = i
+for n, i in dict(jan=1, feb=2, mar=3, apr=4, jun=6, jul=7, aug=8, sep=9, sept=9, oct=10, nov=11, dec=12).items(): M[n] = i
+NAME = "|".join(sorted(M, key=len, reverse=True))
+DMY = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th|°)?\.? (?:de |of )?({NAME})\.?,? (?:de |del )?(20\d\d)\b", re.I)
+MDY = re.compile(rf"\b({NAME})\.? (\d{{1,2}})(?:st|nd|rd|th)?,? (20\d\d)\b", re.I)
+def dates(text):
+    for rx, order in ((DMY, (3, 2, 1)), (MDY, (3, 1, 2))):
+        for m in rx.finditer(text):
+            y, mo, d = (m.group(i) for i in order)
+            try: yield m.end(), dt.date(int(y), M[mo.lower()], int(d))
+            except ValueError: pass
+def mark(text, today, future=True):
+    out, last = [], 0
+    for end, day in sorted(dates(text)):
+        word = "past" if day < today else "today" if day == today else "still to come" if future else None
+        if word: out += [text[last:end], f" [{word}]"]; last = end
+    return "".join(out) + text[last:]
+def pages(text):
+    return [(r["title"], r["url"], r["content"]) for r in json.loads(text)["results"]]
+def plain(text, room, **_):
+    ps = pages(text)
+    lo, hi, best = 60, room, None
+    def build(n): return "\n\n".join(f"{t[:80]}\n{u}\n{re.sub(r'\s+', ' ', c)[:n]}" for t, u, c in ps)
+    while lo <= hi:
+        mid = (lo + hi) // 2; s = build(mid)
+        if len(s) <= room: best, lo = s, mid + 1
+        else: hi = mid - 1
+    return best or build(60)[:room]
+STOP = set("the a an of in is are was what when who how does do did to for and il la lo i gli le di a da in con su per è quando che chi cosa qual quali el los las de en es cuándo un una les des du quels sont horaires last next near".split())
+def words(s): return {w[:6] for w in re.findall(r"\w{3,}", s.lower()) if w not in STOP}
+def focus(text, room, question="", query="", today=None):
+    """The best passages of all pages, in the order of the pages."""
+    want = words(question) | words(query)
+    parts = []
+    for p, (t, u, c) in enumerate(pages(text)):
+        pieces = [x.strip() for x in re.split(r"\[\.\.\.\]|\n+|(?<=[.!?]) (?=[A-ZÀ-Ý#*•])", c) if x.strip()]
+        merged = []
+        for x in pieces:
+            x = re.sub(r"\s+", " ", x)
+            if merged and len(merged[-1]) + len(x) < 220: merged[-1] += " " + x
+            else: merged.append(x[:400])
+        for i, x in enumerate(merged):
+            has = words(x)
+            score = len(want & has) + (1.5 if today and any(d >= today for _, d in dates(x)) else 0) + 0.5 * (i == 0) - 0.08 * p
+            parts.append([score, p, i, x, t, u])
+    used, chosen, seen = 0, [], set()
+    for part in sorted(parts, key=lambda x: -x[0]):
+        head = 0 if part[1] in seen else len(part[4][:80]) + len(part[5]) + 4
+        if used + head + len(part[3]) + 1 > room: continue
+        used += head + len(part[3]) + 1; seen.add(part[1]); chosen.append(part)
+    out, at = [], None
+    for _, p, i, x, t, u in sorted(chosen, key=lambda x: (x[1], x[2])):
+        if p != at: out.append(f"\n{t[:80]}\n{u}"); at = p
+        out.append(x)
+    return "\n".join(out).strip()
+def current(text, room, **_): return shorten(text, room)[0]
+import math
+from collections import Counter
+def split(content, size=240):
+    pieces = [re.sub(r"\s+", " ", x).strip() for x in re.split(r"\[\.\.\.\]|\n+|(?<=[.!?]) (?=[A-ZÀ-Ý#*•])", content)]
+    out = []
+    for x in filter(None, pieces):
+        while len(x) > size * 1.5:
+            at = x.rfind(" ", 0, size); at = at if at > 0 else size
+            out.append(x[:at]); x = x[at:].strip()
+        if out and len(out[-1]) + len(x) < size: out[-1] += " " + x
+        else: out.append(x)
+    return out
+def best(text, room, question="", query="", today=None, size=240, near=2.0, order="page", per_page=99, rank=0.1):
+    want = words(question) | words(query)
+    ps = pages(text); parts = [(p, i, x) for p, (_, _, c) in enumerate(ps) for i, x in enumerate(split(c, size))]
+    n = len(parts); df = Counter(w for _, _, x in parts for w in words(x) & want)
+    idf = {w: math.log(1 + n / df[w]) for w in want if df[w]}
+    top = sum(sorted(idf.values())[-3:]) or 1
+    def score(part):
+        p, i, x = part
+        s = sum(idf[w] for w in words(x) & want if w in idf) / top
+        if near and today:
+            gaps = [(d - today).days for _, d in dates(x)]
+            if gaps: s += near * max(math.exp(-abs(g) / (60 if g < 0 else 120)) for g in gaps) / 2
+        return s - rank * p / 3
+    used, chosen, seen = 0, [], Counter()
+    for part in sorted(parts, key=score, reverse=True):
+        p, _, x = part
+        head = 0 if seen[p] else len(ps[p][0][:80]) + len(ps[p][1]) + 4
+        if seen[p] >= per_page or used + head + len(x) + 1 > room: continue
+        used += head + len(x) + 1; seen[p] += 1; chosen.append(part)
+    out, at = [], None
+    for p, i, x in sorted(chosen):
+        if p != at: out.append(f"\n{ps[p][0][:80]}\n{ps[p][1]}"); at = p
+        out.append(x)
+    return "\n".join(out).strip()
+
+def pick(text, room, question="", query="", today=None, size=240, reserve=2, rank=0.1, spread=0.0):
+    want = words(question) | words(query)
+    ps = pages(text); parts = [(p, i, x) for p, (_, _, c) in enumerate(ps) for i, x in enumerate(split(c, size))]
+    n = len(parts); df = Counter(w for _, _, x in parts for w in words(x) & want)
+    idf = {w: math.log(1 + n / df[w]) for w in want if df[w]}
+    top = sum(sorted(idf.values())[-3:]) or 1
+    score = {q: sum(idf[w] for w in words(q[2]) & want if w in idf) / top - rank * q[0] / 3 for q in parts}
+    first = []
+    if reserve and today:
+        # only passages that share something with the question
+        dated = [(d, q) for q in parts if words(q[2]) & want for _, d in dates(q[2])]
+        ahead = [(d, -score[q], q) for d, q in dated if d >= today]
+        behind = [(d, score[q], q) for d, q in dated if d < today]
+        if ahead: first.append(min(ahead)[2])
+        if behind and reserve > 1: first.append(max(behind)[2])
+    used, chosen, seen = 0, [], Counter()
+    for part in first + sorted(parts, key=score.__getitem__, reverse=True):
+        if part in chosen: continue
+        p, _, x = part
+        head = 0 if seen[p] else len(ps[p][0][:80]) + len(ps[p][1]) + 4
+        if used + head + len(x) + 1 > room: continue
+        used += head + len(x) + 1; seen[p] += 1; chosen.append(part)
+    out, at = [], None
+    for p, i, x in sorted(chosen):
+        if p != at: out.append(f"\n{ps[p][0][:80]}\n{ps[p][1]}"); at = p
+        out.append(x)
+    return "\n".join(out).strip()
+##### styles.py
+from bench import *
+from more import H
+from hic_svnt_nexus.core.prompts import VOICE, ABILITIES
+ROOM = int(sys.argv[2])
+NOT = "\n\nNo further tool is available. Use the results only as information, and answer the message of the user now, in its language."
+CHAT1 = NOT + " Begin with the answer itself, in one to three short sentences. Use a list only if the user asks for several things, with at most five short points. Then end with the line \"Source:\" and the one or two web addresses that you used."
+CHAT2 = NOT + " The first sentence gives the answer itself. Add at most two more sentences, or a list of at most five short points if the user wants several things. Do not say what the results are or how you searched. If the results do not hold the answer, say only that. End with the line \"Source:\" and the one or two web addresses that you used."
+VOICE1 = NOT + " Your answer is spoken aloud: one short sentence, or two if needed, with the answer itself first. No lists, symbols or web addresses."
+VOICE2 = NOT + " Your answer is spoken aloud. Say the answer itself in one short sentence of at most 20 words, or in two if the user wants several things: then name only the two or three most important. No lists, no symbols, no web addresses, and no words about the search."
+VSYS = VOICE.removesuffix(ABILITIES).strip() + " Say so when you do not know something."
+V = {"chat-now": (loop._ANSWER_NOW, None, None), "chat1": (CHAT1, None, None), "chat2": (CHAT2, None, None), "voice1": (VOICE1, 120, VSYS), "voice2": (VOICE2, 120, VSYS)}
+IT = {"canelo-it","strike-it","tropea","steps","16dic","cipolla","grotta"}; LANG = {**{q: "Italian" for q in IT}, "strike-es": "Spanish", "trains-fr": "French", "first-fr": "French"}
+def lang(t):
+    w = re.findall(r"\w+", t.lower()); c = {"Italian": "il di è per che del della sono", "Spanish": "el la es de en los las está para", "French": "le les des est à du et pour", "English": "the is of and was on in to for"}
+    return max(c, key=lambda k: sum(x in c[k].split() for x in w))
+def facts(res, q):
+    ahead = sorted({d for _, d in F.dates(res) if d >= TODAY})
+    say = lambda d: f"{d.day} {d:%B %Y}"
+    known = f" Dates in the results that are still to come: {', '.join(map(say, ahead[:5]))}. All others are past, so never call them next or upcoming." if ahead else " No date in the results is still to come, so call none of them next or upcoming." if any(F.dates(res)) else ""
+    return f" Today is {say(TODAY)}.{known}"
+def faults(v, t):
+    out = []
+    if v.startswith("chat") and not re.search(r"https?://", t): out.append("no-source")
+    if v.startswith("voice"):
+        if re.search(r"https?://|www\.|\.(com|it|org|lu)\b", t): out.append("address")
+        if re.search(r"[*#|•\[\]_]|^\s*[-\d]+[.)]? ", t, re.M): out.append("symbols")
+        if len(t) > 260: out.append("long")
+        if not re.search(r"[.!?»\"]$", t.strip()): out.append("cut")
+    return out
+async def main():
+    rows = []
+    async with Runtime(settings()) as rt:
+        pol = policy(rt)
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in Q + H:
+                query, body = page(w); res = F.mark(F.pick(body, ROOM, question=text, query=query, today=TODAY), TODAY)
+                for v, (end, mx, sys_) in V.items():
+                    if v != "chat-now": end = end.replace("in its language.", f"in {LANG.get(q, 'English')}." + facts(res, q))
+                    r = await final(rt, pol, text, query, res, end, mx, sys_)
+                    r |= dict(v=v, q=q, ok=bool(re.search(right, r["text"], re.I)), f=faults(v, r["text"]) + (["language"] if lang(r["text"]) != LANG.get(q, "English") else [])); rows.append(r)
+                    print(f"{'ok ' if r['ok'] else 'BAD'} {v:9}{q:12} first {r['first']:.2f} total {r['total']:.2f} out {r['out']} {r['f']} | {r['text'][:600]!r}", flush=True)
+    summary(rows, list(V))
+    for v in V: print(v, Counter(x for r in rows if r["v"] == v for x in r["f"]), "characters", st.median(len(r["text"]) for r in rows if r["v"] == v))
+from collections import Counter
+asyncio.run(main())
+##### whole.py
+from bench import *
+from more import H
+from styles_lang import lang, LANG, faults
+import random
+async def main():
+    rows = []; label = sys.argv[2]
+    async with Runtime(settings()) as rt:
+        rt.agent_tools = Agents()
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in Q + H:
+                # a fresh beginning each time, so that no earlier prompt is reused
+                d = json.loads(page(w)[1]); d = {"query": uuid.uuid4().hex[:8], **{k: v for k, v in d.items() if k != "query"}}
+                d["results"][0]["title"] = f"{uuid.uuid4().hex[:4]} " + d["results"][0]["title"]
+                StandIn.answer = json.dumps(d, ensure_ascii=False)
+                s, first, a, r = await ask(rt, text)
+                used = [t.name for t in r.tool_calls]
+                lng = lang(a.split("Source:")[0]) == LANG.get(q, "English")
+                last = r.model_call
+                row = dict(v=label, q=q, ok=bool(re.search(right, a, re.I)), first=first or s, total=s, inp=(last.reported.usage.input_tokens if last and last.reported else 0), out=(last.reported.usage.output_tokens if last and last.reported else 0), used=bool(used), lang=lng, text=a)
+                rows.append(row)
+                print(f"{'ok ' if row['ok'] else 'BAD'} {q:12} {s:5.2f}s first {row['first']:.2f} tools {len(used)} lang {lng} | {a[:520]!r}", flush=True)
+    summary(rows, [label]); print("searched", sum(r["used"] for r in rows), "of", len(rows), "| right language", sum(r["lang"] for r in rows), "| has source", sum("http" in r["text"] for r in rows if r["used"]))
+    u = [r for r in rows if r["used"]]; print("right when searched", sum(r["ok"] for r in u), "/", len(u), "median first", round(st.median(r["first"] for r in u), 2), "total", round(st.median(r["total"] for r in u), 2), "slowest", round(max(r["total"] for r in u), 2))
+asyncio.run(main())
+##### prefix.py
+from bench import *
+# Is the beginning of the prompt reused if the last round keeps the tool descriptions?
+async def main():
+    async with Runtime(settings()) as rt:
+        pol = policy(rt); sysm = Message("system", pol.system_prompt + "\n\n" + pol.fact)
+        defs = tuple(t.definition for t in Agents.tools)
+        opts = GenerationOptions(300, temperature=0.2, presence_penalty=0)
+        async def run(req):
+            t0, first, text, calls, fin = time.monotonic(), None, "", 0, None
+            async with aclosing(rt.text_engine._provider.stream(req)) as s:
+                async for e in s:
+                    if isinstance(e, TextDelta): first = first or time.monotonic()-t0; text += e.text
+                    if isinstance(e, ToolCall): calls += 1; last = e
+                    if isinstance(e, InferenceFinished): fin = e
+            return first, text, calls, fin, (last if calls else None)
+        for q, w, text, right in Q[:3] + Q[6:9] + Q[10:13]:
+            query, body = page(w); res = F.pick(body, 2000, question=text, query=query, today=TODAY)
+            _, _, _, _, call = await run(InferenceRequest((sysm, Message("user", text)), opts, tools=defs))
+            call = call or ToolCall("c", "tavily__tavily_search", {"query": query})
+            for keep in (False, True):
+                msgs = (sysm, Message("user", text), Message("assistant", "", (call,)), Message("tool", f"<!-- {uuid.uuid4().hex[:6]} -->" + loop._mark(res) + loop._ANSWER_NOW, tool_call_id=call.id))
+                f, t, n, fin, _ = await run(InferenceRequest(msgs, opts, tools=defs if keep else ()))
+                print(f"{q:10} keep={keep!s:5} first {f and round(f,2)} in {fin.usage.input_tokens} cached {fin.usage.cached_input_tokens} read {fin.timings.prompt_seconds:.2f} asked-again {n} right {bool(re.search(right,t,re.I))}", flush=True)
+asyncio.run(main())
+##### routers.py
+from base import *
+import statistics as st, re
+src = (S / "pick/router.py").read_text(); ns = {}
+exec(src[src.index('SEARCH ='):src.index("class StandIn")], ns); CASES = ns["CASES"]
+for f in ("asked", "last"):
+    t = (S / f"pick/{f}.py").read_text(); m = dict(SEARCH=ns["SEARCH"], D="datetime", T="date_calculation", X="time_difference", L="translation")
+    exec(t[t.index("CASES = ["):t.index("class StandIn")], m); CASES += [c for c in m["CASES"] if c not in CASES]
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0) or 0}"
+    return ""
+async def main():
+    for model in sys.argv[1:]:
+        cfg = load_settings(S / ("pick/nexus.toml" if model == "9b" else f"pick/nexus-{model}.toml"), environment=False)
+        ok = 0; secs = []; bad = []
+        async with Runtime(cfg) as rt:
+            rt.agent_tools = Agents(); router = rt.text_engine._router
+            from hic_svnt_nexus.harness.context import RunContext, RunId
+            import inspect
+            for n in range(2):
+                for want, text, args in CASES:
+                    given = []
+                    for skill in rt.skills:
+                        async def execute(arguments, context, name=skill.name): given.append((name, show(arguments))); raise asyncio.CancelledError if False else RuntimeError("stop")
+                        skill.execute = execute
+                    class Nobody:
+                        def has_tools(self): return True
+                        async def offer(self): raise RuntimeError("stop")
+                    rt.agent_tools = Nobody(); rt.text_engine._provider_backup = None
+                    t0 = time.monotonic()
+                    request = RunRequest(rt.conversations.create(), ClientId("n"), text)
+                    chosen = None
+                    async with rt.text_engine.open_run(request) as events:
+                        async for e in events:
+                            if e.type in ("skill_started", "model_started"): chosen = time.monotonic() - t0
+                            if e.type == "model_started": break
+                    r = rt.last; a = r.route_attempts if r else ()
+                    c = next((x.model_call for x in a if x.model_call), None)
+                    if c: secs.append(c.seconds)
+                    out = given[0][0] if given else r.route_outcome if r else "?"
+                    good = (out == want and (args == "." or given[0][1] == args)) if given else (want in (ns["SEARCH"], "direct") and out == "no_match") or (want == "refuse" and out == "unsupported")
+                    ok += good
+                    if not good: bad.append((text, want, args, out, given[0][1] if given else ""))
+        print(f"\n{model}: {ok}/{2*len(CASES)} right, router median {st.median(secs):.2f}s, worst {max(secs):.2f}s, model calls {len(secs)}", flush=True)
+        for b in sorted(set(bad)): print("   ", bad.count(b), b, flush=True)
+asyncio.run(main())
+
+===== voice.py
+"""The whole path of the voice without speech: router, search request, saved pages, spoken answer."""
+from bench import *
+from more import H
+from styles_lang import lang, LANG, faults
+from hic_svnt_nexus.core.runtime import _voice_policy
+CODE = {"English": "en", "Italian": "it", "Spanish": "es"}
+async def say(rt, text, code):
+    began, tool, answer = time.monotonic(), None, ""
+    request = RunRequest(rt.conversations.create(), ClientId("night"), text, language=code, language_source="speech_recognition")
+    async with rt.text_engine.open_run(request) as events:
+        async for e in events:
+            if e.type == "tool_started" and tool is None: tool = time.monotonic() - began
+            if e.type == "run_completed": answer = e.response.spoken_text or e.response.text
+            if e.type == "run_failed": answer = f"FAILED {e}"
+    return time.monotonic() - began, tool, answer, rt.last
+async def main():
+    rows = []
+    async with Runtime(settings()) as rt:
+        rt.agent_tools = Agents(); e = rt.text_engine
+        e._generation = _voice_policy(rt.settings.inference)
+        e._tool_access = rt._create_voice_access(LocalClock(rt.settings.assistant.timezone))
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in Q + H:
+                L = LANG.get(q, "English")
+                if L not in CODE: continue
+                d = json.loads(page(w)[1]); d = {"query": uuid.uuid4().hex[:8], **{k: v for k, v in d.items() if k != "query"}}
+                d["results"][0]["title"] = f"{uuid.uuid4().hex[:4]} " + d["results"][0]["title"]
+                StandIn.answer = json.dumps(d, ensure_ascii=False)
+                s, tool, a, r = await say(rt, text, CODE[L])
+                f = faults("voice", a) + (["over300"] if len(a) > 300 else [])
+                rows.append(dict(q=q, ok=bool(re.search(right, a, re.I)), s=s, tool=tool, f=f, n=len(a), lang=lang(a) == L))
+                print(f"{'ok ' if rows[-1]['ok'] else 'BAD'} {q:12} {s:5.2f}s asked {tool and round(tool, 2)} {f} {len(a)} lang {rows[-1]['lang']} | {a!r}", flush=True)
+    u = [r for r in rows if r["tool"]]
+    print("searched", len(u), "of", len(rows), "| right when searched", sum(r["ok"] for r in u), "| right", sum(r["ok"] for r in rows), "| language", sum(r["lang"] for r in rows), "| faults", sum(bool(r["f"]) for r in rows))
+    print("median until tool", round(st.median(r["tool"] for r in u), 2), "| until text complete", round(st.median(r["s"] for r in u), 2), "slowest", round(max(r["s"] for r in u), 2), "| characters", st.median(r["n"] for r in u), max(r["n"] for r in rows))
+asyncio.run(main())
+
+===== voicefirst.py
+"""Only the first model call of the voice: does it ask for the search when it should?"""
+from bench import *
+from more import H
+from styles_lang import LANG
+from hic_svnt_nexus.core.prompts import VOICE, ABILITIES, VOICE_LANGUAGES, CHAT, describe_abilities, TODAY as TD
+from hic_svnt_nexus.harness.inference import GenerationOptions
+CODE = {"English": "en", "Italian": "it", "Spanish": "es"}; NAME = {v: k for k, v in CODE.items()}
+NEW = [("When did Luxembourg last win a football match?", "en"), ("Chi ha vinto l'ultimo Gran Premio di Formula 1?", "it"), ("¿Qué tiempo hará mañana en Madrid?", "es"), ("What is the price of Bitcoin?", "en"), ("Is the supermarket in Kirchberg open on Sunday?", "en"), ("Che tempo fa a Roma?", "it"), ("Who is the prime minister of France?", "en"), ("¿Quién ganó el partido del Real Madrid ayer?", "es"), ("What's in the news today?", "en"), ("Cerca sul web il miglior ristorante di Esch", "it")]
+NO = [("Why is the sky blue?", "en"), ("Tell me a joke.", "en"), ("How are you?", "en"), ("Thank you, that was helpful.", "en"), ("What is the capital of Portugal?", "en"), ("How long do I boil an egg?", "en"), ("Perché il cielo è blu?", "it"), ("Raccontami una barzelletta.", "it"), ("Chi ha scritto la Divina Commedia?", "it"), ("Come stai?", "it"), ("¿Cuál es la capital de Perú?", "es"), ("Cuéntame un chiste.", "es"), ("What is twelve times nine?", "en"), ("Give me an idea for a birthday present.", "en"), ("¿Por qué vuelan los aviones?", "es"), ("What does photosynthesis mean?", "en"), ("Explain how a car engine works.", "en"), ("Spiegami l'imperfetto italiano.", "it"), ("Dame una receta de tortilla.", "es"), ("Tell me a bedtime story.", "en")]
+tools_ = describe_abilities([t.definition for t in Agents.tools[:1]])
+base = VOICE.removesuffix(ABILITIES).strip()
+SHORT = "You are Nexus, a personal assistant that the user talks to."
+END = "If you answer without a tool, your answer is spoken aloud: one short sentence of about 100 characters, or two if needed, in plain words, without lists, symbols, links or formatting."
+def lng(c): return f"The user speaks {NAME[c]}, so answer in {NAME[c]}, whatever language was used before."
+from hic_svnt_nexus.core.prompts import describe_voice_with_tools
+V = {
+ "built": lambda c: f"{describe_voice_with_tools([x.definition for x in Agents.tools[:1]])} {VOICE_LANGUAGES[c]}",
+ "now": lambda c: f"{base}\n\n{tools_} {VOICE_LANGUAGES[c]}",
+ "chat": lambda c: f"{CHAT.removesuffix(ABILITIES).rstrip()}\n\n{tools_}",
+ "chat+lang": lambda c: f"{CHAT.removesuffix(ABILITIES).rstrip()}\n\n{tools_} {VOICE_LANGUAGES[c]}",
+ "style-end": lambda c: f"{SHORT}\n\n{tools_}\n\n{END} {lng(c)}",
+ "style-end3": lambda c: f"{SHORT}\n\n{tools_}\n\n{END.replace('one short sentence of about 100 characters, or two if needed, in plain words,', 'one short sentence of at most 20 words, or two if needed. Use plain words,')} {lng(c)}",
+ "style-end2": lambda c: f"{SHORT}\n\n{tools_}\n\n{END} Never say that you will search or have searched: call the tool instead. {lng(c)}",
+}
+async def first(rt, pol, sys_, text):
+    opts = GenerationOptions(120, temperature=pol.temperature, presence_penalty=pol.presence_penalty)
+    req = InferenceRequest((Message("system", sys_ + "\n\n" + pol.fact), Message("user", text)), opts, tools=tuple(t.definition for t in Agents.tools[:1]))
+    out, calls, t0 = "", 0, time.monotonic()
+    async with aclosing(rt.text_engine._provider.stream(req)) as s:
+        async for e in s:
+            if isinstance(e, TextDelta): out += e.text
+            if isinstance(e, ToolCall): calls += 1
+    return calls, out, time.monotonic() - t0
+async def main():
+    yes = [(t, CODE[LANG.get(q, "English")]) for q, w, t, r in Q + H if LANG.get(q, "English") in CODE] + NEW
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 else list(V)
+    async with Runtime(settings()) as rt:
+        pol = policy(rt)
+        for v in only:
+            good = bad = 0; lens = []; miss = []; times = []
+            for _ in range(int(sys.argv[1])):
+                for t, c in yes:
+                    n, o, s = await first(rt, pol, V[v](c), t); good += bool(n); times.append(s)
+                    if not n: miss.append((t[:45], o[:90]))
+                for t, c in NO:
+                    n, o, s = await first(rt, pol, V[v](c), t); bad += bool(n); lens.append(len(o))
+                    if len(o) > 250: miss.insert(0, ("LONG", len(o), o))
+                    if n: miss.append(("WRONGLY SEARCHED", t))
+            k = int(sys.argv[1])
+            print(f"== {v}: searched {good}/{len(yes)*k}, needlessly {bad}/{len(NO)*k}, direct answer median {st.median(lens)} max {max(lens)} chars, call {st.median(times):.2f}s", flush=True)
+            for m in miss[:14]: print("    ", m)
+asyncio.run(main())

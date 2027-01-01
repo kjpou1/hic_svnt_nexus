@@ -1,0 +1,388 @@
+##### pick.py
+
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+CASES = [
+    ("datetime", "What time is it?"),
+    ("datetime", "Do you happen to know how late it is?"),
+    ("datetime", "I lost track of the days, which one is today?"),
+    ("datetime", "Mi serve la data di oggi per una lettera"),
+    ("datetime", "¿Me podrías indicar en qué día de la semana estamos?"),
+    ("translation", "Translate 'good morning, my friend' into Italian"),
+    ("translation", "How do you say 'where is the station' in Spanish?"),
+    ("translation", "Come si dice 'ho fame' in inglese?"),
+    ("translation", "I need this in German: the meeting starts at nine"),
+    ("translation", "¿Cómo se dice 'gracias por todo' en francés?"),
+    (SEARCH, "What is the latest news from Luxembourg?"),
+    (SEARCH, "Who won the most recent Formula 1 race?"),
+    (SEARCH, "Quali sono le ultime notizie sul tennis italiano?"),
+    (SEARCH, "What will the weather be in Rome tomorrow?"),
+    (SEARCH, "Search the web for the current price of Bitcoin"),
+    ("direct", "Explain what a prime number is"),
+    ("direct", "Write a two-line poem about the sea"),
+    ("direct", "What is the capital of France?"),
+]
+
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments): raise ToolError("unavailable")
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text in CASES:
+                began, got, detail = time.monotonic(), "direct", ""
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False); break
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:110]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                rows.append((expected, text, got))
+                print(f"{'ok ' if got == expected else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in ("datetime", "translation", SEARCH, "direct"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))
+
+##### why.py
+
+"""What does the router say, with the old and with the new skills?"""
+import asyncio, sys
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core import prompts
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime, _create_llm_router
+from hic_svnt_nexus.harness.context import *
+Q=["When did martelin Luther king die","When did Martin Luther King die?","When was Martin Luther King born?","Quando è nato Martin Luther King?","¿Cuándo murió Cervantes?","When did the Second World War end?","When is Christmas?","Quando è caduto il muro di Berlino?","In what year did Italy become a republic?","What month is it?","Che mese è?","What year is it?","¿En qué año estamos?","How old was Einstein when he died?","When is the next full moon?"]
+async def main():
+    st=load_settings(Path(__file__).parent/"nexus.toml",environment=False)
+    async with NexusRuntime(st) as rt:
+        p=next(iter([rt.text_engine._provider]))
+        sets={"new":list(rt.skills),"old":[s for s in rt.skills if s.name in("datetime","translation")]}
+        for q in Q:
+            for n,sk in sets.items():
+                r=_create_llm_router(st,p,sk,prompts.ROUTING_WITH_TOOLS)
+                d=await r.route(RunContext(RunId("r"),ConversationId("c"),ClientId("t"),LOCAL_USER,q,()))
+                res=d.result if isinstance(d.result,str) else f"{d.result.skill}{dict(d.result.arguments)}"
+                print(f"{n} | {q} | {res} | {d.reason}")
+asyncio.run(main())
+
+##### days.py
+
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+D, T, X, L = "datetime", "date_calculation", "time_difference", "translation"
+CASES = [(T, t, w) for t, w in (
+ ("What was the date yesterday?", "-1day"), ("What is the date tomorrow?", "+1day"), ("What was yesterday's date?", "-1day"), ("What day is tomorrow?", "+1day"), ("What day was yesterday?", "-1day"), ("What was the date the day before yesterday?", "-2day"),
+ ("Che data era ieri?", "-1day"), ("Che giorno è domani?", "+1day"), ("Che giorno è dopodomani?", "+2day"), ("Che giorno era l'altro ieri?", "-2day"),
+ ("¿Qué fecha fue ayer?", "-1day"), ("¿Qué fecha es mañana?", "+1day"), ("¿Qué día es pasado mañana?", "+2day"))]
+
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments):
+        from hic_svnt_nexus.harness.tools.contract import ToolResult
+        q = str(dict(arguments)).lower()
+        facts = {"luxemb": "Luxembourg opens a new tram line to ZEBRA square today.", "formula": "Driver Tom ZEBRA won the latest Formula 1 race.", "f1": "Driver Tom ZEBRA won the latest Formula 1 race.", "tennis": "Il tennista italiano Luca ZEBRA ha vinto il torneo di Hong Kong.", "rom": "Rome tomorrow, 1 January 2027: storm ZEBRA brings heavy rain, 9 degrees." if "weather" in q else "Farmacia ZEBRA, Via Roma: open today until 19:30.", "strike": "The next train strike in Italy, called by the union ZEBRA, is on 9 January 2027."}
+        return ToolResult(next((v for k, v in facts.items() if k in q), "Nothing found.") + "\nURL: https://example.org/page")
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0)}"
+    return ""
+def r_unsupported(rt): return rt.last.route_outcome == "unsupported"
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        given = []
+        for skill in rt.skills:
+            def wrap(inner):
+                async def execute(arguments, context): given.append(show(arguments)); return await inner(arguments, context)
+                return execute
+            skill.execute = wrap(skill.execute)
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text, want in CASES:
+                began, got, detail = time.monotonic(), "direct", ""; given.clear()
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False)
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:400]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                good = got == expected and (want == "." or given == [want]) and (got != SEARCH or (("ZEBRA" in detail or any(x in detail for x in ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong"))) and "example.org" in detail)) and "can't help" not in detail or expected == "refuse" and r_unsupported(rt)
+                detail = f"{given} {detail}"
+                rows.append((expected, text, got if good else f"WRONG {got}"))
+                print(f"{'ok ' if good else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in (D, T, X, L, SEARCH, "direct", "refuse"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))
+
+##### real.py
+
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+D, T, X, L = "datetime", "date_calculation", "time_difference", "translation"
+CASES = [
+ (SEARCH, "When did Canelo Alvarez last win a fight?", "."), (SEARCH, "Who did Canelo Alvarez beat in his last win?", "."), (SEARCH, "Contro chi ha vinto l'ultima volta Canelo Alvarez?", "."),
+ (SEARCH, "What is the latest news in Luxembourg?", "."), (SEARCH, "Quali sono le ultime notizie dal Lussemburgo?", "."),
+ (SEARCH, "Quando è il prossimo sciopero dei treni in Italia?", "."), (SEARCH, "When is the next train strike in Italy?", "."), (SEARCH, "¿Cuándo es la próxima huelga de trenes en Italia?", ".")]
+import glob
+REAL = {}
+for f in glob.glob("docs/learning/experiments/EXP-022/page/*T23-21-1*.jsonl"):
+    ev = {e["type"]: e for e in map(json.loads, open(f))}
+    REAL[ev["tool_asked"]["arguments"]["query"].split()[-1 if "Lux" in f or True else 0]] = ev["tool_answered"]["text"]
+import hic_svnt_nexus.harness.loop as loop
+if sys.argv[2] == "old": loop.shorten = lambda text, room: (text[:room], len(text) > room)
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments):
+        from hic_svnt_nexus.harness.tools.contract import ToolResult
+        q = str(dict(arguments)).lower()
+        key = "fight" if "canelo" in q else "Luxembourg" if "lux" in q or "luss" in q else "Italia"
+        return ToolResult(REAL[key])
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0)}"
+    return ""
+def r_unsupported(rt): return rt.last.route_outcome == "unsupported"
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        given = []
+        for skill in rt.skills:
+            def wrap(inner):
+                async def execute(arguments, context): given.append(show(arguments)); return await inner(arguments, context)
+                return execute
+            skill.execute = wrap(skill.execute)
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text, want in CASES:
+                began, got, detail = time.monotonic(), "direct", ""; given.clear()
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False)
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:900]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                good = got == expected and (want == "." or given == [want]) and (got != SEARCH or (("ZEBRA" in detail or any(x in detail for x in ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong"))) and "example.org" in detail)) and "can't help" not in detail or expected == "refuse" and r_unsupported(rt)
+                detail = f"{given} {detail}"
+                rows.append((expected, text, got if good else f"WRONG {got}"))
+                print(f"{'ok ' if good else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in (D, T, X, L, SEARCH, "direct", "refuse"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))
+
+##### date.py
+
+"""Which tool does the real model pick? No tool is executed: a run ends when it is chosen."""
+import asyncio, json, sys, time
+from collections import Counter
+from pathlib import Path
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError
+
+HERE = Path(__file__).parent
+SEARCH = "tavily__tavily_search"
+D, T, X, L = "datetime", "date_calculation", "time_difference", "translation"
+CASES = [
+ (SEARCH, "When did Canelo Alvarez last win a fight?", "."), (SEARCH, "Who did Canelo Alvarez beat in his last win?", "."), (SEARCH, "Contro chi ha vinto l'ultima volta Canelo Alvarez?", "."),
+ (SEARCH, "What is the latest news in Luxembourg?", "."), (SEARCH, "Quali sono le ultime notizie dal Lussemburgo?", "."),
+ (SEARCH, "Quando è il prossimo sciopero dei treni in Italia?", "."), (SEARCH, "When is the next train strike in Italy?", "."), (SEARCH, "¿Cuándo es la próxima huelga de trenes en Italia?", ".")]
+import glob
+REAL = {}
+for f in glob.glob("docs/learning/experiments/EXP-022/page/*T23-21-1*.jsonl"):
+    ev = {e["type"]: e for e in map(json.loads, open(f))}
+    REAL[ev["tool_asked"]["arguments"]["query"].split()[-1 if "Lux" in f or True else 0]] = ev["tool_answered"]["text"]
+import hic_svnt_nexus.harness.loop as loop
+import datetime as dt
+if sys.argv[2] == "date":
+    loop._ANSWER_NOW = f"\n\nToday is {dt.date.today():%A, %d %B %Y}. Dates before today are past: never call them next or upcoming. If the results name no later date, say so." + loop._ANSWER_NOW.replace("\n\n", " ", 1)
+if sys.argv[2] == "old": loop.shorten = lambda text, room: (text[:room], len(text) > room)
+class StandIn:
+    def __init__(self, definition): self.definition = definition
+    async def execute(self, arguments):
+        from hic_svnt_nexus.harness.tools.contract import ToolResult
+        q = str(dict(arguments)).lower()
+        key = "fight" if "canelo" in q else "Luxembourg" if "lux" in q or "luss" in q else "Italia"
+        return ToolResult(REAL[key])
+
+def load_tools():
+    result = []
+    for t in json.loads((HERE.parent / "tools.json").read_text())["tools"]:
+        if t["name"] in ("tavily_search", "tavily_extract"):
+            schema = t["input_schema"]
+            needed = {n: schema["properties"][n] for n in schema["required"]}
+            result.append(StandIn(ToolDefinition("tavily__" + t["name"], t["description"], {**schema, "properties": needed})))
+    assert len(result) == 2
+    return result
+
+class Agents:
+    tools = load_tools()
+    def has_tools(self): return True
+    async def offer(self): return self.tools
+
+def show(a):
+    if "amount" in a: return f"{a['amount']:+d}{a['unit']}"
+    if "hour" in a: return f"{a['direction']}{a['hour'] % 24}:{a.get('minute', 0)}"
+    return ""
+def r_unsupported(rt): return rt.last.route_outcome == "unsupported"
+class Runtime(NexusRuntime):
+    last = None
+    def _observe(self, record): self.last = record
+
+async def main(runs):
+    settings = load_settings(HERE / "nexus.toml", environment=False)
+    rows = []
+    async with Runtime(settings) as rt:
+        given = []
+        for skill in rt.skills:
+            def wrap(inner):
+                async def execute(arguments, context): given.append(show(arguments)); return await inner(arguments, context)
+                return execute
+            skill.execute = wrap(skill.execute)
+        rt.agent_tools = Agents()
+        for n in range(runs):
+            for expected, text, want in CASES:
+                began, got, detail = time.monotonic(), "direct", ""; given.clear()
+                request = RunRequest(rt.conversations.create(), ClientId("pick"), text)
+                async with rt.text_engine.open_run(request) as events:
+                    async for e in events:
+                        if e.type == "skill_started": got = e.skill
+                        elif e.type == "tool_started":
+                            got, detail = e.tool, json.dumps(dict(e.arguments), ensure_ascii=False)
+                        elif e.type == "tool_finished": detail += f"[{e.tool}:{e.outcome}]"
+                        elif e.type == "run_failed": got, detail = f"FAILED {e.code if hasattr(e,'code') else e}", ""
+                        elif e.type == "run_completed": detail += e.response.text.replace("\n", " ")[:900]
+                r = rt.last
+                run = getattr(r, "run", r)
+                route = f"{run.route.name if run and run.route else '-'}/{run.route_outcome if run else '-'}"
+                good = got == expected and (want == "." or given == [want]) and (got != SEARCH or (("ZEBRA" in detail or any(x in detail for x in ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong"))) and "example.org" in detail)) and "can't help" not in detail or expected == "refuse" and r_unsupported(rt)
+                detail = f"{given} {detail}"
+                rows.append((expected, text, got if good else f"WRONG {got}"))
+                print(f"{'ok ' if good else 'BAD'} {n+1} {time.monotonic()-began:5.1f}s {got:22} {route:24} | {text} | {detail}", flush=True)
+    print()
+    for expected in (D, T, X, L, SEARCH, "direct", "refuse"):
+        mine = [g for e, _, g in rows if e == expected]
+        print(expected, f"{mine.count(expected)}/{len(mine)}", dict(Counter(mine)))
+
+asyncio.run(main(int(sys.argv[1])))

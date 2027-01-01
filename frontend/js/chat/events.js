@@ -10,6 +10,8 @@ const VALID = {
   skill_finished: (event) => isText(event.skill) && Number.isFinite(event.seconds),
   model_started: (event) => isText(event.provider) && isText(event.model),
   answer_delta: (event) => isText(event.text),
+  tool_started: (event) => isText(event.tool) && isObject(event.arguments),
+  tool_finished: (event) => isText(event.outcome) && Number.isFinite(event.seconds),
   run_completed: ({ response }) =>
     isObject(response) && isText(response.text) && OUTCOMES.includes(response.outcome),
   run_failed: (event) => isText(event.code) && isText(event.message),

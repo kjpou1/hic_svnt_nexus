@@ -6,16 +6,13 @@ synthesis, and the policy of the voice diagnostics.
 """
 
 import asyncio
-import hashlib
 import json
 import logging
 import os
 import re
-import stat
-import tempfile
 import tomllib
-from collections.abc import Callable, Coroutine, Generator, Iterable, Iterator, Mapping
-from contextlib import contextmanager, suppress
+from collections.abc import Callable, Coroutine, Iterable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -41,6 +38,16 @@ from hic_svnt_nexus.core.config import (
     is_key_available,
     load_settings,
     read_variables,
+)
+from hic_svnt_nexus.core.config_files import (
+    SettingsConflictError,
+    SettingsRefusedError,
+    identify,
+    read_file,
+    remove_section,
+    set_value,
+    temporary_copy,
+    write_backup,
 )
 from hic_svnt_nexus.core.runtime import (
     InferenceActivationError,
@@ -127,23 +134,6 @@ LANGUAGES: tuple[str, ...] = tuple(PREVIEWS)
 _PATHS = {"backend.frontend_dir", "observability.jsonl.path"}
 
 type Json = str | int | float | bool | list[str] | None
-
-
-class SettingsConflictError(Exception):
-    """The file is no longer the one that the client has seen."""
-
-
-class SettingsRefusedError(Exception):
-    """The change is not allowed or not valid. Nothing was saved.
-
-    ``problems`` are settings with a reason; without a setting, it is about all of them.
-    """
-
-    def __init__(self, *problems: tuple[str, str]) -> None:
-        super().__init__(
-            "; ".join(f"{name}: {reason}" if name else reason for name, reason in problems)
-        )
-        self.problems = problems
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,10 +316,10 @@ class SettingsAdministration:
         active, previous = self._active, self._runtime.tuning
 
         def prepare() -> tuple[Settings, VoiceTuning, Callable[[], None] | None]:
-            if _identify(_read(self._source.config_file)) != file:
+            if identify(read_file(self._source.config_file)) != file:
                 raise SettingsConflictError
             pending = self._load()
-            if _identify(_read(self._source.config_file)) != file:
+            if identify(read_file(self._source.config_file)) != file:
                 raise SettingsConflictError  # It may have been read half changed.
             merged = _with_reloadable(active, pending)
             tuning = create_tuning(merged, previous.revision + 1)
@@ -413,7 +403,7 @@ class SettingsAdministration:
         pending: Settings | None = None
         saved: Settings | None = None
         try:
-            file = _identify(_read(self._source.config_file))
+            file = identify(read_file(self._source.config_file))
             pending = self._source.load()
         except FileNotFoundError:
             problem = "the configuration file is missing"
@@ -535,17 +525,17 @@ class SettingsAdministration:
     def _save(self, file: str, changes: Mapping[str, Json]) -> str:
         """Replace the file, and return the identity of the new one."""
         path = self._source.config_file.resolve()
-        original = _read(path)
-        if _identify(original) != file:
+        original = read_file(path)
+        if identify(original) != file:
             raise SettingsConflictError
         self._check_editable(changes)
         text = _edit(original, _resolve_voice(changes))
         try:
-            with _temporary_copy(path, text.encode()) as copy:
+            with temporary_copy(path, text.encode()) as copy:
                 self._load(copy)
-                if _read(path) != original:
+                if read_file(path) != original:
                     raise SettingsConflictError
-                _write_backup(path, original)
+                write_backup(path, original)
                 os.replace(copy, path)
         except ConfigurationError as err:
             raise SettingsRefusedError(*(err.problems or (("", str(err)),))) from err
@@ -555,7 +545,7 @@ class SettingsAdministration:
             # Its message has the path.
             reason = f"the file cannot be written: {type(err).__name__}"
             raise SettingsRefusedError(("", reason)) from None
-        return _identify(text.encode())
+        return identify(text.encode())
 
     def _check_editable(self, changes: Mapping[str, Json]) -> None:
         known = {setting.path: setting for setting in self._describe(self._active, 0).settings}
@@ -772,20 +762,6 @@ def _sets(content: str, rest: list[str]) -> bool:
 # The file
 
 
-def _read(path: Path) -> bytes:
-    try:
-        return path.read_bytes()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        raise ConfigurationError("the configuration file cannot be read") from None
-    raise ConfigurationError("the configuration file is missing")
-
-
-def _identify(content: bytes) -> str:
-    return hashlib.sha256(content).hexdigest()
-
-
 def _edit(original: bytes, changes: Mapping[str, Json]) -> str:
     """Return the file with ``changes``, and everything else as it was."""
     try:
@@ -794,8 +770,8 @@ def _edit(original: bytes, changes: Mapping[str, Json]) -> str:
         changes = dict(changes)
         for section in [path for path in changes if _LANGUAGE_SECTION.fullmatch(path)]:
             del changes[section]
-            text = _remove_section(text, section)
-            _set(expected, section, None, dict)
+            text = remove_section(text, section)
+            set_value(expected, section, None, dict)
         voices = expected.get("voice", {}).get("tts", {})
         if (
             not voices.get("language_voices", True)
@@ -804,8 +780,8 @@ def _edit(original: bytes, changes: Mapping[str, Json]) -> str:
             del voices["language_voices"]  # The last one had the only header.
         document = tomlkit.parse(text)
         for path, value in changes.items():
-            _set(expected, path, value, dict)
-            _set(document, path, value, tomlkit.table)
+            set_value(expected, path, value, dict)
+            set_value(document, path, value, tomlkit.table)
         result = tomlkit.dumps(document)
         # The library is trusted with the comments, but not with the values.
         if tomllib.loads(result) == expected:
@@ -813,68 +789,3 @@ def _edit(original: bytes, changes: Mapping[str, Json]) -> str:
     except (ValueError, TOMLKitError, KeyError, TypeError, AttributeError):
         pass  # Their messages may quote the file.
     raise SettingsRefusedError(("", "the file cannot be changed safely; edit it by hand"))
-
-
-def _remove_section(text: str, section: str) -> str:
-    """Remove the lines of a section, but no comments that follow its last setting.
-
-    They may belong to the next section, and the library would remove them too.
-    """
-    lines = text.splitlines(keepends=True)
-    header = re.compile(rf"\s*\[{re.escape(section)}\]\s*(#.*)?")
-    start = next((i for i, line in enumerate(lines) if header.fullmatch(line.rstrip())), None)
-    if start is None:
-        return text
-    end = start + 1
-    for position in range(start + 1, len(lines)):
-        line = lines[position].strip()
-        if line.startswith("["):
-            break
-        if line and not line.startswith("#"):
-            end = position + 1
-    return "".join(lines[:start] + lines[end:])
-
-
-def _set(document: Any, path: str, value: Json, create_table: Any) -> None:
-    *tables, name = path.split(".")
-    for table in tables:
-        if table not in document:
-            if value is None:
-                return
-            document[table] = create_table()
-        document = document[table]
-    if value is not None:
-        document[name] = value
-    elif name in document:
-        del document[name]
-
-
-@contextmanager
-def _temporary_copy(path: Path, content: bytes) -> Generator[Path]:
-    """Provide ``content`` as a file beside ``path``, which may then replace something."""
-    copy = _write_copy(path, content)
-    try:
-        yield copy
-    finally:
-        copy.unlink(missing_ok=True)
-
-
-def _write_copy(path: Path, content: bytes) -> Path:
-    """Write ``content`` completely to a new file beside ``path``, with its permissions."""
-    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=".nexus-", suffix=".tmp")
-    copy = Path(name)
-    try:
-        with os.fdopen(descriptor, "wb") as file:
-            os.fchmod(file.fileno(), stat.S_IMODE(path.stat().st_mode))
-            file.write(content)
-            file.flush()
-            os.fsync(file.fileno())
-    except BaseException:
-        copy.unlink(missing_ok=True)
-        raise
-    return copy
-
-
-def _write_backup(path: Path, content: bytes) -> None:
-    with _temporary_copy(path, content) as copy:
-        os.replace(copy, path.with_name(f"{path.name}.bak"))

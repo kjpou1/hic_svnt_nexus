@@ -35,8 +35,11 @@ from hic_svnt_nexus.harness.records import (
     RunOutcome,
     RunRecord,
     StepRecord,
+    ToolCallRecord,
+    ToolOutcome,
 )
 from hic_svnt_nexus.harness.router import ChainStep, RouteOutcome, RouteReason
+from hic_svnt_nexus.harness.tools.contract import ToolErrorCode
 from hic_svnt_nexus.observability.background import (
     QUEUE_SIZE,
     STOP_TIMEOUT,
@@ -54,10 +57,19 @@ _MODEL_OUTCOMES = (
     "internal_cancellation",
     "defect",
 )
+_TOOL_REASONS = (
+    *get_args(ToolErrorCode.__value__),
+    "unknown_tool",
+    "limit_reached",
+    "repeated",
+    "cancelled",
+    "defect",
+)
 _GENERATED_ID = re.compile(r"[0-9a-f]{32}")
 _PROMPT_NAME = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 _FINGERPRINT = re.compile(r"[0-9a-f]{12}")
 _LANGUAGE = re.compile(r"[a-z]{2,3}")
+_TOOL = re.compile(r"[A-Za-z0-9_.-]{1,200}")
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # Larger integers are no counts, and not every reader of JSON can represent them.
 MAX_NUMBER = 2**53
@@ -88,7 +100,25 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
         "response": _known(record.response, get_args(Outcome)),
         "language": _language(record),
         "measured_by_nexus": _run_measurements(record, names),
+        # The last one, if there are several.
         "model_call": record.model_call and _model_call(record.model_call, names),
+        "earlier_model_calls": [_model_call(call, names) for call in record.earlier_model_calls],
+        "tool_calls": [_tool_call(call) for call in record.tool_calls],
+    }
+
+
+def _tool_call(call: ToolCallRecord) -> dict[str, object]:
+    return {
+        "call_id": _matching(call.call_id, _GENERATED_ID),
+        "requested_by": _matching(call.requested_by, _GENERATED_ID),
+        "result_sent_to": call.result_sent_to and _matching(call.result_sent_to, _GENERATED_ID),
+        # Of a tool that a person has permitted. Unrecognized if the model invented it.
+        "name": _matching(call.name, _TOOL),
+        "outcome": _known(call.outcome, get_args(ToolOutcome)),
+        "reason": _known(call.reason, _TOOL_REASONS),
+        "offset_seconds": _number(call.offset_seconds),
+        "seconds": _number(call.seconds),
+        "truncated": call.truncated is True,
     }
 
 

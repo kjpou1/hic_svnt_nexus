@@ -4,6 +4,7 @@ These carry the result of a run, so they are delivered directly and in order.
 They are unrelated to the runtime's ``EventBus``, which may drop events.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -93,6 +94,32 @@ class AnswerDelta:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolStarted:
+    """The model asked for a tool, and it is called now. Text so far was not the answer."""
+
+    run_id: RunId
+    call_id: str
+    tool: str
+    # For whoever asked: what leaves Nexus now. In no record and no log.
+    arguments: Mapping[str, object] = field(repr=False)
+    type: Literal["tool_started"] = field(default="tool_started", init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolFinished:
+    """Also without ``ToolStarted``, if the call was not executed."""
+
+    run_id: RunId
+    call_id: str
+    # None if there is no such tool.
+    tool: str | None
+    # A ``ToolOutcome``.
+    outcome: str
+    seconds: float
+    type: Literal["tool_finished"] = field(default="tool_finished", init=False)
+
+
+@dataclass(frozen=True, slots=True)
 class RunCompleted:
     """Terminal: the turn is part of the conversation, whether or not this arrives."""
 
@@ -117,6 +144,8 @@ RunEvent = (
     | SkillFinished
     | ModelStarted
     | AnswerDelta
+    | ToolStarted
+    | ToolFinished
     | RunCompleted
     | RunFailed
 )

@@ -31,9 +31,20 @@ class SecretFilter:
     """Knows the keys of this Nexus, and common forms of others. Its ``repr`` shows none."""
 
     def __init__(self, known: Iterable[str] = ()) -> None:
+        self._forms: frozenset[str] = frozenset()
+        self._known: re.Pattern[str] | None = None
+        self.learn(known)
+
+    def learn(self, keys: Iterable[str]) -> None:
+        """Also remove ``keys`` from now on. Earlier ones stay known."""
         # The second form is for JSON that was cut off, or stands within other text.
-        forms = {form for key in known for form in (key, json.dumps(key)[1:-1])}
-        longest_first = sorted((f for f in forms if len(f) >= _MIN_LENGTH), key=len, reverse=True)
+        new = {form for key in keys for form in (key, json.dumps(key)[1:-1])}
+        forms = self._forms | {form for form in new if len(form) >= _MIN_LENGTH}
+        if forms == self._forms:
+            return
+        self._forms = forms
+        longest_first = sorted(forms, key=len, reverse=True)
+        # Replaced as a whole, because another thread may be using it.
         self._known = re.compile("|".join(map(re.escape, longest_first))) if longest_first else None
 
     def clean(self, text: str) -> tuple[str, int]:

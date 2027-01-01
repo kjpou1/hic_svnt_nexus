@@ -2,6 +2,8 @@
 
 **Same body. New brain. My rules.**
 
+![Comic book cover, titled Alexa Lobotomy, It's alive! A laughing scientist raises both hands behind an opened Echo Dot with a glowing brain of circuits.](docs/images/alexa-lobotomy.webp)
+
 Hic Svnt Nexus is a local-first, hardware-independent personal intelligence and orchestration platform.
 
 The project started with a simple idea: **what if we gave our Amazon Echo Dots a lobotomy, removed their dependency on Alexa, and gave them a brain of our own?**
@@ -131,6 +133,21 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 | 5 | Defaults | Yes | No |
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
+
+**MCP servers** have a file of their own, `config/mcp.toml`, beside `nexus.toml`. Manage them on the Settings page, under *MCP Servers*: it creates the file and saves each change at once. ***Test and discover* asks an enabled server for its tools.** The Experiment Lab calls one of them by hand, with a form made from its schema, and without a model.
+
+**The browser chat can use these tools by itself,** such as a web search. To allow it, enable the server and tick *Permit for agents* at the tool. **From then on, the model decides when to call it, without asking you, and each call may cost money at the service.** To stop that, withdraw the permission or disable the server; both apply at once.
+
+- The chat shows which tool is called and with which arguments. The search text leaves your computer.
+- `inference.system_prompt` replaces the text of the chat. In a run with tools, what they can do is still added to it.
+- One message leads to at most three calls. After the first result, the model has to answer.
+- Skills such as date, time and translation come first, and need no tool. A voice device can use only web search, and only if *Also for the voice* is ticked at the tool.
+
+- Put the key into `.env`, and only the name of its variable into the page. The page never asks for a key or shows it. Only `.env` counts here, and not the process environment.
+- `available in .env` means that there is a value, and not that the server accepts it.
+- After you change the file in an editor, press *Activate* there. If an address, the access or a variable is new or different, the page shows it and asks, and the permissions of the server's tools are withdrawn.
+
+[`config/mcp.example.toml`](config/mcp.example.toml) shows all settings; no `NEXUS_*` variable changes them. The rules are in [ADR 0015](docs/adr/0015-mcp-server-configuration-and-credential-boundaries.md).
 
 **The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
 

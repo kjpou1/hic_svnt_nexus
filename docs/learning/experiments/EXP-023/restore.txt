@@ -1,0 +1,30 @@
+"""Put the saved scripts of EXP-023 and EXP-024 back into files. Contacts nobody.
+
+From the root of the repository: python3 docs/learning/experiments/EXP-023/restore.txt FOLDER
+"""
+
+import re, sys
+from pathlib import Path
+
+root, here = Path(sys.argv[1]).resolve(), Path("docs/learning/experiments")
+parts = {
+    "pick": ["EXP-023/part-1-scripts.txt", "EXP-023/part-3-router.txt", "EXP-023/helpers.txt"],
+    "five": ["EXP-023/part-2-scripts.txt"],
+    "night": ["EXP-024/scripts.txt", "EXP-024/helpers.txt"],
+}
+for folder, files in parts.items():
+    (root / folder).mkdir(parents=True, exist_ok=True)
+    for file in files:
+        pieces = re.split(r"^(?:#####|=====) (\S+)\s*$", (here / file).read_text(), flags=re.M)
+        for name, text in zip(pieces[1::2], pieces[2::2]):
+            text = text.strip().replace("SCRATCH", str(root)) + "\n"
+            (root / folder / name).write_text(text)
+single = {"part-4-asked-script": "asked", "part-4-last-script": "last", "part-4-wording-script": "write",
+          "part-5-script": "long", "part-6-script": "ten"}
+for file, name in single.items():
+    (root / "pick" / f"{name}.py").write_text((here / f"EXP-023/{file}.txt").read_text())
+copies = {"EXP-023/tools.json": "tools.json", "EXP-023/nexus.toml": "pick/nexus.toml",
+          "EXP-024/nexus-4b.toml": "pick/nexus-4b.toml", "EXP-024/nexus-2b.toml": "pick/nexus-2b.toml",
+          "EXP-024/part-2-answers.json": "night/pick.json"}
+for file, name in copies.items():
+    (root / name).write_text((here / file).read_text())

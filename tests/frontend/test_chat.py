@@ -2,16 +2,24 @@
 
 import json
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import pytest
 from conftest import MAX_MESSAGE_LENGTH, Backend, ChatPage, Fault
-from fixtures.inference import Pause
+from fixtures.inference import Pause, RoundsProvider
 from fixtures.satellite import eventually
 from playwright.async_api import Route, expect
 
 from hic_svnt_nexus.harness.context import ConversationBusyError, ConversationId
-from hic_svnt_nexus.harness.inference import InferenceError, InferenceFinished, TextDelta
+from hic_svnt_nexus.harness.inference import (
+    InferenceError,
+    InferenceFinished,
+    InferenceStarted,
+    TextDelta,
+    ToolCall,
+)
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolResult
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -390,3 +398,52 @@ async def test_page_does_not_scroll_sideways(chat: ChatPage, width: int) -> None
     await chat.page.set_viewport_size({"width": width, "height": 800})
     await chat.ask("echo " + "x" * (MAX_MESSAGE_LENGTH - 5), "Answered")
     assert await chat.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+class PausedTool:
+    definition = ToolDefinition("web__search", "Searches.", {"type": "object"})
+
+    def __init__(self) -> None:
+        self.pause = Pause()
+
+    async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
+        self.pause.entered.set()
+        await self.pause.open.wait()
+        return ToolResult("private page")
+
+
+async def test_shows_which_tool_is_called_and_with_what(chat: ChatPage, backend: Backend) -> None:
+    started, stop = InferenceStarted("local", "scripted"), InferenceFinished("stop")
+    call = ToolCall("a", "web__search", {"query": "<b>bridge</b>"})
+    tool = PausedTool()
+    backend.use_provider(
+        RoundsProvider(
+            [started, TextDelta("Let me see."), call, stop],
+            [started, TextDelta("It has opened."), stop],
+        ),
+        tool,
+    )
+    await chat.say("Has the bridge opened?")
+    summary = chat.last.locator("[data-field=summary]")
+    await expect(summary).to_have_text('Calling web__search with {"query":"<b>bridge</b>"}')
+    # What the model said before was not the answer.
+    await expect(chat.draft).to_have_text("")
+    tool.pause.open.set()
+    await chat.expect_status("Answered")
+    await expect(chat.reply).to_have_text("It has opened.")
+    await expect(chat.events.nth(3)).to_have_text(
+        re.compile(r"^web__search: answered \([\d.]+ s\)$")
+    )
+    await expect(chat.last).not_to_contain_text("private page")
+
+
+async def test_stop_ends_a_tool(chat: ChatPage, backend: Backend) -> None:
+    started, stop = InferenceStarted("local", "scripted"), InferenceFinished("stop")
+    tool = PausedTool()
+    provider = RoundsProvider([started, ToolCall("a", "web__search", {}), stop])
+    backend.use_provider(provider, tool)
+    await chat.say("Has the bridge opened?")
+    await tool.pause.entered.wait()
+    await chat.stop.click()
+    await chat.expect_status("Stopped")
+    assert len(provider.requests) == 1

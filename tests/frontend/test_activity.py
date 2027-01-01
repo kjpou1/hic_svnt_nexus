@@ -610,6 +610,7 @@ async def test_routing_call_is_inspected_exactly(open_activity: Opener, width: i
 
         skills = details.locator(".declared")
         await expect(skills).to_contain_text(re.compile(r"datetime .*query required · "))
+        await expect(skills).to_contain_text("A whole number from -1000 to 1000.")
         await expect(skills).to_contain_text("time ")  # A choice.
         parameters = details.locator("section").filter(has_text="Inference parameters")
         for name, value in sent["options"].items():

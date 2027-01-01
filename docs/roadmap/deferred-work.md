@@ -4,7 +4,7 @@
 
 This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
 
-**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). [Agentic tool execution](#d22-agentic-tool-execution) is planned as Milestone 08, after the [execution architecture](#d29-execution-pipelines-and-entry-points) as Milestone 07. The [roadmap](../roadmap.md) has the order of milestones. The other items have no place in the order yet.
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). The [execution architecture](#d29-execution-pipelines-and-entry-points) was Milestone 07. [Agentic tool execution](#d22-agentic-tool-execution) is Milestone 08, which is being closed, and what it left is planned for [Milestone 09](../roadmap.md#milestone-09). The [roadmap](../roadmap.md) has the order of milestones. The other items have no place in the order yet.
 
 | Kind | Meaning |
 | --- | --- |
@@ -36,7 +36,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
 | [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
 | [D21. Translation skill](#d21-translation-skill) | **Delivered** with Milestone 06 |
-| [D22. Agentic tool execution](#d22-agentic-tool-execution) | Planned as Milestone 08 |
+| [D22. Agentic tool execution](#d22-agentic-tool-execution) | **First version delivered** with Milestone 08; the rest is [planned for Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
 | [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
@@ -44,6 +44,9 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
 | [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
 | [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | **Delivered** with Milestone 07, closed on 2026-12-31 |
+| [D30. Evaluation of tools and search](#d30-evaluation-of-tools-and-search) | Planned for Milestone 09; not begun |
+| [D31. Execution sandboxing](#d31-execution-sandboxing) | **Blocker** for any tool that uses files or commands, and for servers over stdio |
+| [D32. Open questions about MCP and search](#d32-open-questions-about-mcp-and-search) | Follow-up of Milestone 08 |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
@@ -229,6 +232,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - A projection is an estimate: other models count tokens differently, and prices change.
 - **Reason for deferral** of the other two: the file and LangSmith answer today's questions. There is no paid provider yet.
 - **Dependencies:** the security blockers above before access from the network. For costs, a maintained source of prices.
+- **Approved on 2026-12-31, not built:** usage and costs for models, skills and tools as an [extension of Milestone 08](../specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs). It takes the costs out of this entry, except projections. **Not begun in Milestone 08, and moved to [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08)** as R4 to R7.
 - **Reconsider:** when a question about longer periods comes up that the file cannot answer, or before a paid provider is activated.
 - **Related:** [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#11-what-the-second-session-teaches).
 
@@ -277,7 +281,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Capability:** the configuration in groups, with saved and running values; saving to the active file; and an explicit reload of the settings for speech detection and endpointing, without a restart.
 - **Decided:** `nexus.toml` stays the only persistent source, and the existing models validate it. Keys are never shown or entered.
 - **Implemented** on 2026-12-28 for voice and speech settings (S1 and S2), and accepted by Kenneth on 2026-12-29. The remaining trials on the Donkey are part of [D18](#d18-remaining-physical-validation).
-- **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else.
+- **Limited exception** to the blocker that demands authentication before browser-controlled settings: during initial development, the voice and speech settings may be changed from the computer that runs Nexus, with the protections of the Lab. Remote administration stays unauthorized, and the blocker applies to everything else. **A second one, approved on 2026-12-31 and not implemented:** MCP servers, by [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md).
 - **Related:** [D4](#d4-provider-discovery-and-settings), whose choice of providers and models would become a later step of this page.
 
 ## D14. Conversations for further channels
@@ -337,7 +341,8 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Added with the closure of Milestone 06: three of the six directions of translation.** The records of 2026-12-31 show English to Italian, English to Spanish and Italian to English on the Donkey. **Not shown: Italian to Spanish, Spanish to English, Spanish to Italian.** The [evaluation](../../evals/README.md) had all six, but as written text. Kenneth deferred them, and they are no condition for the closure.
 - **Risk meanwhile:** these paths are tested with simulations only. A wake word alone may lead to a tone at 0.60, as in turn 6 of [EXP-014](../learning/experiments/EXP-014-Household-Languages.md).
 - **Reconsider:** early in the next phase; sooner if the Donkey does not recover, or an answer comes without a request.
-- **Added with the closure of Milestone 07, pending:** one request each from the browser and the real Donkey, looked at in *Diagnostics*, *Execution* and *Performance*. Kenneth does this on `main`. Until then, these views were tested with invented records only.
+- **Added with the closure of Milestone 07, pending:** one request each from the browser and the real Donkey, looked at in *Diagnostics*, *Execution* and *Performance*. Kenneth does this on `main`. Until then, these views were tested with invented records only. **No result is recorded up to the closure of Milestone 08.**
+- **Added with the closure of Milestone 08, open:** [web search by voice](../specifications/milestone-08-agentic-execution.md#web-search-for-the-voice) on the real Donkey: the notice, the answer, *stop* during the search, and a wake word during it. And a live chat with tools after the changes of EXP-023 and EXP-024. **Both contact Tavily, so Kenneth decides when.**
 
 ## D19. A fourth language
 
@@ -365,14 +370,17 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D22. Agentic tool execution
 
-- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. No specification, and nothing is authorized or built.
+- **State:** planned by Kenneth as **Milestone 08, Tools, Tool Registry and Agentic Execution Loop.** Until 2026-12-31 it was Milestone 07. The [specification](../specifications/milestone-08-agentic-execution.md) says what is built. **The [first version](../specifications/milestone-08-agentic-execution.md#the-first-version-in-the-chat), MCP tools in the browser chat, was accepted on 2026-12-31.**
+- **Scope frozen on 2027-01-01** by Kenneth. [What was delivered](../specifications/milestone-08-agentic-execution.md#state-at-the-closure), and [what moves to Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08): Activity and LangSmith for runs with tools, usage and costs, the evaluation, and [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14).
+- **Stays here, without a milestone:** a tool for *when* questions (idea of Kenneth, 2026-12-31), asking *which one?* with a list if a name such as *Alvarez* fits several people (idea of Kenneth, 2026-12-31), and the days between two dates.
 - **Capability:** the model can call tools within a run: permanent tool execution, a tool registry, the agentic loop, and date and time as the first tool.
 - **Added by Kenneth on 2026-12-31:** [workspace isolation and sandboxing](../roadmap.md#workspace-isolation-and-sandboxing), because of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). It is investigated before any tool for files or commands. No solution is approved.
-- **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is a candidate to be investigated, and not an approved provider.
+- **Proposed by Kenneth on 2026-12-31:** the [scope](../roadmap.md#proposed-scope) also has an MCP client, web search as the first external tool, and evaluation and observability of tools. Tavily MCP is the first experiment, and not an approved provider.
+- **Order, decided by Kenneth on 2026-12-31:** MCP first. Managing servers in the frontend and calling their tools in the Lab come before the loop, and need no model.
 - **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and gaps G7 to G10 in the same document.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
-- **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs, so thinking, another model or another way has to be examined first; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
-- **Reconsider:** now, because [Milestone 07](../roadmap.md#milestone-07) is closed. The starting point is `main` with its [handoff](../handoffs/milestone07.md). A specification comes first.
+- **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs. [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) showed that this was mostly the prompt; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
+- **Reconsider:** with the specification of Milestone 09. The starting point is the [handoff of Milestone 08](../handoffs/milestone08.md).
 
 ## D23. Distorted and slower speech
 
@@ -424,13 +432,15 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **State:** accepted for now by Kenneth on 2026-12-31, and deferred until after Milestone 06 as [issue #11](https://github.com/kjpou1/hic_svnt_nexus/issues/11), which has the requirements. The [result](../../evals/benchmarks/translation/README.md) is preserved as a historical snapshot. **There is no approved regression baseline.** Nothing is authorized: no new run, no other scoring, and no change to prompts or routing.
 - **Known limitations of Nexus:**
   - If the router is not sure, the conversation may translate all the same. Of 12 such answers, 7 had a language that the dataset forbids: **1 explicit exclusion that was violated, and 6 undecided choices** that were answered with both languages.
-  - The language of a request in the written chat is recorded wrongly in 15 of 42 requests ([D17](#d17-recognition-and-choice-of-language)), and so a Spanish request was refused in Italian.
+  - **Seen again on 2027-01-01,** in 4 of 9 answers, among them an excluded language once. [Compared with the earlier runs](../../evals/benchmarks/translation/README.md#the-answers-of-the-conversation-compared-with-157be9d), it is this limitation, and no regression.
+  - The language of a request in the written chat is recorded wrongly in 15 of 42 requests, and 19 on 2027-01-01 ([D17](#d17-recognition-and-choice-of-language)), and so a Spanish request was refused in Italian.
 - **To do in the evaluation:**
   - Score what the user gets in the end, also if the conversation answers. Today only the decision of the router counts there.
   - Decide what is right for an **undecided** request, such as *into English or Italian*: both languages, a question, or no translation. Keep it apart from an **explicit exclusion**, where the excluded language is wrong in any case.
   - ~~Record that the runner turned `LLMRouter` on.~~ Done with checkpoint 07.3 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#c2-recorded-configuration-of-an-evaluation-g1-g2).
   - Then run it again, and decide about a first baseline.
 - **Order:** the expectations and the scoring first, and only then corrections of Nexus. Otherwise nobody can show that they help.
+- **Goes to [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) as part of R8,** by decision of Kenneth on 2027-01-01.
 - **Reconsider:** with the next work on evaluation, or before a skill that acts, because a request that was declined must not act through another way ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)).
 
 ## D28. Judging the quality of translations
@@ -446,6 +456,67 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
 - **Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction.
 - **Delivered on 2026-12-31:** see the [handoff](../handoffs/milestone07.md). Milestone and issue were closed on the same day. The live validation of the new views is [pending](#d18-remaining-physical-validation).
+
+## D30. Evaluation of tools and search
+
+- **State:** planned, as asked by Kenneth on 2027-01-01, and proposed for [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) as R8. **Not begun, and no work is authorized yet.**
+- **Capability:** a repeatable check of agentic behaviour, which shows when a change to a prompt, model or tool makes it worse. It covers the choice of a tool, its arguments, the use of its result, follow-ups, failed tools, hidden instructions, private details, sources, and spoken answers.
+- **Why:** the [evaluation](../../evals/README.md) covers only routing and translation. Tools and web search were tested in [experiments](../learning/prompt-experiment-method.md), which nobody repeats after a change.
+- **What exists:** 109 questions and 8 special cases of [EXP-023](../learning/experiments/EXP-023/part-2-scripts.txt), 31 questions about [recorded searches](../learning/experiments/EXP-022/page/), and their scoring rules.
+- **To do:**
+  - Turn questions and recorded answers into versioned datasets in `evals/datasets/`, with a fixed date.
+  - **Write new held-out questions, and run them only for a final version.** Those of EXP-023 were seen before the final version was chosen.
+  - Let somebody other than the author check the expected answers and the scoring. Until now, Claude wrote both.
+  - Decide how many *different* questions are needed. Repeated runs of one question are hardly independent.
+  - **Turn the one run of [routing with a fake search](../../evals/benchmarks/routing/README.md) into a maintained evaluation,** which scores the route, the answer and the source separately. Today one rule mixes them, and its count differs from the right answers.
+  - **Decide what is right for today's date:** `date_calculation` with 0 days gives the right answer, and is not the expected skill.
+  - **Examine why two search answers named no source,** and why three requests are routed in another way than in EXP-021.
+  - Reuse what the present runner does well: commit, configuration, fingerprints and hashes in every result.
+- **Found at the closure of Milestone 08,** and accepted for transfer: [see below](#what-the-closure-of-milestone-08-found).
+- **Not now:** no general framework, and no restructuring of the present evaluation. No live calls of a paid service: recorded answers are enough.
+- **Dependencies:** the scoring of answers of the conversation ([D27](#d27-exceptions-of-the-translation-evaluation)). It serves part of [D3](#d3-evaluation-harness), and does not replace what Milestone 03 demands.
+- **Reconsider:** before the next change of the model or of the prompts for tools, or when a second tool server is added.
+
+### What the closure of Milestone 08 found
+
+**Accepted by Kenneth on 2027-01-01 for transfer, although the criterion for routing was not met.** Nothing was corrected. Evidence: [routing](../../evals/benchmarks/routing/README.md) and [translation](../../evals/benchmarks/translation/README.md#2027-01-01-third-run-for-the-closure-of-milestone-08).
+
+- **Demonstrated** means: the same request and evaluation, and a worse result in every run.
+- **Probable** means: worse than earlier, but the cause, the setup or chance is not excluded.
+- **Pre-existing** means: seen in an earlier run too.
+
+| Subject | What was found | Kind |
+|---|---|---|
+| **Incorrect request language metadata** | Four Italian requests are now recorded with the language of the target, 3 of 3 runs each, and were right in `157be9d`. 19 of 42 requests instead of 15 | **Demonstrated regression.** The other 15: pre-existing |
+| **Missing source attribution** | Two questions, 4 of 12 searches. Before, all 12 had a source. The instruction was rewritten in between | **Probable regression.** Cause not proven |
+| **Incorrect skill selection, additional requests** | *Oggi quanti ne abbiamo del mese?* to `date_calculation`, and *buen viaje en otro idioma* to `translation`. A third request became uncertain. All 2 of 2, and right in EXP-021 | **Probable regression.** EXP-021 had fewer skills and no tools |
+| **Skill overlap of `datetime` and `date_calculation`** | Today's date in EXP-023: 6 runs, and 5 before. The date is right | **Pre-existing.** One run more is no evidence |
+| **Translation fallback behaviour** | An excluded language, or one that the conversation chose by itself: 4 of 9 answers ([D27](#d27-exceptions-of-the-translation-evaluation)) | **Pre-existing,** with normal variability. No evidence of a regression |
+| **Incorrect factual answers missed by automated scoring** | The days between Christmas and New Year's Eve: wrong in both runs, and counted as right | **Pre-existing** |
+| **Limitations of the evaluation criteria** | One rule mixes skill, fact and source. Answers of the conversation, the language metadata and the quality of translations are not scored. Few different questions, written by Claude. No pass mark for translation | **Pre-existing** |
+
+**The strict count fell from 103 to 98 of 108.** Four of the five are the missing sources, and one is another run of the known overlap.
+
+## D31. Execution sandboxing
+
+- **State:** recorded on 2027-01-01 with the closure of Milestone 08. **Not part of Milestone 09 unless Kenneth decides so.** No solution is approved.
+- **Capability:** limits that the operating system or a container enforces on what executed code can do: files, network, processes, memory and time.
+- **Why it can wait:** Nexus executes no foreign code. Its only tools belong to servers over HTTP.
+- **Blocks:** tools for files or commands, and MCP servers over stdio, which are foreign code with all rights of the user.
+- **Not the same as [R1](../roadmap.md#requirements-transferred-from-milestone-08):** ownership prevents accidents between runtimes. It stops no code that ignores the rule.
+- **Reference:** [the three things that must not be mixed](../roadmap.md#workspace-isolation-and-sandboxing), and [what the platforms offer](../specifications/milestone-08-agentic-execution.md#security-sandboxing).
+- **Dependencies:** R1, and a test on the Mac and the Raspberry Pi.
+- **Reconsider:** before the first tool that uses files or commands.
+
+## D32. Open questions about MCP and search
+
+- **State:** left by Milestone 08, and not proposed for Milestone 09.
+- **The evaluation EXP-022:** its [nine questions](../learning/experiments/EXP-022-MCP-Tavily.md#6-what-is-still-open) are answered in part. Deferred by Kenneth on 2026-12-31.
+- **The choice of a search service** (B11): Tavily is in use, and was never chosen against the [alternatives](../specifications/milestone-08-agentic-execution.md#c8-tavily-as-the-first-server).
+- **Thinking for each request** (B2): one trial in EXP-023, no need shown. See also [D7](#d7-voice-controlled-thinking).
+- **Agreeing to a single action by voice:** how, and who was it? Before the first tool that changes something.
+- **Dependencies:** each contact with Tavily needs the permission of Kenneth.
+- **Reconsider:** before a second search service, or when the free credits do not suffice.
 
 ## Follow-up investigations
 

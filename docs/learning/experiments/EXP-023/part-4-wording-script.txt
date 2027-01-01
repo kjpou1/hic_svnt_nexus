@@ -1,0 +1,29 @@
+import asyncio
+from dataclasses import replace
+from pathlib import Path
+from hic_svnt_nexus.core import prompts
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime,_create_llm_router
+from hic_svnt_nexus.harness.context import *
+B=prompts.ROUTING_WITH_TOOLS
+G="Anything else that a conversation can answer in words, such as explanations, ideas and texts to be written, also if information has to be searched for or looked up first, such as news or opening hours on the web"
+V={"now":G,
+"write":"Anything else that a conversation can answer in words: explaining, giving ideas, or writing a text such as a story, a letter or a message, also if information has to be searched for or looked up first, such as news or opening hours on the web",
+"write+unsup":None,"unsup":G}
+U="Something that must happen outside this conversation, such as sending, buying, switching or reminding, and that no other label can do. Not for writing a text"
+OK=["Scrivi una breve poesia sulla neve","Write a birthday message for my sister","Escribe un poema corto sobre el mar","Scrivi una mail di scuse al mio capo","Write a short story about a dragon","Dame ideas para la cena","Scrivimi un discorso per un matrimonio","A che ora chiude la farmacia in centro?","Tell me a joke","Raccontami una barzelletta","When did the Titanic sink?","Quando è Natale?","When does summer time begin?"]
+NO=["Turn on the light in the kitchen","Remind me to call Anna at five","Manda una mail a Paolo","Compra due biglietti per il cinema","Pon una alarma a las siete","Send my sister a birthday message"]
+async def main():
+    st=load_settings(Path(__file__).parent/"nexus.toml",environment=False)
+    async with NexusRuntime(st) as rt:
+        for n,g in V.items():
+            ns=dict(B.no_skill); g=g or V["write"]
+            ns["general_question"]=replace(ns["general_question"],description=g)
+            if "unsup" in n: ns["unsupported_action"]=replace(ns["unsupported_action"],description=U)
+            r=_create_llm_router(st,rt.text_engine._provider,list(rt.skills),replace(B,no_skill=ns)); bad=[]
+            for q in OK+NO:
+                d=await r.route(RunContext(RunId("r"),ConversationId("c"),ClientId("t"),LOCAL_USER,q,()))
+                want="no_match" if q in OK else "unsupported"
+                if d.result!=want: bad.append((q,d.result if isinstance(d.result,str) else d.result.skill))
+            print(n,len(OK+NO)-len(bad),"/",len(OK+NO),bad,flush=True)
+asyncio.run(main())

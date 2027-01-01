@@ -1,4 +1,4 @@
-"""Voice requests of one connection: audio in, one reply out, and its acknowledgement.
+"""Voice requests of one connection: audio in, a reply out, and its acknowledgement.
 
 The device acknowledges each ``audio-stop`` with a ``played`` that does not say which
 one it means. So at most one playback is open, and anything that contradicts this ends
@@ -13,6 +13,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import AsyncGenerator, Callable
+from typing import Literal
 
 from wyoming.audio import AudioChunk, AudioStart, AudioStop
 from wyoming.event import Event
@@ -347,6 +348,8 @@ class _Request:
         self._listening = True
         # Its reply or its end has begun; there is only one.
         self._answered = False
+        # A notice may come before it, also only once.
+        self._notice: Literal["none", "open", "ended"] = "none"
         self._pieces: deque[bytes] = deque()
         self._queued_bytes = 0
         self._changed = asyncio.Event()
@@ -377,6 +380,23 @@ class _Request:
         if self._listening:
             self._end_listening()
             await self._link.send(adapter.listening_ended(), self._check)
+
+    async def play_notice(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
+        check_reply(pcm, audio_format)
+        self._check()
+        if self._answered or self._notice != "none":
+            raise RuntimeError("a notice comes once, and before the reply")
+        self._notice = "open"
+        self._end_listening()
+        played = False
+        try:
+            result = await self._link.play(pcm, audio_format)
+            played = result is PlaybackResult.PLAYED
+            return result
+        finally:
+            self._notice = "ended"
+            if not played:
+                self.close()
 
     async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
         check_reply(pcm, audio_format)
@@ -428,6 +448,8 @@ class _Request:
     def _answer(self) -> None:
         if self._answered:
             raise RuntimeError("the reply or the end of the request has begun")
+        if self._notice == "open":
+            raise RuntimeError("the notice has not ended")
         self._answered = True
 
     def _end_listening(self) -> None:

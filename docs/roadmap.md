@@ -11,7 +11,8 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
-| **08 — Tools, Tool Registry and Agentic Execution Loop** | Planned, with a [proposed scope](#proposed-scope). No specification yet, and not begun |
+| **08 — Agentic Execution and MCP** | **Final approval granted by Kenneth on 2027-01-01, after the independent review. Not closed yet: the merge, and its record, are missing.** [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
+| **09 — Agent Runtime and Observability** | Provisional. [Preliminary scope](#milestone-09) only: no specification, not authorized, not begun |
 
 ## Milestone 07
 
@@ -25,28 +26,28 @@ It addresses [issue #10](https://github.com/kjpou1/hic_svnt_nexus/issues/10), in
 
 ## Milestone 08
 
-Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-work.md#d22-agentic-tool-execution).
+Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.md#d22-agentic-tool-execution).
+
+**Frozen by Kenneth on 2027-01-01,** because it has grown far beyond its first scope. What is built, what is not, and the evidence for both are in the [state at the closure](specifications/milestone-08-agentic-execution.md#state-at-the-closure).
 
 ### Proposed scope
 
-**Proposed by Kenneth on 2026-12-31. There is no specification, no design is approved, and nothing is built.**
+**Proposed by Kenneth on 2026-12-31, with MCP first.** What became of each subject:
 
-| | Subject | State |
+| | Subject | Result |
 |---|---|---|
-| 1 | [Workspace isolation and sandboxing](#workspace-isolation-and-sandboxing) | Investigated before any tool for files or commands |
-| 2 | **Native tool contract and registry:** how Nexus describes, finds and calls its own tools | Proposed |
-| 3 | **Bounded agentic loop:** the model may call tools repeatedly, up to a limit | Proposed. [EXP-019](learning/experiments/EXP-019-Tool-Calling.md) has to be considered: without thinking, the present model called a needed tool in only 33 of 60 runs |
-| 4 | **MCP client:** use tools of external servers, through the same contract | Proposed |
-| 5 | **Web search,** as the first external tool that is really useful | Proposed |
-| 6 | **Evaluation and observability of tool execution** | Proposed |
-
-**Tavily MCP is a candidate to be investigated for web search, and not an approved provider.** A search sends words of the user to a service outside, so it needs an explicit configuration and a decision about privacy first ([AGENTS.md](../AGENTS.md)).
+| 1 | [Workspace isolation and sandboxing](#workspace-isolation-and-sandboxing) | **Not begun.** Ownership of data is [R1](#requirements-transferred-from-milestone-08), sandboxing is [D31](roadmap/deferred-work.md#d31-execution-sandboxing) |
+| 2 | Native tool contract and registry | **Contract: built.** No registry and no native tool: [R9](#requirements-transferred-from-milestone-08) |
+| 3 | Bounded agentic loop | **Built and accepted** as a first version, for the chat. The voice has web search only |
+| 4 | MCP client | **Built and accepted** |
+| 5 | Web search, as the first external tool | **In use,** with Tavily, which is **not an approved choice** of a service: [D32](roadmap/deferred-work.md#d32-open-questions-about-mcp-and-search) |
+| 6 | Evaluation and observability of tool execution | **Mostly moved:** R2 to R8. The records are built |
 
 **To study:** chapter 15 of our book, *MCP — The Universal Tool Protocol*; see the [study record](learning/agent-harness-engineering.md#what-to-study-next).
 
 ### Workspace isolation and sandboxing
 
-**Added to the planned scope by Kenneth on 2026-12-31. No solution is approved, and nothing of it is built in Milestone 07.**
+**Added to the planned scope by Kenneth on 2026-12-31. No solution is approved, and nothing of it was built in Milestone 07 or 08.** Since 2027-01-01, *runtime and data isolation* is proposed for [Milestone 09](#milestone-09), and *enforced sandboxing* is [not part of it](roadmap/deferred-work.md#d31-execution-sandboxing).
 
 **Order:** these boundaries are investigated **before** any tool gets access to files or executes commands.
 
@@ -73,7 +74,52 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 
 ### Number
 
-**Renumbered by Kenneth on 2026-12-31.** This was Milestone 07 before. Documents were changed to the new number. Commit messages, the pull request and issues of that time may still have the old one.
+**Renumbered by Kenneth on 2026-12-31.** This (Milestone 08) was Milestone 07 before. Documents were changed to the new number. Commit messages, the pull request and issues of that time may still have the old one.
+
+## Milestone 09
+
+**Agent Runtime and Observability. Provisional name and preliminary scope, by Kenneth on 2027-01-01. It authorizes no implementation.** A specification comes first, as for each milestone.
+
+**Goal:** see, measure and compare what an agent run did, and know which runtime owns what it stored.
+
+**Two limits:**
+
+- **It extends what exists, and builds no second system.** The [request records](specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) stay the only source ([D9](roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs)). The views are those of [Milestone 07](specifications/milestone-07-execution-architecture.md#c4-three-views-of-a-request): *Diagnostics*, *Execution* and *Performance*.
+- **The architecture of Milestone 07 stays:** `RunRequest`, `AgentEngine.open_run()` and `RunEvent` for every caller, no pipeline abstraction, and [its rules for the views](handoffs/milestone07.md#2-properties-to-keep), such as: nested times are never added, and what is not known is called that.
+
+### Requirements transferred from Milestone 08
+
+**The transfer was approved by Kenneth on 2027-01-01.**
+
+**R1 to R9 are names and no order.** *State* was read in the code at `9f42f76`.
+
+| | Requirement | From | State today |
+|---|---|---|---|
+| **R1** | **Ownership of runtime and data.** The three criteria of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14), none relaxed. [Two options are recommended](specifications/milestone-08-agentic-execution.md#what-issue-14-means-for-phase-1) | 08.6, A6, gap G19 | Not started. The folders are still relative to where Nexus was started. **Found since the issue was written:** it needs no second Nexus at the same time. Smaller limits are enough, also of one that is started later, or of the same one after an edit lost its limits. [Evidence, and what to avoid until then](handoffs/milestone08.md#issue-14-lost-diagnostics). **Condition for storing content of tools** |
+| **R2** | **Activity shows every model call and tool call of a run,** in *Diagnostics*, *Execution*, *Performance*, the totals and the copies | 08.8 (b), B9, gap G8 | **The records have them:** [`earlier_model_calls` and `tool_calls`](../src/hic_svnt_nexus/harness/records.py#L191). [`_summary`](../src/hic_svnt_nexus/observability/activity.py#L598) and the page read only the last model call, **so the totals are too low** |
+| **R3** | **Investigate whether LangSmith should get several calls, and whether Nexus needs it at all.** An evaluation of the architecture, and **no commitment to adopt it,** by decision of Kenneth. If yes: a child for each call, without content | 08.8 (b), [D4](specifications/milestone-08-agentic-execution.md#d4-records-activity-and-evaluation) | [Left out on purpose](../src/hic_svnt_nexus/observability/langsmith.py#L23). Names of tools may not go there until Kenneth decides it |
+| **R4** | **Usage and cost of each model call,** and how the cost is known: measured, estimated, zero metered or unknown. Needs an ADR | 08.8a, [extension 1](specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs) | Tokens are recorded for each model call. Nothing about cost |
+| **R5** | **The origin of each record:** production, experiment or evaluation. Calls in the Lab appear in Activity, without content | Extension 1 | Not started. The Lab leaves no record |
+| **R6** | **Cost and latency of a whole run,** with sums that name what is unknown | 08.10a | Not started |
+| **R7** | **Usage and cost of external tools:** credits and calls. Limits beyond a single run, such as for a day | Extension 1, B12 | A record has duration and outcome. Whether the server reports credits is not checked |
+| **R8** | **Evaluation of agent runs in Nexus,** with a threshold that is set before, and replay of stored results | 08.10, B13, [D30](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search), [extension 2](specifications/milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab) | Experiments, and [one run for the closure](../evals/benchmarks/routing/README.md). 13 searches can be replayed by hand. **The criterion for routing was not met at the closure.** The [accepted limitations and regressions](roadmap/deferred-work.md#what-the-closure-of-milestone-08-found) belong here |
+| **R9** | **The rest of the loop. Conditional: each part only after a real need was shown,** by decision of Kenneth: a registry with native tools, effects of a tool, sources as a field of their own, more than one tool after a result | 08.9, B4, B7, B10 | The loop is complete without them. The limit after the first result is a [rule of security](specifications/milestone-08-agentic-execution.md#security-in-phase-2), and no gap |
+
+**Execution with several calls in `AgentEngine` is not in this table, because it is built and accepted, and will not be rebuilt.** What is missing is seeing it.
+
+### New in Milestone 09
+
+| Subject | What it depends on |
+|---|---|
+| **Comparison of local and cloud models,** by quality, latency and cost | R4 and R8. An adapter for a paid service ([D6](roadmap/deferred-work.md#d6-additional-adapters)), with the [blockers for paid inference](roadmap/deferred-work.md#blockers-that-are-not-deferred), among them the usage of failed calls. **Each paid call needs an authorization,** and private text must not leave unnoticed |
+
+### Not automatically part of it
+
+[Execution sandboxing](roadmap/deferred-work.md#d31-execution-sandboxing), [open questions about MCP and search](roadmap/deferred-work.md#d32-open-questions-about-mcp-and-search), trends and history over long periods ([D9](roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs)), and what Milestone 03 still demands (D2, D3).
+
+### Order
+
+**R2 is the first functional priority,** by decision of Kenneth on 2027-01-01: Activity shows wrong totals today, and everything else builds on it. *The rest is proposed:* then R4 to R7. **R1 before any content of tools is stored.** R8 before a change of model or prompts, and before the comparison.
 
 ## Not assigned to a milestone
 

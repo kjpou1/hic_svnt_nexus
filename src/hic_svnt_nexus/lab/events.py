@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from hic_svnt_nexus.devices.base import LoanEnd
+from hic_svnt_nexus.harness.tools.contract import ToolErrorCode
 from hic_svnt_nexus.voice.speech import LanguageProbabilities, SpeechErrorCode
 
 type Action = Literal["say_wake_word", "listen"]
@@ -15,6 +16,7 @@ type Outcome = Literal["passed", "failed", "error"]
 type ErrorCode = (
     LoanEnd
     | SpeechErrorCode
+    | ToolErrorCode
     | Literal["no_wake_word", "no_audio", "unexpected_request", "sample_missing", "internal_error"]
 )
 
@@ -72,6 +74,39 @@ class TranscriptSeen:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolAnswered:
+    """What a tool has answered, written by a stranger.
+
+    Only the open page of the Lab may show it. Nexus stores it only as a fixture, and a person may
+    save the result of the page.
+    """
+
+    text: str = field(repr=False)
+    structured: Mapping[str, object] | None = field(repr=False)
+    # Kinds of content that are only in ``raw``.
+    omitted: tuple[str, ...]
+    truncated: bool
+    raw: Mapping[str, object] | None = field(repr=False)
+    type: Literal["tool_answered"] = "tool_answered"
+
+
+@dataclass(frozen=True, slots=True)
+class ArgumentsRefused:
+    """Each argument that breaks a rule, with the name of the rule. Nothing was sent."""
+
+    problems: tuple[tuple[str, str], ...] = field(repr=False)
+    type: Literal["arguments_refused"] = "arguments_refused"
+
+
+@dataclass(frozen=True, slots=True)
+class CallKept:
+    """Nexus still has this call in memory, and a person may save it as a file."""
+
+    call: str
+    type: Literal["call_kept"] = "call_kept"
+
+
+@dataclass(frozen=True, slots=True)
 class Measurement:
     name: str
     value: float
@@ -97,5 +132,14 @@ class ExperimentFinished:
     type: Literal["experiment_finished"] = "experiment_finished"
 
 
-type StepEvent = ActionNeeded | MessageSeen | TranscriptSeen | Measurement | Check
+type StepEvent = (
+    ActionNeeded
+    | MessageSeen
+    | TranscriptSeen
+    | ToolAnswered
+    | ArgumentsRefused
+    | CallKept
+    | Measurement
+    | Check
+)
 type ExperimentEvent = ExperimentStarted | StepEvent | ExperimentFinished

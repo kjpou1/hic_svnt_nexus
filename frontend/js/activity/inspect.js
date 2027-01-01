@@ -100,12 +100,12 @@ function submittedParts({ submitted, omitted, secrets_removed: removed }, declar
 
 // Skills
 
-function describeArgument({ name, description, choices, required }) {
+function describeArgument({ name, description, choices, required, between }) {
   const item = create("li", "", create("code", "", name), ` ${required ? "required" : "optional"} · ${description}`);
   const values = Object.entries(choices ?? {}).map(([value, meaning]) =>
     create("li", "", create("code", "", value), ` ${meaning}`),
   );
-  item.append(values.length ? create("ul", "", ...values) : create("span", "note", " Any text of the request."));
+  item.append(values.length ? create("ul", "", ...values) : create("span", "note", between ? ` A whole number from ${between[0]} to ${between[1]}.` : " Any text of the request."));
   return item;
 }
 

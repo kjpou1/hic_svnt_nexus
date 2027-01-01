@@ -5,6 +5,7 @@ from datetime import datetime, tzinfo
 
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.skill import Argument, SkillResult
+from hic_svnt_nexus.prompts import load_prompt
 from hic_svnt_nexus.skills.datetime.clock import LocalClock
 from hic_svnt_nexus.skills.datetime.spoken import spoken
 from hic_svnt_nexus.skills.datetime.written import WRITTEN
@@ -23,18 +24,16 @@ class DateTimeSkill:
     """
 
     name = NAME
-    description = (
-        "Tells the current local time, today's date or today's day of the week. Not for other "
-        "places, other days, opening hours or calculations with dates."
-    )
+    # What a model reads to choose this skill. It is never asked for the answer.
+    description = load_prompt("skills/datetime/description")
     arguments = (
         Argument(
             "query",
-            "What is asked for?",
+            load_prompt("skills/datetime/query"),
             {
-                "time": "The current time of day",
-                "date": "Today's date",
-                "weekday": "Today's day of the week",
+                "time": load_prompt("skills/datetime/query-time"),
+                "date": load_prompt("skills/datetime/query-date"),
+                "weekday": load_prompt("skills/datetime/query-weekday"),
             },
         ),
     )

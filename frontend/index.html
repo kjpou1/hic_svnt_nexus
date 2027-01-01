@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="css/performance.css">
     <link rel="stylesheet" href="css/lab.css">
     <link rel="stylesheet" href="css/settings.css">
+    <link rel="stylesheet" href="css/mcp.css">
     <!-- Not a module, so that the chosen theme applies before the first paint. -->
     <script src="js/shared/theme.js"></script>
     <script type="module" src="js/app.js"></script>
@@ -23,6 +24,7 @@
     <script type="module" src="js/activity/history.js"></script>
     <script type="module" src="js/lab/lab.js"></script>
     <script type="module" src="js/settings/settings.js"></script>
+    <script type="module" src="js/settings/mcp.js"></script>
   </head>
   <body>
     <svg hidden>
@@ -340,7 +342,7 @@
             <span id="lab-device-state" class="status" data-tone="pending">Unknown</span>
           </div>
         </header>
-        <p class="note">Try one part of Nexus at a time. An experiment with a device borrows it, and wake words then reach nothing else. One with a speech service needs no device.</p>
+        <p class="note">Try one part of Nexus at a time. An experiment with a device borrows it, and wake words then reach nothing else. One with a speech service or a tool needs no device.</p>
 
         <form id="lab-form" class="lab">
           <fieldset id="lab-experiments" class="panel lab-choices">
@@ -368,6 +370,33 @@
                 </div>
                 <p id="lab-spoken" class="note"></p>
               </fieldset>
+              <fieldset id="lab-tool-options" class="lab-tool" hidden disabled>
+                <legend class="visually-hidden">Tool and arguments</legend>
+                <div class="lab-options">
+                  <div class="choice"><label for="lab-server">Server</label> <select id="lab-server"></select></div>
+                  <button id="lab-discover" type="button" class="quiet-button" disabled>Test and discover</button>
+                  <div class="choice"><label for="lab-tool">Tool</label> <select id="lab-tool" disabled></select></div>
+                </div>
+                <p class="note"><span id="lab-server-state"></span> <a href="#mcp">Manage servers in Settings</a></p>
+                <p id="lab-server-problem" class="error" role="status" hidden></p>
+                <div id="lab-tool-details" hidden>
+                  <h3>What the server says about this tool</h3>
+                  <p id="lab-tool-description" class="lab-foreign" tabindex="0" role="region" aria-label="Description by the server"></p>
+                  <p id="lab-tool-claims" class="note"></p>
+                  <details><summary>Schema of the arguments</summary><pre id="lab-tool-schema" class="lab-foreign" tabindex="0"></pre></details>
+                  <h3>Arguments</h3>
+                  <fieldset id="lab-fields" class="lab-fields"><legend class="visually-hidden">Controls for the arguments</legend><div id="lab-controls"></div></fieldset>
+                  <div class="lab-field">
+                    <div class="lab-heading">
+                      <label for="lab-arguments">Exactly what is sent</label>
+                      <button id="lab-arguments-mode" type="button" class="quiet-button"></button>
+                    </div>
+                    <textarea id="lab-arguments" rows="6" spellcheck="false" autocomplete="off" aria-describedby="lab-arguments-note lab-destination"></textarea>
+                    <p id="lab-arguments-note" class="note" role="status"></p>
+                  </div>
+                  <p id="lab-destination" class="note"></p>
+                </div>
+              </fieldset>
               <p id="lab-settings" class="note" hidden><span id="lab-settings-state"></span> <a href="#settings">Settings</a></p>
               <h3>What to expect</h3>
               <ul id="lab-expected" class="lab-expected"></ul>
@@ -386,7 +415,39 @@
               <p id="lab-used" class="note"></p>
               <dl id="lab-transcript" class="facts" aria-label="Transcript"></dl>
               <ul id="lab-checks" class="lab-checks" aria-label="Checks"></ul>
+              <ul id="lab-refused" class="lab-checks" aria-label="Arguments that do not fit"></ul>
               <dl id="lab-measurements" class="facts" aria-label="Measurements"></dl>
+              <div id="lab-answer" hidden>
+                <h3>Text</h3>
+                <pre id="lab-answer-text" class="lab-foreign" tabindex="0"></pre>
+                <p id="lab-answer-note" class="note"></p>
+                <h3>Structured data</h3>
+                <p id="lab-answer-no-data" class="note"></p>
+                <pre id="lab-answer-data" class="lab-foreign" tabindex="0"></pre>
+                <h3>Addresses in the answer</h3>
+                <p id="lab-addresses-note" class="note"></p>
+                <ul id="lab-addresses" class="lab-addresses"></ul>
+                <details>
+                  <summary>Whole answer as JSON</summary>
+                  <p><button id="lab-copy" type="button" class="quiet-button">Copy</button> <span id="lab-copied" role="status"></span></p>
+                  <pre id="lab-answer-raw" class="lab-foreign" tabindex="0"></pre>
+                </details>
+              </div>
+              <details id="lab-fixture" hidden>
+                <summary>Keep this call as a file</summary>
+                <p class="note">For tests without a real call. The file has the arguments and the answer, and stays in a private folder of this computer. Nexus removes the keys that it recognizes, <strong>but not names, private questions or passwords.</strong> So read all of it first. Texts from the web belong to others: decide about that before you publish them.</p>
+                <!-- Not a part of the form around it, whose button makes a real call. -->
+                <div class="lab-options">
+                  <div class="choice"><label for="lab-fixture-name">Name</label> <input id="lab-fixture-name" form="" maxlength="60" autocomplete="off" spellcheck="false"></div>
+                  <button id="lab-fixture-show" type="button" class="quiet-button">Show the file</button>
+                </div>
+                <div id="lab-fixture-file" hidden>
+                  <p id="lab-fixture-about" class="note"></p>
+                  <pre id="lab-fixture-content" class="lab-foreign" tabindex="0" role="region" aria-label="Content of the file"></pre>
+                  <p><button id="lab-fixture-save" type="button" class="quiet-button">I have read it. Save this file</button></p>
+                </div>
+                <p id="lab-fixture-result" role="status"></p>
+              </details>
               <p id="lab-heard" class="note">Nexus cannot know whether a sound was heard. “Acknowledged” only means that the device processed the end of the audio.</p>
               <div id="lab-timeline">
                 <h3 id="lab-timeline-heading">Messages between Nexus and the device</h3>
@@ -423,9 +484,88 @@
         <p id="settings-restart" class="notice waiting" role="status" hidden></p>
         <p id="settings-unavailable" class="note" role="status"></p>
         <form id="settings-form" class="settings-form" hidden></form>
+        <section id="mcp" class="panel settings-group mcp" aria-labelledby="mcp-heading">
+          <header>
+            <h2 id="mcp-heading">MCP Servers</h2>
+            <span id="mcp-status" class="status" role="status" data-tone="pending">Unknown</span>
+          </header>
+          <p class="note">External tools for Nexus. Each change here is saved at once, in a file of its own, and is independent of Save and Reload above. Nexus contacts a server only when you press Test and discover, and sends nothing that you wrote.</p>
+          <div id="mcp-pending" class="notice waiting" hidden>
+            <p id="mcp-pending-text"></p>
+            <ul id="mcp-unconfirmed"></ul>
+            <button id="mcp-activate" type="button" class="quiet-button">Activate</button>
+          </div>
+          <ul id="mcp-servers" class="mcp-servers" aria-label="MCP servers"></ul>
+          <p id="mcp-empty" class="note" hidden>No MCP servers.</p>
+          <p id="mcp-result" role="status"></p>
+          <button id="mcp-add" type="button" class="quiet-button" disabled>Add MCP server</button>
+          <form id="mcp-form" class="mcp-form" aria-labelledby="mcp-form-heading" hidden>
+            <h3 id="mcp-form-heading"></h3>
+            <label>Name
+              <input name="name" required maxlength="32" pattern="[a-z][a-z0-9]*(_[a-z0-9]+)*" autocomplete="off" spellcheck="false" aria-describedby="mcp-name-note">
+            </label>
+            <p id="mcp-name-note" class="note">Small letters, digits and single underscores. It cannot be changed later.</p>
+            <label>Address
+              <input name="url" type="url" required maxlength="2000" placeholder="https://" autocomplete="off" spellcheck="false" aria-describedby="mcp-url-note">
+            </label>
+            <p id="mcp-url-note" class="note">Of the MCP endpoint, with https. Never include a key.</p>
+            <label><span id="mcp-access-label">Access</span>
+              <select name="auth" aria-labelledby="mcp-access-label">
+                <option value="none">No key</option>
+                <option value="bearer">Key (bearer token)</option>
+              </select>
+            </label>
+            <label id="mcp-variable">Variable in .env
+              <input name="api_key_env" maxlength="200" pattern="[A-Z][A-Z0-9_]*" placeholder="EXAMPLE_API_KEY" autocomplete="off" spellcheck="false" aria-describedby="mcp-variable-note">
+            </label>
+            <p id="mcp-variable-note" class="note">Only the name of the variable. Put the key itself into the file .env; this page never asks for it or shows it.</p>
+            <label>Time limit to connect, in seconds
+              <input name="connection_timeout" type="number" required min="0.1" max="60" step="any">
+            </label>
+            <label>Time limit for a request, in seconds
+              <input name="request_timeout" type="number" required min="0.1" max="300" step="any">
+            </label>
+            <p id="mcp-form-warning" class="notice waiting" role="status" hidden>The address, access or variable is different. Saving disables this server and withdraws the permissions of its tools.</p>
+            <div class="mcp-actions">
+              <button type="submit" class="quiet-button">Save server</button>
+              <button id="mcp-cancel" type="button" class="quiet-button">Cancel</button>
+            </div>
+          </form>
+        </section>
       </section>
     </main>
 
+    <template id="mcp-server-template">
+      <li class="mcp-server">
+        <header>
+          <h3 data-field="name"></h3>
+          <span class="status" data-field="state"></span>
+        </header>
+        <dl class="facts" data-field="facts"></dl>
+        <p class="error" data-field="problem" hidden></p>
+        <details class="mcp-tools" data-field="tools" hidden>
+          <summary data-field="tools-summary"></summary>
+          <p class="note">Descriptions and schemas were written by the server. A permission is for exactly what is shown here, and has no effect until Nexus can use tools by itself.</p>
+          <ul data-field="tools-list"></ul>
+        </details>
+        <div class="mcp-actions">
+          <button type="button" class="quiet-button" data-field="toggle"></button>
+          <button type="button" class="quiet-button" data-field="discover">Test and discover</button>
+          <button type="button" class="quiet-button" data-field="edit">Edit</button>
+          <button type="button" class="quiet-button" data-field="delete">Delete</button>
+        </div>
+      </li>
+    </template>
+    <template id="mcp-tool-template">
+      <li class="mcp-tool">
+        <h4 data-field="name"></h4>
+        <p class="note" data-field="claims"></p>
+        <p class="mcp-description" data-field="description"></p>
+        <details><summary>Schema of the arguments</summary><pre data-field="schema" tabindex="0"></pre></details>
+        <label><input type="checkbox" data-field="permit"> <span data-field="permit-label"></span></label>
+        <label class="mcp-voice" data-field="voice-row" hidden><input type="checkbox" data-field="voice"> <span>Also for the voice. Speech can be misheard, and nobody sees what is searched for.</span></label>
+      </li>
+    </template>
     <template id="exchange-template">
       <div class="exchange">
         <p class="message" data-field="message"></p>

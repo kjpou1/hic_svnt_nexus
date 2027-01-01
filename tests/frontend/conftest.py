@@ -16,6 +16,7 @@ from playwright.async_api import Browser, Locator, Page, async_playwright, expec
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import AssistantConfig, BackendConfig, Settings
+from hic_svnt_nexus.core.prompts import AFTER_TOOLS
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
@@ -25,8 +26,10 @@ from hic_svnt_nexus.harness.inference import (
     InferenceEvent,
     InferenceStarted,
 )
+from hic_svnt_nexus.harness.loop import ToolAccess
 from hic_svnt_nexus.harness.router import PhraseRouter, RouteDecision
 from hic_svnt_nexus.harness.skill import SkillCall, SkillResult
+from hic_svnt_nexus.harness.tools.contract import Tool
 from hic_svnt_nexus.skills.datetime.phrases import PHRASES
 from hic_svnt_nexus.skills.datetime.skill import DateTimeSkill
 from hic_svnt_nexus.skills.registry import SkillRegistry
@@ -152,14 +155,23 @@ class Backend:
     def use_model(self, *script: InferenceEvent | InferenceError | Pause) -> ScriptedProvider:
         """Answer unmatched messages with ``script``, as if by a model."""
         provider = ScriptedProvider(InferenceStarted("local", "scripted"), *script)
+        self.use_provider(provider)
+        return provider
+
+    def use_provider(self, provider: ScriptedProvider, *tools: Tool) -> None:
+        async def offer() -> tuple[Tool, ...]:
+            return tools
+
         self.runtime.text_engine = AgentEngine(
             FirstWordRouter(),
             self._skills,
             self.runtime.conversations,
             provider=provider,
             generation=GenerationPolicy("Be brief."),
+            tool_access=ToolAccess(
+                offer, lambda _: GenerationPolicy("You have tools."), AFTER_TOOLS
+            ),
         )
-        return provider
 
 
 class ChatPage:

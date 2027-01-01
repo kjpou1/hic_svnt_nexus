@@ -13,7 +13,10 @@ from typing import Any
 import pytest
 
 _PROJECT = Path(__file__).resolve().parents[1]
-_PRIVATE_FILES = tuple(str(_PROJECT / name) for name in ("data", ".env", "config/nexus.toml"))
+_PRIVATE_FILES = tuple(
+    str(_PROJECT / name)
+    for name in ("data", ".env", "config/nexus.toml", "config/mcp.toml", "config/mcp.toml.bak")
+)
 # In data/, but a part of the project.
 _SHARED_FILE = str(_PROJECT / "data/.gitignore")
 _FILE_EVENTS = {

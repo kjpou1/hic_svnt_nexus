@@ -6,27 +6,32 @@ Speech services, detector and model are simulated. No recording leaves the proce
 import asyncio
 import json
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fixtures.detector import LoudnessDetector
-from fixtures.inference import Pause, ScriptedProvider
+from fixtures.inference import Pause, RoundsProvider, ScriptedProvider
 from fixtures.langsmith_server import KEY, langsmith_serving
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
 from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
 from httpx import ASGITransport, AsyncClient
+from pydantic import HttpUrl
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core import runtime as module
 from hic_svnt_nexus.core import speech as speech_module
 from hic_svnt_nexus.core.config import (
+    InferenceConfig,
+    InferenceProfile,
     JsonlConfig,
     LangSmithConfig,
+    LlmRoutingConfig,
     ObservabilityConfig,
+    RoutingConfig,
     Settings,
     VoiceConfig,
 )
@@ -34,7 +39,13 @@ from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.devices.base import DeviceState
 from hic_svnt_nexus.harness.context import ClientId, RunRequest
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed
-from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceStarted, TextDelta
+from hic_svnt_nexus.harness.inference import (
+    InferenceFinished,
+    InferenceStarted,
+    TextDelta,
+    ToolCall,
+)
+from hic_svnt_nexus.harness.tools.contract import Tool, ToolDefinition, ToolResult
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
 from hic_svnt_nexus.observability.turn_history import TurnFilter
 
@@ -116,6 +127,129 @@ async def test_wake_word_question_and_spoken_answer(
     assert text not in caplog.text
     assert "What time" not in caplog.text
     assert "Runtime stopped" in caplog.text
+
+
+class Tools:
+    """What a person has permitted for agents."""
+
+    def __init__(self, is_approved: bool = True) -> None:
+        self.calls: list[str] = []
+        self.is_approved = is_approved
+
+    def has_tools(self, *, by_voice: bool = False) -> bool:
+        return self.is_approved or not by_voice
+
+    async def offer(self, *, by_voice: bool = False) -> list[Tool]:
+        if not self.has_tools(by_voice=by_voice):
+            return []
+        # Also one that the page would never approve for the voice.
+        return [
+            PermittedTool("web__search", "Searches the web.", self.calls),
+            PermittedTool("home__unlock", "Opens the door.", self.calls),
+        ]
+
+
+class PermittedTool:
+    def __init__(self, name: str, description: str, calls: list[str]) -> None:
+        self.definition = ToolDefinition(name, description, {"type": "object"})
+        self._calls = calls
+
+    async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
+        self._calls.append(self.definition.name)
+        return ToolResult("secret page")
+
+
+async def test_without_an_approval_of_its_own_the_voice_has_no_tools(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    provider = RoundsProvider(
+        [InferenceStarted("test", "model"), TextDelta("I do not know."), InferenceFinished("stop")]
+    )
+    tools = Tools(is_approved=False)
+    async with home(monkeypatch, provider) as nexus:
+        nexus.runtime.agent_tools = tools
+        await nexus.say("Has the bridge opened?")
+        await eventually(lambda: "Voice turn on test: answered" in caplog.text)
+        assert [text for text, _ in nexus.speech.requested] == ["I do not know."]
+        # While the chat has them.
+        assert await nexus.runtime._offer_agent_tools()
+    [request] = provider.requests
+    assert request.tools == ()
+    assert "You have no tools" in request.messages[0].content
+    assert tools.calls == []
+
+
+@pytest.mark.parametrize("is_approved", [False, True])
+async def test_the_router_of_the_voice_ignores_tools_that_only_the_chat_has(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, is_approved: bool
+) -> None:
+    caplog.set_level(logging.INFO)
+    started, finished = InferenceStarted("test", "model"), InferenceFinished("stop")
+    label = {"intent": "general_question", "language": "en", "arguments": {}}
+    decision = [started, TextDelta(json.dumps(label)), finished]
+    answer = [started, TextDelta("I do not know."), finished]
+    provider = RoundsProvider(decision, answer, decision, answer)
+    monkeypatch.setattr(module, "_create_provider", lambda *_: provider)
+    profile = InferenceProfile(
+        provider="ollama",
+        adapter="ollama_native",
+        base_url=HttpUrl("http://127.0.0.1:1"),
+        model="model",
+    )
+    inference = InferenceConfig(enabled=True, active_profile="test", profiles={"test": profile})
+    routing = RoutingConfig(llm=LlmRoutingConfig(enabled=True))
+    async with home(monkeypatch, inference=inference, routing=routing) as nexus:
+        nexus.runtime.agent_tools = Tools(is_approved)
+        await nexus.say("Has the bridge opened?")
+        await eventually(lambda: "Voice turn on test: answered" in caplog.text)
+        request = RunRequest(
+            nexus.runtime.conversations.create(), ClientId("http"), "Has the bridge opened?"
+        )
+        async with nexus.runtime.text_engine.open_run(request) as events:
+            async for _ in events:
+                pass
+    by_voice, _, by_chat, _ = (request.messages[0].content for request in provider.requests)
+    # How the router describes general questions if something can be looked up.
+    assert ("searched for" in by_voice) is is_approved
+    assert "searched for" in by_chat
+
+
+async def test_a_spoken_question_can_search_the_web_and_use_no_other_tool(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    started, finished = InferenceStarted("test", "model"), InferenceFinished("stop")
+    provider = RoundsProvider(
+        [
+            started,
+            ToolCall("1", "web__search", {"query": "bridge"}),
+            ToolCall("2", "home__unlock", {}),
+            finished,
+        ],
+        [started, TextDelta("It opened on Monday."), finished],
+    )
+    tools = Tools()
+    async with home(monkeypatch, provider) as nexus:
+        nexus.runtime.agent_tools = tools
+        await nexus.say("Has the bridge opened?")
+        await eventually(lambda: "Voice turn on test: answered" in caplog.text)
+        assert [text for text, _ in nexus.speech.requested] == [
+            "Let me check.",
+            "It opened on Monday.",
+        ]
+        assert len(nexus.satellite.sounds) == 2
+        assert nexus.satellite.connections == 1
+    assert tools.calls == ["web__search"]
+    first, second = provider.requests
+    assert [tool.name for tool in first.tools] == ["web__search"]
+    assert second.tools == ()
+    assert "your answer is spoken aloud" in first.messages[0].content
+    assert "You have no tools" not in first.messages[0].content
+    assert "Your answer is spoken aloud" in second.messages[-1].content
+    assert "Source:" not in second.messages[-1].content
+    assert "notice=played" in caplog.text
+    assert "secret page" not in caplog.text
 
 
 async def test_failure_is_heard_unless_somebody_interrupts(
@@ -374,8 +508,11 @@ async def test_both_engines_share_everything_but_their_policy(
         runtime = nexus.runtime
         assert runtime._voice is not None
         text, voice = runtime.text_engine, runtime._voice._engine
-        for shared in ("_router", "_skills", "_conversations", "_provider"):
+        for shared in ("_skills", "_conversations", "_provider"):
             assert getattr(text, shared) is getattr(voice, shared)
+        # A spoken answer has less time.
+        assert text._tool_access and voice._tool_access
+        assert voice._tool_access.limits.seconds < text._tool_access.limits.seconds
         await nexus.say("Tell me a story")
         await eventually(lambda: "Voice turn on test: answered" in caplog.text)
         conversation = runtime._voice._devices["test"].conversation

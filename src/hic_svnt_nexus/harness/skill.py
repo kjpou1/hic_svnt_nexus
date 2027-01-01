@@ -66,11 +66,19 @@ class Argument:
 
     name: str
     description: str
-    # The possible values with their descriptions. Without them, the argument is a text that
-    # is copied from the request.
+    # The possible values with their descriptions. Without them and without ``between``, the
+    # argument is a text that is copied from the request.
     choices: Mapping[str, str] | None = None
     # A request that does not give it cannot be executed.
     required: bool = True
+    # The lowest and the highest value of a whole number. The model may derive it from words, as
+    # in "tomorrow", so nobody can check that it stands in the request.
+    between: tuple[int, int] | None = None
+
+    @property
+    def is_copied(self) -> bool:
+        """Whether it is a text of the request."""
+        return self.choices is None and self.between is None
 
 
 @runtime_checkable

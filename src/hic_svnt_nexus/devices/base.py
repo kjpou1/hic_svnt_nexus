@@ -172,6 +172,14 @@ class VoiceRequest(Protocol):
         """Close the microphone; the device then waits for the reply."""
         ...
 
+    async def play_notice(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
+        """Play something short while the reply is not ready, and wait until it has ended.
+
+        At most once, and not at the same time as the reply. The request stays open only if
+        it was played completely: whoever interrupts it does not want the reply either.
+        """
+        ...
+
     async def play(self, pcm: bytes, audio_format: AudioFormat) -> PlaybackResult:
         """Send the reply, wait until the device has played it, and close the request.
 

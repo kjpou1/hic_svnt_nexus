@@ -92,6 +92,8 @@ def _check(skills: Mapping[str, tuple[Argument, ...]], policy: RoutingPolicy) ->
             raise ValueError(f"the skill {name} has two arguments with the same name")
         if any(argument.choices is not None and not argument.choices for argument in arguments):
             raise ValueError(f"an argument of the skill {name} has no choices")
+        if any(argument.choices and argument.between for argument in arguments):
+            raise ValueError(f"an argument of the skill {name} is a choice and a number")
 
 
 def _describe(label: str, description: str, arguments: Iterable[Argument] = ()) -> str:
@@ -110,12 +112,7 @@ def _branch(
     label: str, policy: RoutingPolicy, arguments: Iterable[Argument] = ()
 ) -> dict[str, object]:
     """Describe the answer with one label. Everything unknown is ``null``."""
-    fields: dict[str, object] = {
-        argument.name: {"type": ["string", "null"]}
-        if argument.choices is None
-        else {"enum": [*argument.choices, None]}
-        for argument in arguments
-    }
+    fields: dict[str, object] = {argument.name: _field(argument) for argument in arguments}
     return _object(
         {
             "intent": {"type": "string", "enum": [label]},
@@ -123,6 +120,13 @@ def _branch(
             "arguments": _object(fields),
         }
     )
+
+
+def _field(argument: Argument) -> dict[str, object]:
+    if argument.choices is not None:
+        return {"enum": [*argument.choices, None]}
+    # The limits of a number are checked afterwards: not every service knows them.
+    return {"type": ["integer" if argument.between else "string", "null"]}
 
 
 def _object(properties: Mapping[str, object]) -> dict[str, object]:
