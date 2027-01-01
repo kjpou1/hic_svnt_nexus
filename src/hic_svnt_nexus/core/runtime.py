@@ -26,11 +26,13 @@ from hic_svnt_nexus.core.config import (
 )
 from hic_svnt_nexus.core.events import EventBus
 from hic_svnt_nexus.core.prompts import (
+    AFTER_TOOLS,
     CHAT,
     ROUTING,
     ROUTING_WITH_TOOLS,
     TODAY,
     VOICE,
+    VOICE_AFTER_TOOLS,
     VOICE_LANGUAGES,
     adapt_to_tools,
     can_search_web,
@@ -51,7 +53,7 @@ from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import InferenceProvider
 from hic_svnt_nexus.harness.llm_router import LLMRouter
-from hic_svnt_nexus.harness.loop import SPOKEN_ANSWER, LoopLimits, ToolAccess
+from hic_svnt_nexus.harness.loop import LoopLimits, ToolAccess
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import (
@@ -217,6 +219,7 @@ class NexusRuntime:
             tool_access=ToolAccess(
                 self._offer_agent_tools,
                 partial(_tool_policy, _generation_policy(settings.inference), clock),
+                AFTER_TOOLS,
                 today=lambda: clock.read().date(),
             ),
         )
@@ -258,7 +261,11 @@ class NexusRuntime:
         return () if self.agent_tools is None else await self.agent_tools.offer()
 
     async def _offer_voice_tools(self) -> Sequence[Tool]:
-        """Only web search: speech can be misheard, and nobody sees what a tool is asked."""
+        """Only web search: speech can be misheard, and nobody sees what a tool is asked.
+
+        A person has permitted each of them for agents. That it is a search is guessed by its
+        words; Milestone 08 proposes an approval of its own for the voice instead.
+        """
         return [
             tool for tool in await self._offer_agent_tools() if can_search_web([tool.definition])
         ]
@@ -270,9 +277,9 @@ class NexusRuntime:
         return ToolAccess(
             self._offer_voice_tools,
             partial(_tool_policy, usual, clock, spoken=True),
+            VOICE_AFTER_TOOLS,
             _VOICE_LIMITS,
             today=lambda: clock.read().date(),
-            answer_style=SPOKEN_ANSWER,
         )
 
     @property

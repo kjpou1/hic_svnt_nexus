@@ -255,3 +255,28 @@ async def test_common_questions_need_no_model(
 async def test_this_month_and_this_year_are_in_the_date(text: str, language: str) -> None:
     decision = await PhraseRouter(PHRASES).route(replace(context(None), text=text))
     assert decision.result == SkillCall("datetime", {"query": "date"}, language)
+
+
+@pytest.mark.parametrize(
+    ("now", "direction", "hour", "minute", "expected"),
+    [
+        # On 31 October 2027 at 03:00, the clocks go back: 02:00 to 02:59 comes twice.
+        # The first time, 02:15 is 00:15 in UTC, and the second time 01:15.
+        ("2027-10-31T01:15", "until", 2, 30, "It is 15 minutes until 02:30."),
+        ("2027-10-31T00:15", "until", 2, 30, "It is 15 minutes until 02:30."),
+        ("2027-10-31T00:45", "until", 2, 30, "It is 45 minutes until 02:30."),
+        ("2027-10-31T01:15", "since", 2, 30, "02:30 was 45 minutes ago."),
+        ("2027-10-31T01:45", "since", 2, 30, "02:30 was 15 minutes ago."),
+        ("2027-10-31T00:15", "until", 3, 0, "It is 1 hour and 45 minutes until 03:00."),
+        ("2027-10-31T01:45", "until", 2, 30, "It is 23 hours and 45 minutes until 02:30 tomorrow."),
+        # On 28 March 2027, 02:30 does not exist.
+        ("2027-03-28T00:00", "until", 2, 30, "It is 24 hours and 30 minutes until 02:30 tomorrow."),
+        ("2027-03-28T02:00", "since", 2, 30, "02:30 yesterday was 24 hours and 30 minutes ago."),
+        ("2027-03-28T00:30", "until", 3, 30, "It is 1 hour until 03:30."),
+    ],
+)  # fmt: skip
+async def test_times_when_the_clocks_change(
+    now: str, direction: str, hour: int, minute: int, expected: str
+) -> None:
+    moment = datetime.fromisoformat(f"{now}:31+00:00")
+    assert (await difference(direction, hour, minute, now=moment)).text == expected

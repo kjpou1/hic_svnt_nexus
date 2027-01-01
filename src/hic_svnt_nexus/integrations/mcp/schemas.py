@@ -32,6 +32,9 @@ _NOT_CHECKED = ("pattern", "patternProperties", "unevaluatedProperties", "uneval
 
 def find_defect(tool: RemoteTool, secret: str | None) -> str | None:
     """Return why ``tool`` cannot be offered, as a fixed word."""
+    if secret and secret in tool.name:
+        # First, because the name is shown together with most other defects.
+        return "contains_key"
     if not _NAME.fullmatch(tool.name):
         return "name"
     if len(tool.description) > MAX_DESCRIPTION:

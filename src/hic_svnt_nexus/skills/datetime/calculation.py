@@ -118,19 +118,15 @@ class TimeDifferenceSkill:
         hour = _read_number(arguments, "hour", 0, 24) % 24
         minute = _read_number({"minute": 0, **arguments}, "minute", 0, 59)
         now = self._clock.read().replace(second=0, microsecond=0)
-        time = now.replace(hour=hour, minute=minute, fold=0)
-        if time == now:
+        if (now.hour, now.minute) == (hour, minute):
             return SkillResult(
                 WRITTEN.answer("time", language, now),
                 language,
                 _SPOKEN.answer("time", language, now),
             )
-        if direction == "until" and time < now:
-            time += timedelta(days=1)
-        elif direction == "since" and time > now:
-            time -= timedelta(days=1)
+        time = _find_nearest(now, hour, minute, cast(Direction, direction))
         # Between two local times, Python would ignore that the clocks were changed.
-        seconds = abs((time.astimezone(UTC) - now.astimezone(UTC)).total_seconds())
+        seconds = abs((_as_utc(time) - _as_utc(now)).total_seconds())
         hours, minutes = divmod(int(seconds) // 60, 60)
         difference = Difference(
             time, cast(Direction, direction), hours, minutes, time.date() == now.date()
@@ -140,6 +136,30 @@ class TimeDifferenceSkill:
             language,
             speak_difference(language, difference),
         )
+
+
+def _find_nearest(now: datetime, hour: int, minute: int, direction: Direction) -> datetime:
+    """Return when a clock shows this time next, or has shown it last.
+
+    When the clocks go back, it shows some times twice, and when they go forward, others never.
+    """
+    found: list[datetime] = []
+    for days in (-2, -1, 0, 1, 2):
+        for fold in (0, 1):
+            day = now + timedelta(days=days)
+            time = day.replace(hour=hour, minute=minute, fold=fold)
+            if _as_utc(time).astimezone(now.tzinfo).replace(tzinfo=None) == time.replace(
+                tzinfo=None
+            ):
+                found.append(time)
+    present = _as_utc(now)
+    if direction == "until":
+        return min((t for t in found if _as_utc(t) > present), key=_as_utc)
+    return max((t for t in found if _as_utc(t) < present), key=_as_utc)
+
+
+def _as_utc(time: datetime) -> datetime:
+    return time.astimezone(UTC)
 
 
 def _read_language(context: RunContext) -> str:

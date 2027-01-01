@@ -1,7 +1,7 @@
 """Which prompt a model gets, and how a skill asks one."""
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from typing import Protocol, Self
 
 from hic_svnt_nexus.harness.inference import GenerationOptions
@@ -23,6 +23,32 @@ class PromptIdentity:
     @classmethod
     def of(cls, name: str, *texts: str) -> Self:
         return cls(name, fingerprint(*texts))
+
+
+@dataclass(frozen=True, slots=True)
+class AfterTools:
+    """The instructions that a model reads together with the results of its tools.
+
+    What a result was, such as that a call was not executed, is a report of the loop itself.
+    """
+
+    # Around what others wrote, with ``{mark}`` and ``{text}``.
+    result: str
+    # At the end of the last result, with ``{message}``, ``{dates}`` and ``{style}``.
+    answer_now: str
+    # What ``{message}`` is: with ``{question}``, or without it if the question is long.
+    question: str
+    long_question: str
+    # What ``{dates}`` are for web pages: ``{date}``, and then one of the two others.
+    today: str
+    no_date_ahead: str
+    dates_ahead: str
+    # How to answer, such as for somebody who listens.
+    style: str
+
+    def identify(self, first: PromptIdentity) -> PromptIdentity:
+        """Name the prompt of every later round, which begins with the ``first`` one."""
+        return PromptIdentity.of(f"{first.name}.after_tools", first.fingerprint, *astuple(self))
 
 
 @dataclass(frozen=True, slots=True)

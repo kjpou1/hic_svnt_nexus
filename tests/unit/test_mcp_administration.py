@@ -5,6 +5,7 @@ import os
 import stat
 import tomllib
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,8 @@ from hic_svnt_nexus.core.mcp_administration import (
     UnknownServerError,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.tools.contract import ToolDefinition
+from hic_svnt_nexus.integrations.mcp.servers import DiscoveredTool, Discovery
 
 KEY = "tvly-0123456789-secret"
 URL = "https://mcp.example.com/mcp/"
@@ -106,6 +109,47 @@ def confirm_all(state: McpState) -> dict[str, Association]:
     return {entry.name: entry.association for entry in state.unconfirmed}
 
 
+async def test_a_permission_from_before_it_had_an_effect_needs_a_new_one(
+    files: Files, caplog: pytest.LogCaptureFixture
+) -> None:
+    administration = await start_enabled(files, permit=False)
+    association = administration._active.config.servers["tavily"].association
+    assert association is not None
+    tools = [
+        DiscoveredTool(name, ToolDefinition(f"tavily__{name}", "Searches.", {}), {})
+        for name in ("old", "older", "new")
+    ]
+    marks = {tool.name: tool.definition.fingerprint for tool in tools}
+    with files.mcp.open("a") as file:
+        # As the page has written it before.
+        file.write('\n[servers.tavily.tools]\ninclude = ["old", "older"]\n')
+        file.write("[servers.tavily.tools.fingerprints]\n")
+        file.writelines(f'{name} = "{marks[name]}"\n' for name in ("old", "older"))
+    administration = files.start()
+    assert "2 permissions of tools do not count until confirmed" in caplog.text
+    discovery = Discovery(datetime.now(UTC), "x", tuple(tools), ())
+    administration.servers._discoveries["tavily"] = (association, discovery)
+    state = await administration.state()
+    # Nothing else is in the way: the file is the one in use, and the server is confirmed.
+    assert state.condition == "current"
+    assert {entry.state for entry in state.servers[0].permissions} == {"unconfirmed"}
+    assert not administration.has_tools() and await administration.offer() == []
+    # Permitting another tool does not confirm the old ones by the way.
+    state = await administration.permit(state.file, "tavily", "new", marks["new"])
+    assert dict(administration.permitted("tavily")) == {"new": marks["new"]}
+    state = await administration.permit(state.file, "tavily", "old", marks["old"])
+    expected = {name: marks[name] for name in ("old", "new")}
+    assert dict(administration.permitted("tavily")) == expected
+    assert dict(files.start().permitted("tavily")) == expected
+    # Withdrawing leaves nothing that could count again.
+    await administration.permit(state.file, "tavily", "old", None)
+    assert files.server()["tools"] == {
+        "include": ["older", "new"],
+        "active": ["new"],
+        "fingerprints": {name: marks[name] for name in ("older", "new")},
+    }
+
+
 # Adding and changing
 
 
@@ -175,7 +219,7 @@ async def test_everything_else_in_the_file_stays(files: Files) -> None:
     state = await administration.activate(state.file, confirm_all(state))
     assert "enabled = true  # on" in files.mcp.read_text()
     with files.mcp.open("a") as file:
-        file.write('[servers.tavily.tools]\ninclude = ["a.b"]\n')
+        file.write('[servers.tavily.tools]\ninclude = ["a.b"]\nactive = ["a.b"]\n')
         file.write('[servers.tavily.tools.fingerprints]\n"a.b" = "sha256:x"\n')
     state = await administration.activate((await administration.state()).file, {})
     assert state.servers[0].permissions == (Permission("a.b", "permitted"),)

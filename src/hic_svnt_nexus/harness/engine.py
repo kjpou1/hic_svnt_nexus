@@ -39,7 +39,7 @@ from hic_svnt_nexus.harness.generation import (
 )
 from hic_svnt_nexus.harness.inference import InferenceError, InferenceProvider
 from hic_svnt_nexus.harness.inspection import BeginInspection
-from hic_svnt_nexus.harness.loop import WRITTEN_ANSWER, AgentLoop, ToolAccess
+from hic_svnt_nexus.harness.loop import AgentLoop, ToolAccess
 from hic_svnt_nexus.harness.policies import (
     Choose,
     LanguageMode,
@@ -395,7 +395,7 @@ class AgentEngine:
             prompt=policy.identity,
             inspector=context.inspector,
             today=access.today() if access and access.today else None,
-            answer_style=access.answer_style if access else WRITTEN_ANSWER,
+            after_tools=access.after_tools if access else None,
         )
 
     async def _route(self, context: RunContext) -> RouteDecision:

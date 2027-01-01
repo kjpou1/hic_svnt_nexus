@@ -109,9 +109,12 @@ class BoundTransport(httpx2.AsyncBaseTransport):
         is_message = request.method == "POST"
         is_call = is_message and _is_call(request)
         if is_call:
+            if gate.may_call is not None and not gate.may_call():
+                gate.call_refused = True
+                raise httpx2.ConnectError("no longer permitted", request=request)
             gate.call_sent = True
         try:
-            # Nothing is awaited between the check above and the hand-over to the network.
+            # Nothing is awaited between the checks above and the hand-over to the network.
             response = await self._inner.handle_async_request(self._sign(request))
         except _NOT_CONNECTED:
             if is_call:

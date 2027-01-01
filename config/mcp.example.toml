@@ -23,4 +23,5 @@ api_key_env = "TAVILY_API_KEY"  # A name in .env. The process environment is not
 
 # [servers.tavily.tools]
 # include = []                  # Tools that the chat may use without asking. Permit them on the
-                                # page: without the fingerprint that it writes, a name does not count.
+                                # page: without "active" and the fingerprint that it writes, a
+                                # name does not count.

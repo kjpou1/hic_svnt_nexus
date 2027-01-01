@@ -9,6 +9,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import replace
 
+from hic_svnt_nexus.harness.prompts import AfterTools
 from hic_svnt_nexus.harness.routing_prompt import NoSkill, RoutingPolicy
 from hic_svnt_nexus.harness.tools.contract import ToolDefinition
 from hic_svnt_nexus.prompts import load_prompt
@@ -33,6 +34,18 @@ VOICE = f"{load_prompt('conversation/voice-system')} {ABILITIES}"
 # once instead of searching, so how to speak comes after the list of tools (EXP-024).
 _VOICE_TOOLS = load_prompt("conversation/voice-tools-system")
 _VOICE_TOOLS_STYLE = load_prompt("conversation/voice-tools-style")
+# With the results of the tools: to be read, or to be heard (EXP-018, EXP-024).
+AFTER_TOOLS = AfterTools(
+    result=load_prompt("conversation/after-tools/result"),
+    answer_now=load_prompt("conversation/after-tools/answer-now"),
+    question=load_prompt("conversation/after-tools/question"),
+    long_question=load_prompt("conversation/after-tools/long-question"),
+    today=load_prompt("conversation/after-tools/today"),
+    no_date_ahead=load_prompt("conversation/after-tools/no-date-ahead"),
+    dates_ahead=load_prompt("conversation/after-tools/dates-ahead"),
+    style=load_prompt("conversation/after-tools/written"),
+)
+VOICE_AFTER_TOOLS = replace(AFTER_TOOLS, style=load_prompt("conversation/after-tools/spoken"))
 # Otherwise, a model may stay with the language of earlier turns.
 _VOICE_LANGUAGE = load_prompt("conversation/voice-language")
 VOICE_LANGUAGES = {code: _VOICE_LANGUAGE.format(language=name) for code, name in _LANGUAGES.items()}

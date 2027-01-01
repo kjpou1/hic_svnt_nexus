@@ -80,7 +80,7 @@ const SKIPPED = {
 const PERMISSIONS = {
   changed: "The server has changed this tool. The old permission no longer counts.",
   missing: "The server no longer has this tool.",
-  unconfirmed: "Written by hand and not confirmed, so it does not count.",
+  unconfirmed: "Written by hand, or given before permissions had an effect, so it does not count. Permit it again if the chat may use the tool.",
 };
 
 const LABELS = {

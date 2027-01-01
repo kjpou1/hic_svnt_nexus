@@ -392,6 +392,7 @@ api_key_env = "TAVILY_API_KEY"      # The name, never the key
 
 [servers.tavily.tools]
 include = ["tavily_search"]         # Permitted for the agent. Empty or missing: none
+active = ["tavily_search"]          # Since 2027-01-01, written by the page. Without it, it does not count
 
 [servers.tavily.tools.fingerprints] # Written by the page
 tavily_search = "sha256:..."
@@ -1418,14 +1419,32 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 **Rule, set by Kenneth on 2026-12-31: a permission that was configured while it had no effect needs an explicit authorization before it is activated in production.** Whoever gave it agreed to something else.
 
-- **Why:** the Settings page said *This has no effect yet* when tools could already be permitted. With this version, such permissions of an enabled server count from the next start on.
-- **Nexus does not enforce the rule yet.** It cannot tell when a permission was given. Until it can, this is a step for a person: before the first start with this version, check the permitted tools in Settings, and withdraw those that nobody wants to be used.
+- **Why:** the Settings page said *This has no effect yet* when tools could already be permitted.
+- **Enforced since 2027-01-01.** The page writes a confirmed tool into `active`, beside `include` and its fingerprint. **A permission without it does not count,** in the chat or for the voice. Settings shows it as not confirmed, and the log says at the start how many wait.
+- **What a person has to do once:** in Settings, press *Test and discover*, read the tool, and permit it again. Until then, Nexus searches nothing.
+- **Permitting one tool confirms no other.** The Lab never needed a permission, and still needs none.
+
+### Proposal: an approval of its own for the voice
+
+**Proposed on 2027-01-01, and not built. It needs a decision by Kenneth.**
+
+| | Today | Proposed |
+|---|---|---|
+| **Who may use a tool by voice** | Each permitted tool whose name has *search* and whose description has *web* or *internet*. **So words of the server decide,** although a person has read and permitted them, and a change of them ends the permission | A person, with a second checkbox below *Permit for agents*: *Also for the voice* |
+| **Where it is saved** | Nowhere | `voice = ["tavily_search"]`, beside `active`. It counts only together with the permission |
+| **What the words of the server still decide** | The same function also chooses the line in the prompt | Only the line in the prompt |
+| **Before anybody ticks it** | Web search works by voice | **The voice has no tools** |
+
+- **Why not by category:** a category such as *web search* would again have to be guessed, or be chosen by hand, which is the same checkbox with more words.
+- **Consequence:** a person could permit any tool for the voice, also one that changes something. The page has to say that speech can be misheard, and that nobody sees what the tool is asked.
 
 ### What is missing
 
-- The display in Activity of several model calls and of tools, and their export to LangSmith. **So token counts are too low for runs with tools.**
+- **The display in Activity of several model calls and of tools, and their export to LangSmith,** the rest of 08.8 (b). The records have them: every model call, and every requested tool with its outcome, also those that a cancellation prevented. Activity shows only the last model call. **So token counts are too low for runs with tools.**
+- The [approval for the voice](#proposal-an-approval-of-its-own-for-the-voice).
 - Usage and costs. Date and time are skills and no tools, so the model cannot use them for a part of a request. The days between two dates are not calculated.
-- A measurement with real results of how reliably the model uses tools (08.10). EXP-023 used fake ones, and the ownership of data (08.6, issue #14).
+- A measurement with real results of how reliably the model uses tools (08.10). EXP-023 used fake ones.
+- **The ownership of data (08.6), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14).** It is open. A second Nexus in the same folder can still delete stored diagnostics.
 - After the first result no other tool can be called, so the model cannot search and then open a page.
 
 ## Order

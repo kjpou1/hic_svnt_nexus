@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from hic_svnt_nexus.core.prompts import AFTER_TOOLS
 from hic_svnt_nexus.harness.tools.dates import describe_dates, find_dates, mark_dates
 from hic_svnt_nexus.harness.tools.passages import choose_passages, read_pages
 
@@ -106,7 +107,9 @@ def test_every_date_says_whether_it_is_past() -> None:
 
 
 def test_the_dates_are_summed_up() -> None:
-    assert describe_dates("Nothing.", TODAY) == "Today is 1 January 2027."
-    assert "No date in the results is still to come" in describe_dates("1 May 2026", TODAY)
-    both = describe_dates("3 March 2027, 1 May 2026, 10 January 2027", TODAY)
+    assert describe_dates("Nothing.", TODAY, AFTER_TOOLS) == "Today is 1 January 2027."
+    assert "No date in the results is still to come" in describe_dates(
+        "1 May 2026", TODAY, AFTER_TOOLS
+    )
+    both = describe_dates("3 March 2027, 1 May 2026, 10 January 2027", TODAY, AFTER_TOOLS)
     assert "still to come: 10 January 2027, 3 March 2027." in both

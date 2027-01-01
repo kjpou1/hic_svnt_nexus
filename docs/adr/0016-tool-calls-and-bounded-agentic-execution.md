@@ -34,6 +34,7 @@ A run gets tools only for the outcome `no_match`. `uncertain` and `ambiguous` ar
 | Chosen by | A router, before the run acts | The model, during the run |
 | Gives | The final answer | Data for the model |
 
+- **The permission of an agent is asked when the tool is offered, before it is called, and right before the request leaves.** Somebody may withdraw it meanwhile.
 - Registering a skill never gives a model a new ability.
 - **Native tools and those of MCP are the same `Tool`,** with one `execute`. So a call of a model will take the same way to a server as one from the Lab: [one capability](../specifications/milestone-08-agentic-execution.md#one-capability-for-tools).
 
@@ -65,7 +66,7 @@ In [`harness/inference.py`](../../src/hic_svnt_nexus/harness/inference.py). **In
 | **To the model** | A message of the role `tool` with the id of this call. It says explicitly that the call was **not executed**, and why. It must not look like an empty or a failed result |
 | **To a person** | An outcome of its own in the records, apart from a tool that ran and failed. Its form is part of B9 |
 
-If the run itself ends, by cancellation or a failure, no next request exists, and so no message. The outcome in the records stays an obligation. Whether such a rule comes at all is decided in 08.9.
+If the run itself ends, by cancellation or a failure, no next request exists, and so no message. The outcome in the records stays an obligation: also a call that had not begun is recorded, as *not executed* and *cancelled*. Whether such a rule comes at all is decided in 08.9.
 
 ### Dependent calls are not parallel calls
 
@@ -117,7 +118,7 @@ Ollama wants the name of the tool with a result, and the position of a call. Nei
 
 **Changed by Kenneth on 2026-12-31:** the first version in the browser chat was accepted before both. Both stay open. It stores no arguments and no results of tools.
 
-**A permission that was given while it had no effect needs an explicit authorization before it is activated in production.** Nexus does not enforce this yet: see the [specification](../specifications/milestone-08-agentic-execution.md#permissions-given-before-they-had-an-effect).
+**A permission that was given while it had no effect needs an explicit authorization before it is activated in production.** **Enforced since 2027-01-01:** it does not count until a person gives it again. See the [specification](../specifications/milestone-08-agentic-execution.md#permissions-given-before-they-had-an-effect).
 
 ## Not decided here
 

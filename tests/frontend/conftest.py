@@ -16,6 +16,7 @@ from playwright.async_api import Browser, Locator, Page, async_playwright, expec
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import AssistantConfig, BackendConfig, Settings
+from hic_svnt_nexus.core.prompts import AFTER_TOOLS
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
@@ -167,7 +168,9 @@ class Backend:
             self.runtime.conversations,
             provider=provider,
             generation=GenerationPolicy("Be brief."),
-            tool_access=ToolAccess(offer, lambda _: GenerationPolicy("You have tools.")),
+            tool_access=ToolAccess(
+                offer, lambda _: GenerationPolicy("You have tools."), AFTER_TOOLS
+            ),
         )
 
 

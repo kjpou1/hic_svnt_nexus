@@ -18,6 +18,7 @@ from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import partial
 from typing import Any, Literal, cast
 
 import tomlkit
@@ -112,7 +113,8 @@ class Permission:
     """A tool that an agent may use."""
 
     tool: str
-    # ``changed`` and ``missing``: by the last discovery. ``unconfirmed``: written by hand.
+    # ``changed`` and ``missing``: by the last discovery. ``unconfirmed``: written by hand, or
+    # given before a permission had an effect.
     # Only ``permitted`` counts.
     state: PermissionState
 
@@ -207,6 +209,8 @@ class _Change:
     withdrawn: tuple[str, ...] = ()
     # All permitted tools of a server, with the fingerprints of their definitions.
     permitted: Mapping[str, Mapping[str, str]] = field(default_factory=dict[str, Any])
+    # Those of them that count, for the same servers.
+    active: Mapping[str, Sequence[str]] = field(default_factory=dict[str, Any])
 
     @property
     def needs_check(self) -> bool:
@@ -248,6 +252,12 @@ class McpAdministration:
             return _Active(file, problem=str(err))
         if config.servers:
             _LOGGER.info("%s MCP servers are configured. None was contacted", len(config.servers))
+        waiting = sum(
+            len(set(server.tools.include).difference(server.tools.active))
+            for server in config.servers.values()
+        )
+        if waiting:
+            _LOGGER.warning("%s permissions of tools do not count until confirmed", waiting)
         self._look_up_keys(config)
         return _Active(file, config)
 
@@ -381,7 +391,14 @@ class McpAdministration:
         if active.problem or server is None or not server.enabled or not server.is_confirmed(name):
             return {}
         agreed = server.tools.fingerprints
-        return {tool: agreed[tool] for tool in server.tools.include if agreed.get(tool)}
+        return {
+            tool: agreed[tool]
+            for tool in server.tools.include
+            if agreed.get(tool) and tool in server.tools.active
+        }
+
+    def _may_use(self, name: str, tool: str, fingerprint: str) -> bool:
+        return self.permitted(name).get(tool) == fingerprint
 
     def has_tools(self) -> bool:
         return any(self.permitted(name) for name in self._active.config.servers)
@@ -399,12 +416,13 @@ class McpAdministration:
             if self.servers.discovery(name) is None:
                 await self._discover_for_agents(name)
             for tool, fingerprint in self.permitted(name).items():
+                may_call = partial(self._may_use, name, tool, fingerprint)
                 try:
-                    found = self.servers.tool(name, tool, fingerprint)
+                    found = self.servers.tool(name, tool, fingerprint, may_call)
                 except ToolError as err:
                     _LOGGER.warning("A tool of %s is not offered to agents: %s", name, err.code)
                     continue
-                tools.append(_AgentTool(self, name, tool, fingerprint, found))
+                tools.append(_AgentTool(found, may_call))
         return tools
 
     async def _discover_for_agents(self, name: str) -> None:
@@ -534,7 +552,10 @@ class McpAdministration:
                 if found is None or found.definition.fingerprint != fingerprint:
                     raise NotConfirmedError
                 permitted[tool] = fingerprint
-            return _Change(permitted={name: permitted})
+            # Another tool that still waits for its confirmation does not get it by this.
+            confirmed = {*server.tools.active, tool}
+            active = [known for known in permitted if known in confirmed]
+            return _Change(permitted={name: permitted}, active={name: active})
 
         action = "changed in its permissions"
         return await self._save(action, name, file, change)
@@ -729,7 +750,7 @@ def _describe_permissions(
 ) -> tuple[Permission, ...]:
     def judge(tool: str) -> PermissionState:
         mark = server.tools.fingerprints.get(tool)
-        if mark is None:
+        if mark is None or tool not in server.tools.active:
             return "unconfirmed"
         if discovery is None:
             return "permitted"
@@ -799,6 +820,7 @@ def _edit(original: bytes | None, change: _Change) -> str:
             # Not by paths, because the name of a tool may have dots.
             tools = {
                 "include": list(permitted),
+                "active": list(change.active[name]),
                 "fingerprints": {tool: mark for tool, mark in permitted.items() if mark},
             }
             expected["servers"][name]["tools"] = tools
@@ -822,7 +844,8 @@ def _set_tools(server: Any, tools: Mapping[str, Any]) -> None:
     if "tools" not in server:
         server["tools"] = tomlkit.table()
     table = server["tools"]
-    table["include"] = tools["include"]
+    for name in ("include", "active"):
+        table[name] = tools[name]
     if "fingerprints" in table:
         del table["fingerprints"]
     marks = tomlkit.table()
@@ -870,11 +893,8 @@ class _AgentTool:
     may cost more or bring more than a small model can read. The server uses its defaults.
     """
 
-    _administration: McpAdministration
-    _server: str
-    _name: str
-    _fingerprint: str
     _tool: Tool
+    _may_call: Callable[[], bool]
 
     @property
     def definition(self) -> ToolDefinition:
@@ -886,8 +906,9 @@ class _AgentTool:
         return replace(whole, input_schema={**whole.input_schema, "properties": needed})
 
     async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
-        # Somebody may have withdrawn the permission since the run began.
-        if self._administration.permitted(self._server).get(self._name) != self._fingerprint:
+        # Somebody may have withdrawn the permission since the run began. It is asked again right
+        # before the call leaves, but without it there is no reason for any contact.
+        if not self._may_call():
             raise ToolError("not_authorized")
         _, required = _read_arguments(self._tool.definition.input_schema)
         extra = [name for name in arguments if name not in required] if required else []

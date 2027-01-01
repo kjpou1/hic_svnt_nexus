@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -13,7 +13,8 @@ from fixtures.mcp_server import Answer, reply, tool
 from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.tool_lab import KEY, SERVER, Lab, open_lab
 
-from hic_svnt_nexus.harness.tools.contract import ToolError
+from hic_svnt_nexus.harness.tools.contract import ToolError, ToolResult
+from hic_svnt_nexus.integrations.mcp.client import Session
 
 MANY = {
     "type": "object",
@@ -62,6 +63,11 @@ async def permit(lab: Lab, is_permitted: bool = True) -> None:
     body = {"file": state["file"], "tool": "search", "fingerprint": mark}
     response = await lab.nexus.post(f"{SERVER}/permissions", json=body)
     assert response.is_success, response.text
+
+
+async def permit_directly(lab: Lab, mark: str | None) -> None:
+    state = await lab.administration.state()
+    await lab.administration.permit(state.file, "web", "search", mark)
 
 
 async def say(lab: Lab, text: str = "Has the bridge opened?") -> list[dict[str, Any]]:
@@ -164,6 +170,56 @@ async def test_a_permission_that_is_withdrawn_meanwhile_counts(tmp_path: Path) -
             await offered.execute({"query": "x"})
         assert caught.value.code == "not_authorized"
         assert lab.server.messages == []
+
+
+@pytest.mark.parametrize("moment", ["initialize", "tools/list", "dispatch"])
+@pytest.mark.parametrize("caller", ["agent", "lab"])
+async def test_a_permission_that_is_withdrawn_during_a_call_prevents_it(
+    tmp_path: Path, moment: str, caller: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Up to the last moment before the request. The Lab never needed the permission."""
+    withdrawn = False
+
+    async def withdraw() -> None:
+        nonlocal withdrawn
+        if not withdrawn:
+            withdrawn = True
+            await permit_directly(lab, None)
+
+    async def hook(_: str, message: dict[str, Any]) -> None:
+        if message["method"] == moment:
+            await withdraw()
+
+    call = Session.call
+
+    async def dispatch(self: Session, name: str, arguments: Mapping[str, object]) -> ToolResult:
+        # After every check of the caller, and before the library sends anything.
+        if moment == "dispatch":
+            await withdraw()
+        return await call(self, name, arguments)
+
+    async with open_chat(tmp_path) as (lab, model):
+        await permit(lab)
+        found = await lab.discover()
+        monkeypatch.setattr(Session, "call", dispatch)
+        lab.server.messages.clear()
+        lab.server.hook = hook
+        if caller == "lab":
+            tool = lab.administration.servers.tool("web", "search", found["fingerprint"])
+            await tool.execute({"query": "x"})
+            assert lab.server.methods.count("tools/call") == 1
+        else:
+            model.messages = [asks(query="x")]
+            events = await say(lab)
+            [finished] = [event for event in events if event["type"] == "tool_finished"]
+            assert finished["outcome"] == "not_executed"
+            assert events[-1]["type"] == "run_completed"
+            assert "Not executed: " in model.requests[1]["messages"][-1]["content"]
+            assert "tools/call" not in lab.server.methods
+        assert withdrawn
+        # Nothing was wrong with the server.
+        contact = lab.administration.servers.contact("web")
+        assert contact is not None and contact.error is None
 
 
 async def test_the_model_cannot_use_arguments_that_it_was_not_shown(tmp_path: Path) -> None:

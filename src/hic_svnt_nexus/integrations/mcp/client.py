@@ -126,6 +126,8 @@ async def connect(
         cause = original if isinstance(original, Exception) else err
         if isinstance(cause, (ContactError, AccessDeniedError)):
             raise cause from None
+        if gate.call_refused:
+            raise AccessDeniedError("not_permitted") from None
         step = session.step if session else step
         code = _classify(cause, gate, step)
         # Its message may quote the server.

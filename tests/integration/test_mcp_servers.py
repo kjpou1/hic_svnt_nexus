@@ -525,6 +525,29 @@ async def test_a_bad_definition_does_not_spoil_the_others(server: ScriptedMcpSer
     }
 
 
+async def test_a_key_as_the_name_of_a_tool_is_not_shown(
+    server: ScriptedMcpServer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    deep: dict[str, Any] = {"type": "object"}
+    for _ in range(30):
+        deep = {"type": "object", "properties": {"x": deep}}
+    server.tools = [
+        tool(KEY),
+        tool(f"use_{KEY}_now"),
+        # Another defect must not show the name either.
+        tool(f"{KEY}.long", description="x" * 30_000),
+        tool(f"{KEY}.deep", inputSchema=deep),
+        tool(f"{KEY}.hidden", description="Good\u202edab"),
+        tool(),
+    ]
+    discovery = await Gatekeeper(server.url).servers.discover("web")
+    assert [found.name for found in discovery.tools] == ["search"]
+    assert discovery.skipped == (("", "contains_key"),) * 5
+    assert KEY not in repr(discovery)
+    assert KEY not in caplog.text
+
+
 # Logs
 
 

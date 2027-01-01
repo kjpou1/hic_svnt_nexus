@@ -522,12 +522,15 @@ class McpAuthConfig(_ConfigModel):
 
 
 class McpToolsConfig(_ConfigModel):
-    """What an agent may use. Nothing uses it before agentic execution exists."""
+    """What an agent may use. A tool needs all three."""
 
     include: tuple[ToolName, ...] = ()
     # Which definition of each a person has permitted. Written by the page. Without one that
     # fits, a name in ``include`` permits nothing.
     fingerprints: dict[ToolName, Annotated[str, StringConstraints(max_length=200)]] = {}
+    # Permitted since a permission has an effect, also written by the page. Earlier ones were
+    # given to something else, so each needs a new confirmation; see ADR 0016.
+    active: tuple[ToolName, ...] = ()
 
 
 class McpServerConfig(_ConfigModel):

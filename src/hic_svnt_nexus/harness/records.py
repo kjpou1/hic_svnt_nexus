@@ -123,7 +123,8 @@ class ToolCallRecord:
 
     # Made by Nexus. The one of the service could be any text.
     call_id: str
-    # The model calls that asked for it, and that were first given its result, if any.
+    # The model call that asked for it. ``result_sent_to`` is the one that was first given its
+    # result, and None if no later call got as far as asking the service.
     requested_by: str
     # None if the model invented it.
     name: str | None

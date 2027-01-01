@@ -117,11 +117,14 @@ class McpServers:
             raise AccessDeniedError("busy")
         return await self._run(_Action(server, is_discovery=True), self._discover)
 
-    def tool(self, server: str, name: str, agreed: str) -> "McpTool":
+    def tool(
+        self, server: str, name: str, agreed: str, may_call: Callable[[], bool] | None = None
+    ) -> "McpTool":
         """Return a tool that can be called, from the last discovery.
 
         ``agreed`` is the fingerprint of the definition to which somebody has agreed. If the
-        server has another one when the tool is called, it is not called.
+        server has another one when the tool is called, it is not called. ``may_call`` is asked
+        right before the request leaves, for a caller whose permission can be withdrawn.
         """
         discovery = self.discovery(server)
         found = discovery.find(name) if discovery else None
@@ -129,10 +132,14 @@ class McpServers:
             raise ToolError("unavailable")
         if found.definition.fingerprint != agreed:
             raise ToolError("definition_changed")
-        return McpTool(self, server, found)
+        return McpTool(self, server, found, may_call)
 
     async def call(
-        self, server: str, tool: DiscoveredTool, arguments: Mapping[str, object]
+        self,
+        server: str,
+        tool: DiscoveredTool,
+        arguments: Mapping[str, object],
+        may_call: Callable[[], bool] | None = None,
     ) -> ToolResult:
         """Check and call. Only for ``McpTool``."""
         # Here, because it takes a moment to import, and nobody needs it at the start.
@@ -143,7 +150,7 @@ class McpServers:
             raise ToolError("invalid_arguments", problems)
         try:
             return await self._run(
-                _Action(server, is_discovery=False),
+                _Action(server, is_discovery=False, gate=Gate(may_call=may_call)),
                 lambda action, access: self._call(action, access, tool, arguments),
             )
         except AccessDeniedError as err:
@@ -289,13 +296,14 @@ class McpTool:
     _servers: McpServers
     _server: str
     _tool: DiscoveredTool
+    _may_call: Callable[[], bool] | None = None
 
     @property
     def definition(self) -> ToolDefinition:
         return self._tool.definition
 
     async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
-        return await self._servers.call(self._server, self._tool, arguments)
+        return await self._servers.call(self._server, self._tool, arguments, self._may_call)
 
 
 def _is_cancelled() -> bool:

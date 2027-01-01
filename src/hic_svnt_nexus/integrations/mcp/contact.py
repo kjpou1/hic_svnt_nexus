@@ -62,6 +62,9 @@ class Gate:
     """
 
     is_closed: bool = False
+    # Asked right before a call of a tool. ``None``: a person calls it, and needs no permission.
+    may_call: Callable[[], bool] | None = None
+    call_refused: bool = False
     # Whether a call of a tool was handed to the network, and whether its answer has begun.
     call_sent: bool = False
     call_status: int | None = None

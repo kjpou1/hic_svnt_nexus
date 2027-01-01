@@ -4,12 +4,14 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import fields, replace
 from datetime import date
 from typing import Any, cast
 
 import pytest
 from fixtures.inference import RoundsProvider
 
+from hic_svnt_nexus.core.prompts import AFTER_TOOLS, VOICE_AFTER_TOOLS
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunRequest
 from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.events import (
@@ -29,6 +31,7 @@ from hic_svnt_nexus.harness.inference import (
 )
 from hic_svnt_nexus.harness.inspection import InspectedCall, RunInspector
 from hic_svnt_nexus.harness.loop import LoopLimits, ToolAccess
+from hic_svnt_nexus.harness.prompts import AfterTools
 from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import RouteDecision, Unrouted
 from hic_svnt_nexus.harness.tools.contract import Tool, ToolDefinition, ToolError, ToolResult
@@ -99,6 +102,7 @@ class Nexus:
         route: Unrouted = "no_match",
         offer: Callable[[], Awaitable[Sequence[Tool]]] | None = None,
         today: Callable[[], date] | None = None,
+        after_tools: AfterTools = AFTER_TOOLS,
     ) -> None:
         async def offer_all() -> Sequence[Tool]:
             return tools
@@ -117,6 +121,7 @@ class Nexus:
             tool_access=ToolAccess(
                 offer or offer_all,
                 lambda _: GenerationPolicy("You have tools."),
+                after_tools,
                 limits or LoopLimits(),
                 today,
             ),
@@ -177,6 +182,23 @@ async def test_a_tool_is_called_and_its_result_leads_to_the_answer() -> None:
     # Only the answer becomes a part of the conversation.
     [turn] = nexus.history
     assert (turn.user, turn.assistant) == ("What is new?", "It opened.")
+
+
+async def test_each_round_says_which_prompt_it_had() -> None:
+    spoiled = search(name="invented")
+    rounds = ask(spoiled), ask(search()), say("Yes.")
+    identity = GenerationPolicy("You have tools.").identity
+    for after_tools in (AFTER_TOOLS, VOICE_AFTER_TOOLS):
+        nexus = Nexus(RoundsProvider(*rounds), ScriptedTool("x"), after_tools=after_tools)
+        await nexus.ask()
+        assert nexus.record.model_call is not None
+        first, second, last = (*nexus.record.earlier_model_calls, nexus.record.model_call)
+        assert first.prompt == identity
+        assert second.prompt == last.prompt == after_tools.identify(identity)
+    assert AFTER_TOOLS.identify(identity) != VOICE_AFTER_TOOLS.identify(identity)
+    for name in (field.name for field in fields(AFTER_TOOLS)):
+        changed = replace(AFTER_TOOLS, **{name: "Another wording."})
+        assert changed.identify(identity) != AFTER_TOOLS.identify(identity), name
 
 
 async def test_every_call_is_recorded_without_content() -> None:
@@ -370,6 +392,54 @@ async def test_cancelling_a_run_ends_its_tool_and_records_it() -> None:
     assert (call.outcome, call.reason, call.result_sent_to) == ("unknown", "cancelled", None)
     # The conversation is free again, and holds nothing of it.
     assert nexus.history == ()
+
+
+@pytest.mark.parametrize("second", ["search", "invented " + SECRET])
+async def test_cancelling_a_run_records_the_calls_that_did_not_begin(second: str) -> None:
+    entered = asyncio.Event()
+
+    async def hang() -> None:
+        entered.set()
+        await asyncio.Event().wait()
+
+    calls = search("a", "1"), search("b", "2", name=second), search("c", "3")
+    nexus = Nexus(RoundsProvider(ask(*calls)), ScriptedTool(hang))
+    task = asyncio.create_task(nexus.ask())
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    record = nexus.record
+    assert [(call.outcome, call.reason) for call in record.tool_calls] == [
+        ("unknown", "cancelled"),
+        ("not_executed", "cancelled"),
+        ("not_executed", "cancelled"),
+    ]
+    assert record.model_call is not None
+    assert {call.requested_by for call in record.tool_calls} == {record.model_call.call_id}
+    assert [call.offset_seconds is None for call in record.tool_calls] == [False, True, True]
+    assert {call.result_sent_to for call in record.tool_calls} == {None}
+    assert SECRET not in repr(record)
+
+
+async def test_a_result_that_no_model_got_is_not_recorded_as_sent() -> None:
+    nexus = Nexus(
+        RoundsProvider(ask(search()), [InferenceError("busy")]),
+        ScriptedTool("x"),
+        limits=LoopLimits(busy_seconds=0),
+    )
+    await nexus.ask()
+    assert nexus.record.failure == "model_busy"
+    [call] = nexus.record.tool_calls
+    assert (call.outcome, call.result_sent_to) == ("completed", None)
+    # The service was asked here, so it may have read the result.
+    nexus = Nexus(
+        RoundsProvider(ask(search()), [STARTED, InferenceError("timeout")]), ScriptedTool("x")
+    )
+    await nexus.ask()
+    [call] = nexus.record.tool_calls
+    assert nexus.record.model_call is not None
+    assert call.result_sent_to == nexus.record.model_call.call_id
 
 
 async def test_a_later_round_waits_for_its_place_at_the_model() -> None:

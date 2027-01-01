@@ -15,6 +15,7 @@ from fixtures.inference import Pause, RoundsProvider, ScriptedProvider
 from fixtures.satellite import eventually
 from fixtures.speech_lab import ScriptedSpeech
 
+from hic_svnt_nexus.core.prompts import VOICE_AFTER_TOOLS
 from hic_svnt_nexus.core.runtime import _VOICE_GENERATION
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
 from hic_svnt_nexus.devices.base import AudioFormat, PlaybackResult, VoiceRequestClosedError
@@ -148,7 +149,9 @@ class Search:
 
     @property
     def access(self) -> ToolAccess:
-        return ToolAccess(self._offer, lambda _: GenerationPolicy("Use the tool."))
+        return ToolAccess(
+            self._offer, lambda _: GenerationPolicy("Use the tool."), VOICE_AFTER_TOOLS
+        )
 
 
 class Voice:

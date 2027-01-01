@@ -8,6 +8,8 @@ import re
 from collections.abc import Iterator
 from datetime import date
 
+from hic_svnt_nexus.harness.prompts import AfterTools
+
 _MONTHS = {
     name: number
     for names in (
@@ -64,19 +66,16 @@ def mark_dates(text: str, today: date) -> str:
     return "".join(parts) + text[last:]
 
 
-def describe_dates(text: str, today: date) -> str:
+def describe_dates(text: str, today: date, prompt: AfterTools) -> str:
     """Say in a sentence or two which dates in ``text`` are still to come."""
     days = {day for _, day in find_dates(text)}
-    said = f"Today is {_say(today)}."
+    said = prompt.today.format(date=_say(today))
     if not days:
         return said
     ahead = sorted(day for day in days if day >= today)[:5]
     if not ahead:
-        return f"{said} No date in the results is still to come, so call none of them next."
-    return (
-        f"{said} Dates in the results that are still to come: {', '.join(map(_say, ahead))}. "
-        "Never call an earlier one next or upcoming."
-    )
+        return f"{said} {prompt.no_date_ahead}"
+    return f"{said} {prompt.dates_ahead.format(dates=', '.join(map(_say, ahead)))}"
 
 
 def _say(day: date) -> str:

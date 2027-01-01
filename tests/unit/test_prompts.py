@@ -56,6 +56,15 @@ def test_every_prompt_is_the_one_that_was_tried() -> None:
     ]
     with_tools = RoutingPrompt.build(skills, prompts.ROUTING_WITH_TOOLS).identity
     assert with_tools.fingerprint == "d23224e97e55"
+    # Of every round after the first one.
+    later = [
+        prompts.AFTER_TOOLS.identify(identities[2]),
+        prompts.VOICE_AFTER_TOOLS.identify(identities[3]),
+    ]
+    assert {identity.name: identity.fingerprint for identity in later} == {
+        "conversation.chat.tools.after_tools": "9bbde2627315",
+        "conversation.voice.tools.after_tools": "d5234425e9e5",
+    }
     assert {identity.name: identity.fingerprint for identity in identities} == {
         "conversation.chat": "ddd27b447c04",
         "conversation.voice": "c7ccd2a0aed7",
