@@ -1,6 +1,6 @@
 # Publication
 
-**Status: the documentation is prepared, reviewed and accepted** on 2027-01-01, with [pull request 16](https://github.com/kjpou1/hic_svnt_nexus/pull/16). **The repository is still private. Only the [final approval of Kenneth](#checklist) is missing.** This is independent of [Milestone 09](roadmap.md#milestone-09).
+**Status: published.** The repository has been public since 2027-01-01, 14:51 CET, with `main` at `30b849f`, by decision of Kenneth. The documentation was prepared with [pull request 16](https://github.com/kjpou1/hic_svnt_nexus/pull/16). This was independent of [Milestone 09](roadmap.md#milestone-09).
 
 **Goal:** publish the complete engineering journey, with its history, experiments, failures, Teachable Moments and decisions.
 
@@ -99,7 +99,7 @@ The corrections changed documents only, so the tests were not repeated.
 
 ## Settings on GitHub
 
-**Applied on 2027-01-01,** with the approval of Kenneth, as far as GitHub allows it for a private repository.
+**Applied on 2027-01-01,** with the approval of Kenneth. The last two rows were possible only after the publication.
 
 **Description,** chosen by Kenneth on 2027-01-01:
 
@@ -120,8 +120,8 @@ The corrections changed documents only, so the tests were not repeated.
 | Description and topics | Applied |
 | `main` | Protected against forced pushes and deletion, for everybody, by the ruleset *Protect main*. Ordinary pushes and merges work as before |
 | Wiki | Turned off. It was empty |
-| Private vulnerability reporting | **After the publication.** GitHub does not offer it for this private repository. [SECURITY.md](../SECURITY.md) depends on it |
-| Secret scanning, with push protection | **After the publication.** GitHub answered that it is not available for this repository |
+| Private vulnerability reporting | Turned on. [SECURITY.md](../SECURITY.md) depends on it |
+| Secret scanning, with push protection | Turned on |
 
 ## Final review
 
@@ -136,22 +136,26 @@ On 2027-01-01, of a fresh copy of everything that is on GitHub: 3 branches, 7 pu
 | Issues, pull requests and their comments | No credentials, private paths, addresses or attachments |
 | Tags, releases, GitHub Actions, artifacts, caches, secrets, webhooks, deploy keys | None exist |
 
-**Commits that are pushed later are not covered.** Look at them before the visibility changes.
+Commits that were pushed later were checked [directly before the publication](#checklist).
 
 ## Checklist
 
 **Before:**
 
 1. ~~Kenneth reviews and merges the preparation.~~ Done.
-2. ~~Description, topics and settings are applied.~~ Done, except for two that need a public repository.
+2. ~~Description, topics and settings are applied.~~ Done.
 3. ~~`EXP-025/raw.tar.xz` is reviewed.~~ [Done](#review-of-the-archive-of-exp-025).
 4. ~~Branches, issues and pull requests are looked at once more.~~ [Done](#final-review). **All of them become public, with the whole history.**
-5. **Commits pushed since the final review are checked for credentials.**
-6. **Kenneth approves, and the visibility changes.**
+5. ~~Commits pushed since the final review are checked for credentials.~~ Done directly before the change, with the whole history: nothing new.
+6. ~~Kenneth approves, and the visibility changes.~~ Done.
 
-**Directly afterwards:**
+**Directly afterwards, on the same day:**
 
-1. Turn on private vulnerability reporting, and try the link in [SECURITY.md](../SECURITY.md).
-2. Turn on secret scanning with push protection, and look at its first results. The 12 invented test values may be reported.
-3. Check that the protection of `main` is still active.
-4. Try the first run from a fresh public copy, without being signed in.
+| Checked | Result |
+|---|---|
+| Private vulnerability reporting | On. The link in [SECURITY.md](../SECURITY.md) leads to the sign-in of GitHub, as intended. **No report was sent as a trial** |
+| Secret scanning, with push protection | On. No alerts shortly afterwards. **GitHub may still report the 12 invented test values later** |
+| Protection of `main` | Still active |
+| Access without signing in | Repository, files, issues, pull requests and branches can be read |
+| First run from a public copy | Cloned without any credentials, and installed with an empty package cache, on macOS with Apple Silicon. Nexus started, and answered *What time is it?* |
+| The page on GitHub | Artwork, diagram, tables, description and all 14 topics are shown |
