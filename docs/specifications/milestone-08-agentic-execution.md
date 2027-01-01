@@ -1390,7 +1390,9 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | **Date and time** | Two more skills calculate: `date_calculation`, such as *in 45 days*, and `time_difference`, such as *until 18:00*. Also for the voice. The model only finds the numbers |
 | **Prompt of a run with tools** | A short list with one line for each tool, instead of rules |
 | **Sampling of a run with tools** | Temperature 0.2 and no presence penalty |
-| **Long results** | Still 5,000 characters for a run. A list of pages as JSON keeps the beginning of every page, and other text its beginning |
+| **Long results** | Still 5,000 characters for a run. Of a list of web pages, only the passages that fit the question, with 2,000 characters ([EXP-024](../learning/experiments/EXP-024-Faster-and-Better-Search-Answers.md)). Other JSON keeps the beginning of every text in it, and other text its beginning |
+| **Dates on web pages** | Nexus writes after each whether it is past, and lists those to come. Times of day and dates without a year are not judged |
+| **Length** | The answer first, then at most two sentences, or a list of five points if the user wants several things |
 | **Sources** | Asked for after the result, where the model follows it |
 | **Yesterday, tomorrow, last and next month or year** | Fixed phrases, without a model |
 | **When something happened** | A label of the router, `when_question`, leads to the conversation. No skill and no tool |

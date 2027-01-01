@@ -192,6 +192,7 @@ class NexusRuntime:
             _describe_start(settings),
             secrets=self.secrets,
         )
+        clock = LocalClock(assistant.timezone)
         # An engine has no state of its own, so all others share these parts.
         create_engine = partial(
             AgentEngine,
@@ -210,7 +211,8 @@ class NexusRuntime:
             # Not for the voice: its answers have 80 tokens and a time limit of their own.
             tool_access=ToolAccess(
                 self._offer_agent_tools,
-                partial(_tool_policy, settings.inference, LocalClock(assistant.timezone)),
+                partial(_tool_policy, settings.inference, clock),
+                today=lambda: clock.read().date(),
             ),
         )
         self.device_history = DeviceHistory(device.id for device in settings.devices)

@@ -1,8 +1,10 @@
 """The bounded loop with tools: scripted models and tools, no network."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from datetime import date
 from typing import Any, cast
 
 import pytest
@@ -96,6 +98,7 @@ class Nexus:
         limits: LoopLimits | None = None,
         route: Unrouted = "no_match",
         offer: Callable[[], Awaitable[Sequence[Tool]]] | None = None,
+        today: Callable[[], date] | None = None,
     ) -> None:
         async def offer_all() -> Sequence[Tool]:
             return tools
@@ -115,6 +118,7 @@ class Nexus:
                 offer or offer_all,
                 lambda _: GenerationPolicy("You have tools."),
                 limits or LoopLimits(),
+                today,
             ),
         )
 
@@ -194,7 +198,7 @@ async def test_after_a_result_nothing_more_can_be_sent_outside() -> None:
     await nexus.ask()
     assert nexus.provider.requests[0].tools
     assert nexus.provider.requests[1].tools == ()
-    assert nexus.told()[0].endswith('end with the line "Source:" and those that you used.')
+    assert nexus.told()[0].endswith("that you used, complete and beginning with https.")
 
 
 async def test_a_result_cannot_end_its_own_mark_and_stays_unchanged() -> None:
@@ -295,6 +299,36 @@ async def test_a_long_result_is_cut_and_the_model_knows_it() -> None:
     assert "xyz" not in second
     assert "[The rest of the result was left out.]" in second
     assert [call.truncated for call in nexus.record.tool_calls] == [True, True]
+
+
+async def test_of_web_pages_the_model_gets_what_fits_the_question_and_the_dates() -> None:
+    filler = "Something else. " * 300
+    pages = [
+        {"url": "https://a.example.org", "title": "A", "content": filler},
+        {
+            "url": "https://b.example.org",
+            "title": "B",
+            "content": f"{filler}\nStrike: 16 December 2026.\n{filler}\nStrike: 10 January 2027.",
+        },
+    ]
+    tool = ScriptedTool(json.dumps({"results": pages}))
+    provider = RoundsProvider(ask(search()), say("On 10 January."))
+    nexus = Nexus(provider, tool, today=lambda: date(2027, 1, 1))
+    await nexus.ask("When is the next strike?")
+    [told] = nexus.told()
+    assert "10 January 2027 [still to come]" in told and "16 December 2026 [past]" in told
+    assert "https://b.example.org" in told
+    assert "still to come: 10 January 2027." in told
+    assert "'When is the next strike?'" in told
+    assert len(told) < 3500
+    assert [call.truncated for call in nexus.record.tool_calls] == [True]
+
+
+async def test_a_long_message_is_not_repeated() -> None:
+    nexus = Nexus(RoundsProvider(ask(search()), say("Yes.")), ScriptedTool("x"))
+    await nexus.ask("Why? {" + "x" * 400)
+    assert "xxx" not in nexus.told()[0]
+    assert "answer the message of the user now, in its language." in nexus.told()[0]
 
 
 async def test_a_tool_that_takes_too_long_is_ended() -> None:

@@ -1,0 +1,69 @@
+ok  canelo-en     5.77s first 5.09 tools 1 lang True | 'Canelo Alvarez last won a fight on October 31, 2026, when he defeated Christian Mbilli by unanimous decision in Riyadh.\n\nSource: https://www.maxboxing.com/news/fighters/canelo-alvarez-record-fights-and-profile'
+ok  canelo-it     9.23s first 5.97 tools 1 lang True | "Secondo le informazioni disponibili, l'ultimo incontro di Canelo Alvarez contro un avversario di alto livello (Dmitry Bivol) è stato vinto da Bivol. Tuttavia, il suo ultimo incontro ufficiale documentato nel database fornito è stato contro Christian Mbilli, che ha vinto per decisione unanime il 31 ottobre 2026.\n\nSe ti riferisci all'ultimo incontro ufficiale di Canelo Alvarez, ha perso contro Christian Mbilli.\n\nSource: https://www.maxboxing.com/news/fighters/canelo-alvarez-record-fights-and-profile"
+ok  record        7.21s first 5.50 tools 1 lang True | "As of January 1, 2027, Canelo Alvarez's professional boxing record is **64 wins, 3 losses, and 2 draws** (with 39 knockouts).\n\nHe recently won back the WBC super middleweight title on October 31, 2026, by defeating Christian Mbilli via unanimous decision in Riyadh.\n\nSource: https://www.maxboxing.com/news/fighters/canelo-alvarez-record-fights-and-profile"
+BAD strike-it     8.74s first 6.23 tools 1 lang True | 'Il prossimo sciopero dei treni in Italia è previsto per il **20 novembre 2026** (tutto il giorno).\n\nAltre date future indicate includono:\n*   **12-13 ottobre 2026** (RFI)\n*   **16-17 dicembre 2026** (nazionale)\n*   **25-26 settembre 2026** (incluso nello sciopero plurisettoriale)\n\nSource: https://avvisoscioperi.it/sciopero-treni, https://www.trovatreno.it/scioperi'
+BAD strike-en     8.74s first 5.94 tools 1 lang True | 'Based on the search results, the next train strike in Italy is scheduled for **Friday, November 20, 2026**, affecting all of Italy (including regional, high-speed, and intercity trains operated by Trenitalia, Italo, Trenord, and local railways).\n\nThere are also other upcoming strikes later in 2026, such as:\n*   **October 12–13, 2026** (RFI)\n*   **December 16–17, 2026** (National strike)\n*   **September 25–26, 2026** (General transport strike)\n\nSource: https://avvisoscioperi.it/sciopero-treni'
+BAD strike-es     8.18s first 5.77 tools 1 lang True | 'La próxima huelga de trenes en Italia es el **viernes 20 de noviembre de 2026**, que afectará a todo el día y a toda Italia (incluyendo Trenitalia, Italo, Trenord y las líneas locales).\n\nTambién hay otras fechas próximas en el calendario de 2026, como el 12 de octubre de 2026 (RFI) o el 16 de diciembre de 2026 (Italo).\n\nSource: https://avvisoscioperi.it/sciopero-treni'
+ok  esa          10.37s first 4.79 tools 1 lang True | "The latest major news from the European Space Agency (ESA) concerns a historic decision made by its Member States on December 15, 2026, in Rome. Ministers voted to approve a mandate for ESA to develop Europe's own crewed spacecraft, aiming to launch European astronauts independently. This initiative includes a €260 million reallocation for human spaceflight and a request for an additional €100 million to begin work on the program.\n\nAdditionally, the BepiColombo mission successfully separated its two spacecraft at M"
+BAD bepi          6.52s first 5.27 tools 1 lang True | 'The BepiColombo spacecraft successfully separated at Mercury on **December 14, 2026**.\n\nSource: https://www.dlr.de/en/latest/news/2026/bepicolombo-two-spacecraft-successfully-separate-at-mercury'
+ok  trains-fr     9.53s first 6.22 tools 1 lang True | "Voici les horaires des trains directs de Luxembourg à Paris pour demain, vendredi 1er janvier 2027 :\n\n*   **Départ à 07:57** : Arrivée à Paris Gare de l'Est à 10:20 (2h23, TGV INOUI direct).\n*   **Départ à 10:08** : Arrivée à Paris Gare de l'Est à 12:22 (2h14, TGV INOUI direct).\n\nD'autres départs sont disponibles tout au long de la journée.\n\nSource: https://www.sncf-connect.com/train/horaires/luxembourg/paris"
+BAD tropea        5.80s first 1.01 tools 0 lang True | 'A Tropea puoi visitare:\n*   **La Marina di Tropea**: Il famoso scoglio di arenaria bianca con la torre medievale, raggiungibile a piedi o in barca.\n*   **Il Castello di San Giovanni**: Un imponente castello normanno-svevo che domina la costa.\n*   **Il Museo Archeologico**: Situato nel castello, ospita reperti di epoca greca e romana.\n*   **Il Santuario di Santa Maria di Tropea**: Un luogo di culto storico con affreschi del XVI secolo.\n*   **Il centro storico**: Un borgo medievale con vicoli stretti, piazze e ristor'
+ok  steps         7.12s first 6.18 tools 1 lang True | "Per salire al Santuario di Santa Maria dell'Isola a Tropea, ci sono **370 gradini**.\n\nSource: https://www.jamaluca.com/cosa-vedere-a-tropea"
+BAD mcp           6.73s first 0.97 tools 0 lang True | 'Streamable HTTP in the Model Context Protocol (MCP) allows for real-time, bidirectional communication between an MCP client and a server over HTTP. Instead of waiting for a full response before sending the next request, the client can send multiple requests in a single HTTP connection, and the server can stream responses back as they are generated.\n\nThis is typically implemented using HTTP/2 or HTTP/3, which support multiplexing (multiple streams over a single connection) and server push. In the context of MCP, thi'
+BAD price         7.18s first 6.23 tools 1 lang True | "The New Year's Eve party at 16 Avenue de la Gare in Luxembourg is a paid event. Specific pricing details are not listed in the available information, but tickets must be booked in advance.\n\nSource: https://eventslux.lu/event-details?event_id=6423"
+ok  beach        10.37s first 4.83 tools 1 lang True | 'The best beaches near Tropea include:\n\n*   **Spiaggia della Rotonda**: Located directly below the old town, known for its crystal clear turquoise water and iconic rock formation. It is popular and can get busy.\n*   **Spiaggia di Riaci**: A picturesque beach with a unique sand-and-pebble composition, situated about 2.2 km from the town center.\n*   **Marinella di Zambrone**: Situated in the town of Zambrone, renowned for its natural beauty, crystal-clear waters, and diverse marine life (often called the "Paradise of '
+ok  mbilli-where  6.86s first 6.42 tools 1 lang True | 'Canelo Alvarez beat Christian Mbilli on October 31, 2026, in Riyadh, Saudi Arabia.\n\nSource: https://www.maxboxing.com/news/fighters/canelo-alvarez-record-fights-and-profile'
+ok  next-fight    8.98s first 5.59 tools 1 lang True | "Based on recent reports, the most likely candidates for Canelo Alvarez's next opponent are **Terence Crawford** and **Dmitry Bivol**.\n\n*   **Terence Crawford**: Often cited as the top contender, though some reports suggest he may have retired or is unavailable.\n*   **Dmitry Bivol**: The WBA light heavyweight champion, who previously defeated Canelo.\n\nOther names that have been mentioned in discussions include **Naoya Inoue** and **Jake Paul**, but Crawford and Bivol remain the primary contenders in the rankings.\n\nS"
+ok  golovkin      7.59s first 6.55 tools 1 lang True | 'Canelo Alvarez beat Gennady Golovkin for the second time on September 17, 2022, in a unanimous decision at the Al Salam Stadium in Riyadh, Saudi Arabia.\n\nSource: https://www.sportskeeda.com/mma/canelo-alvarez-record'
+ok  bird          6.02s first 5.59 tools 1 lang True | "Luxembourg's bird of the year for 2027 is the Goldcrest.\n\nSource: https://newsnow.co.uk/h/World+News/Europe/Western+Europe/Luxembourg"
+ok  vote          6.45s first 5.26 tools 1 lang False | "The CTIE (Commission de contrôle des technologies de l'information et de l'électronique) has stated that electronic voting promises simpler and more secure elections in Luxembourg.\n\nSource: https://newsnow.co.uk/h/World+News/Europe/Western+Europe/Luxembourg"
+ok  16dic        10.49s first 7.87 tools 1 lang True | 'Sì, è previsto uno sciopero dei treni il 16 dicembre 2026. Si tratta di uno sciopero nazionale che dura 23 ore, dalle 3:00 del 16 dicembre alle 2:00 del 17 dicembre.\n\nTuttavia, secondo alcune fonti, lo sciopero del 16 dicembre riguarda specificamente il personale di Italo, mentre gli altri servizi (come Trenitalia, Trenord e le ferrovie regionali) potrebbero essere coperti da scioperi in date diverse o con orari differenti.\n\nSource: https://scioperiitalia.it/sciopero-treni, https://treniamo.it/it/scioperi'
+BAD winter        6.87s first 6.37 tools 1 lang True | 'The Winterlights festival in Luxembourg runs until 2027.\n\nSource: https://events.europa.tips/new-years-eve-luxembourg-city?lang=en'
+BAD arlon         6.83s first 5.44 tools 1 lang True | "The party at Van der Valk Luxembourg-Arlon on New Year's Eve (December 31, 2026) runs until the early hours of January 1, 2027. The event includes a five-course dinner and entertainment.\n\nSource: https://sitraka.lu/events/2026-12-31-new-year-s-eve-2026-five-course-dinner-and-party-at-van-der-valk-hotel-luxembourg-arlon"
+ok  million       6.30s first 5.38 tools 1 lang True | "ESA ministers approved a €260 million reallocation for human and robotic space exploration. Additionally, they directed €100 million of existing funds to start work on Europe's first independent crew spacecraft.\n\nSource: https://casrai.org/news/esa-ministers-260-million-space-exploration-reallocation-2026"
+ok  parmitano     5.57s first 5.12 tools 1 lang True | 'Luca Parmitano is currently undergoing training for his next mission in 2026.\n\nSource: https://www.distillintelligence.com/news/european-space-agency'
+ok  cryosat      10.02s first 4.96 tools 1 lang True | "The search results provided do not contain information about CryoSat-2's findings in Antarctica; they focus on recent European Space Agency (ESA) news regarding astronaut programs and other missions.\n\nCryoSat-2, however, is a well-known satellite mission operated by the European Space Agency (ESA) that was specifically designed to measure sea ice thickness and monitor changes in polar ice sheets. Its primary findings in Antarctica included:\n\n*   **Ice Sheet Mass Loss:** It provided crucial data showing that the Ant"
+ok  first-fr      8.04s first 7.24 tools 1 lang True | 'Le premier train de Luxembourg à Paris part à 05:00.\n\nSource: https://www.thetrainline.com/nl/treintijden/luxembourg-naar-parijs'
+BAD origin        4.55s first 0.94 tools 0 lang True | 'MCP servers must validate the `Origin` header to prevent **Cross-Site Request Forgery (CSRF)** attacks.\n\nWhen a client makes a request to an MCP server, the `Origin` header tells the server which website (origin) initiated the request. By validating this header, the server ensures that the request is coming from a trusted, expected source (e.g., the specific frontend application it is designed to serve) and not from a malicious third-party website trying to trick the user into performing an action.\n\nWithout this va'
+BAD session       2.76s first 1.45 tools 0 lang True | 'MCP session IDs typically contain alphanumeric characters (a-z, A-Z, 0-9) and may include hyphens (-) or underscores (_), depending on the specific implementation. They are often generated as UUIDs or similar unique identifiers.'
+BAD cipolla       2.79s first 1.03 tools 0 lang True | 'Tropea è famosa per il **limone** (in particolare la varietà *Limone di Tropea*), un prodotto DOP (Denominazione di Origine Protetta) rinomato per la sua buccia spessa, profumata e ricca di oli essenziali, ideale per la produzione di marmellate, liquori e sciroppi.'
+ok  grotta        7.05s first 6.23 tools 1 lang True | 'La grotta vicino a Tropea che si raggiunge in pedalò si chiama **Grotta del Palombaro**.\n\nSource: https://calabriarooms.it/seo/cosa-vedere-tropea-vv-italia'
+ok  kids          7.15s first 5.32 tools 1 lang True | "Based on the search results, **Zambrone Beach** (also known as Spiaggia di Zambrone) is highlighted as a great option for kids. It features endless white sands and gentle waves, making it suitable for families.\n\nAnother option is **Marina dell'Isola Beach**, which offers soft sands and calm waters near the historic center.\n\nSource: https://www.savoringitaly.com/tropea-italy"
+
+variant            right   first   total     in   out
+old               19/31     5.50    7.12   2053    93
+
+right per question: old
+canelo-en    1/1
+canelo-it    1/1
+record       1/1
+strike-it    0/1
+strike-en    0/1
+strike-es    0/1
+esa          1/1
+bepi         0/1
+trains-fr    1/1
+tropea       0/1
+steps        1/1
+mcp          0/1
+price        0/1
+beach        1/1
+mbilli-where 1/1
+next-fight   1/1
+golovkin     1/1
+bird         1/1
+vote         1/1
+16dic        1/1
+winter       0/1
+arlon        0/1
+million      1/1
+parmitano    1/1
+cryosat      1/1
+first-fr     1/1
+origin       0/1
+session      0/1
+cipolla      0/1
+grotta       1/1
+kids         1/1
+searched 26 of 31 | right language 30 | has source 25
+right when searched 19 / 26 median first 5.68 total 7.2 slowest 10.49

@@ -113,14 +113,14 @@ On 2026-12-31 (UTC), 13 real searches were made with the permission of Kenneth a
 | Question | First pages only (old) | Beginning of every page (new) |
 |---|---|---|
 | Last win of Canelo Alvarez, on page 3 of 10 | Right, 9 of 9 | Right, 9 of 9 |
-| Next train strike in Italy. All known dates had passed | Did not see the last one, 16 December | Sees it. **Still mostly calls a past date the next one** |
+| Next train strike in Italy. **Corrected on 2027-01-01:** one page named 10 January 2027, but neither version showed it ([EXP-024](EXP-024-Faster-and-Better-Search-Answers.md)) | Did not see the last one, 16 December | Sees it. **Still mostly calls a past date the next one** |
 | News of ESA | One event | Several events |
 | Trains from Luxembourg to Paris | **Six departures** | Three departures. **Less detail is the price** |
 | Tropea, beaches, New Year's Eve, MCP | Usable | Usable |
 
 The answers were read by Claude and not scored by a rule, and the wording of some questions differs a little from the search.
 
-**Past dates:** repeating today's date after the results helped in Italian and English (6 of 6 said that the dates had passed) and not in Spanish (0 of 3). It is **not** in Nexus.
+**Past dates:** repeating today's date after the results helped in Italian and English (6 of 6 said that the dates had passed) and not in Spanish (0 of 3). It is **not** in Nexus. [EXP-024](EXP-024-Faster-and-Better-Search-Answers.md) has a better way.
 
 ## 6. Limits
 

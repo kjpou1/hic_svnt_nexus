@@ -394,6 +394,7 @@ class AgentEngine:
             history_turns=len(context.history),
             prompt=policy.identity,
             inspector=context.inspector,
+            today=access.today() if access and access.today else None,
         )
 
     async def _route(self, context: RunContext) -> RouteDecision:
