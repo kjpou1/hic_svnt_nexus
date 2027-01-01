@@ -12,7 +12,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
-| **09 — Agent Runtime and Observability** | Provisional. [Preliminary scope](#milestone-09) only: no specification, not authorized, not begun |
+| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a is next, and waits for its assignment. The [scope](#milestone-09) is preliminary, and there is no specification yet |
 
 ## Milestone 07
 
@@ -78,7 +78,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 
 ## Milestone 09
 
-**Agent Runtime and Observability. Provisional name and preliminary scope, by Kenneth on 2027-01-01. It authorizes no implementation.** A specification comes first, as for each milestone.
+**Agent Runtime and Observability. Provisional name and preliminary scope, by Kenneth on 2027-01-01. It authorizes no implementation.** Each checkpoint is authorized by itself, see [below](#checkpoints-of-milestone-09).
 
 **Goal:** see, measure and compare what an agent run did, and know which runtime owns what it stored.
 
@@ -86,6 +86,38 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 
 - **It extends what exists, and builds no second system.** The [request records](specifications/milestone-03-inference.md#66-checkpoint-032b5a--request-records) stay the only source ([D9](roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs)). The views are those of [Milestone 07](specifications/milestone-07-execution-architecture.md#c4-three-views-of-a-request): *Diagnostics*, *Execution* and *Performance*.
 - **The architecture of Milestone 07 stays:** `RunRequest`, `AgentEngine.open_run()` and `RunEvent` for every caller, no pipeline abstraction, and [its rules for the views](handoffs/milestone07.md#2-properties-to-keep), such as: nested times are never added, and what is not known is called that.
+
+### Checkpoints of Milestone 09
+
+| Checkpoint | State |
+|---|---|
+| **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
+| **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
+| **R2a — Visibility of several calls** | **Next, and not begun.** Metadata of the execution only. Waits for its assignment |
+| **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
+
+**Result of 09.0.** The full regression is one command, and runs Python, Chromium, WebKit and Firefox at the same time. It is run before each push:
+
+    uv run --frozen --group browser python scripts/regression.py
+
+| | Before | Now |
+|---|---:|---:|
+| Duration | about 20 minutes, one after the other | **385 s** |
+| Tests | 3,942 | 3,962, with 20 for the runner |
+| Result of the final run | all passed | **all ran exactly once and passed, nothing skipped** |
+| Firefox | only before a merge to `main` | before each push |
+
+- **Separate correction:** `test_disabling_works_during_a_contact` could not notice the defect that it is about. Now it does.
+- **Evidence:** [EXP-025](learning/experiments/EXP-025-Parallel-Regression.md).
+
+**Accepted limitations of 09.0:**
+
+- Only the most exposed tests with a fixed wait were checked with deliberate defects. On a deliberately overloaded machine, 1 of 100 Python results missed its defect. Next to the three browsers, none did.
+- Measured on one machine only.
+- Two voice tests can hang after they have failed. The runner ends such a job, and a plain `pytest` does not.
+- A runner that is ended with SIGKILL cannot end its jobs.
+
+**Result of 09.1:** the records have every model call and tool call. They are lost when Activity reads the records, so that the totals and all three views show only the last model call. The engine and the loop need no change for that.
 
 ### Requirements transferred from Milestone 08
 

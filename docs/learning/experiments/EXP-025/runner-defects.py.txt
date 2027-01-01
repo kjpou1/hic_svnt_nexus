@@ -1,0 +1,27 @@
+import re, subprocess, sys, shutil
+from pathlib import Path
+S=Path(__file__).parent; src=Path('scripts/regression.py').read_text()
+D={
+ "skips ignored":('            problems.append(f"skipped: {test}")','            pass'),
+ "exit code ignored":('elif job.process.returncode != (1 if failed else 0):','elif False:'),
+ "missing tests ignored":('if missing := expected - ran:','if missing := Counter[str]():'),
+ "double tests ignored":('if extra := ran - expected:','if extra := Counter[str]():'),
+ "failures ignored":('            has_failed = True\n','            pass\n'),
+ "environment options kept":('    environment.pop("PYTEST_ADDOPTS", None)\n',''),
+ "only pytest is killed":('os.killpg(self.process.pid, signal.SIGKILL)','self.process.kill()'),
+ "SIGTERM not handled":('(signal.SIGINT, signal.SIGTERM, signal.SIGHUP)','(signal.SIGINT, signal.SIGHUP)'),
+ "stop is a success":('        if stop:\n            problems.insert(0, f"stopped by {stop[0].name}")\n','        if stop:\n            problems.clear()\n'),
+ "watchdog sees no progress":('            if size != self._size:','            if False:'),
+ "no watchdog":('            if now - self._latest < idle_limit:','            if True:'),
+ "watchdog looks at the log":('self.report.stat().st_size if self.report.exists() else 0','self.log.stat().st_size + 0'),
+ "one job after the other":('            jobs.append(_start(name, job_arguments, root, folder))\n','            jobs.append(_start(name, job_arguments, root, folder))\n            jobs[-1].process.wait()\n'),
+ "broken collection ignored":('if job.process.returncode != 0]','if False]'),
+}
+for n,(a,b) in D.items():
+    assert src.count(a)==1,n
+    d=S/"scripts"; shutil.rmtree(d,ignore_errors=True); d.mkdir(); (d/"regression.py").write_text(src.replace(a,b).replace('ROOT = Path(__file__).resolve().parents[1]',f'ROOT = Path({str(Path.cwd())!r})'))
+    try:
+        p=subprocess.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","-o",f"pythonpath=tests {d}","tests/integration/test_regression.py"],capture_output=True,text=True,timeout=100,stdin=subprocess.DEVNULL); r=p.stdout.strip().splitlines()[-1]
+        names={re.sub(r'.*::','',l.split(' - ')[0]) for l in p.stdout.splitlines() if l.startswith('FAILED')}
+    except subprocess.TimeoutExpired: r,names="hung, ended after 100 s",set()
+    print("NOTICED" if "failed" in r or "hung" in r else "MISSED ", "|",n,"|",r,"|",*sorted(names)[:2],flush=True)

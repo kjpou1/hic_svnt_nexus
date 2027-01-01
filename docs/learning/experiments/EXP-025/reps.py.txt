@@ -1,0 +1,3 @@
+"""Plugin: runs each selected test five times. Repetition is measurement: every miss counts."""
+def pytest_generate_tests(metafunc):
+    metafunc.fixturenames.append("repetition"); metafunc.parametrize("repetition", range(5))

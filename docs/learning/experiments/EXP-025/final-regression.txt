@@ -1,0 +1,13 @@
+3962 tests in 4 jobs.
+1 min | python 2555 | chromium 97 | webkit 69 | firefox 61
+2 min | python 2790 | chromium 198 | webkit 164 | firefox 151
+3 min | python 3032 (ended) | chromium 239 | webkit 231 | firefox 214
+4 min | python 3032 (ended) | chromium 274 | webkit 253 | firefox 243
+5 min | python 3032 (ended) | chromium 302 | webkit 287 | firefox 274
+6 min | python 3032 (ended) | chromium 310 (ended) | webkit 310 (ended) | firefox 300
+python     180 s   3032 ended  0 failed  0 skipped
+chromium   311 s    310 ended  0 failed  0 skipped
+webkit     353 s    310 ended  0 failed  0 skipped
+firefox    382 s    310 ended  0 failed  0 skipped
+PASSED after 385 s.
+exit 0
