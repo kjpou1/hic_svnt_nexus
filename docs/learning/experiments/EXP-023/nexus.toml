@@ -1,0 +1,15 @@
+[assistant]
+timezone = "Europe/Luxembourg"
+[inference]
+enabled = true
+active_profile = "ollama"
+[inference.profiles.ollama]
+provider = "ollama"
+adapter = "ollama_native"
+base_url = "http://localhost:11434/"
+model = "qwen3.5:9b"
+max_concurrent_generations = 4
+ollama_options = { think = false, num_ctx = 4096 }
+[routing.llm]
+enabled = true
+timeout = 10.0

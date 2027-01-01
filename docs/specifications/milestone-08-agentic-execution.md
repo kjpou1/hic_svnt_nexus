@@ -1382,7 +1382,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 ### The prompt after EXP-023
 
-**Changed on 2026-12-31, after the live tests, and not yet tried live.** [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) found that the missing calls of EXP-019 came mostly from the prompt.
+**Changed on 2026-12-31, after the live tests, and not yet tried live.** [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) found that the missing calls of EXP-019 came mostly from the prompt. The short version is in the [engineering findings](../learning/milestone-08-engineering-findings.md).
 
 | | Now |
 |---|---|

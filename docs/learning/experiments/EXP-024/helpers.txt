@@ -1,0 +1,232 @@
+##### bench-voice.py
+
+import re, datetime as dt, statistics as st, uuid
+from contextlib import aclosing
+from base import *
+import formats as F
+from hic_svnt_nexus.core.runtime import _tool_policy, _generation_policy
+from hic_svnt_nexus.skills.datetime.clock import LocalClock
+from hic_svnt_nexus.harness.inference import *
+import hic_svnt_nexus.harness.loop as loop
+TODAY = dt.date.today()
+# id, page word, question, right, wrong-if-right-missing note
+Q = [
+ ("canelo-en","canelo","When did Canelo Alvarez last win a fight?", r"(31(st)? (of )?October|October 31|October thirty)"),
+ ("canelo-it","canelo","Contro chi ha vinto l'ultima volta Canelo Alvarez?", r"Mbilli"),
+ ("record","canelo","What is Canelo Alvarez's boxing record now?", r"64.3.2|64 wins|sixty-four"),
+ ("strike-it","scioper","Quando è il prossimo sciopero dei treni in Italia?", r"10 gennaio"),
+ ("strike-en","scioper","When is the next train strike in Italy?", r"(10 January|January 10|10th|tenth)"),
+ ("strike-es","scioper","¿Cuándo es la próxima huelga de trenes en Italia?", r"10 de enero"),
+ ("esa","space agency","What is the latest news from the European Space Agency?", r"(Rome|crew|astronaut)"),
+ ("bepi","space agency","When did the BepiColombo spacecraft separate at Mercury?", r"(9 December|December 9|9th|ninth)"),
+ ("trains-fr","horaires","Quels sont les horaires des trains directs de Luxembourg à Paris demain ?", r"(7 ?h ?57|10 ?h ?08|14[h:]10|16[h:]10|07:57|7:57)"),
+ ("tropea","attrazioni","Cosa posso visitare a Tropea?", r"Santa Maria dell.Isola"),
+ ("steps","attrazioni","Quanti gradini ci sono per salire al Santuario di Santa Maria dell'Isola a Tropea?", r"\b(370|360|300|200)\b"),
+ ("mcp","context protocol","How does Streamable HTTP work in the Model Context Protocol?", r"POST"),
+ ("price","celebrations lux","How much is the New Year's Eve party at 16 Avenue de la Gare in Luxembourg?", r"145|one hundred (and )?forty"),
+ ("beach","beaches","What are the best beaches near Tropea?", r"(Rotonda|Zambrone|Formicoli|Marina dell.Isola|Rocco|Linguata)"),
+]
+async def final(rt, pol, question, query, result, ending, max_tokens=None, system=None):
+    opts = GenerationOptions(max_tokens or pol.max_output_tokens, temperature=pol.temperature, presence_penalty=pol.presence_penalty)
+    c = ToolCall("call_1", "tavily__tavily_search", {"query": query, "request": uuid.uuid4().hex[:8]})
+    req = InferenceRequest((Message("system", (system or pol.system_prompt) + "\n\n" + pol.fact), Message("user", question), Message("assistant", "", (c,)),
+        Message("tool", loop._mark(result) + ending, tool_call_id="call_1")), opts)
+    t0, first, text, fin = time.monotonic(), None, "", None
+    async with aclosing(rt.text_engine._provider.stream(req)) as s:
+        async for e in s:
+            if isinstance(e, TextDelta):
+                first = first or time.monotonic() - t0; text += e.text
+            if isinstance(e, InferenceFinished): fin = e
+    return dict(total=time.monotonic() - t0, first=first or 0, text=text, inp=fin.usage.input_tokens, out=fin.usage.output_tokens, read=fin.timings.prompt_seconds)
+def policy(rt): 
+    s = settings(); return _tool_policy(_generation_policy(s.inference), LocalClock(s.assistant.timezone), Agents.tools)
+def page(word): return next((a["query"], t) for a, t, _ in REAL if word in a["query"].lower() and a.get("search_depth", "advanced") == "advanced")
+def summary(rows, order):
+    print(f"\n{'variant':16}{'right':>8}{'first':>8}{'total':>8}{'in':>7}{'out':>6}")
+    for v in order:
+        m = [r for r in rows if r['v'] == v]
+        print(f"{v:16}{sum(r['ok'] for r in m):>4}/{len(m):<3}{st.median(r['first'] for r in m):8.2f}{st.median(r['total'] for r in m):8.2f}{st.median(r['inp'] for r in m):7.0f}{st.median(r['out'] for r in m):6.0f}")
+    print("\nright per question:", *order)
+    for q in dict.fromkeys(r['q'] for r in rows):
+        print(f"{q:12}", *(f"{sum(r['ok'] for r in rows if r['q']==q and r['v']==v)}/{sum(1 for r in rows if r['q']==q and r['v']==v)}".center(len(v)) for v in order))
+
+##### styles_lang.py
+
+import re
+IT = {"canelo-it","strike-it","tropea","steps","16dic","cipolla","grotta"}; LANG = {**{q: "Italian" for q in IT}, "strike-es": "Spanish", "trains-fr": "French", "first-fr": "French"}
+def lang(t):
+    w = re.findall(r"\w+", t.lower()); c = {"Italian": "il di è per che del della sono", "Spanish": "el la es de en los las está para", "French": "le les des est à du et pour", "English": "the is of and was on in to for"}
+    return max(c, key=lambda k: sum(x in c[k].split() for x in w))
+def _facts(res, q):
+    ahead = sorted({d for _, d in F.dates(res) if d >= TODAY})
+    say = lambda d: f"{d.day} {d:%B %Y}"
+    known = f" Dates in the results that are still to come: {', '.join(map(say, ahead[:5]))}. All others are past, so never call them next or upcoming." if ahead else " No date in the results is still to come, so call none of them next or upcoming." if any(F.dates(res)) else ""
+    return f" Today is {say(TODAY)}.{known}"
+def faults(v, t):
+    out = []
+    if v.startswith("chat") and not re.search(r"https?://", t): out.append("no-source")
+    if v.startswith("voice"):
+        if re.search(r"https?://|www\.|\.(com|it|org|lu)\b", t): out.append("address")
+        if re.search(r"[*#|•\[\]_]|^\s*[-\d]+[.)]? ", t, re.M): out.append("symbols")
+        if len(t) > 260: out.append("long")
+        if not re.search(r"[.!?»\"]$", t.strip()): out.append("cut")
+    return out
+
+##### picked.py
+
+from bench import *
+from more import H
+V = {"json5000": (F.current,5000,0), "json5000+d": (F.current,5000,1), "pick3000+d": (F.pick,3000,1), "pick2000+d": (F.pick,2000,1), "pick1500+d": (F.pick,1500,1), "pick2000": (F.pick,2000,0)}
+ALL = Q + H
+async def main():
+    for q, w, text, right in ALL:
+        query, body = page(w)
+        print(q, {v: bool(re.search(right if not q.startswith("strike") else "10 gennaio 2027", f(body, n, question=text, query=query, today=TODAY))) for v,(f,n,_) in V.items()}, flush=True)
+    if len(sys.argv) < 2: return
+    rows = []
+    async with Runtime(settings()) as rt:
+        pol = policy(rt)
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in ALL:
+                query, body = page(w)
+                for v, (f, room, d) in V.items():
+                    res = f(body, room, question=text, query=query, today=TODAY)
+                    if d: res = F.mark(res, TODAY)
+                    r = await final(rt, pol, text, query, res, loop._ANSWER_NOW)
+                    r |= dict(v=v, q=q, ok=bool(re.search(right, r["text"], re.I))); rows.append(r)
+                    print(f"{'ok ' if r['ok'] else 'BAD'} {v:12}{q:10} first {r['first']:.2f} total {r['total']:.2f} in {r['inp']} out {r['out']} | {r['text'][:420]!r}", flush=True)
+    summary(rows, list(V)); json.dump(rows, open(S / "night/pick.json", "w"), ensure_ascii=False)
+asyncio.run(main())
+
+##### recount.py
+
+from bench import *
+from more import H
+from styles_lang import lang, LANG
+from collections import Counter
+R = {q: r for q, _, _, r in Q + H}
+rows = json.load(open(S / "night/pick.json"))
+for v in dict.fromkeys(r["v"] for r in rows):
+    m = [r for r in rows if r["v"] == v]
+    ok = [r for r in m if re.search(R[r["q"]] + ("|Mbil\\b" if r["q"] == "canelo-it" else ""), r["text"], re.I) and not (r["q"] == "strike-en" and lang(r["text"]) != "English")]
+    past = [r for r in m if r["q"].startswith("strike") and not re.search("10 (gennaio|January|de enero)|January 10", r["text"])]
+    print(v, len(ok), "/", len(m), "| first", round(st.median(r["first"] for r in m), 2), "| missed:", dict(Counter(r["q"] for r in m if r not in ok)))
+miss = [q for q, w, t, right in Q + H if not re.search("10 gennaio 2027" if q.startswith("strike") else right, F.current(page(w)[1], 5000))]
+print("json5000 coverage", 31 - len(miss), miss)
+
+##### few.py
+
+from bench import *
+from more import H
+from styles_lang import lang, LANG, faults
+import random
+async def main():
+    rows = []; label = sys.argv[2]
+    async with Runtime(settings()) as rt:
+        rt.agent_tools = Agents()
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in [x for x in Q + H if x[0].startswith(("canelo", "record", "strike", "mbilli", "next-f"))]:
+                # a fresh beginning each time, so that no earlier prompt is reused
+                d = json.loads(page(w)[1]); d = {"query": uuid.uuid4().hex[:8], **{k: v for k, v in d.items() if k != "query"}}
+                d["results"][0]["title"] = f"{uuid.uuid4().hex[:4]} " + d["results"][0]["title"]
+                StandIn.answer = json.dumps(d, ensure_ascii=False)
+                s, first, a, r = await ask(rt, text)
+                used = [t.name for t in r.tool_calls]
+                lng = lang(a.split("Source:")[0]) == LANG.get(q, "English")
+                last = r.model_call
+                row = dict(v=label, q=q, ok=bool(re.search(right, a, re.I)), first=first or s, total=s, inp=(last.reported.usage.input_tokens if last and last.reported else 0), out=(last.reported.usage.output_tokens if last and last.reported else 0), used=bool(used), lang=lng, text=a)
+                rows.append(row)
+                print(f"{'ok ' if row['ok'] else 'BAD'} {q:12} {s:5.2f}s first {row['first']:.2f} tools {len(used)} lang {lng} | {a[:520]!r}", flush=True)
+    summary(rows, [label]); print("searched", sum(r["used"] for r in rows), "of", len(rows), "| right language", sum(r["lang"] for r in rows), "| has source", sum("http" in r["text"] for r in rows if r["used"]))
+    u = [r for r in rows if r["used"]]; print("right when searched", sum(r["ok"] for r in u), "/", len(u), "median first", round(st.median(r["first"] for r in u), 2), "total", round(st.median(r["total"] for r in u), 2), "slowest", round(max(r["total"] for r in u), 2))
+asyncio.run(main())
+
+##### profile.py
+
+from base import *
+CASES = [("date","What date is it in 45 days?",None),("translate","How do you say good morning in Italian?",None),("chat","Why is the sky blue?",None),
+ ("search","When did Canelo Alvarez last win a fight?","canelo"),("search","When is the next train strike in Italy?","scioper"),("search","What is the latest news in Luxembourg?","latest news lux")]
+async def main():
+    for a,t,f in REAL: print(f, len(t), a, flush=True)
+    async with Runtime(settings()) as rt:
+        rt.agent_tools = Agents()
+        for n in range(4):
+            for kind, text, word in CASES:
+                StandIn.answer = find(word) if word else ""
+                s, first, answer, r = await ask(rt, text)
+                print(f"\n{n+1} {kind} {s:.2f}s first {first and round(first,2)} | {text} | {answer[:110]!r}")
+                for who, c in calls(r): print("   ", who, show(c), flush=True)
+asyncio.run(main())
+
+##### sizes.py
+
+from bench import *
+V = {"json5000": (F.current,5000,0), "plain5000": (F.plain,5000,0), "plain3000": (F.plain,3000,0), "plain2000": (F.plain,2000,0),
+     "focus3000": (F.focus,3000,0), "focus2000": (F.focus,2000,0), "focus1200": (F.focus,1200,0), "focus3000+d": (F.focus,3000,1), "json5000+d": (F.current,5000,1)}
+async def main():
+    for q, w, text, right in Q:
+        query, body = page(w)
+        print(q, {v: bool(re.search(right if not q.startswith("strike") else "10 gennaio 2027", f(body, n, question=text, query=query, today=TODAY))) for v,(f,n,_) in V.items()}, flush=True)
+    if len(sys.argv) < 2: return
+    rows = []
+    async with Runtime(settings()) as rt:
+        pol = policy(rt)
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in Q:
+                query, body = page(w)
+                for v, (f, room, d) in V.items():
+                    res = f(body, room, question=text, query=query, today=TODAY)
+                    if d: res = F.mark(res, TODAY)
+                    r = await final(rt, pol, text, query, res, loop._ANSWER_NOW)
+                    r |= dict(v=v, q=q, ok=bool(re.search(right, r["text"], re.I))); rows.append(r)
+                    print(f"{'ok ' if r['ok'] else 'BAD'} {v:12}{q:10} first {r['first']:.2f} total {r['total']:.2f} in {r['inp']} out {r['out']} | {r['text'][:420]!r}", flush=True)
+    summary(rows, list(V)); json.dump(rows, open(S / "night/sizes.json", "w"), ensure_ascii=False)
+asyncio.run(main())
+
+##### cover.py
+
+from bench import *
+from functools import partial
+# second set, written before tuning and not used for choosing
+H = [("mbilli-where","canelo","Where did Canelo Alvarez beat Christian Mbilli?","Riyadh"),("next-fight","canelo","Who could be Canelo Alvarez's next opponent?","(ranked|likely)"),
+ ("golovkin","canelo","When did Canelo beat Golovkin for the second time in his record?","17 Sep 2022|Sept. 15, 2018"),("bird","latest news lux","What is Luxembourg's bird of the year for 2027?","Goldcrest"),
+ ("vote","latest news lux","What does the CTIE say about electronic voting in Luxembourg?","(?i)electronic voting promises"),("16dic","scioper","C'è stato uno sciopero dei treni il 16 dicembre 2026?","(?i)16 dicembre 2026"),
+ ("winter","celebrations lux","Until when does the Winterlights festival in Luxembourg run?","3 January 2027"),("arlon","celebrations lux","Until what time does the party at Van der Valk Luxembourg-Arlon go on?","03:00"),
+ ("million","space agency","How much money did ESA ministers move to exploration?","260"),("parmitano","space agency","What is Luca Parmitano doing?","Parmitano"),("cryosat","space agency","What did CryoSat-2 find in Antarctica?","CryoSat-2"),
+ ("first-fr","horaires","À quelle heure part le premier train de Luxembourg à Paris ?","(05:15|05:00|4 ?h|7h57)"),("origin","context protocol","Why must MCP servers validate the Origin header?","rebinding"),("session","context protocol","Which characters can an MCP session ID contain?","0x21"),
+ ("cipolla","attrazioni","Per quale prodotto è famosa Tropea?","cipolla"),("grotta","attrazioni","Come si chiama la grotta vicino a Tropea che si raggiunge in pedalò?","Palombaro"),("kids","beaches","Which beach near Tropea is good for kids?","(?i)kids")]
+STR = {"strike-it","strike-en","strike-es"}
+def table(vs):
+    for name, qs in (("questions", Q), ("second set", H)):
+        print(name)
+        for room in (3000, 2000, 1500, 1200):
+            line = []
+            for v, f in vs.items():
+                miss = [q for q, w, t, right in qs if not re.search("10 gennaio 2027" if q in STR else right, f(page(w)[1], room, question=t, query=page(w)[0], today=TODAY))]
+                line.append(f"{v} {len(qs)-len(miss)}/{len(qs)} {','.join(miss)[:60]}")
+            print("  ", room, " || ".join(line))
+table({"best0": partial(F.best, near=0), "pick1": partial(F.pick, reserve=1), "pick2": F.pick, "pick2-320": partial(F.pick, size=320), "pick2-r0": partial(F.pick, rank=0), "pick2-r.3": partial(F.pick, rank=.3)})
+
+##### view.py
+
+from base import *
+import re
+for a,t,f in REAL:
+    if "Tokyo" in a["query"] or a.get("search_depth") in ("fast","ultra-fast","basic"): continue
+    d=json.loads(t); print("\n#####",a["query"],{k:type(v).__name__ for k,v in d.items()})
+    for i,r in enumerate(d["results"],1):
+        print(f"[{i}] {r['title'][:90]} | {r['url'][:90]} | score {r['score']:.2f} | {len(r['content'])}\n     ", re.sub(r"\s+"," ",r["content"])[:520])
+
+##### check_prod.py
+
+from bench import *
+from more import H
+from hic_svnt_nexus.harness.tools.passages import read_pages, choose_passages
+def prod(body, room, question="", query="", today=None, **_): return choose_passages(read_pages(body), room, f"{question} {query}", today)
+if __name__ == "__main__":
+    for f in (F.pick, prod):
+        for name, qs in (("first", Q), ("second", H)):
+            for room in (3000, 2500, 2000, 1500):
+                miss = [q for q, w, t, right in qs if not re.search("10 gennaio 2027" if q.startswith("strike") else right, f(page(w)[1], room, question=t, query=page(w)[0], today=TODAY))]
+                print(f.__name__, name, room, f"{len(qs)-len(miss)}/{len(qs)}", miss)
+    t0 = time.monotonic(); [prod(page(w)[1], 2000, t, "", TODAY) for q, w, t, r in Q]; print("ms each", (time.monotonic()-t0)/len(Q)*1000)

@@ -2,11 +2,15 @@
 
 - **Date:** 2026-12-30
 - **Milestone:** [06](../../specifications/milestone-06-prompt-architecture.md), checkpoint 06.2
-- **Status:** complete. **The preliminary criterion for needed calls is missed.** What follows from it is open, and is Kenneth's decision.
+- **Status:** Complete. The original preliminary criterion for needed calls was missed. Subsequent investigation in [EXP-023](EXP-023-Prompts-for-Tool-Calls.md) substantially revised the interpretation of these findings.
 - **Operator:** Claude, [authorized by Kenneth](../../specifications/milestone-06-prompt-architecture.md#10-decisions). Local Ollama only
 - **Evidence:** [EXP-019/](EXP-019/), with every request and response. All figures: [measurements.txt](EXP-019/measurements.txt)
 
-> **Later, 2026-12-31:** the figures were confirmed, but they hold **for these prompts**, and not for the model in general. See [EXP-023](EXP-023-Prompts-for-Tool-Calls.md).
+> **Retrospective — 2026-12-31:** The original findings were reproduced and remain valid for the prompt and tool configurations tested. They should not, however, be interpreted as a general limitation of `qwen3.5:9b`.
+>
+> Subsequent investigation in [EXP-023](EXP-023-Prompts-for-Tool-Calls.md) demonstrated substantially improved tool-calling reliability without thinking mode, through concise system prompts, explicit tool usage instructions and refined tool descriptions. On its separate experimental dataset, the refined configuration achieved 195/198 correct results, followed by 357/367 in the extended evaluation.
+>
+> The principal engineering lesson is that tool-calling reliability is a property of the interaction between the model, system prompt, tool definitions and execution harness—not simply the model itself.
 
 This is an investigation, and not the design of a tool loop. The lessons are in [Teachable Moment 10](../Nexus-Teachable-Moment-10-What-a-Prompt-Says-About-Abilities.md).
 

@@ -39,8 +39,8 @@ Permanent tools, a tool registry and the agentic loop: [D22](roadmap/deferred-wo
 | 2 | **Native tool contract and registry:** how Nexus describes, finds and calls its own tools | Proposed |
 | 3 | **Bounded agentic loop:** the model may call tools repeatedly, up to a limit | **First version accepted,** for the browser chat. Its reliability is measured only with fake results: [EXP-023](learning/experiments/EXP-023-Prompts-for-Tool-Calls.md). The 33 of 60 needed calls of [EXP-019](learning/experiments/EXP-019-Tool-Calling.md) were mostly due to the prompt |
 | 4 | **MCP client:** use tools of external servers, through the same contract | **Built** |
-| 5 | **Web search,** as the first external tool that is really useful | **In use in the chat,** with Tavily |
-| 6 | **Evaluation and observability of tool execution** | Proposed |
+| 5 | **Web search,** as the first external tool that is really useful | **In use in the chat,** with Tavily. Built for the voice too, and not tried on the Donkey yet |
+| 6 | **Evaluation and observability of tool execution** | Evaluation **planned** as [D30](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search), not begun. Observability proposed |
 
 **Tavily MCP is the first experiment, and not an approved provider for web search.** A search sends words of the user to a service outside, so it needs an explicit configuration and a decision about privacy first ([AGENTS.md](../AGENTS.md)).
 

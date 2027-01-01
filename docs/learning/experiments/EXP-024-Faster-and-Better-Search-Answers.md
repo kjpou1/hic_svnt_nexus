@@ -2,9 +2,9 @@
 
 - **Date:** 2027-01-01
 - **Milestone:** [08](../../specifications/milestone-08-agentic-execution.md)
-- **Status:** complete for the chat, and built in. **The voice still has no web search**
+- **Status:** complete, and built in for the chat and [the voice](#7-the-voice). **Not tried live, and not on the Donkey**
 - **Operator:** Claude, asked by Kenneth. Local Ollama and [the saved searches of EXP-022](EXP-022-MCP-Tavily.md#the-ten-runs-again). Tavily was not contacted
-- **Evidence:** [EXP-024/](EXP-024/), with every answer and the scripts
+- **Evidence:** [EXP-024/](EXP-024/), with every answer and the scripts. [How to repeat it](../prompt-experiment-method.md#10-repeating-the-experiments)
 
 Where does the time of a search answer go, and how does the answer get right, short and fit for the voice?
 
@@ -61,7 +61,7 @@ Telling the model today's date was not enough. What works in English, Italian an
 
 Then the wording for the answer: the answer itself first, at most two more sentences, a list only for several things, and the address of the source.
 
-**For the voice,** another wording was tested with the last model call only: *one short sentence of at most 20 words*. 31 runs: 28 right, 2 that say they do not know, and 1 that misses the train times it was shown. A median of 81 characters, no address and no symbol, **2.2 s until the text is complete**. It is not in Nexus.
+**For the voice,** another wording was tested with the last model call only: *one short sentence of at most 20 words*. 31 runs: 28 right, 2 that say they do not know, and 1 that misses the train times it was shown. A median of 81 characters, no address and no symbol, **2.2 s until the text is complete**. [Part 6](#7-the-voice) tries the whole way.
 
 ## 5. Part 5: a smaller router
 
@@ -80,4 +80,23 @@ Corrected by hand, because the script counts *When was Trump born?* without a sk
 - All results come from 13 searches on two days, and the questions were written with the pages at hand.
 - Times come from one computer and vary by about 15 %. Nothing else used the model.
 - Passages are found by words. A question in another language than the pages finds less, except for names, and for the words that the model itself searched for.
-- Not measured: a live search with the new version, the voice on a device, and the [evaluation of routing and translation](../../../evals/README.md). Their prompts are unchanged.
+- Not measured: a live search with the new version, the voice on the Donkey, and the [evaluation of routing and translation](../../../evals/README.md). Their prompts are unchanged.
+
+## 7. The voice
+
+Part 6, added later on the same day: router, request for the search, saved page and spoken answer, as built in. Without Tavily, speech recognition and synthesis. 29 questions in English, Italian and Spanish, 2 runs each.
+
+| | First wording | Final wording |
+|---|---:|---:|
+| **Searched** | 22 of 58 | **57 of 58** |
+| Right by the script | 25 of 58 | 50 of 58 |
+| Right, corrected by hand | Not done | **53 of 58** |
+| Until the search is asked for, median | 1.6 s | 1.6 s |
+| Until the text is complete, median | 3.6 s | 3.7 s |
+| Characters, median and longest | 80.5, 137 | 72, 149 |
+
+- **The instruction to be brief must not come first.** The first wording began with *Answer in one short sentence*. The model then answered at once, and even said *I searched* without having done so. Now that instruction comes after the list of tools, and only for answers without a tool.
+- **It does not search needlessly:** in 0 of 60 runs with 20 other requests, such as a joke or the capital of Peru.
+- **By hand,** three more answers are right: the beaches are on the page (1), and so is that no next fight has been announced (2).
+- **Still wrong, 5 of 58:** Canelo's last win in Italian, from an old page without a year (2), his second win against Golovkin (2), and the Origin header, answered from memory (1).
+- **Recipes and stories can be too long.** 4 of 60 direct answers had more than 300 characters. Nexus then says that the answer is too long.

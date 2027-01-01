@@ -384,3 +384,95 @@ async def main():
         print(f"\n{model}: {ok}/{2*len(CASES)} right, router median {st.median(secs):.2f}s, worst {max(secs):.2f}s, model calls {len(secs)}", flush=True)
         for b in sorted(set(bad)): print("   ", bad.count(b), b, flush=True)
 asyncio.run(main())
+
+===== voice.py
+"""The whole path of the voice without speech: router, search request, saved pages, spoken answer."""
+from bench import *
+from more import H
+from styles_lang import lang, LANG, faults
+from hic_svnt_nexus.core.runtime import _voice_policy
+CODE = {"English": "en", "Italian": "it", "Spanish": "es"}
+async def say(rt, text, code):
+    began, tool, answer = time.monotonic(), None, ""
+    request = RunRequest(rt.conversations.create(), ClientId("night"), text, language=code, language_source="speech_recognition")
+    async with rt.text_engine.open_run(request) as events:
+        async for e in events:
+            if e.type == "tool_started" and tool is None: tool = time.monotonic() - began
+            if e.type == "run_completed": answer = e.response.spoken_text or e.response.text
+            if e.type == "run_failed": answer = f"FAILED {e}"
+    return time.monotonic() - began, tool, answer, rt.last
+async def main():
+    rows = []
+    async with Runtime(settings()) as rt:
+        rt.agent_tools = Agents(); e = rt.text_engine
+        e._generation = _voice_policy(rt.settings.inference)
+        e._tool_access = rt._create_voice_access(LocalClock(rt.settings.assistant.timezone))
+        for n in range(int(sys.argv[1])):
+            for q, w, text, right in Q + H:
+                L = LANG.get(q, "English")
+                if L not in CODE: continue
+                d = json.loads(page(w)[1]); d = {"query": uuid.uuid4().hex[:8], **{k: v for k, v in d.items() if k != "query"}}
+                d["results"][0]["title"] = f"{uuid.uuid4().hex[:4]} " + d["results"][0]["title"]
+                StandIn.answer = json.dumps(d, ensure_ascii=False)
+                s, tool, a, r = await say(rt, text, CODE[L])
+                f = faults("voice", a) + (["over300"] if len(a) > 300 else [])
+                rows.append(dict(q=q, ok=bool(re.search(right, a, re.I)), s=s, tool=tool, f=f, n=len(a), lang=lang(a) == L))
+                print(f"{'ok ' if rows[-1]['ok'] else 'BAD'} {q:12} {s:5.2f}s asked {tool and round(tool, 2)} {f} {len(a)} lang {rows[-1]['lang']} | {a!r}", flush=True)
+    u = [r for r in rows if r["tool"]]
+    print("searched", len(u), "of", len(rows), "| right when searched", sum(r["ok"] for r in u), "| right", sum(r["ok"] for r in rows), "| language", sum(r["lang"] for r in rows), "| faults", sum(bool(r["f"]) for r in rows))
+    print("median until tool", round(st.median(r["tool"] for r in u), 2), "| until text complete", round(st.median(r["s"] for r in u), 2), "slowest", round(max(r["s"] for r in u), 2), "| characters", st.median(r["n"] for r in u), max(r["n"] for r in rows))
+asyncio.run(main())
+
+===== voicefirst.py
+"""Only the first model call of the voice: does it ask for the search when it should?"""
+from bench import *
+from more import H
+from styles_lang import LANG
+from hic_svnt_nexus.core.prompts import VOICE, ABILITIES, VOICE_LANGUAGES, CHAT, describe_abilities, TODAY as TD
+from hic_svnt_nexus.harness.inference import GenerationOptions
+CODE = {"English": "en", "Italian": "it", "Spanish": "es"}; NAME = {v: k for k, v in CODE.items()}
+NEW = [("When did Luxembourg last win a football match?", "en"), ("Chi ha vinto l'ultimo Gran Premio di Formula 1?", "it"), ("¿Qué tiempo hará mañana en Madrid?", "es"), ("What is the price of Bitcoin?", "en"), ("Is the supermarket in Kirchberg open on Sunday?", "en"), ("Che tempo fa a Roma?", "it"), ("Who is the prime minister of France?", "en"), ("¿Quién ganó el partido del Real Madrid ayer?", "es"), ("What's in the news today?", "en"), ("Cerca sul web il miglior ristorante di Esch", "it")]
+NO = [("Why is the sky blue?", "en"), ("Tell me a joke.", "en"), ("How are you?", "en"), ("Thank you, that was helpful.", "en"), ("What is the capital of Portugal?", "en"), ("How long do I boil an egg?", "en"), ("Perché il cielo è blu?", "it"), ("Raccontami una barzelletta.", "it"), ("Chi ha scritto la Divina Commedia?", "it"), ("Come stai?", "it"), ("¿Cuál es la capital de Perú?", "es"), ("Cuéntame un chiste.", "es"), ("What is twelve times nine?", "en"), ("Give me an idea for a birthday present.", "en"), ("¿Por qué vuelan los aviones?", "es"), ("What does photosynthesis mean?", "en"), ("Explain how a car engine works.", "en"), ("Spiegami l'imperfetto italiano.", "it"), ("Dame una receta de tortilla.", "es"), ("Tell me a bedtime story.", "en")]
+tools_ = describe_abilities([t.definition for t in Agents.tools[:1]])
+base = VOICE.removesuffix(ABILITIES).strip()
+SHORT = "You are Nexus, a personal assistant that the user talks to."
+END = "If you answer without a tool, your answer is spoken aloud: one short sentence of about 100 characters, or two if needed, in plain words, without lists, symbols, links or formatting."
+def lng(c): return f"The user speaks {NAME[c]}, so answer in {NAME[c]}, whatever language was used before."
+from hic_svnt_nexus.core.prompts import describe_voice_with_tools
+V = {
+ "built": lambda c: f"{describe_voice_with_tools([x.definition for x in Agents.tools[:1]])} {VOICE_LANGUAGES[c]}",
+ "now": lambda c: f"{base}\n\n{tools_} {VOICE_LANGUAGES[c]}",
+ "chat": lambda c: f"{CHAT.removesuffix(ABILITIES).rstrip()}\n\n{tools_}",
+ "chat+lang": lambda c: f"{CHAT.removesuffix(ABILITIES).rstrip()}\n\n{tools_} {VOICE_LANGUAGES[c]}",
+ "style-end": lambda c: f"{SHORT}\n\n{tools_}\n\n{END} {lng(c)}",
+ "style-end3": lambda c: f"{SHORT}\n\n{tools_}\n\n{END.replace('one short sentence of about 100 characters, or two if needed, in plain words,', 'one short sentence of at most 20 words, or two if needed. Use plain words,')} {lng(c)}",
+ "style-end2": lambda c: f"{SHORT}\n\n{tools_}\n\n{END} Never say that you will search or have searched: call the tool instead. {lng(c)}",
+}
+async def first(rt, pol, sys_, text):
+    opts = GenerationOptions(120, temperature=pol.temperature, presence_penalty=pol.presence_penalty)
+    req = InferenceRequest((Message("system", sys_ + "\n\n" + pol.fact), Message("user", text)), opts, tools=tuple(t.definition for t in Agents.tools[:1]))
+    out, calls, t0 = "", 0, time.monotonic()
+    async with aclosing(rt.text_engine._provider.stream(req)) as s:
+        async for e in s:
+            if isinstance(e, TextDelta): out += e.text
+            if isinstance(e, ToolCall): calls += 1
+    return calls, out, time.monotonic() - t0
+async def main():
+    yes = [(t, CODE[LANG.get(q, "English")]) for q, w, t, r in Q + H if LANG.get(q, "English") in CODE] + NEW
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 else list(V)
+    async with Runtime(settings()) as rt:
+        pol = policy(rt)
+        for v in only:
+            good = bad = 0; lens = []; miss = []; times = []
+            for _ in range(int(sys.argv[1])):
+                for t, c in yes:
+                    n, o, s = await first(rt, pol, V[v](c), t); good += bool(n); times.append(s)
+                    if not n: miss.append((t[:45], o[:90]))
+                for t, c in NO:
+                    n, o, s = await first(rt, pol, V[v](c), t); bad += bool(n); lens.append(len(o))
+                    if len(o) > 250: miss.insert(0, ("LONG", len(o), o))
+                    if n: miss.append(("WRONGLY SEARCHED", t))
+            k = int(sys.argv[1])
+            print(f"== {v}: searched {good}/{len(yes)*k}, needlessly {bad}/{len(NO)*k}, direct answer median {st.median(lens)} max {max(lens)} chars, call {st.median(times):.2f}s", flush=True)
+            for m in miss[:14]: print("    ", m)
+asyncio.run(main())

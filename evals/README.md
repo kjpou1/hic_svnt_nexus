@@ -106,4 +106,6 @@ An evaluation does not run with the configuration of Nexus as it is. The first l
 
 ### Not covered
 
+**Tools and web search.** They were only tested in experiments: see [how we test prompts, tools and context](../docs/learning/prompt-experiment-method.md). An evaluation for them is [planned](../docs/roadmap/deferred-work.md#d30-evaluation-of-tools-and-search).
+
 Speech recognition, voices and devices, the browser page and HTTP, conversations with earlier turns, and requests that are not about translation.

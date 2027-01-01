@@ -4,7 +4,7 @@
 - **Milestone:** [08](../../specifications/milestone-08-agentic-execution.md)
 - **Status:** complete. The result is in the chat, and the router stays
 - **Operator:** Claude, asked by Kenneth. Local Ollama only. All tools were fake, and Tavily was not contacted
-- **Evidence:** [EXP-023/](EXP-023/), with every answer and the scripts
+- **Evidence:** [EXP-023/](EXP-023/), with every answer and the scripts. [How to repeat it](../prompt-experiment-method.md#10-repeating-the-experiments)
 
 [EXP-019](EXP-019-Tool-Calling.md) found that the model calls a needed tool too rarely. **Is that the model, or the prompt?**
 

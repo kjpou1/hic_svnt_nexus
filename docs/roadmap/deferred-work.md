@@ -44,6 +44,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
 | [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
 | [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | **Delivered** with Milestone 07, closed on 2026-12-31 |
+| [D30. Evaluation of tools and search](#d30-evaluation-of-tools-and-search) | Planned; not begun |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
@@ -449,6 +450,22 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Capability:** make visible and reusable how chat, Donkey, programs and evaluations enter the same harness, and which configuration applies. This is about how requests enter the harness. [D27](#d27-exceptions-of-the-translation-evaluation) is about how we measure whether it achieves the intended result.
 - **Decided by Kenneth on 2026-12-31:** no formal pipeline abstraction.
 - **Delivered on 2026-12-31:** see the [handoff](../handoffs/milestone07.md). Milestone and issue were closed on the same day. The live validation of the new views is [pending](#d18-remaining-physical-validation).
+
+## D30. Evaluation of tools and search
+
+- **State:** planned, as asked by Kenneth on 2027-01-01. **Not begun, and no work is authorized yet.**
+- **Capability:** a repeatable check of agentic behaviour, which shows when a change to a prompt, model or tool makes it worse. It covers the choice of a tool, its arguments, the use of its result, follow-ups, failed tools, hidden instructions, private details, sources, and spoken answers.
+- **Why:** the [evaluation](../../evals/README.md) covers only routing and translation. Tools and web search were tested in [experiments](../learning/prompt-experiment-method.md), which nobody repeats after a change.
+- **What exists:** 109 questions and 8 special cases of [EXP-023](../learning/experiments/EXP-023/part-2-scripts.txt), 31 questions about [recorded searches](../learning/experiments/EXP-022/page/), and their scoring rules.
+- **To do:**
+  - Turn questions and recorded answers into versioned datasets in `evals/datasets/`, with a fixed date.
+  - **Write new held-out questions, and run them only for a final version.** Those of EXP-023 were seen before the final version was chosen.
+  - Let somebody other than the author check the expected answers and the scoring. Until now, Claude wrote both.
+  - Decide how many *different* questions are needed. Repeated runs of one question are hardly independent.
+  - Reuse what the present runner does well: commit, configuration, fingerprints and hashes in every result.
+- **Not now:** no general framework, and no restructuring of the present evaluation. No live calls of a paid service: recorded answers are enough.
+- **Dependencies:** the scoring of answers of the conversation ([D27](#d27-exceptions-of-the-translation-evaluation)). It serves part of [D3](#d3-evaluation-harness), and does not replace what Milestone 03 demands.
+- **Reconsider:** before the next change of the model or of the prompts for tools, or when a second tool server is added.
 
 ## Follow-up investigations
 
