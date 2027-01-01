@@ -47,6 +47,20 @@ FIXED_REPLIES: Mapping[str, Mapping[FixedReply, str]] = {
 }
 """Has an entry for every language that can be configured."""
 
+NOTICES: Mapping[str, str] = {
+    "en": "Let me check.",
+    "it": "Un attimo, controllo.",
+    "es": "Un momento, lo miro.",
+}
+"""Said as soon as a tool is used, because the answer then takes some seconds."""
+
+TOO_LONG: Mapping[str, str] = {
+    "en": "That answer is too long to say aloud. Please ask for a shorter one.",
+    "it": "Questa risposta è troppo lunga da leggere. Chiedine una più breve.",
+    "es": "Esta respuesta es demasiado larga para leerla. Pide una más breve.",
+}
+"""Said instead of an answer that is complete, but too long to listen to."""
+
 PREVIEWS: Mapping[str, str] = {
     "en": "Good morning. This is my voice, and this is how loud I am.",
     "it": "Buongiorno. Questa è la mia voce, e questo è il mio volume.",

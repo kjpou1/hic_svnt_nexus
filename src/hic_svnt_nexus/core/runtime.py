@@ -34,6 +34,7 @@ from hic_svnt_nexus.core.prompts import (
     VOICE_LANGUAGES,
     adapt_to_tools,
     can_search_web,
+    describe_voice_with_tools,
 )
 from hic_svnt_nexus.core.speech import (
     check_voice,
@@ -50,7 +51,7 @@ from hic_svnt_nexus.harness.engine import AgentEngine
 from hic_svnt_nexus.harness.generation import GenerationPolicy
 from hic_svnt_nexus.harness.inference import InferenceProvider
 from hic_svnt_nexus.harness.llm_router import LLMRouter
-from hic_svnt_nexus.harness.loop import ToolAccess
+from hic_svnt_nexus.harness.loop import SPOKEN_ANSWER, LoopLimits, ToolAccess
 from hic_svnt_nexus.harness.policies import LanguagePolicy
 from hic_svnt_nexus.harness.records import RequestRecord
 from hic_svnt_nexus.harness.router import (
@@ -93,6 +94,10 @@ _VOICE_GENERATION = GenerationPolicy(
     language_instructions=VOICE_LANGUAGES,
     prompt_name="conversation.voice",
 )
+# Everything has to fit into the 25 s of a voice turn, with routing and speech.
+_VOICE_LIMITS = LoopLimits(calls=2, seconds=12.0, busy_seconds=5.0)
+# The name and arguments of a call count as output too.
+_VOICE_TOOL_TOKENS = 120
 
 
 class InferenceActivationError(RuntimeError):
@@ -111,7 +116,7 @@ class AgentTools(Protocol):
         ...
 
 
-class _ChatRouter:
+class _ToolAwareRouter:
     """Routes like ``usual``, and like ``with_tools`` while tools are permitted."""
 
     def __init__(self, usual: Router, with_tools: Router, has_tools: Callable[[], bool]) -> None:
@@ -168,7 +173,8 @@ class NexusRuntime:
         )
         # In this order. A new way of routing is added here, and nowhere in the harness.
         routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
-        chat_routes = routes.copy()
+        # For the chat and the voice.
+        tool_routes = routes.copy()
         # Only ``nexus serve`` sets it, so that no script and no evaluation calls a tool.
         self.agent_tools: AgentTools | None = None
         if settings.routing.llm.enabled:
@@ -177,8 +183,8 @@ class NexusRuntime:
             router = _create_llm_router(settings, provider, self.skills, ROUTING)
             with_tools = _create_llm_router(settings, provider, self.skills, ROUTING_WITH_TOOLS)
             routes.append(RouteStep("llm", router))
-            chat_routes.append(
-                RouteStep("llm", _ChatRouter(router, with_tools, self._has_agent_tools))
+            tool_routes.append(
+                RouteStep("llm", _ToolAwareRouter(router, with_tools, self._has_agent_tools))
             )
         names = [skill.name for skill in self.skills] + [step.name for step in routes]
         described = [skill for skill in self.skills if isinstance(skill, DescribedSkill)]
@@ -206,12 +212,11 @@ class NexusRuntime:
             language_policies=lambda skill: self._language_policies.get(skill, LanguagePolicy()),
         )
         self.text_engine = create_engine(
-            CompositeRouter(chat_routes),
+            CompositeRouter(tool_routes),
             generation=_generation_policy(settings.inference),
-            # Not for the voice: its answers have 80 tokens and a time limit of their own.
             tool_access=ToolAccess(
                 self._offer_agent_tools,
-                partial(_tool_policy, settings.inference, clock),
+                partial(_tool_policy, _generation_policy(settings.inference), clock),
                 today=lambda: clock.read().date(),
             ),
         )
@@ -228,7 +233,9 @@ class NexusRuntime:
                 self.speech_to_text,
                 self.text_to_speech,
                 create_engine(
-                    CompositeRouter(routes), generation=_voice_policy(settings.inference)
+                    CompositeRouter(tool_routes),
+                    generation=_voice_policy(settings.inference),
+                    tool_access=self._create_voice_access(clock),
                 ),
                 self.conversations.create,
                 self._observe_voice_turn,
@@ -249,6 +256,24 @@ class NexusRuntime:
 
     async def _offer_agent_tools(self) -> Sequence[Tool]:
         return () if self.agent_tools is None else await self.agent_tools.offer()
+
+    async def _offer_voice_tools(self) -> Sequence[Tool]:
+        """Only web search: speech can be misheard, and nobody sees what a tool is asked."""
+        return [
+            tool for tool in await self._offer_agent_tools() if can_search_web([tool.definition])
+        ]
+
+    def _create_voice_access(self, clock: LocalClock) -> ToolAccess:
+        usual = replace(
+            _voice_policy(self.settings.inference), max_output_tokens=_VOICE_TOOL_TOKENS
+        )
+        return ToolAccess(
+            self._offer_voice_tools,
+            partial(_tool_policy, usual, clock, spoken=True),
+            _VOICE_LIMITS,
+            today=lambda: clock.read().date(),
+            answer_style=SPOKEN_ANSWER,
+        )
 
     @property
     def started_at(self) -> datetime | None:
@@ -603,17 +628,20 @@ def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
 
 
 def _tool_policy(
-    inference: InferenceConfig, clock: LocalClock, tools: Sequence[Tool]
+    usual: GenerationPolicy, clock: LocalClock, tools: Sequence[Tool], *, spoken: bool = False
 ) -> GenerationPolicy:
-    """Return how the chat answers in a run with these tools."""
-    usual = _generation_policy(inference)
+    """Return how to answer in a run with these tools, instead of ``usual``."""
     definitions = [tool.definition for tool in tools]
     # Only for a search: with the date, the model also calculates others, and often wrongly
     # (EXP-020).
     needs_date = can_search_web(definitions)
     return replace(
         usual,
-        system_prompt=adapt_to_tools(usual.system_prompt, definitions),
+        system_prompt=(
+            describe_voice_with_tools(definitions)
+            if spoken
+            else adapt_to_tools(usual.system_prompt, definitions)
+        ),
         prompt_name=f"{usual.prompt_name}.tools",
         # The results need the room, and a small model has a window of about 4096 tokens.
         max_history_characters=min(usual.max_history_characters, 2000),

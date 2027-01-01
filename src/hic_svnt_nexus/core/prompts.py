@@ -29,6 +29,10 @@ _OTHER_TOOL = load_prompt("conversation/other-tool")
 TODAY = load_prompt("conversation/today")
 # An answer is heard and not read, and each character takes time to be spoken.
 VOICE = f"{load_prompt('conversation/voice-system')} {ABILITIES}"
+# For spoken runs that have tools. With the instructions of VOICE in front, the model answered at
+# once instead of searching, so how to speak comes after the list of tools (EXP-024).
+_VOICE_TOOLS = load_prompt("conversation/voice-tools-system")
+_VOICE_TOOLS_STYLE = load_prompt("conversation/voice-tools-style")
 # Otherwise, a model may stay with the language of earlier turns.
 _VOICE_LANGUAGE = load_prompt("conversation/voice-language")
 VOICE_LANGUAGES = {code: _VOICE_LANGUAGE.format(language=name) for code, name in _LANGUAGES.items()}
@@ -51,7 +55,7 @@ ROUTING = RoutingPolicy(
     language_question=load_prompt("routing/request-language"),
     languages=_LANGUAGES,
 )
-# For the chat, while tools are permitted: otherwise, a request to look something up could be
+# While tools are permitted: otherwise, a request to look something up could be
 # called an unsupported action, and would never reach them.
 ROUTING_WITH_TOOLS = replace(
     ROUTING,
@@ -85,10 +89,16 @@ def adapt_to_tools(prompt: str, tools: Iterable[ToolDefinition]) -> str:
     return f"{prompt.removesuffix(ABILITIES).rstrip()}\n\n{describe_abilities(offered)}"
 
 
+def describe_voice_with_tools(tools: Iterable[ToolDefinition]) -> str:
+    """Return the instruction for a spoken run with these tools, of which there is at least one."""
+    return f"{_VOICE_TOOLS}\n\n{describe_abilities(tools)}\n\n{_VOICE_TOOLS_STYLE}"
+
+
 def can_search_web(tools: Iterable[ToolDefinition]) -> bool:
     """Judge by the words of each tool, because none has to say what kind it is.
 
-    A wrong guess changes only the advice. What the tool may do does not depend on it.
+    A person has permitted the tool in any case. A wrong guess gives the model other advice, and
+    decides whether the voice can use the tool.
     """
     return any(
         "search" in re.split(r"[^a-z0-9]+", tool.name.lower())

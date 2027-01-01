@@ -250,6 +250,56 @@ async def test_unusable_reply_is_refused_before_anything_is_sent(audio: bytes) -
             assert satellite.count("audio-start") == 0
 
 
+# A notice before the reply
+
+
+async def test_a_notice_leaves_the_request_open_for_the_reply() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, requests):
+            request = await next_request(satellite, requests)
+            await request.stop_listening()
+            assert await request.play_notice(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
+            with pytest.raises(RuntimeError):
+                await request.play_notice(pcm(0.1), FORMAT)
+            assert await request.play(pcm(0.2), FORMAT) is PlaybackResult.PLAYED
+            await assert_closed(request)
+            assert satellite.sounds == pytest.approx([0.1, 0.2])
+            assert session.status().last_error is None
+            assert satellite.connections == 1
+
+
+async def test_the_reply_cannot_meet_the_notice() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (_, requests):
+            request = await next_request(satellite, requests)
+            noticing = asyncio.create_task(request.play_notice(pcm(0.3), FORMAT))
+            await eventually(lambda: satellite.speaking)
+            with pytest.raises(RuntimeError):
+                await request.play(pcm(0.1), FORMAT)
+            assert await noticing is PlaybackResult.PLAYED
+
+
+async def test_wake_word_during_or_after_a_notice_replaces_the_request() -> None:
+    async with running_satellite() as satellite:
+        satellite.plays = True
+        async with voice_session(satellite) as (session, requests):
+            request = await next_request(satellite, requests)
+            noticing = asyncio.create_task(request.play_notice(pcm(5), FORMAT))
+            await eventually(lambda: satellite.speaking and satellite.count("audio-stop") == 2)
+            await satellite.wake()
+            assert await asyncio.wait_for(noticing, 1) is PlaybackResult.CUT
+            await assert_closed(request)
+            second = await asyncio.wait_for(requests.get(), 1)
+            await second.play_notice(pcm(0.1), FORMAT)
+            # The device is idle now, so it listens to the wake word at once.
+            third = await next_request(satellite, requests)
+            await assert_closed(second)
+            assert await third.play(pcm(0.1), FORMAT) is PlaybackResult.PLAYED
+            assert session.status().last_error is None
+
+
 # Acknowledgements
 
 

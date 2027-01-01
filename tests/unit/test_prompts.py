@@ -47,7 +47,10 @@ def test_every_prompt_is_the_one_that_was_tried() -> None:
     identities = [
         _generation_policy(InferenceConfig()).identity,
         _voice_policy(InferenceConfig()).identity,
-        _tool_policy(InferenceConfig(), CLOCK, [ScriptedTool(SEARCH)]).identity,
+        _tool_policy(_generation_policy(InferenceConfig()), CLOCK, [ScriptedTool(SEARCH)]).identity,
+        _tool_policy(
+            _voice_policy(InferenceConfig()), CLOCK, [ScriptedTool(SEARCH)], spoken=True
+        ).identity,
         RoutingPrompt.build(skills, prompts.ROUTING).identity,
         build_prompt("x", "it").identity,
     ]
@@ -58,6 +61,8 @@ def test_every_prompt_is_the_one_that_was_tried() -> None:
         "conversation.voice": "c7ccd2a0aed7",
         # The short list of EXP-023.
         "conversation.chat.tools": "69dc3997a6fd",
+        # How to speak comes last, see EXP-024.
+        "conversation.voice.tools": "e61156045b1d",
         "routing": "984a90b2e9a7",
         "translation": "0f7ac7f6e0be",
     }
@@ -168,19 +173,19 @@ def test_no_other_tool_is_called_a_web_search(name: str, description: str) -> No
 
 
 def test_the_date_comes_only_with_a_web_search_and_is_no_part_of_the_fingerprint() -> None:
-    inference = InferenceConfig()
-    policy = _tool_policy(inference, CLOCK, [ScriptedTool(SEARCH)])
+    usual = _generation_policy(InferenceConfig())
+    policy = _tool_policy(usual, CLOCK, [ScriptedTool(SEARCH)])
     # In the zone of the user, where it is already the next year.
     assert policy.fact.startswith("Today is Friday, 01 January 2027.")
     assert "You do not know the time of day." in policy.fact
     later = LocalClock(ZoneInfo("Europe/Rome"), lambda: datetime(2027, 5, 1, tzinfo=UTC))
-    assert _tool_policy(inference, later, [ScriptedTool(SEARCH)]).identity == policy.identity
+    assert _tool_policy(usual, later, [ScriptedTool(SEARCH)]).identity == policy.identity
     assert replace(policy, fact_wording="It is {date}.").identity != policy.identity
-    assert _tool_policy(inference, CLOCK, [ScriptedTool(OTHER)]).fact == ""
+    assert _tool_policy(usual, CLOCK, [ScriptedTool(OTHER)]).fact == ""
 
 
 def test_only_runs_with_tools_have_a_calm_model() -> None:
-    policy = _tool_policy(InferenceConfig(), CLOCK, [ScriptedTool(SEARCH)])
+    policy = _tool_policy(_generation_policy(InferenceConfig()), CLOCK, [ScriptedTool(SEARCH)])
     assert (policy.temperature, policy.presence_penalty) == (0.2, 0)
     for usual in (_generation_policy(InferenceConfig()), _voice_policy(InferenceConfig())):
         assert (usual.temperature, usual.presence_penalty) == (None, None)

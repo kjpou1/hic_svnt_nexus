@@ -107,6 +107,8 @@ class VoiceTurnRecord:
     reply_seconds: float | None = None
     reply_characters: int | None = None
     playback: Playback = "none"
+    # The same about the words that bridge the time while a tool is used.
+    notice: Playback = "none"
     # The same about the sound for a failure.
     failure_tone: Playback = "none"
     # Far more text than anybody says in this time. A hint only.

@@ -276,7 +276,9 @@ async def test_discover_read_and_permit(view: McpPage) -> None:
 
         permit = view.server.get_by_role("checkbox", name="Permit search for agents")
         await permit.check()
-        await expect(view.result).to_contain_text("The chat may now use it without asking you.")
+        await expect(view.result).to_contain_text(
+            "The chat may now use it without asking you, and the voice too"
+        )
         assert view.saved["tavily"]["tools"]["include"] == ["search"]
         server.tools = [tool(description="Something else.")]
         await view.button("Test and discover tavily").click()

@@ -1355,7 +1355,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 | | First version |
 |---|---|
-| **Who gets tools** | Only the browser chat, and only for `no_match`. Not voice, scripts or evaluations |
+| **Who gets tools** | The browser chat, and since 2027-01-01 [the voice, for web search only](#web-search-for-the-voice). Only for `no_match`. Not scripts or evaluations |
 | **Which tools** | Those that a person has permitted, with unchanged definition. The model sees only their required arguments |
 | **Limits of a run** | 3 rounds with tools, 3 calls, 60 s, 5000 characters of results. Then one round without tools |
 | **Security** | After the first result, nothing more is offered, because a page could make the model send something outside |
@@ -1398,6 +1398,22 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | **When something happened** | A label of the router, `when_question`, leads to the conversation. No skill and no tool |
 | **Writing and opening hours** | No longer refused by the router while tools are permitted |
 
+### Web search for the voice
+
+**Approved by Kenneth on 2027-01-01, which decides B8 anew. Tested with a simulated device and the local model, and not yet on the Donkey or with a live search.**
+
+| | Voice |
+|---|---|
+| **Which tools** | Only a permitted tool that searches the web. Speech can be misheard, and nobody sees what a tool is asked, so others are never offered |
+| **While it searches** | It says *Let me check*, once, in the language of the question. Then the request stays open for the answer |
+| **Interrupting** | The wake word or *stop* during these words ends the search. After them the device is idle, and a wake word begins a new request and ends the old one |
+| **Limits** | 2 calls, 12 s from the first model call until no tool may begin or go on, 120 tokens. Everything within the 25 s of a voice turn |
+| **Answer** | One or two short sentences, without the address of the source. The record of the turn has `notice` |
+| **Permission** | The same as for the chat. The Settings page says so when a tool is permitted |
+
+- **The prompt is another one than without tools.** With the instruction to be brief in front, the model searched in 22 of 58 runs; with it at the end, in 57 ([EXP-024](../learning/experiments/EXP-024-Faster-and-Better-Search-Answers.md#7-the-voice)).
+- **A notice is not a second reply.** `VoiceRequest.play_notice` is possible once and before the reply, and the reply waits for its acknowledgement, so the rule of [one open playback](milestone-04-voice.md#matching-played) holds.
+
 ### Permissions given before they had an effect
 
 **Rule, set by Kenneth on 2026-12-31: a permission that was configured while it had no effect needs an explicit authorization before it is activated in production.** Whoever gave it agreed to something else.
@@ -1408,7 +1424,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 ### What is missing
 
 - The display in Activity of several model calls and of tools, and their export to LangSmith. **So token counts are too low for runs with tools.**
-- Usage and costs, and tools for the voice. Date and time are skills and no tools, so the model cannot use them for a part of a request. The days between two dates are not calculated.
+- Usage and costs. Date and time are skills and no tools, so the model cannot use them for a part of a request. The days between two dates are not calculated.
 - A measurement with real results of how reliably the model uses tools (08.10). EXP-023 used fake ones, and the ownership of data (08.6, issue #14).
 - After the first result no other tool can be called, so the model cannot search and then open a page.
 

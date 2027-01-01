@@ -29,6 +29,7 @@ from hic_svnt_nexus.harness.events import (
     RunFailed,
     RunStarted,
     SkillStarted,
+    ToolStarted,
 )
 from hic_svnt_nexus.harness.policies import Choose, LanguageMode, choose_randomly
 from hic_svnt_nexus.voice.content import ContentSink, TextName, TurnContent, TurnProgress
@@ -55,14 +56,14 @@ from hic_svnt_nexus.voice.speech import (
     Transcript,
     collect_speech,
 )
-from hic_svnt_nexus.voice.texts import FIXED_REPLIES
+from hic_svnt_nexus.voice.texts import FIXED_REPLIES, NOTICES, TOO_LONG
 from hic_svnt_nexus.voice.tone import FAILURE_TONE, TONE_FORMAT
 from hic_svnt_nexus.voice.tuning import VoiceTuning
 
 _LOGGER = logging.getLogger(__name__)
 
 MAX_SPOKEN_CHARACTERS = 300
-"""A longer reply is not spoken at all, because it is never cut silently."""
+"""Instead of a longer reply, Nexus says that it is too long. It is never cut silently."""
 
 # From the last speech until the reply. The device gives up after 30 s.
 _DEADLINE = 25.0
@@ -147,6 +148,9 @@ class _Turn:
         self.provider: str | None = None
         self.model: str | None = None
         self.playback: Playback = "none"
+        self.notice: Playback = "none"
+        # While it runs, nothing else may be played.
+        self.notice_task: asyncio.Task[None] | None = None
         self.failure_tone: Playback = "none"
         self.response_seconds: float | None = None
         self._id = uuid4().hex
@@ -181,6 +185,11 @@ class _Turn:
         self.outcome, self.failed_stage, self.failure = outcome, self._stage, code
         if self._stages:
             self.mark("failed" if outcome == "failed" else "rejected")
+
+    async def wait_for_notice(self) -> None:
+        """Unlike awaiting the task, this does not cancel it if the time is over."""
+        if self.notice_task is not None:
+            await asyncio.wait([self.notice_task])
 
     def note(self, name: TextName, text: str) -> None:
         """Leave text for the sinks that take part. It is kept nowhere else."""
@@ -253,6 +262,7 @@ class _Turn:
             reply_seconds=seconds,
             reply_characters=characters,
             playback=self.playback,
+            notice=self.notice,
             failure_tone=self.failure_tone,
             suspiciously_short=bool(
                 characters and seconds and characters / seconds > _MAX_CHARACTERS_PER_SECOND
@@ -469,6 +479,15 @@ class VoicePipeline:
         Nothing may await after the request was answered. Its end is noticed by the
         worker, which would cancel a turn that is still running.
         """
+        try:
+            await self._answer(device, turn)
+        finally:
+            task = turn.notice_task
+            if task is not None and not task.done():
+                task.cancel()
+                await asyncio.wait([task])
+
+    async def _answer(self, device: _Device, turn: _Turn) -> None:
         audible = True
         try:
             await self._converse(device, turn)
@@ -496,6 +515,7 @@ class VoicePipeline:
             elif not has_spoken:
                 await turn.request.fail()
             else:
+                await turn.wait_for_notice()
                 with turn.stage("tone"):
                     turn.failure_tone = "unconfirmed"
                     played = await turn.request.play(FAILURE_TONE, TONE_FORMAT)
@@ -531,9 +551,12 @@ class VoicePipeline:
                     turn.reply_characters, turn.reply_language = len(text), language
                     turn.note("reply", text)
                     if len(text) > MAX_SPOKEN_CHARACTERS:
-                        raise _TurnFailure("reply_too_long")
+                        no_answer = "reply_too_long"
+                        text, language = TOO_LONG[transcript.language], transcript.language
                 if no_answer is not None:
                     turn.mark("failed" if isinstance(result, RunFailed) else "rejected")
+                # Long over if the tool took its usual time.
+                await turn.wait_for_notice()
                 with turn.stage("tts"):
                     # Nothing awaits before the synthesis has taken its voice, so a reload
                     # cannot come between.
@@ -590,6 +613,18 @@ class VoicePipeline:
         finally:
             device.conversation_used = time.monotonic()
 
+    async def _give_notice(self, turn: _Turn, language: str) -> None:
+        """Say that it takes a moment. Without it, the answer comes all the same."""
+        try:
+            speech = await collect_speech(self._tts, NOTICES[language], language, None)
+            turn.notice = "unconfirmed"  # Until something else is known.
+            played = await turn.request.play_notice(speech.pcm, speech.audio_format)
+            turn.notice = _PLAYBACK[played]
+        except VoiceRequestClosedError:
+            pass  # The worker ends the turn.
+        except Exception as err:  # noqa: BLE001 -- only the notice is lost
+            _LOGGER.warning("A notice could not be spoken: %s", type(err).__name__)
+
     async def _run(
         self, turn: _Turn, conversation: ConversationId, transcript: Transcript
     ) -> RunCompleted | RunFailed:
@@ -609,6 +644,11 @@ class VoicePipeline:
                     turn.run_id = event.run_id
                 elif isinstance(event, SkillStarted):
                     turn.skill, turn.language_policy = event.skill, event.language_policy
+                elif isinstance(event, ToolStarted) and turn.notice_task is None:
+                    turn.notice_task = asyncio.create_task(
+                        self._give_notice(turn, transcript.language),
+                        name=f"voice-notice:{turn.request.device_id}",
+                    )
                 elif isinstance(event, ModelStarted):
                     turn.provider, turn.model = event.provider, event.model
                 elif isinstance(event, RunCompleted | RunFailed):

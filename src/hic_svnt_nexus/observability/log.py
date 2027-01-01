@@ -102,6 +102,7 @@ def log_voice_turn(record: VoiceTurnRecord) -> None:
         "reply_s": record.reply_seconds,
         "response_s": record.response_seconds,
         "playback": record.playback,
+        "notice": None if record.notice == "none" else record.notice,
         "failure_tone": None if record.failure_tone == "none" else record.failure_tone,
         "suspiciously_short": record.suspiciously_short or None,
         "cleanup": "unknown" if record.cleanup_unknown else None,

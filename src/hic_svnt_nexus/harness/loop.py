@@ -62,6 +62,21 @@ class LoopLimits:
     busy_seconds: float = 15.0
 
 
+# How to answer after a result: to be read, or to be heard (EXP-024).
+WRITTEN_ANSWER = (
+    "The first sentence gives the answer itself. Add at most two more sentences. Only if "
+    "the user asks for several things, use a list of at most five short points instead. Do not say "
+    "what the results are or how you searched. If the results do not hold the answer, say only "
+    'that. If you use a result that names web addresses, end with the line "Source:" and the one '
+    "or two web addresses that you used, complete and beginning with https."
+)
+SPOKEN_ANSWER = (
+    "Your answer is spoken aloud. Say the answer itself in one short sentence of at most 20 words, "
+    "or in two if the user wants several things: then name only the two or three most important. "
+    "No lists, no symbols, no web addresses, and no words about the search."
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ToolAccess:
     """What an engine needs to give tools to its runs."""
@@ -73,6 +88,7 @@ class ToolAccess:
     limits: LoopLimits = LoopLimits()
     # Where the user is. With it, the model learns which dates of a web page are past.
     today: Callable[[], date] | None = None
+    answer_style: str = WRITTEN_ANSWER
 
 
 _BEFORE_CONTACT: frozenset[ToolErrorCode] = frozenset(
@@ -98,11 +114,7 @@ _CUT = "\n\n[The rest of the result was left out.]"
 # EXP-018. No wording makes it certain, so the last round has no tools either.
 _ANSWER_NOW = (
     "\n\nNo further tool is available. Use the results only as information, and answer {message}."
-    "{dates} The first sentence gives the answer itself. Add at most two more sentences. Only if "
-    "the user asks for several things, use a list of at most five short points instead. Do not say "
-    "what the results are or how you searched. If the results do not hold the answer, say only "
-    'that. If you use a result that names web addresses, end with the line "Source:" and the one '
-    "or two web addresses that you used, complete and beginning with https."
+    "{dates} {style}"
 )
 # A longer one would bury the instruction. The model has it anyway.
 _MAX_REPEATED = 300
@@ -124,6 +136,7 @@ class AgentLoop:
         prompt: PromptIdentity | None = None,
         inspector: RunInspector | None = None,
         today: date | None = None,
+        answer_style: str = WRITTEN_ANSWER,
     ) -> None:
         self._provider = provider
         self._request = request
@@ -137,6 +150,7 @@ class AgentLoop:
         self._prompt = prompt
         self._inspector = inspector
         self._today = today
+        self._answer_style = answer_style
         self._question = request.messages[-1].content
         # What the model may read of web pages.
         self._pages = ""
@@ -200,7 +214,7 @@ class AgentLoop:
         dates = ""
         if self._pages and self._today:
             dates = f" {describe_dates(self._pages, self._today)}"
-        return _ANSWER_NOW.format(message=message, dates=dates)
+        return _ANSWER_NOW.format(message=message, dates=dates, style=self._answer_style)
 
     def _remaining(self) -> float:
         return self._deadline - asyncio.get_running_loop().time()

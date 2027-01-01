@@ -169,7 +169,7 @@ function createTool(server, tool) {
     const mark = box.checked ? tool.fingerprint : null;
     act(
       () => permitMcpTool(file, server.name, tool.name, mark),
-      mark ? `${tool.name} is permitted for agents. The chat may now use it without asking you.` : `${tool.name} is no longer permitted.`,
+      mark ? `${tool.name} is permitted for agents. The chat may now use it without asking you, and the voice too if it searches the web.` : `${tool.name} is no longer permitted.`,
     ).then((saved) => {
       if (!saved) box.checked = !box.checked;
     });
