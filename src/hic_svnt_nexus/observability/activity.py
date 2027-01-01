@@ -137,6 +137,31 @@ class ModelCall(_Stored):
     measured_by_nexus: ModelMeasurements
     reported_by_service: ServiceReport | None
 
+    @property
+    def verified_usage(self) -> Usage | None:
+        report = self.reported_by_service
+        return report.verified_usage if report and report.verified else None
+
+
+class ToolCall(_Stored):
+    """A tool that a model asked for. Arguments and results are not in the records."""
+
+    call_id: Word
+    requested_by: Word
+    """The ``call_id`` of the model call that asked for it."""
+    result_sent_to: Word | None
+    """That of the model call that was first given its result. Null if there was none."""
+    name: Name | None
+    """``unrecognized`` if the model invented it."""
+    outcome: Word | None
+    reason: Word | None
+    """Why the tool gave no answer. Null if it gave one, also if that was an error."""
+    offset_seconds: Seconds | None
+    """This and the duration are null, not zero, if it did not begin."""
+    seconds: Seconds | None
+    truncated: bool
+    """Whether the model got only the beginning of the result."""
+
 
 class OfferedSkill(_Stored):
     name: Name | None
@@ -216,16 +241,26 @@ class StoredRun(_Stored):
     language: LanguageResolution | None = None
     """Null in earlier records."""
     measured_by_nexus: RunMeasurements
+    earlier_model_calls: list[ModelCall] | None = None
+    """Those before ``model_call``, in the order in which they began. Empty if there were none.
+    Null in records from before runs could use tools, which do not have it."""
     model_call: ModelCall | None
+    """The last one. Null if no model was asked for the answer. Calls of routers are in
+    ``measured_by_nexus.route``."""
+    tool_calls: list[ToolCall] | None = None
+    """In the order in which the models asked for them. Empty and null as above."""
+
+    @property
+    def conversation_calls(self) -> list[ModelCall]:
+        """All recorded model calls for the answer or of the skill, without those of routers."""
+        last = [self.model_call] if self.model_call else []
+        return [*(self.earlier_model_calls or []), *last]
 
     @property
     def model(self) -> str | None:
-        return self.model_call.model if self.model_call else None
-
-    @property
-    def verified_usage(self) -> Usage | None:
-        report = self.model_call.reported_by_service if self.model_call else None
-        return report.verified_usage if report and report.verified else None
+        """The latest one that is known: a call that was refused at once does not name any."""
+        calls = reversed(self.conversation_calls)
+        return next((call.model for call in calls if call.model), None)
 
     @property
     def ended_at(self) -> datetime:
@@ -300,7 +335,8 @@ class Summary(BaseModel):
     duration: Average
     first_text: Average
     model_calls: int
-    """Including those whose usage is unknown or not verified."""
+    """All for answers and of skills, including those whose usage is unknown or not verified.
+    Calls of routers are in no total. A total of tokens from fewer calls is incomplete."""
     input: TokenTotal
     output: TokenTotal
     cached_input: TokenTotal
@@ -597,8 +633,8 @@ def _groups(records: Sequence[StoredRun | StoredRefusal]) -> list[datetime]:
 
 def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
     runs = [record for record in records if isinstance(record, StoredRun)]
-    calls = [run.model_call for run in runs if run.model_call]
-    usages = [run.verified_usage for run in runs if run.verified_usage]
+    calls = [call for run in runs for call in run.conversation_calls]
+    usages = [call.verified_usage for call in calls if call.verified_usage]
     outcomes = [record.outcome for record in records]
     counts = {
         name: outcomes.count(name) for name in ("completed", "failed", "cancelled", "refused")

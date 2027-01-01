@@ -69,7 +69,10 @@ function flattenAttempt({ router, model_call: call, offered, ...rest }) {
   ];
 }
 
-function flatten({ measured_by_nexus: measured, language, model_call: call, ...rest }) {
+function flatten(record) {
+  // Lists do not fit a column. JSONL has them.
+  const { earlier_model_calls: _earlier, tool_calls: _tools, ...single } = record;
+  const { measured_by_nexus: measured, language, model_call: call, ...rest } = single;
   const { route, skill } = measured ?? {};
   return Object.fromEntries([
     ["contains_conversation_text", false],

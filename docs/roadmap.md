@@ -12,7 +12,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
-| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a is next, and waits for its assignment. The [scope](#milestone-09) is preliminary, and there is no specification yet |
+| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a, its API, is accepted. The [scope](#milestone-09) is preliminary, and there is no specification yet |
 
 ## Milestone 07
 
@@ -93,7 +93,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 |---|---|
 | **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
 | **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
-| **R2a — Visibility of several calls** | **Next, and not begun.** Metadata of the execution only. Waits for its assignment |
+| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** Metadata of the execution only. The views follow in 09.2b |
 | **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
 
 **Result of 09.0.** The full regression is one command, and runs Python, Chromium, WebKit and Firefox at the same time. It is run before each push:
@@ -119,6 +119,14 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 
 **Result of 09.1:** the records have every model call and tool call. They are lost when Activity reads the records, so that the totals and all three views show only the last model call. The engine and the loop need no change for that.
 
+**Result of 09.2a:**
+
+- **`GET /api/activity` returns every recorded call:** `earlier_model_calls`, `model_call` and `tool_calls`, with their identifiers, times, outcomes and reasons. **An empty list means that there were none. Null means that the record is too old to say.**
+- **The totals have all model calls of a conversation,** and still those of skills. Calls of routers stay in no total. `model_calls` beside the `calls` of each total says whether usage is missing.
+- **The filter for a model** also finds a run whose last call was refused before it named one.
+- **Nothing new is stored,** and the format of the records is unchanged.
+- **Open for 09.2b:** the three views and the CSV copy show only the last model call. *First text* also counts from that one, although an earlier call may have written text.
+
 ### Requirements transferred from Milestone 08
 
 **The transfer was approved by Kenneth on 2027-01-01.**
@@ -128,7 +136,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 | | Requirement | From | State today |
 |---|---|---|---|
 | **R1** | **Ownership of runtime and data.** The three criteria of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14), none relaxed. [Two options are recommended](specifications/milestone-08-agentic-execution.md#what-issue-14-means-for-phase-1) | 08.6, A6, gap G19 | Not started. The folders are still relative to where Nexus was started. **Found since the issue was written:** it needs no second Nexus at the same time. Smaller limits are enough, also of one that is started later, or of the same one after an edit lost its limits. [Evidence, and what to avoid until then](handoffs/milestone08.md#issue-14-lost-diagnostics). **Condition for storing content of tools** |
-| **R2** | **Activity shows every model call and tool call of a run,** in *Diagnostics*, *Execution*, *Performance*, the totals and the copies | 08.8 (b), B9, gap G8 | **The records have them:** [`earlier_model_calls` and `tool_calls`](../src/hic_svnt_nexus/harness/records.py#L191). [`_summary`](../src/hic_svnt_nexus/observability/activity.py#L598) and the page read only the last model call, **so the totals are too low** |
+| **R2** | **Activity shows every model call and tool call of a run,** in *Diagnostics*, *Execution*, *Performance*, the totals and the copies | 08.8 (b), B9, gap G8 | **The records have them:** [`earlier_model_calls` and `tool_calls`](../src/hic_svnt_nexus/harness/records.py#L191). [`_summary`](../src/hic_svnt_nexus/observability/activity.py#L634) counts them all since 09.2a. **The page still shows only the last model call** |
 | **R3** | **Investigate whether LangSmith should get several calls, and whether Nexus needs it at all.** An evaluation of the architecture, and **no commitment to adopt it,** by decision of Kenneth. If yes: a child for each call, without content | 08.8 (b), [D4](specifications/milestone-08-agentic-execution.md#d4-records-activity-and-evaluation) | [Left out on purpose](../src/hic_svnt_nexus/observability/langsmith.py#L23). Names of tools may not go there until Kenneth decides it |
 | **R4** | **Usage and cost of each model call,** and how the cost is known: measured, estimated, zero metered or unknown. Needs an ADR | 08.8a, [extension 1](specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs) | Tokens are recorded for each model call. Nothing about cost |
 | **R5** | **The origin of each record:** production, experiment or evaluation. Calls in the Lab appear in Activity, without content | Extension 1 | Not started. The Lab leaves no record |

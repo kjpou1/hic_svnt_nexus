@@ -14,7 +14,7 @@ import pytest
 import pytest_asyncio
 from conftest import FRONTEND
 from fixtures.ollama_server import OllamaServer, ollama_serving
-from fixtures.records import CALL, RUN
+from fixtures.records import CALL, RUN, TOOL_RUN
 from fixtures.server import serving
 from playwright.async_api import Browser, Locator, Page, Route, expect
 
@@ -863,6 +863,23 @@ async def test_routing_and_language_are_columns_of_the_table(open_activity: Open
     assert (row["language_request"], row["language_response"]) == ("en", "it")
     assert row["language_response_source"] == "policy"
     assert "[object" not in table
+
+
+async def test_calls_of_a_run_with_tools_are_in_jsonl_and_no_broken_columns(
+    open_activity: Opener,
+) -> None:
+    activity = await open_activity([replace(TOOL_RUN, started_at=datetime.now(UTC))])
+    await expect(activity.summary.filter(has_text="Verified tokens")).to_contain_text(
+        "Each from 2 of 2 model calls"
+    )
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 1 request as CSV")
+    [row] = csv.DictReader(io.StringIO(table))
+    assert row["model_call_input_tokens"] == "1172"
+    assert not {"earlier_model_calls", "tool_calls"} & row.keys()
+    assert "[object" not in table
+    found = json.loads(await copied(activity, JSONL_NAME, "Copied 1 request as JSONL"))
+    assert [len(found["request"][name]) for name in ("earlier_model_calls", "tool_calls")] == [1, 1]
 
 
 async def test_copies_have_the_response_and_tell_zero_from_unknown(open_activity: Opener) -> None:
