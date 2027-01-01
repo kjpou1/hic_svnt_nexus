@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State:** 09.2a is accepted. 09.2b is implemented on 2027-01-01, with an [incomplete browser run](#validation-of-092b). 09.2c, *Execution* and *Performance*, is implemented on the same day and **accepted in principle.** The [full regression](#validation-of-092c) passed. Open: Kenneth looks at it by hand, and a failure in WebKit is unresolved.
+**State: 09.2a, 09.2b and 09.2c are accepted by Kenneth and closed,** on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown.
 
 ## What Diagnostics shows
 
@@ -108,9 +108,8 @@ Each model call and each tool call is a step of its own, in the order of *Diagno
 
 On 2027-01-01. Static checks pass. The tests of *Activity*, *Execution* and the voice history pass in Chromium (183). The new tests, with the older ones that their selection includes, pass in Chromium, WebKit and Firefox (45). The real run with a search was looked at by hand, from a temporary copy of its record, in light and dark. Nothing in Python was changed.
 
-**Outstanding:**
+**Accepted** by Kenneth on the same day, after a look by hand.
 
-- Kenneth looks at *Execution* and *Performance* by hand.
 - **Unresolved: the failure in WebKit [above](#validation-of-092b).** The test passed in the full regression, in all three browsers. Its cause is still unknown, so it can come back. If it does, its message has to be kept and the cause found.
 
 **The full regression passed** on 2027-01-01, with `c068d9f`, which contains `main` at `d0bbc32`. Every test ran exactly once, none failed and none was skipped:

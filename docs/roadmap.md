@@ -12,7 +12,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
-| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a, its API, is accepted, and 09.2b and 09.2c, the views and copies, are implemented. The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
+| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a to 09.2c, its API, views and copies, are accepted. The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
 
 ## Milestone 07
 
@@ -93,7 +93,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 |---|---|
 | **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
 | **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
-| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies: implemented on the same day.** **09.2c, *Execution* and *Performance*: implemented on the same day, and accepted in principle.** The full regression passed. Open: a look by hand, and the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). Metadata of the execution only |
+| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies, and 09.2c, *Execution* and *Performance*: accepted and closed on the same day.** The full regression passed. Unresolved: the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). Metadata of the execution only |
 | **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
 
 **Result of 09.0.** The full regression is one command, and runs Python, Chromium, WebKit and Firefox at the same time. It is run before each push:
@@ -126,7 +126,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 - **The filter for a model** also finds a run whose last call was refused before it named one.
 - **Nothing new is stored,** and the format of the records is unchanged.
 
-**Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, a voice turn has its details and its flowchart in two tabs, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). **Open:** the [browser tests are incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is not explained.
+**Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, a voice turn has its details and its flowchart in two tabs, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). Its own [browser run was incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is still not explained. The full regression of 09.2c ran to the end.
 
 **Result of 09.2c:** *Execution* and *Performance* show every model and tool call. [Details and limits](specifications/milestone-09-calls-in-activity.md#execution). The attempts at a busy model are [not recorded](roadmap/deferred-work.md#d34-recording-the-attempts-at-a-busy-model).
 
