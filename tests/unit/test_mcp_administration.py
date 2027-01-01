@@ -146,8 +146,98 @@ async def test_a_permission_from_before_it_had_an_effect_needs_a_new_one(
     assert files.server()["tools"] == {
         "include": ["older", "new"],
         "active": ["new"],
+        "voice": [],
         "fingerprints": {name: marks[name] for name in ("older", "new")},
     }
+
+
+async def start_discovered(files: Files, *definitions: tuple[str, str]) -> McpAdministration:
+    """Start with a server whose tools, each with a name and a description, are known."""
+    administration = await start_enabled(files, permit=False)
+    describe(administration, *definitions)
+    return administration
+
+
+def describe(administration: McpAdministration, *definitions: tuple[str, str]) -> dict[str, str]:
+    """Replace what the server has said, and return the fingerprints."""
+    association = administration._active.config.servers["tavily"].association
+    assert association is not None
+    tools = tuple(
+        DiscoveredTool(name, ToolDefinition(f"tavily__{name}", text, {}), {})
+        for name, text in definitions
+    )
+    discovery = Discovery(datetime.now(UTC), "x", tools, ())
+    administration.servers._discoveries["tavily"] = (association, discovery)
+    return {tool.name: tool.definition.fingerprint for tool in tools}
+
+
+SEARCH = ("search", "Searches the web.")
+
+
+async def test_the_voice_needs_an_approval_of_its_own(files: Files) -> None:
+    administration = await start_discovered(files)
+    marks = describe(administration, SEARCH, ("web_search", "Searches the web too."))
+
+    def spoken() -> list[str]:
+        return list(administration.permitted("tavily", by_voice=True))
+
+    async def permit(tool: str, mark: str | None, *, voice: bool = False) -> McpState:
+        file = (await administration.state()).file
+        return await administration.permit(file, "tavily", tool, mark, voice=voice)
+
+    # It adds to a permission, and is none.
+    with pytest.raises(NotConfirmedError):
+        await permit("search", marks["search"], voice=True)
+    for tool, mark in marks.items():
+        [*_, entry] = (await permit(tool, mark)).servers[0].permissions
+        assert entry == Permission(tool, "permitted", voice=False)
+    assert administration.has_tools() and not administration.has_tools(by_voice=True)
+    assert await administration.offer(by_voice=True) == []
+    await permit("search", marks["search"], voice=True)
+    assert spoken() == ["search"]
+    [offered] = await administration.offer(by_voice=True)
+    assert offered.definition.name == "tavily__search"
+    assert len(await administration.offer()) == 2
+    # Permitting another tool changes nothing, and it lasts.
+    await permit("web_search", marks["web_search"])
+    assert spoken() == ["search"]
+    assert list(files.start().permitted("tavily", by_voice=True)) == ["search"]
+    # Alone, or together with the permission.
+    await permit("search", marks["search"])
+    assert spoken() == [] and "search" in administration.permitted("tavily")
+    await permit("search", marks["search"], voice=True)
+    await permit("search", None)
+    assert spoken() == []
+    await permit("search", marks["search"])
+    assert spoken() == []
+    assert files.server()["tools"]["voice"] == []  # type: ignore[index]
+
+
+async def test_a_changed_definition_ends_both_approvals(files: Files) -> None:
+    administration = await start_discovered(files)
+    old = describe(administration, SEARCH)["search"]
+    for voice in (False, True):
+        file = (await administration.state()).file
+        await administration.permit(file, "tavily", "search", old, voice=voice)
+    new = describe(administration, ("search", "Searches the web differently."))["search"]
+    state = await administration.state()
+    assert state.servers[0].permissions == (Permission("search", "changed", voice=False),)
+    assert await administration.offer() == await administration.offer(by_voice=True) == []
+    # The new one can be permitted, but not for the voice by the way or in the same step.
+    with pytest.raises(NotConfirmedError):
+        await administration.permit(state.file, "tavily", "search", new, voice=True)
+    await administration.permit(state.file, "tavily", "search", new)
+    assert await administration.offer(by_voice=True) == []
+    assert len(await administration.offer()) == 1
+
+
+async def test_only_a_web_search_can_be_approved_for_the_voice(files: Files) -> None:
+    administration = await start_discovered(files)
+    mark = describe(administration, ("unlock", "Opens the door."))["unlock"]
+    file = (await administration.state()).file
+    state = await administration.permit(file, "tavily", "unlock", mark)
+    with pytest.raises(SettingsRefusedError, match="no_web_search"):
+        await administration.permit(state.file, "tavily", "unlock", mark, voice=True)
 
 
 # Adding and changing

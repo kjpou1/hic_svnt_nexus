@@ -222,6 +222,45 @@ async def test_a_permission_that_is_withdrawn_during_a_call_prevents_it(
         assert contact is not None and contact.error is None
 
 
+@pytest.mark.parametrize("moment", ["before", "initialize", "tools/list"])
+@pytest.mark.parametrize("withdrawn", ["voice", "both"])
+async def test_an_approval_for_the_voice_that_is_withdrawn_meanwhile_counts(
+    tmp_path: Path, moment: str, withdrawn: str
+) -> None:
+    async def withdraw() -> None:
+        state = await lab.administration.state()
+        mark = found["fingerprint"] if withdrawn == "voice" else None
+        await lab.administration.permit(state.file, "web", "search", mark)
+
+    async def hook(_: str, message: dict[str, Any]) -> None:
+        if message["method"] == moment:
+            lab.server.hook = None
+            await withdraw()
+
+    async with open_chat(tmp_path) as (lab, _):
+        await permit(lab)
+        found = await lab.discover()
+        state = (await lab.nexus.get("/api/mcp")).json()
+        body = {"file": state["file"], "tool": "search", "fingerprint": found["fingerprint"]}
+        response = await lab.nexus.post(f"{SERVER}/permissions", json=body | {"voice": True})
+        [entry] = response.json()["servers"][0]["permissions"]
+        assert entry == {"tool": "search", "state": "permitted", "voice": True}
+        [by_voice] = await lab.administration.offer(by_voice=True)
+        [by_chat] = await lab.administration.offer()
+        lab.server.messages.clear()
+        lab.server.hook = hook
+        if moment == "before":
+            await withdraw()
+        with pytest.raises(ToolError) as caught:
+            await by_voice.execute({"query": "x"})
+        assert caught.value.code == "not_authorized"
+        assert "tools/call" not in lab.server.methods
+        if withdrawn == "voice":
+            # The chat still may.
+            await by_chat.execute({"query": "x"})
+            assert lab.server.methods.count("tools/call") == 1
+
+
 async def test_the_model_cannot_use_arguments_that_it_was_not_shown(tmp_path: Path) -> None:
     async with open_chat(tmp_path) as (lab, model):
         await permit(lab)

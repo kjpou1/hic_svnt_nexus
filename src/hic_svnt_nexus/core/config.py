@@ -522,7 +522,7 @@ class McpAuthConfig(_ConfigModel):
 
 
 class McpToolsConfig(_ConfigModel):
-    """What an agent may use. A tool needs all three."""
+    """What an agent may use. A tool needs the first three."""
 
     include: tuple[ToolName, ...] = ()
     # Which definition of each a person has permitted. Written by the page. Without one that
@@ -531,6 +531,8 @@ class McpToolsConfig(_ConfigModel):
     # Permitted since a permission has an effect, also written by the page. Earlier ones were
     # given to something else, so each needs a new confirmation; see ADR 0016.
     active: tuple[ToolName, ...] = ()
+    # Those of them that may also be used by voice. It adds to the permission, and is none.
+    voice: tuple[ToolName, ...] = ()
 
 
 class McpServerConfig(_ConfigModel):

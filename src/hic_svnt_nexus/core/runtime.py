@@ -109,11 +109,11 @@ class InferenceActivationError(RuntimeError):
 class AgentTools(Protocol):
     """Where the tools come from that a person has permitted for agents."""
 
-    def has_tools(self) -> bool:
-        """Whether any is permitted. Contacts nobody."""
+    def has_tools(self, *, by_voice: bool = False) -> bool:
+        """Whether any is permitted, or also approved for the voice. Contacts nobody."""
         ...
 
-    async def offer(self) -> Sequence[Tool]:
+    async def offer(self, *, by_voice: bool = False) -> Sequence[Tool]:
         """Return those that can be called now. May ask their servers what they are."""
         ...
 
@@ -175,8 +175,8 @@ class NexusRuntime:
         )
         # In this order. A new way of routing is added here, and nowhere in the harness.
         routes = [RouteStep("phrases", PhraseRouter(PHRASES))]
-        # For the chat and the voice.
-        tool_routes = routes.copy()
+        # For the chat and for the voice, which may have no tools while the chat has some.
+        chat_routes, voice_routes = routes.copy(), routes.copy()
         # Only ``nexus serve`` sets it, so that no script and no evaluation calls a tool.
         self.agent_tools: AgentTools | None = None
         if settings.routing.llm.enabled:
@@ -185,9 +185,11 @@ class NexusRuntime:
             router = _create_llm_router(settings, provider, self.skills, ROUTING)
             with_tools = _create_llm_router(settings, provider, self.skills, ROUTING_WITH_TOOLS)
             routes.append(RouteStep("llm", router))
-            tool_routes.append(
-                RouteStep("llm", _ToolAwareRouter(router, with_tools, self._has_agent_tools))
-            )
+            for tool_routes, by_voice in ((chat_routes, False), (voice_routes, True)):
+                has_tools = partial(self._has_agent_tools, by_voice=by_voice)
+                tool_routes.append(
+                    RouteStep("llm", _ToolAwareRouter(router, with_tools, has_tools))
+                )
         names = [skill.name for skill in self.skills] + [step.name for step in routes]
         described = [skill for skill in self.skills if isinstance(skill, DescribedSkill)]
         names += [argument.name for skill in described for argument in skill.arguments]
@@ -214,7 +216,7 @@ class NexusRuntime:
             language_policies=lambda skill: self._language_policies.get(skill, LanguagePolicy()),
         )
         self.text_engine = create_engine(
-            CompositeRouter(tool_routes),
+            CompositeRouter(chat_routes),
             generation=_generation_policy(settings.inference),
             tool_access=ToolAccess(
                 self._offer_agent_tools,
@@ -236,7 +238,7 @@ class NexusRuntime:
                 self.speech_to_text,
                 self.text_to_speech,
                 create_engine(
-                    CompositeRouter(tool_routes),
+                    CompositeRouter(voice_routes),
                     generation=_voice_policy(settings.inference),
                     tool_access=self._create_voice_access(clock),
                 ),
@@ -254,21 +256,18 @@ class NexusRuntime:
         )
         self._started_at: datetime | None = None
 
-    def _has_agent_tools(self) -> bool:
-        return self.agent_tools is not None and self.agent_tools.has_tools()
+    def _has_agent_tools(self, *, by_voice: bool) -> bool:
+        return self.agent_tools is not None and self.agent_tools.has_tools(by_voice=by_voice)
 
     async def _offer_agent_tools(self) -> Sequence[Tool]:
         return () if self.agent_tools is None else await self.agent_tools.offer()
 
     async def _offer_voice_tools(self) -> Sequence[Tool]:
-        """Only web search: speech can be misheard, and nobody sees what a tool is asked.
-
-        A person has permitted each of them for agents. That it is a search is guessed by its
-        words; Milestone 08 proposes an approval of its own for the voice instead.
-        """
-        return [
-            tool for tool in await self._offer_agent_tools() if can_search_web([tool.definition])
-        ]
+        """Those that a person has approved for the voice, and of them only web search."""
+        if self.agent_tools is None:
+            return ()
+        tools = await self.agent_tools.offer(by_voice=True)
+        return [tool for tool in tools if can_search_web([tool.definition])]
 
     def _create_voice_access(self, clock: LocalClock) -> ToolAccess:
         usual = replace(

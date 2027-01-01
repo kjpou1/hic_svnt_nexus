@@ -127,13 +127,17 @@ async def test_wake_word_question_and_spoken_answer(
 class Tools:
     """What a person has permitted for agents."""
 
-    def __init__(self) -> None:
+    def __init__(self, is_approved: bool = True) -> None:
         self.calls: list[str] = []
+        self.is_approved = is_approved
 
-    def has_tools(self) -> bool:
-        return True
+    def has_tools(self, *, by_voice: bool = False) -> bool:
+        return self.is_approved or not by_voice
 
-    async def offer(self) -> list[Tool]:
+    async def offer(self, *, by_voice: bool = False) -> list[Tool]:
+        if not self.has_tools(by_voice=by_voice):
+            return []
+        # Also one that the page would never approve for the voice.
         return [
             PermittedTool("web__search", "Searches the web.", self.calls),
             PermittedTool("home__unlock", "Opens the door.", self.calls),
@@ -148,6 +152,27 @@ class PermittedTool:
     async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
         self._calls.append(self.definition.name)
         return ToolResult("secret page")
+
+
+async def test_without_an_approval_of_its_own_the_voice_has_no_tools(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    provider = RoundsProvider(
+        [InferenceStarted("test", "model"), TextDelta("I do not know."), InferenceFinished("stop")]
+    )
+    tools = Tools(is_approved=False)
+    async with home(monkeypatch, provider) as nexus:
+        nexus.runtime.agent_tools = tools
+        await nexus.say("Has the bridge opened?")
+        await eventually(lambda: "Voice turn on test: answered" in caplog.text)
+        assert [text for text, _ in nexus.speech.requested] == ["I do not know."]
+        # While the chat has them.
+        assert await nexus.runtime._offer_agent_tools()
+    [request] = provider.requests
+    assert request.tools == ()
+    assert "You have no tools" in request.messages[0].content
+    assert tools.calls == []
 
 
 async def test_a_spoken_question_can_search_the_web_and_use_no_other_tool(

@@ -165,3 +165,11 @@
   align-items: baseline;
   gap: 0.5rem;
 }
+
+.mcp-tool .mcp-voice {
+  margin-left: 1.5rem;
+}
+
+.mcp-tool .mcp-voice[hidden] {
+  display: none;
+}

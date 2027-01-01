@@ -34,7 +34,7 @@ A run gets tools only for the outcome `no_match`. `uncertain` and `ambiguous` ar
 | Chosen by | A router, before the run acts | The model, during the run |
 | Gives | The final answer | Data for the model |
 
-- **The permission of an agent is asked when the tool is offered, before it is called, and right before the request leaves.** Somebody may withdraw it meanwhile.
+- **The permission of an agent is asked when the tool is offered, before it is called, and right before the request leaves.** Somebody may withdraw it meanwhile. The voice needs an [approval of its own](../specifications/milestone-08-agentic-execution.md#an-approval-of-its-own-for-the-voice) in addition.
 - Registering a skill never gives a model a new ability.
 - **Native tools and those of MCP are the same `Tool`,** with one `execute`. So a call of a model will take the same way to a server as one from the Lab: [one capability](../specifications/milestone-08-agentic-execution.md#one-capability-for-tools).
 

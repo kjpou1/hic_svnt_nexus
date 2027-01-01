@@ -393,6 +393,7 @@ api_key_env = "TAVILY_API_KEY"      # The name, never the key
 [servers.tavily.tools]
 include = ["tavily_search"]         # Permitted for the agent. Empty or missing: none
 active = ["tavily_search"]          # Since 2027-01-01, written by the page. Without it, it does not count
+voice = []                          # Those of them that the voice may use too. Only web search
 
 [servers.tavily.tools.fingerprints] # Written by the page
 tavily_search = "sha256:..."
@@ -1410,7 +1411,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | **Interrupting** | The wake word or *stop* during these words ends the search. After them the device is idle, and a wake word begins a new request and ends the old one |
 | **Limits** | 2 calls, 12 s from the first model call until no tool may begin or go on, 120 tokens. Everything within the 25 s of a voice turn |
 | **Answer** | One or two short sentences, without the address of the source. The record of the turn has `notice` |
-| **Permission** | The same as for the chat. The Settings page says so when a tool is permitted |
+| **Permission** | [One of its own](#an-approval-of-its-own-for-the-voice), in addition to that for the chat |
 
 - **The prompt is another one than without tools.** With the instruction to be brief in front, the model searched in 22 of 58 runs; with it at the end, in 57 ([EXP-024](../learning/experiments/EXP-024-Faster-and-Better-Search-Answers.md#7-the-voice)).
 - **A notice is not a second reply.** `VoiceRequest.play_notice` is possible once and before the reply, and the reply waits for its acknowledgement, so the rule of [one open playback](milestone-04-voice.md#matching-played) holds.
@@ -1424,24 +1425,24 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 - **What a person has to do once:** in Settings, press *Test and discover*, read the tool, and permit it again. Until then, Nexus searches nothing.
 - **Permitting one tool confirms no other.** The Lab never needed a permission, and still needs none.
 
-### Proposal: an approval of its own for the voice
+### An approval of its own for the voice
 
-**Proposed on 2027-01-01, and not built. It needs a decision by Kenneth.**
+**Approved by Kenneth on 2027-01-01, and built on the same day.** Before, the words of the server alone decided which permitted tool the voice got.
 
-| | Today | Proposed |
-|---|---|---|
-| **Who may use a tool by voice** | Each permitted tool whose name has *search* and whose description has *web* or *internet*. **So words of the server decide,** although a person has read and permitted them, and a change of them ends the permission | A person, with a second checkbox below *Permit for agents*: *Also for the voice* |
-| **Where it is saved** | Nowhere | `voice = ["tavily_search"]`, beside `active`. It counts only together with the permission |
-| **What the words of the server still decide** | The same function also chooses the line in the prompt | Only the line in the prompt |
-| **Before anybody ticks it** | Web search works by voice | **The voice has no tools** |
+| | |
+|---|---|
+| **Who decides** | A person, with the checkbox *Also for the voice* below *Permit for agents*. **Off until somebody ticks it** |
+| **Which tools** | Only web search, as before. For others the page shows no such checkbox, the backend refuses it, and the voice would not be offered them |
+| **Where it is saved** | `voice = ["tavily_search"]`, beside `active` |
+| **When it ends** | With the permission for agents, and with a changed definition. **Permitting the tool again does not bring it back** |
+| **When it is checked** | When the tool is offered, before it is called, and right before the request leaves |
+| **Without it** | The voice has no tools, and its router and prompt know that. The chat is not affected |
 
-- **Why not by category:** a category such as *web search* would again have to be guessed, or be chosen by hand, which is the same checkbox with more words.
-- **Consequence:** a person could permit any tool for the voice, also one that changes something. The page has to say that speech can be misheard, and that nobody sees what the tool is asked.
+**What the words of the server still do:** they say whether a tool counts as web search. That chooses the line in the prompt, and limits what a person can approve for the voice. It permits nothing.
 
 ### What is missing
 
 - **The display in Activity of several model calls and of tools, and their export to LangSmith,** the rest of 08.8 (b). The records have them: every model call, and every requested tool with its outcome, also those that a cancellation prevented. Activity shows only the last model call. **So token counts are too low for runs with tools.**
-- The [approval for the voice](#proposal-an-approval-of-its-own-for-the-voice).
 - Usage and costs. Date and time are skills and no tools, so the model cannot use them for a part of a request. The days between two dates are not calculated.
 - A measurement with real results of how reliably the model uses tools (08.10). EXP-023 used fake ones.
 - **The ownership of data (08.6), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14).** It is open. A second Nexus in the same folder can still delete stored diagnostics.

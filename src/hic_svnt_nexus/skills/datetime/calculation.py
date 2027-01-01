@@ -129,7 +129,12 @@ class TimeDifferenceSkill:
         seconds = abs((_as_utc(time) - _as_utc(now)).total_seconds())
         hours, minutes = divmod(int(seconds) // 60, 60)
         difference = Difference(
-            time, cast(Direction, direction), hours, minutes, time.date() == now.date()
+            time,
+            cast(Direction, direction),
+            hours,
+            minutes,
+            time.date() == now.date(),
+            _find_skipped(now, hour, minute, cast(Direction, direction)),
         )
         return SkillResult(
             write_difference(language, difference),
@@ -148,14 +153,27 @@ def _find_nearest(now: datetime, hour: int, minute: int, direction: Direction) -
         for fold in (0, 1):
             day = now + timedelta(days=days)
             time = day.replace(hour=hour, minute=minute, fold=fold)
-            if _as_utc(time).astimezone(now.tzinfo).replace(tzinfo=None) == time.replace(
-                tzinfo=None
-            ):
+            if _exists(time):
                 found.append(time)
     present = _as_utc(now)
     if direction == "until":
         return min((t for t in found if _as_utc(t) > present), key=_as_utc)
     return max((t for t in found if _as_utc(t) < present), key=_as_utc)
+
+
+def _find_skipped(now: datetime, hour: int, minute: int, direction: Direction) -> datetime | None:
+    """Return the time that anybody would expect, today or the day beside, if it does not exist."""
+    time = now.replace(hour=hour, minute=minute, fold=0)
+    if direction == "until" and time < now:
+        time += timedelta(days=1)
+    elif direction == "since" and time > now:
+        time -= timedelta(days=1)
+    return None if _exists(time) else time
+
+
+def _exists(time: datetime) -> bool:
+    """Whether the clocks show it, and do not jump over it."""
+    return _as_utc(time).astimezone(time.tzinfo).replace(tzinfo=None) == time.replace(tzinfo=None)
 
 
 def _as_utc(time: datetime) -> datetime:

@@ -197,8 +197,8 @@ async def test_tools_are_found_read_and_permitted(config: Path) -> None:
             body |= {"fingerprint": found["fingerprint"]}
             state = (await nexus.post(f"{SERVER}/permissions", json=body)).json()
         permissions = [
-            {"tool": "search", "state": "permitted"},
-            {"tool": "a.b", "state": "permitted"},
+            {"tool": "search", "state": "permitted", "voice": False},
+            {"tool": "a.b", "state": "permitted", "voice": False},
         ]
         assert state["servers"][0]["permissions"] == permissions
         async with client(config) as restarted:

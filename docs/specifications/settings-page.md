@@ -263,7 +263,8 @@ Made by Kenneth on 2026-12-28:
 | **Enable** | With a key, asks first: *`TAVILY_API_KEY` will be sent to `https://mcp.tavily.com`*. The request repeats both, and is refused if the entry differs | No |
 | **Disable** | At once, **also while a change by an editor waits for *Activate***. Cancels running calls. Permissions stay | No |
 | **Activate** | After a change by an editor: checks the file, and uses it as a whole or not at all. **Shows each new or changed association of a server with address, kind of access and variable, and asks.** Confirming withdraws the permissions of its tools | No |
-| **Permit for agents** | For one tool, beside its description and schema. Holds for exactly this definition. **Without effect** until there is agentic execution, and the page says so | No |
+| **Permit for agents** | For one tool, beside its description and schema. Holds for exactly this definition. **The chat may then use it without asking.** *Until 2026-12-31 it had no effect, and such permissions have to be given again* | No |
+| **Also for the voice** | Only for a permitted tool that searches the web. Off at first, and ends with the permission: see [Milestone 08](milestone-08-agentic-execution.md#an-approval-of-its-own-for-the-voice) | No |
 | **Test and discover** | Only for an enabled server, whose file is active. *Disable* works meanwhile, and ends it | **Yes, only when pressed** |
 
 - **Each change is saved and active in one step, or neither.** There is no *saved but not active* here, except after a change by an editor.

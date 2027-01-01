@@ -269,9 +269,6 @@ async def test_this_month_and_this_year_are_in_the_date(text: str, language: str
         ("2027-10-31T01:45", "since", 2, 30, "02:30 was 15 minutes ago."),
         ("2027-10-31T00:15", "until", 3, 0, "It is 1 hour and 45 minutes until 03:00."),
         ("2027-10-31T01:45", "until", 2, 30, "It is 23 hours and 45 minutes until 02:30 tomorrow."),
-        # On 28 March 2027, 02:30 does not exist.
-        ("2027-03-28T00:00", "until", 2, 30, "It is 24 hours and 30 minutes until 02:30 tomorrow."),
-        ("2027-03-28T02:00", "since", 2, 30, "02:30 yesterday was 24 hours and 30 minutes ago."),
         ("2027-03-28T00:30", "until", 3, 30, "It is 1 hour until 03:30."),
     ],
 )  # fmt: skip
@@ -280,3 +277,51 @@ async def test_times_when_the_clocks_change(
 ) -> None:
     moment = datetime.fromisoformat(f"{now}:31+00:00")
     assert (await difference(direction, hour, minute, now=moment)).text == expected
+
+
+@pytest.mark.parametrize(
+    ("now", "direction", "language", "written", "heard"),
+    [
+        # On Sunday, 28 March 2027, the clocks in Luxembourg go from 02:00 to 03:00.
+        ("2027-03-28T00:00", "until", "en",
+         ("Because the clocks change, 02:30 does not exist on Sunday, 28 March 2027. "
+         "The next time is on Monday, 29 March 2027, in 24 hours and 30 minutes."),
+         ("Because the clocks change, that time does not exist on Sunday, the twenty-eighth of March. "
+         "The next time is on Monday, the twenty-ninth of March, in twenty-four hours and thirty minutes.")),
+        # The evening before, where "tomorrow" would be the day without it.
+        ("2027-03-27T21:00", "until", "en",
+         ("Because the clocks change, 02:30 does not exist on Sunday, 28 March 2027. "
+         "The next time is on Monday, 29 March 2027, in 27 hours and 30 minutes."), None),
+        ("2027-03-27T21:00", "until", "it",
+         ("Per il cambio dell'ora, l'orario 02:30 non esiste domenica 28 marzo 2027. "
+         "La prossima volta sarà lunedì 29 marzo 2027, tra 27 ore e 30 minuti."),
+         ("Per il cambio dell'ora, quell'orario non esiste domenica ventotto marzo. "
+         "La prossima volta sarà lunedì ventinove marzo, tra ventisette ore e trenta minuti.")),
+        ("2027-03-27T21:00", "until", "es",
+         ("Por el cambio de hora, la hora 02:30 no existe el domingo, 28 de marzo de 2027. "
+         "La próxima vez será el lunes, 29 de marzo de 2027, dentro de 27 horas y 30 minutos."),
+         ("Por el cambio de hora, esa hora no existe el domingo, veintiocho de marzo. "
+         "La próxima vez será el lunes, veintinueve de marzo, dentro de veintisiete horas y treinta minutos.")),
+        ("2027-03-28T02:00", "since", "en",
+         ("Because the clocks change, 02:30 does not exist on Sunday, 28 March 2027. "
+         "The last time was on Saturday, 27 March 2027, 24 hours and 30 minutes ago."), None),
+        ("2027-03-28T02:00", "since", "it",
+         ("Per il cambio dell'ora, l'orario 02:30 non esiste domenica 28 marzo 2027. "
+         "L'ultima volta è stata sabato 27 marzo 2027, 24 ore e 30 minuti fa."), None),
+        # Half an hour after midnight, where "yesterday" would be the day without it.
+        ("2027-03-28T22:30", "since", "es",
+         ("Por el cambio de hora, la hora 02:30 no existe el domingo, 28 de marzo de 2027. "
+         "La última vez fue el sábado, 27 de marzo de 2027, hace 45 horas."), None),
+        # The day before, nothing was skipped, and on the day after, it is there again.
+        ("2027-03-26T21:00", "until", "en", "It is 4 hours and 30 minutes until 02:30 tomorrow.", None),
+        ("2027-03-28T21:00", "until", "en", "It is 3 hours and 30 minutes until 02:30 tomorrow.", None),
+    ],
+)  # fmt: skip
+async def test_a_time_that_the_clocks_jump_over(
+    now: str, direction: str, language: str, written: str, heard: str | None
+) -> None:
+    moment = datetime.fromisoformat(f"{now}:31+00:00")
+    result = await difference(direction, 2, 30, language, now=moment)
+    assert result.text == written
+    if heard is not None:
+        assert result.spoken_text == heard

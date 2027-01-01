@@ -275,15 +275,31 @@ async def test_discover_read_and_permit(view: McpPage) -> None:
         )
 
         permit = view.server.get_by_role("checkbox", name="Permit search for agents")
+        voice = view.server.get_by_role("checkbox", name="Also permit search for the voice")
+        await expect(voice).to_be_hidden()
         await permit.check()
-        await expect(view.result).to_contain_text(
-            "The chat may now use it without asking you, and the voice too"
-        )
+        await expect(view.result).to_contain_text("The chat may now use it without asking you.")
         assert view.saved["tavily"]["tools"]["include"] == ["search"]
+        # Off until somebody turns it on.
+        await expect(voice).to_be_visible()
+        await expect(voice).not_to_be_checked()
+        await voice.check()
+        await expect(view.result).to_contain_text("The voice may now use search")
+        await expect(voice).to_be_checked()
+        assert view.saved["tavily"]["tools"]["voice"] == ["search"]
+        await permit.uncheck()
+        await expect(view.result).to_contain_text("search is no longer permitted.")
+        await expect(voice).to_be_hidden()
+        assert view.saved["tavily"]["tools"]["voice"] == []
+        await permit.check()
+        await expect(voice).not_to_be_checked()
+        await voice.check()
+        await expect(view.result).to_contain_text("The voice may now use search")
         server.tools = [tool(description="Something else.")]
         await view.button("Test and discover tavily").click()
         await expect(view.server).to_contain_text("The old permission no longer counts.")
         await expect(permit).not_to_be_checked()
+        await expect(voice).to_be_hidden()
         server.tools = []
         await view.button("Test and discover tavily").click()
         await expect(view.server).to_contain_text("The server no longer has this tool.")

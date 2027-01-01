@@ -169,9 +169,24 @@ function createTool(server, tool) {
     const mark = box.checked ? tool.fingerprint : null;
     act(
       () => permitMcpTool(file, server.name, tool.name, mark),
-      mark ? `${tool.name} is permitted for agents. The chat may now use it without asking you, and the voice too if it searches the web.` : `${tool.name} is no longer permitted.`,
+      mark ? `${tool.name} is permitted for agents. The chat may now use it without asking you.` : `${tool.name} is no longer permitted.`,
     ).then((saved) => {
       if (!saved) box.checked = !box.checked;
+    });
+  });
+  const voice = field("voice");
+  // Nothing else can be approved for the voice, and nothing before the permission itself.
+  field("voice-row").hidden = !tool.searches_web || !box.checked;
+  voice.checked = permission?.voice ?? false;
+  voice.setAttribute("aria-label", `Also permit ${tool.name} for the voice`);
+  voice.addEventListener("change", () => {
+    const { file } = state;
+    const isApproved = voice.checked;
+    act(
+      () => permitMcpTool(file, server.name, tool.name, tool.fingerprint, isApproved),
+      isApproved ? `The voice may now use ${tool.name} without asking you.` : `The voice may no longer use ${tool.name}. The chat still may.`,
+    ).then((saved) => {
+      if (!saved) voice.checked = !voice.checked;
     });
   });
   return root;

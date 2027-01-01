@@ -47,6 +47,7 @@ from hic_svnt_nexus.core.config_files import (
     temporary_copy,
     write_backup,
 )
+from hic_svnt_nexus.core.prompts import can_search_web
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.tools.contract import Tool, ToolDefinition, ToolError, ToolResult
 from hic_svnt_nexus.integrations.mcp.contact import (
@@ -117,6 +118,8 @@ class Permission:
     # given before a permission had an effect.
     # Only ``permitted`` counts.
     state: PermissionState
+    # Whether the voice may use it too. Never without the permission.
+    voice: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,10 +210,8 @@ class _Change:
     deleted: tuple[str, ...] = ()
     # Servers whose tools lose their permissions.
     withdrawn: tuple[str, ...] = ()
-    # All permitted tools of a server, with the fingerprints of their definitions.
-    permitted: Mapping[str, Mapping[str, str]] = field(default_factory=dict[str, Any])
-    # Those of them that count, for the same servers.
-    active: Mapping[str, Sequence[str]] = field(default_factory=dict[str, Any])
+    # The whole section ``tools`` of a server.
+    permitted: Mapping[str, Mapping[str, object]] = field(default_factory=dict[str, Any])
 
     @property
     def needs_check(self) -> bool:
@@ -384,8 +385,11 @@ class McpAdministration:
 
     # For agents
 
-    def permitted(self, name: str) -> Mapping[str, str]:
-        """The tools of a server that an agent may use now, with their agreed fingerprints."""
+    def permitted(self, name: str, *, by_voice: bool = False) -> Mapping[str, str]:
+        """The tools of a server that an agent may use now, with their agreed fingerprints.
+
+        ``by_voice`` leaves only those that a person has also approved for the voice.
+        """
         active = self._active
         server = active.config.servers.get(name)
         if active.problem or server is None or not server.enabled or not server.is_confirmed(name):
@@ -394,16 +398,19 @@ class McpAdministration:
         return {
             tool: agreed[tool]
             for tool in server.tools.include
-            if agreed.get(tool) and tool in server.tools.active
+            if agreed.get(tool)
+            and tool in server.tools.active
+            and (not by_voice or tool in server.tools.voice)
         }
 
-    def _may_use(self, name: str, tool: str, fingerprint: str) -> bool:
-        return self.permitted(name).get(tool) == fingerprint
+    def _may_use(self, name: str, tool: str, fingerprint: str, by_voice: bool) -> bool:
+        return self.permitted(name, by_voice=by_voice).get(tool) == fingerprint
 
-    def has_tools(self) -> bool:
-        return any(self.permitted(name) for name in self._active.config.servers)
+    def has_tools(self, *, by_voice: bool = False) -> bool:
+        servers = self._active.config.servers
+        return any(self.permitted(name, by_voice=by_voice) for name in servers)
 
-    async def offer(self) -> Sequence[Tool]:
+    async def offer(self, *, by_voice: bool = False) -> Sequence[Tool]:
         """Return the permitted tools, as far as their servers still describe them that way.
 
         A server is asked for its tools if nobody has done that since Nexus started. That says
@@ -411,12 +418,12 @@ class McpAdministration:
         """
         tools: list[Tool] = []
         for name in tuple(self._active.config.servers):
-            if not self.permitted(name):
+            if not self.permitted(name, by_voice=by_voice):
                 continue
             if self.servers.discovery(name) is None:
                 await self._discover_for_agents(name)
-            for tool, fingerprint in self.permitted(name).items():
-                may_call = partial(self._may_use, name, tool, fingerprint)
+            for tool, fingerprint in self.permitted(name, by_voice=by_voice).items():
+                may_call = partial(self._may_use, name, tool, fingerprint, by_voice)
                 try:
                     found = self.servers.tool(name, tool, fingerprint, may_call)
                 except ToolError as err:
@@ -531,12 +538,20 @@ class McpAdministration:
         return await self._alone("disabled", name, work)
 
     async def permit(
-        self, file: str | None, name: str, tool: str, fingerprint: str | None
+        self,
+        file: str | None,
+        name: str,
+        tool: str,
+        fingerprint: str | None,
+        *,
+        voice: bool = False,
     ) -> McpState:
-        """Permit a tool for an agent, or withdraw that with ``None``.
+        """Permit a tool for an agent, or withdraw that with ``None``, also for the voice.
 
         ``fingerprint`` is of the definition that the person has read. It must be the one of
         the last discovery. From then on, the chat may use the tool without asking anybody.
+        ``voice`` extends a permission that exists already, and only to a web search: speech can
+        be misheard, and nobody sees what a tool is asked.
         """
 
         def change(config: McpConfig) -> _Change:
@@ -551,11 +566,21 @@ class McpAdministration:
                 found = discovery.find(tool) if discovery else None
                 if found is None or found.definition.fingerprint != fingerprint:
                     raise NotConfirmedError
+                if voice and self.permitted(name).get(tool) != fingerprint:
+                    raise NotConfirmedError
+                if voice and not can_search_web([found.definition]):
+                    raise SettingsRefusedError(("voice", "no_web_search"))
                 permitted[tool] = fingerprint
             # Another tool that still waits for its confirmation does not get it by this.
             confirmed = {*server.tools.active, tool}
-            active = [known for known in permitted if known in confirmed]
-            return _Change(permitted={name: permitted}, active={name: active})
+            spoken = {*server.tools.voice, tool} if voice else {*server.tools.voice} - {tool}
+            tools = {
+                "include": list(permitted),
+                "active": [known for known in permitted if known in confirmed],
+                "voice": [known for known in permitted if known in confirmed & spoken],
+                "fingerprints": {known: mark for known, mark in permitted.items() if mark},
+            }
+            return _Change(permitted={name: tools})
 
         action = "changed in its permissions"
         return await self._save(action, name, file, change)
@@ -759,7 +784,11 @@ def _describe_permissions(
             return "missing"
         return "permitted" if found.definition.fingerprint == mark else "changed"
 
-    return tuple(Permission(tool, judge(tool)) for tool in server.tools.include)
+    def describe(tool: str) -> Permission:
+        state = judge(tool)
+        return Permission(tool, state, state == "permitted" and tool in server.tools.voice)
+
+    return tuple(describe(tool) for tool in server.tools.include)
 
 
 def _summarize(discovery: Discovery | None) -> Found | None:
@@ -816,13 +845,8 @@ def _edit(original: bytes | None, change: _Change) -> str:
             for path, value in values.items():
                 set_value(expected, f"servers.{name}.{path}", value, dict)
                 set_value(document, f"servers.{name}.{path}", value, tomlkit.table)
-        for name, permitted in change.permitted.items():
+        for name, tools in change.permitted.items():
             # Not by paths, because the name of a tool may have dots.
-            tools = {
-                "include": list(permitted),
-                "active": list(change.active[name]),
-                "fingerprints": {tool: mark for tool, mark in permitted.items() if mark},
-            }
             expected["servers"][name]["tools"] = tools
             _set_tools(document["servers"][name], tools)  # type: ignore[index]
         text = tomlkit.dumps(document)
@@ -844,7 +868,7 @@ def _set_tools(server: Any, tools: Mapping[str, Any]) -> None:
     if "tools" not in server:
         server["tools"] = tomlkit.table()
     table = server["tools"]
-    for name in ("include", "active"):
+    for name in ("include", "active", "voice"):
         table[name] = tools[name]
     if "fingerprints" in table:
         del table["fingerprints"]

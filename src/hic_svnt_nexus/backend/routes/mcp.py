@@ -22,6 +22,7 @@ from hic_svnt_nexus.core.mcp_administration import (
     ServerEntry,
     UnknownServerError,
 )
+from hic_svnt_nexus.core.prompts import can_search_web
 from hic_svnt_nexus.integrations.mcp.contact import AccessDeniedError
 
 _MAX_BYTES = 10_000
@@ -72,6 +73,8 @@ class _Permit(_Change):
     tool: Text
     # Of the definition that the person has read. Without one, the permission is withdrawn.
     fingerprint: Annotated[str, Field(max_length=200)] | None
+    # Also for the voice. Without it, an earlier approval for the voice ends.
+    voice: bool = False
 
 
 class _Association(BaseModel):
@@ -193,6 +196,8 @@ async def show_tools(
                 "input_schema": tool.definition.input_schema,
                 "fingerprint": tool.definition.fingerprint,
                 "claims": tool.claims,
+                # Only such a tool can be approved for the voice.
+                "searches_web": can_search_web([tool.definition]),
             }
             for tool in discovery.tools
         ],
@@ -206,7 +211,9 @@ async def change_permission(
 ) -> dict[str, Any]:
     """Permit a tool for agents, or withdraw it. The chat uses it without asking anybody."""
     body = await read_json_body(request, _Permit, _MAX_BYTES)
-    return await _attempt(administration.permit(body.file, name, body.tool, body.fingerprint))
+    return await _attempt(
+        administration.permit(body.file, name, body.tool, body.fingerprint, voice=body.voice)
+    )
 
 
 @router.post("/activate")

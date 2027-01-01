@@ -122,9 +122,9 @@ export const discoverMcpTools = (name, seconds) =>
 /** The tools of the last discovery, with the texts of the server. */
 export const getMcpTools = (name) => getJson(`${mcpServer(name)}/tools`, [], TIMEOUT_MS * 3);
 
-/** Permit a tool for an agent, by the fingerprint of what was read. `null` withdraws it. */
-export const permitMcpTool = (file, name, tool, fingerprint) =>
-  sendSettings(`${mcpServer(name)}/permissions`, "POST", { file, tool, fingerprint });
+/** Permit a tool for an agent, by the fingerprint of what was read. `null` withdraws it, also for the voice. */
+export const permitMcpTool = (file, name, tool, fingerprint, voice = false) =>
+  sendSettings(`${mcpServer(name)}/permissions`, "POST", { file, tool, fingerprint, voice });
 
 /** Use the file as an editor has written it. `confirmed` has the associations by server. */
 export const activateMcpFile = (file, confirmed) =>

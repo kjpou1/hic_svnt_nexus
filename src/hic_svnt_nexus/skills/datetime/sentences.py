@@ -78,6 +78,8 @@ class Difference:
     hours: int
     minutes: int
     is_today: bool
+    # When anybody would expect this time, if the clocks jump over it there.
+    skipped: datetime | None = None
 
     @property
     def is_midnight(self) -> bool:
@@ -126,24 +128,34 @@ def _spoken_year(year: int, thousands: str, cardinal: Callable[[int], str]) -> s
     return thousands + cardinal(year - 2000) if 2000 < year < 2060 else str(year)
 
 
+def _spoken_day(language: str, day: datetime) -> str:
+    name, month = DAYS[language][day.weekday()], MONTHS[language][day.month - 1]
+    match language:
+        case "it":
+            return f"{name} {'primo' if day.day == 1 else it_it.cardinal(day.day)} {month}"
+        case "es":
+            return f"{name}, {es_es.cardinal(day.day)} de {month}"
+        case _:
+            return f"{name}, the {en_gb.ordinal(day.day)} of {month}"
+
+
 def speak_shift(language: str, shift: Shift) -> str:
     """Without the number, and with the year only if it is another one."""
     day, is_past = shift.day, shift.amount < 0
-    name, month = DAYS[language][day.weekday()], MONTHS[language][day.month - 1]
+    said = _spoken_day(language, day)
     is_other_year = day.year != shift.today.year
     if shift.wanted != "date":
         return _speak_month_or_year(language, shift, is_other_year)
     match language:
         case "it":
-            number = "primo" if day.day == 1 else it_it.cardinal(day.day)
             year = f" {_spoken_year(day.year, 'duemila', it_it.cardinal)}" if is_other_year else ""
-            return f"{'Era' if is_past else 'Sarà'} {name} {number} {month}{year}."
+            return f"{'Era' if is_past else 'Sarà'} {said}{year}."
         case "es":
             year = (
                 f" de {_spoken_year(day.year, 'dos mil ', es_es.cardinal)}" if is_other_year else ""
             )
             verb = "Era" if is_past else "Será"
-            return f"{verb} {name}, {es_es.cardinal(day.day)} de {month}{year}."
+            return f"{verb} {said}{year}."
         case _:
             year = (
                 f", {_spoken_year(day.year, 'two thousand and ', en_gb.cardinal)}"
@@ -151,7 +163,7 @@ def speak_shift(language: str, shift: Shift) -> str:
                 else ""
             )
             verb = "That was" if is_past else "That's"
-            return f"{verb} {name}, the {en_gb.ordinal(day.day)} of {month}{year}."
+            return f"{verb} {said}{year}."
 
 
 def _speak_month_or_year(language: str, shift: Shift, is_other_year: bool) -> str:
@@ -236,6 +248,12 @@ def write_difference(language: str, difference: Difference) -> str:
     """Name the time and its day, so that a misunderstanding can be seen."""
     time, is_until = f"{difference.time:%H:%M}", difference.direction == "until"
     duration = _duration(language, difference.hours, difference.minutes, in_words=False)
+    if difference.skipped:
+        days = (
+            _written_date(language, difference.skipped, "date"),
+            _written_date(language, difference.time, "date"),
+        )
+        return _explain_skipped(language, time, days, duration, is_until)
     is_other_day = not difference.is_today and not difference.is_midnight
     match language:
         case "it":
@@ -262,8 +280,37 @@ def write_difference(language: str, difference: Difference) -> str:
             return f"{time[0].upper()}{time[1:]} was {duration} ago."
 
 
+def _explain_skipped(
+    language: str, time: str, days: tuple[str, str], duration: str, is_until: bool
+) -> str:
+    """Name both days: "tomorrow" could be the one without this time. Spoken without ``time``."""
+    skipped, day = days
+    match language:
+        case "it":
+            what = f"l'orario {time}" if time else "quell'orario"
+            when = f"La prossima volta sarà {day}, tra {duration}."
+            if not is_until:
+                when = f"L'ultima volta è stata {day}, {duration} fa."
+            return f"Per il cambio dell'ora, {what} non esiste {skipped}. {when}"
+        case "es":
+            what = f"la hora {time}" if time else "esa hora"
+            when = f"La próxima vez será el {day}, dentro de {duration}."
+            if not is_until:
+                when = f"La última vez fue el {day}, hace {duration}."
+            return f"Por el cambio de hora, {what} no existe el {skipped}. {when}"
+        case _:
+            what = time or "that time"
+            when = f"The next time is on {day}, in {duration}."
+            if not is_until:
+                when = f"The last time was on {day}, {duration} ago."
+            return f"Because the clocks change, {what} does not exist on {skipped}. {when}"
+
+
 def speak_difference(language: str, difference: Difference) -> str:
     duration = _duration(language, difference.hours, difference.minutes, in_words=True)
+    if difference.skipped:
+        days = _spoken_day(language, difference.skipped), _spoken_day(language, difference.time)
+        return _explain_skipped(language, "", days, duration, difference.direction == "until")
     match language:
         case "it":
             return f"{_italian_verb(difference).capitalize()} {duration}."

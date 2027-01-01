@@ -110,8 +110,8 @@ def describe_voice_with_tools(tools: Iterable[ToolDefinition]) -> str:
 def can_search_web(tools: Iterable[ToolDefinition]) -> bool:
     """Judge by the words of each tool, because none has to say what kind it is.
 
-    A person has permitted the tool in any case. A wrong guess gives the model other advice, and
-    decides whether the voice can use the tool.
+    It permits nothing. A person has done that, for the voice separately, and a wrong guess gives
+    the model other advice. The voice can use no other kind of tool, whatever was approved.
     """
     return any(
         "search" in re.split(r"[^a-z0-9]+", tool.name.lower())
