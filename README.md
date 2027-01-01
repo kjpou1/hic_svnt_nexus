@@ -133,17 +133,29 @@ flowchart TD
 
 This diagram provides a conceptual overview. The detailed [architecture documentation](docs/architecture.md) describes the actual components, runtime ownership, execution contracts and entry points.
 
-## Meet Donkey
+## Enter Donkey
 
-Donkey is our reclaimed second-generation Amazon Echo Dot, operating as an independent voice terminal through the Wyoming protocol.
+*An open-source personal assistant with absolutely no affiliation with Alexa, and an unfortunate tendency to talk.*
 
-The original Alexa hardware provides the microphone, speaker and device interface. Nexus provides the intelligence.
+> Alexa had the hardware. Donkey has the personality.
 
-Speech recognition, language detection, voice activity detection, orchestration and speech synthesis are handled by independent components.
+What began as an experiment to liberate an Amazon Echo Dot from its cloud dependencies evolved into a broader exploration of independent AI assistants.
 
-Donkey is the first voice terminal of the project, not a hardware requirement.
+Three identities emerged along the way:
+
+- **Alexa Lobotomy** — liberating the hardware.
+- **Hic Svnt Nexus** — the intelligence and agent harness.
+- **Donkey** — the personality and voice companion.
 
 **Nexus is the brain. Donkey is the mouth.**
+
+Named after Shrek's talkative, loyal and endlessly curious companion, Donkey is learning to converse in multiple languages, starting with English, Italian and Spanish, with French and Portuguese to follow.
+
+Our reclaimed second-generation Echo Dot is the first voice terminal of the project, connected to Nexus through the Wyoming protocol. It is not a hardware requirement.
+
+One hardware liberation, one independent intelligence, and one very multilingual donkey.
+
+**Because intelligence doesn't have to take itself too seriously.**
 
 ## Current capabilities
 
