@@ -190,23 +190,33 @@ The initial development environment uses Python 3.12, uv, a project-local virtua
 
 ## Testing
 
+**The full regression** is one command, to be run before each push. It runs the Python tests and the browser tests in Chromium, WebKit and Firefox at the same time, and takes about 6.5 minutes:
+
+```bash
+uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
+uv run --frozen --group browser python scripts/regression.py
+```
+
+It reports its progress every minute, retries nothing, and ends with one result: 0 if every test ran exactly once and none failed, 1 if a test failed, and 2 if the run is not complete. [EXP-025](docs/learning/experiments/EXP-025-Parallel-Regression.md) explains why.
+
+The static checks are separate:
+
 ```bash
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright
-uv run pytest
-```
-
-The browser tests are separate, because they need Playwright and its browsers. They use a simulated device and simulated faults, and no configuration, hardware or external service.
-
-```bash
-uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
-uv run --group browser pytest tests/frontend -k "not firefox"       # before each push
-uv run --group browser pytest tests/frontend                        # before a merge to main
 uv run --group browser pyright -p tests/frontend
 ```
 
-While working on a page, `-k chromium` is enough.
+While working, run only the tests that a change affects:
+
+```bash
+uv run pytest tests/unit/test_loop.py                                # one file
+uv run pytest                                                        # all tests without a browser
+uv run --group browser pytest tests/frontend/test_chat.py -k chromium
+```
+
+The browser tests need Playwright and its browsers. They use a simulated device and simulated faults, and no configuration, hardware or external service.
 
 On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
 

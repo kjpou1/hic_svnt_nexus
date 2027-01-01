@@ -137,19 +137,49 @@ Consult `docs/architecture.md` before significant structural changes.
   where relevant.
 - Never claim that a test passed unless it was actually executed.
 
-Standard validation commands:
+Static checks:
 
     uv run ruff check .
     uv run ruff format --check .
     uv run pyright
-    uv run pytest
+    uv run --group browser pyright -p tests/frontend
 
 Report failures, skipped checks and validation limitations explicitly.
 
+### Full regression
+
+There is one command for it. It runs Python, Chromium, WebKit and Firefox
+at the same time, and takes about 6.5 minutes:
+
+    uv run --frozen --group browser python scripts/regression.py
+
+- "Full regression", "all tests" and "the complete suite" mean this
+  command. Do not run the suites one after the other instead.
+- Run it once before each push, after the static checks.
+- Exit codes: 0 every test ran exactly once and none failed, 1 a test
+  failed, 2 not complete. Only 0 is a success.
+- It reports its progress every minute and retries nothing. Do not repeat
+  it to get rid of a failure. Find the cause, and then run the affected
+  tests. Say in the report if the full regression was not repeated.
+- Give it at least 10 minutes, or run it in the background.
+- To stop it, press Ctrl+C or send SIGTERM to the runner itself. Never
+  send signals to its jobs, and never use SIGKILL: the runner could not
+  end them any more.
+
+### Targeted tests
+
+While working, run only the tests that a change affects:
+
+    uv run pytest tests/unit/test_loop.py
+    uv run pytest tests/unit/test_loop.py -k cancel
+    uv run --group browser pytest tests/frontend/test_chat.py -k chromium
+
+`uv run pytest` runs all tests without a browser. It is no full regression.
+
 ### Model evaluations
 
-Evaluations ask the real local model. They are not part of the standard
-validation commands, and are never called from pytest.
+Evaluations ask the real local model. They are not part of the full
+regression, and are never called from pytest.
 
     uv run --frozen python scripts/translation_evaluation.py run --runs 3
 
