@@ -1,14 +1,15 @@
 # Milestone 08 — Agentic Execution, Tools and MCP Integration
 
 **Date:** 2026-12-31, revised the same day  
-**Checkpoints:** 08.0 audit and 08.1 specification, both in this document. 08.2 to 08.4 are accepted, 08.5 (a) and (b) and 08.5a too, 08.5 (c) is deferred, 08.8 (a) and the [first version in the chat](#the-first-version-in-the-chat) are accepted, the rest to 08.12 is [proposed](#g-checkpoints-and-acceptance)  
-**Status:** **A1 to A6 were approved by Kenneth on 2026-12-31, A3 with a change.** Checkpoint 08.2, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) and the [Settings specification](settings-page.md#13-mcp-servers), was accepted on the same day. **08.3 is implemented and was accepted on 2026-12-31. 08.4 was accepted on the same day, by its local validation. The contact with Tavily waits for the confirmation of its billing. 08.5 (a) and (b), the experiment in the Lab, were accepted on the same day. 08.5a, saving fixtures, was accepted on the same day. 08.5 (c), the evaluation EXP-022, was deferred by Kenneth to later in this milestone; its ten first calls stay preliminary evidence. Phase 2 begins without it. B1, B3, B4 and a new [order](#order) were approved on 2026-12-31, and are recorded in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md). 08.8 (a), the provider contract for tools, was accepted on the same day. Then Kenneth asked for a working chat with tools first, before the remaining checkpoints, and accepted [the first version](#the-first-version-in-the-chat) on the same day after five live tests.** Everything that is not in the ADR or under [Direction](#direction) is still a proposal, also where it says *recommended*  
+**Checkpoints:** 08.0 to 08.12, with their [state at the closure](#every-step)  
+**Status:** **The scope is frozen, and the closure boundary was approved by Kenneth on 2027-01-01. Not closed yet:** the [review of the last commits](milestone-08-code-review.md), the final regression, the evaluation of translation and routing, and the final approval are missing. **[State at the closure](#state-at-the-closure) says what was built, validated, accepted and [moved to Milestone 09](../roadmap.md#milestone-09).** [Handoff](../handoffs/milestone08.md). The parts below were written before the code. Where they say *proposed* or *recommended* and [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) or the state at the closure say something else, those apply  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
 
 | Part | Content |
 |---|---|
+| **[State at the closure](#state-at-the-closure)** | **Every step, the criteria, and the decisions that were open** |
 | [A. What exists](#a-what-exists) | Baseline, execution, and what the audit found |
 | [B. Gaps](#b-gaps) | For MCP, and for agentic execution |
 | [C. Phase 1: MCP without a model](#c-phase-1-mcp-without-a-model) | States, Settings, connection, contract, authorization, Lab with generated forms, Tavily, OpenClaw |
@@ -82,6 +83,76 @@ flowchart LR
 8. **In the Lab, the person who presses *Execute tool* gives the permission, for this one call.** A stored permission exists only for the agent, and has no effect until phase 2.
 9. **The full solution of issue #14 is no prerequisite,** as long as MCP stores nothing in `data/`. Three smaller things are.
 10. **A correct harness and a reliable model are two questions,** with two kinds of tests and two gates.
+
+---
+
+## State at the closure
+
+**Written on 2027-01-01 from the code at `9f42f76`, its tests, the experiments and the recorded decisions.** *Built* means that code exists. *Validated* says by what. *Accepted* is a decision of Kenneth that is recorded.
+
+### Every step
+
+| | Step | Built | Validated by | Accepted | Left |
+|---|---|---|---|---|---|
+| **08.0, 08.1** | Audit and specification | Yes | Reading | By the approvals of A1 to A17 | |
+| **08.2** | Boundaries | Yes, [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) | | 2026-12-31 | |
+| **08.3** | Registration in Settings | Yes | Automated tests, and a server registered by Kenneth | 2026-12-31 | |
+| **08.4** | Contract, client, discovery, selection | Yes | Automated tests with servers of our own, then Tavily | 2026-12-31 | |
+| **08.5 (a), (b)** | Lab: call by hand, generated form | Yes | Automated tests. [Ten calls](../learning/experiments/EXP-022-MCP-Tavily.md) by Kenneth | 2026-12-31 | |
+| **08.5 (c)** | Evaluation EXP-022 | **Partly.** Preliminary evidence only | Ten calls, and 13 searches that can be replayed | Deferred on 2026-12-31 | Its nine questions: [D32](../roadmap/deferred-work.md#d32-open-questions-about-mcp-and-search) |
+| **08.5a** | Fixtures from the Lab: saving | Yes. Since `82f60a1` with the complete call | Automated tests. Used for the 13 searches | 2026-12-31 | Replay was never a part of it: [R8](../roadmap.md#requirements-transferred-from-milestone-08) |
+| **08.6** | **Ownership of data, issue #14** | **No. Not started** | | | **[R1](../roadmap.md#requirements-transferred-from-milestone-08)** |
+| **08.7** | Investigation of the local model | Yes, [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) and [EXP-024](../learning/experiments/EXP-024-Faster-and-Better-Search-Answers.md) | Runs with the local model, with fake and recorded results | Its changes were reviewed, and [accepted in principle](#accepted-in-principle) | Thinking had one trial only (B2) |
+| **08.8 (a)** | Provider contract for tools | **Yes, complete** | Automated tests | 2026-12-31 | Nothing |
+| **08.8 (b)** | Several calls in the records, and in Activity | **Partly.** Records and log: yes. **Activity and LangSmith: no** | The records: automated tests | Not separately | **[R2, R3](../roadmap.md#requirements-transferred-from-milestone-08)** |
+| **08.8a** | Usage and costs in the records | **No. Not started** | | The extension was approved, and not its result | **[R4, R5](../roadmap.md#requirements-transferred-from-milestone-08)** |
+| **08.9** | Loop, registry and clock tool | **Mostly.** The loop in `AgentEngine`, with limits, cancellation and one commit: yes. [`offer`](../../src/hic_svnt_nexus/core/mcp_administration.py) takes the place of a registry. **No native tool,** because date and time became skills | Automated tests with a scripted model, and [five live tests](#live-acceptance) | 2026-12-31, as the first version | [R9](../roadmap.md#requirements-transferred-from-milestone-08) |
+| **08.10** | Evaluation in Nexus | **No.** Experiments only, which nobody repeats after a change | | | **[R8](../roadmap.md#requirements-transferred-from-milestone-08)**, [D30](../roadmap/deferred-work.md#d30-evaluation-of-tools-and-search) |
+| **08.10a** | Costs in Activity, by origin | **No. Not started** | | | **[R6](../roadmap.md#requirements-transferred-from-milestone-08)** |
+| **08.11** | Enabling for the chat | **Yes, before its conditions 08.6 and 08.10.** Kenneth [decided so](#order) | Five live tests, before the changes of EXP-023 | 2026-12-31 | The conditions stay open: R1, R8 |
+| *Not planned* | [Web search for the voice](#web-search-for-the-voice), and [its own approval](#an-approval-of-its-own-for-the-voice) | Yes | Automated tests with a simulated device, and the local model. **Not on the Donkey** | 2027-01-01 | The trial: [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
+| *Not planned* | Calculating with dates, and times that a clock change skips | Yes, two skills | Automated tests, EXP-023 | 2027-01-01, with the corrections | |
+| **08.12** | Validation and closure | **In progress** | | | [What is missing](../handoffs/milestone08.md#7-closure) |
+
+#### Accepted in principle
+
+**The independent review at `6a4b1bd` accepted the architecture in principle,** and had eight findings. Their corrections, `74df1bd`, were accepted in principle on 2027-01-01, and the voice approval, `9f42f76`, was accepted on the same day. **Neither commit was part of that review:** the [next one](milestone-08-code-review.md) is prepared.
+
+### The criteria
+
+**Phase 1, MCP without a model:** all [criteria](#phase-1-is-accepted-when) are covered by automated tests or recorded evidence, **except three.** *Compared by the names of the tests, and not assertion by assertion. "Agent selection has no effect" was replaced on purpose when agents got tools.*
+
+| Criterion | State |
+|---|---|
+| **EXP-022:** its questions are answered | **Not met.** Deferred by Kenneth |
+| **First objective,** each step done by Kenneth on the page | **Reached, and not recorded as a trial.** Kenneth registered the server, called its search in the Lab and got a real result |
+| **Unchanged:** chat, voice, routing and existing tests | All 3,010 unit and integration tests pass. **No complete run of the browser tests is recorded for this milestone,** and the [evaluation of routing and translation](../../evals/README.md) did not run after the descriptions of the router changed |
+
+**Phase 2, agentic execution:**
+
+| [Criterion](#phase-2-is-accepted-when) | State |
+|---|---|
+| **Harness** | **Met,** in automated tests |
+| **Permission** | **Met,** in automated tests. Voice needs a second approval |
+| **Truth:** what Nexus says about its abilities | **Met,** in automated tests |
+| **Records** | **Partly.** Complete and without content. **Sums in Activity are wrong with several calls:** only the last model call counts |
+| **Isolation,** issue #14 | **Not met.** Not started |
+| **Model,** thresholds set before | **Not met.** B13 was never decided. The [figures of the experiments](../learning/milestone-08-engineering-findings.md#1-the-model-was-much-better-than-its-first-test) are good, and are no evaluation of Nexus |
+
+### The decisions that were open
+
+| | Question | State |
+|---|---|---|
+| **B2** | Thinking for each request | Open. Not needed by the results of EXP-023 |
+| **B5** | Limits | **Decided in code:** 3 rounds with tools, 3 calls, 60 s, 5,000 characters. Several calls of one answer run one after another |
+| **B6** | The place at the model | **Decided in code:** free while a tool runs. A later round waits up to 15 s |
+| **B7** | Effects that a model may cause | **Replaced** by a permission of a person for each tool. `effect` does not exist. R9 |
+| **B8** | Tools for the voice | **Yes, web search only,** by Kenneth |
+| **B9** | Form of the records | **Option A,** built |
+| **B10** | Sources as a field of their own | **No.** The model writes them into the text. R9 |
+| **B11** | Which search service | Open. Tavily is in use and not chosen: [D32](../roadmap/deferred-work.md#d32-open-questions-about-mcp-and-search) |
+| **B12** | Fixed arguments and limits of calls | **Partly.** The model sees only required arguments, and a run has limits. Nothing limits a day or a cost. R7 |
+| **B13** | Threshold for the model | Open. R8 |
 
 ---
 
@@ -1018,7 +1089,7 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 | **P2** | The filter for secrets knows keys of MCP, also after `.env` or `mcp.toml` changed. **Git ignores `mcp.toml`, its backup and copies, and the tests may not touch it** (M14) | Otherwise, a key could reach the diagnostics, or private servers the repository |
 | **P3** | Silent loggers for the SDK and `httpx2`, with a test like the present one | Otherwise, a query could reach the log. Needed before the first connection, and not before the registration |
 
-**The full solution follows as its own checkpoint, before phase 2 enables anything,** because then content of tools may be stored in the diagnostics.
+*Since 2027-01-01, this is [R1 of Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08), and phase 2 was enabled before it, by decision of Kenneth.* **The full solution follows as its own checkpoint, before phase 2 enables anything,** because then content of tools may be stored in the diagnostics.
 
 | Option for it | For | Against |
 |---|---|---|
@@ -1384,7 +1455,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 ### The prompt after EXP-023
 
-**Changed on 2026-12-31, after the live tests, and not yet tried live.** [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) found that the missing calls of EXP-019 came mostly from the prompt. The short version is in the [engineering findings](../learning/milestone-08-engineering-findings.md).
+**Changed on 2026-12-31, after the live tests. No live test of it is recorded.** [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) found that the missing calls of EXP-019 came mostly from the prompt. The short version is in the [engineering findings](../learning/milestone-08-engineering-findings.md).
 
 | | Now |
 |---|---|
@@ -1442,6 +1513,8 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 ### What is missing
 
+**Moved on 2027-01-01:** where each of these goes is in the [state at the closure](#every-step).
+
 - **The display in Activity of several model calls and of tools, and their export to LangSmith,** the rest of 08.8 (b). The records have them: every model call, and every requested tool with its outcome, also those that a cancellation prevented. Activity shows only the last model call. **So token counts are too low for runs with tools.**
 - Usage and costs. Date and time are skills and no tools, so the model cannot use them for a part of a request. The days between two dates are not calculated.
 - A measurement with real results of how reliably the model uses tools (08.10). EXP-023 used fake ones.
@@ -1449,6 +1522,8 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 - After the first result no other tool can be called, so the model cannot search and then open a page.
 
 ## Order
+
+**This is the plan, and not the result.** What became of each step is in the [state at the closure](#every-step).
 
 **Changed with the approval of Kenneth on 2026-12-31:** 08.8 (a), 08.8 (b), 08.8a, 08.9, then 08.6 and 08.7, then 08.10 and the rest. The numbers stay. **08.6 and 08.7 are still conditions for enabling anything,** and 08.6 also for storing content of tools. *Changed on the same day: Kenneth accepted the browser chat with tools before both. It stores no content of tools.*
 

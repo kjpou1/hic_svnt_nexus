@@ -1,7 +1,7 @@
 # Nexus execution flow: two pipelines, one harness
 
 **Date:** 2026-12-31, first version 2026-12-29  
-**Describes:** the source code after checkpoint 07.2 of Milestone 07. Its references were checked again at the closure, at `fd6b0a6`.  
+**Describes:** the source code after checkpoint 07.2 of Milestone 07. Its references were checked again at the closure, at `fd6b0a6`. **It is not updated for Milestone 08:** links to lines and [Not implemented](#not-implemented) describe the code of that time. Tools and the loop are in the [architecture](../architecture.md#3-inside-the-harness) and in [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md).  
 **Kind of evidence:** reading the code. The excerpts were copied from the files by a script, and only their indentation was adapted. What was also executed is listed in [How this was checked](#how-this-was-checked).
 
 **Use the [architecture](../architecture.md) as a map, and this document as the walk.** The map has the diagrams, and names the code behind each box. Here, two requests are followed step by step.

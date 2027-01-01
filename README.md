@@ -141,7 +141,7 @@ Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are
 - The chat shows which tool is called and with which arguments. The search text leaves your computer.
 - `inference.system_prompt` replaces the text of the chat. In a run with tools, what they can do is still added to it.
 - One message leads to at most three calls. After the first result, the model has to answer.
-- Skills such as date, time and translation come first, and need no tool. Voice devices have no tools yet.
+- Skills such as date, time and translation come first, and need no tool. A voice device can use only web search, and only if *Also for the voice* is ticked at the tool.
 
 - Put the key into `.env`, and only the name of its variable into the page. The page never asks for a key or shows it. Only `.env` counts here, and not the process environment.
 - `available in .env` means that there is a value, and not that the server accepts it.

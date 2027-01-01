@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-31
 - **Milestone:** [08](../../specifications/milestone-08-agentic-execution.md#c8-tavily-as-the-first-server), checkpoint 08.5 (c)
-- **Status:** **Preliminary.** Ten calls by hand are recorded here. **The evaluation itself is deferred** by Kenneth to later in Milestone 08: its [nine questions](#6-what-is-still-open) are not answered yet
+- **Status:** **Preliminary.** Ten calls by hand are recorded here. **The evaluation itself was deferred** by Kenneth, and did not happen in Milestone 08: its [nine questions](#6-what-is-still-open) are answered in part only, and are now in [D32](../../roadmap/deferred-work.md#d32-open-questions-about-mcp-and-search)
 - **Operator:** Kenneth, from the Lab page. Kenneth wrote the first analysis. Claude checked the figures and the origin, and made no call
 - **Evidence:** ten [exports of the Lab](EXP-022/page/), unchanged, and the [figures computed from them](EXP-022/measurements.txt) by [`summarize.py`](EXP-022/summarize.py), which contacts nobody.
 

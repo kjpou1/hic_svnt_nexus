@@ -116,7 +116,7 @@ Ollama wants the name of the tool with a result, and the position of a call. Nei
 | Ownership of runtime and data, [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14) | 08.6 |
 | Reliability of the model, against thresholds that were set before | 08.7 and 08.10 |
 
-**Changed by Kenneth on 2026-12-31:** the first version in the browser chat was accepted before both. Both stay open. It stores no arguments and no results of tools.
+**Changed by Kenneth on 2026-12-31:** the first version in the browser chat was accepted before both. Both stay open, and are [R1 and R8 of Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08). It stores no arguments and no results of tools.
 
 **A permission that was given while it had no effect needs an explicit authorization before it is activated in production.** **Enforced since 2027-01-01:** it does not count until a person gives it again. See the [specification](../specifications/milestone-08-agentic-execution.md#permissions-given-before-they-had-an-effect).
 
@@ -125,14 +125,13 @@ Ollama wants the name of the tool with a result, and the position of a call. Nei
 | | Question | Where |
 |---|---|---|
 | **B2** | Thinking for each request. **Open until the study of the reliability,** in both directions | After 08.7 |
-| **B5** | Limits for rounds, calls and time, and whether one call for each round is executed | 08.9 |
-| **B6** | Who keeps the place at the model between two rounds | 08.9 |
-| **B9** | Form of the records | 08.8 (b) |
+
+**Decided meanwhile, in the code of the first version:** B5, B6 and B9. See the [state at the closure of Milestone 08](../specifications/milestone-08-agentic-execution.md#the-decisions-that-were-open).
 
 ## Consequences and limitations
 
 - **Thinking is still dropped, which decides nothing about B2.** Ollama recommends to send it back together with the calls. If 08.7 shows that thinking is needed, a message gets an optional part for it.
-- Records and diagnostics do not show calls yet. No run can have one before 08.9.
+- Records have every model call and tool call, without content. **Activity and LangSmith do not show them yet,** and diagnostics hold only the first request of a run with tools: [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08).
 - The exact place of a text between two calls is known in the stream, and not in a message.
 - Text before a call is already on its way to the browser. What the page does with it belongs to 08.9.
 - The contract is proven with one adapter. Services that send a call in pieces need an adapter that joins them.

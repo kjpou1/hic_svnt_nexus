@@ -1,6 +1,6 @@
 # Milestone 08: what we learned about the agentic harness
 
-- **Belongs to:** [Milestone 08](../specifications/milestone-08-agentic-execution.md), which is not closed yet
+- **Belongs to:** [Milestone 08](../specifications/milestone-08-agentic-execution.md), which is [being closed](../handoffs/milestone08.md)
 - **Purpose:** the highlights, for whoever asks later. Details and limits stay in the experiments
 
 ## 1. The model was much better than its first test

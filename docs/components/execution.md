@@ -54,7 +54,7 @@ asyncio.run(main())
 | The temporary folder | **The runtime deletes diagnostics that are older than its own limit, also if storage is off.** The folder is `data/voice-diagnostics`, relative to where the program was started. In the folder of Nexus, that is its private history: [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). See [`DiagnosticStore.start`](../../src/hic_svnt_nexus/observability/diagnostics.py#L267) and [`HourlyFiles.expire`](../../src/hic_svnt_nexus/observability/diagnostics.py#L120) |
 
 - **It is the same path as in the server,** without HTTP. Only the runtime is another object.
-- **With settings of your own,** use [`load_settings`](../../src/hic_svnt_nexus/core/config.py#L651) with a file made for the program, and `environment=False`. `model_construct()` checks no values, so use it only for the defaults.
+- **With settings of your own,** use [`load_settings`](../../src/hic_svnt_nexus/core/config.py#L656) with a file made for the program, and `environment=False`. `model_construct()` checks no values, so use it only for the defaults.
 - **Do not load the configuration of the running Nexus without a change.** The program would connect to its devices, listen for voice and write to its records. [`prepare_settings`](../../scripts/translation_evaluation.py#L254) shows how the evaluation avoids this, and [`execute`](../../scripts/translation_evaluation.py#L285) uses a temporary folder for the same reason.
 - **The change of folder applies to the whole process.** That suits a script, and not a program that does other work at the same time.
 - **A program that keeps a conversation** uses the same ID again. A second request before the end of the first one is refused.
@@ -62,7 +62,7 @@ asyncio.run(main())
 
 ### The lifecycle
 
-`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L278) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L294). The server uses the same.
+`async with` starts and stops everything, in [`NexusRuntime.__aenter__`](../../src/hic_svnt_nexus/core/runtime.py#L311) and [`NexusRuntime.__aexit__`](../../src/hic_svnt_nexus/core/runtime.py#L327). The server uses the same.
 
 | Case | What happens |
 | --- | --- |
@@ -75,7 +75,7 @@ asyncio.run(main())
 
 **End your runs before the block ends.** Stopping the runtime closes the connection to the model, and does not wait for runs in other tasks.
 
-[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L308) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L331) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
+[`NexusRuntime.start`](../../src/hic_svnt_nexus/core/runtime.py#L341) and [`NexusRuntime.stop`](../../src/hic_svnt_nexus/core/runtime.py#L364) still exist for tests that need the steps apart. The reasons are in [ADR 0014](../adr/0014-execution-entry-points-and-runtime-lifecycle.md).
 
 ## The request
 
@@ -116,13 +116,13 @@ asyncio.run(main())
 | Nobody could answer | Has the turn, which a model never sees again | `RunCompleted`, outcome `unsupported` | **`completed`**, `response` is `unsupported` |
 | Failed | Unchanged | `RunFailed` | `failed`, with the code |
 | Cancelled | Unchanged, or has the turn if it was committed already | None, or already sent | `cancelled`, or `completed` |
-| Refused | Untouched | None. `open_run()` raises an error | [`RefusedRequest`](../../src/hic_svnt_nexus/harness/records.py#L195), without a `run_id` |
+| Refused | Untouched | None. `open_run()` raises an error | [`RefusedRequest`](../../src/hic_svnt_nexus/harness/records.py#L196), without a `run_id` |
 
 | Code | Cause | Raised in |
 | --- | --- | --- |
-| `routing_failed` | A router did not work, such as `LLMRouter` without a usable answer | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L431) |
-| `skill_failed` | A skill raised an error | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410) |
-| `timeout` | Routing or a skill needed longer than `step_timeout`, or the model longer than its limits | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L410), [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
+| `routing_failed` | A router did not work, such as `LLMRouter` without a usable answer | [`_may_converse`](../../src/hic_svnt_nexus/harness/engine.py#L433) |
+| `skill_failed` | A skill raised an error | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L412) |
+| `timeout` | Routing or a skill needed longer than `step_timeout`, or the model longer than its limits | [`AgentEngine._limit`](../../src/hic_svnt_nexus/harness/engine.py#L412), [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
 | `model_busy`, `model_unavailable`, `model_failed` | The provider refused, could not be reached, or gave nothing usable | [`_FAILURES`](../../src/hic_svnt_nexus/harness/generation.py#L38) |
 | `answer_truncated` | The model reached its limit of tokens | [`ModelCall._check_answer`](../../src/hic_svnt_nexus/harness/generation.py#L253) |
 | `internal_error` | A defect, for example in a router. Details are in the log only | [`AgentEngine._execute`](../../src/hic_svnt_nexus/harness/engine.py#L265) |
@@ -150,7 +150,7 @@ asyncio.run(main())
 
 | Object | Lives | Owner |
 | --- | --- | --- |
-| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L125) |
+| Engine, router, skills, store, provider | As long as the runtime | [`NexusRuntime`](../../src/hic_svnt_nexus/core/runtime.py#L132) |
 | Conversation | Until it is discarded because the store is full, or the process ends | Store |
 | Lease | One run. Releasing it twice does no harm | Engine, [`ConversationLease`](../../src/hic_svnt_nexus/harness/context.py#L93) |
 | [`RunContext`](../../src/hic_svnt_nexus/harness/context.py#L68) | One run. Never changed: a skill gets a changed copy | Engine |

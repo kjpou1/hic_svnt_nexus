@@ -4,7 +4,7 @@
 
 It connects what we study with what Nexus really does. Details stay where they are: [architecture](../architecture.md), [execution flow](nexus-execution-flow.md), findings of Milestones [04](milestone-04-engineering-findings.md) and [08](milestone-08-engineering-findings.md), [decision records](../adr/) and the Teachable Moments. It is **not the roadmap;** postponed work is in the [register](../roadmap/deferred-work.md).
 
-**In one sentence:** Nexus has a sound engine for one pass, which either executes one skill or asks one model. It is not yet an agent that decides, acts and observes repeatedly.
+**In one sentence:** Nexus has a sound engine, which executes one skill or asks one model. Since Milestone 08 the model can also use permitted tools in a small, bounded loop, in which it gets one result from outside and then has to answer.
 
 ## The two sources
 
@@ -74,8 +74,8 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Relation: departed on purpose.** [ADR 0002](../adr/0002-harness-execution-architecture.md) chose one pass first. The book gives similar advice: start with a minimal loop, and add each part when its problem appears.
 - **Learned:** a stable single pass came first, with clear ends, limits and records. A loop will repeat exactly these.
 - **Measured on 2026-12-30:** [EXP-019](experiments/EXP-019-Tool-Calling.md). Without thinking, our model called a needed tool in 33 of 60 runs and mostly invented the answer otherwise. It never called without need. Two steps in the right order came almost only with thinking.
-- **Limits:** Nexus cannot combine two steps, such as reading a calendar and then answering.
-- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. **This is the largest gap between Nexus and both sources.** Planned as Milestone 08 ([D22](../roadmap/deferred-work.md#d22-agentic-tool-execution)).
+- **Limits:** one tool and then the answer is possible. After a first result, nothing more can be called, so a search and then opening a page is not.
+- **To study before building it:** lessons 4.1 to 4.5, and chapter 5, *State Transitions* and *Token Budgets*. *This was the largest gap between Nexus and both sources.* **A first loop exists since [Milestone 08](../handoffs/milestone08.md),** limited on purpose. Seeing what it did comes with [Milestone 09](../roadmap.md#milestone-09).
 
 ## 3. Intent routing
 
@@ -101,7 +101,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Learned:** the same skill serves text and voice without a change, because it knows neither.
 - **Since 2026-12-30:** a skill can declare its arguments, and a router derives a schema for a model from them. This **adapts** chapter 6, where one declaration informs the model and checks its answer.
 - **Since 06.4:** a skill can ask the model [once for each run](../adr/0011-prompts-and-model-access-for-skills.md), with a prompt of its own and without the history. **Adapted** from chapter 8, where agents with one task see only what it needs. [Teachable Moment 12](Nexus-Teachable-Moment-12-A-Skill-That-Asks-the-Model.md) explains it.
-- **Since Milestone 08:** a [contract for tools](../../src/hic_svnt_nexus/harness/tools/contract.py) beside the one for skills, and [one way to MCP servers](../../src/hic_svnt_nexus/integrations/mcp/servers.py). No model can use it yet. From chapter 15 it **adapts** the wrapping of a foreign tool behind the shared contract, the prefix of its name, limits for descriptions and layered time limits. It **departs** in the connection: one for each action, and no sessions that stay open.
+- **Since Milestone 08:** a [contract for tools](../../src/hic_svnt_nexus/harness/tools/contract.py) beside the one for skills, and [one way to MCP servers](../../src/hic_svnt_nexus/integrations/mcp/servers.py). Since 2026-12-31, the model can use it in a run. From chapter 15 it **adapts** the wrapping of a foreign tool behind the shared contract, the prefix of its name, limits for descriptions and layered time limits. It **departs** in the connection: one for each action, and no sessions that stay open.
 - **Learned from the first [real server](experiments/EXP-022-MCP-Tavily.md),** with ten calls and as preliminary evidence:
   - **Connecting and comparing are not free.** They took more than a third of the time. The comparison is the price for calling only what somebody has read. Whether connections should be kept is a question for a loop with several calls, and not answered by this.
   - **Execution can be examined without a model.** The Lab uses the production way, so a later failure of an agent can be divided: did the model choose wrongly, or did the tool fail? It also showed an error that our own test server had not, in the forms for real schemas. It proves nothing about a loop.
@@ -156,8 +156,8 @@ It connects what we study with what Nexus really does. Details stay where they a
 - **Principle:** the harness, and not the model, decides what may be done and where it runs.
 - **Course:** lesson 2.4 separates soft limits in the prompt from hard ones in code. Lesson 4.5 has lists of allowed and forbidden commands, and chapter 5 a container.
 - **Book:** chapters 1 and 6. Several modes of permission and a fixed order of checks.
-- **Nexus:** **no permissions for the model and no sandbox,** and nothing that needs them yet: one skill reads the clock, and the other translates a text. Since Milestone 08, a server of tools has to be enabled and confirmed by a person, and that is checked again before each call. A permission for agents can be set, and has no effect yet. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
-- **Relation:** not started.
+- **Nexus:** **no sandbox,** and nothing that needs one yet. Since Milestone 08, a person enables each server, permits each tool for agents, and approves it separately for the voice. All of it is checked again right before a call leaves. What exists protects *access*, and not *actions*: inference, activity, settings and the Lab stay on this computer.
+- **Relation:** permissions for single tools exist. Kinds of effects, a confirmation for a single action and a sandbox do not.
 - **Learned:** "You have no tools" in our prompt is a soft limit. That the engine cannot call one is the hard limit.
 - **Limits:** this is required before the first skill with side effects.
 - **To study:** chapter 6, *The Permission System*; lesson 4.5 and course chapter 5. Open question: how does somebody confirm an action by *voice*, and who was it? Where an action takes place is a question of its own: see [workspaces and isolation](#14-workspaces-and-isolation).
