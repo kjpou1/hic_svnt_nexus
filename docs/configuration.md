@@ -1,0 +1,95 @@
+# Configuration
+
+Where Nexus gets its settings, and what to know before you turn something on. To install it, see [Installation](installation.md). All settings with their defaults are in [`config/nexus.example.toml`](../config/nexus.example.toml).
+
+| Private file, ignored by Git | Content |
+|---|---|
+| `config/nexus.toml` | All settings but those of MCP servers |
+| `config/mcp.toml` | MCP servers and the permissions of their tools |
+| `.env` | Keys. Not encrypted, so run `chmod 600 .env` |
+| `data/` | Request records and diagnostics, if they are turned on |
+| `assets/` | Voices of your own |
+
+## Sources and their priority
+
+Nexus combines these sources; the first one that sets a value wins, field by field:
+
+| Priority | Source | Settings | Provider keys |
+| --- | --- | --- | --- |
+| 1 | Explicit arguments, such as `--port` | Yes | No |
+| 2 | Process environment | `NEXUS_*` | Variable named by `api_key_env` |
+| 3 | `.env` in the working directory (optional) | `NEXUS_*` | Variable named by `api_key_env` |
+| 4 | `config/nexus.toml` | Yes | Never |
+| 5 | Defaults | Yes | No |
+
+Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
+
+## MCP servers
+
+**MCP servers** have a file of their own, `config/mcp.toml`, beside `nexus.toml`. Manage them on the Settings page, under *MCP Servers*: it creates the file and saves each change at once. ***Test and discover* asks an enabled server for its tools.** The Experiment Lab calls one of them by hand, with a form made from its schema, and without a model.
+
+**The browser chat can use these tools by itself,** such as a web search. To allow it, enable the server and tick *Permit for agents* at the tool. **From then on, the model decides when to call it, without asking you, and each call may cost money at the service.** To stop that, withdraw the permission or disable the server; both apply at once.
+
+- The chat shows which tool is called and with which arguments. The search text leaves your computer.
+- `inference.system_prompt` replaces the text of the chat. In a run with tools, what they can do is still added to it.
+- One message leads to at most three calls. After the first result, the model has to answer.
+- Skills such as date, time and translation come first, and need no tool. A voice device can use only web search, and only if *Also for the voice* is ticked at the tool.
+- **Nothing limits the searches of a day, or their cost.**
+
+**Keys and changes:**
+
+- Put the key into `.env`, and only the name of its variable into the page. The page never asks for a key or shows it. Only `.env` counts here, and not the process environment.
+- `available in .env` means that there is a value, and not that the server accepts it.
+- After you change the file in an editor, press *Activate* there. If an address, the access or a variable is new or different, the page shows it and asks, and the permissions of the server's tools are withdrawn.
+
+[`config/mcp.example.toml`](../config/mcp.example.toml) shows all settings; no `NEXUS_*` variable changes them. The rules are in [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md).
+
+## Diagnostics
+
+**They can contain private conversations of everybody in the room. All of them are off by default.**
+
+**The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
+
+**Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.
+
+**Inference diagnostics** store what each model call was really sent and what the model answered, before Nexus read it. They have their own switch, *Store model calls*, off by default. **They are private: they include chats in the browser with their earlier messages, and what is said to a device even if voice turns are not stored.** They use the same folder, time and size limit as voice diagnostics, and *Clear history* deletes both. Known keys are removed from what is stored, also from voice turns, but this is no guarantee: Nexus cannot recognize a password that somebody types. They never reach the log, the request records or LangSmith. *Inspect* in the Request details on the Activity page shows them for each call, and copies them as JSON. The buttons at the top of these details copy the whole request: as JSON with all its stored model calls, or as CSV without what was said. The buttons above the list of requests copy all that match the filters, at most the newest 200, as JSONL or CSV: without what was said, or with the stored model calls. Each button says which. A copy does not expire. `GET /api/inference/runs/<run_id>` returns the same, only on this computer.
+
+### Exclude the folder from backups first
+
+**Do this before you turn on voice diagnostics or inference diagnostics,** because Nexus can't delete what a backup has copied. For Time Machine on a Mac:
+
+```bash
+mkdir -p -m 700 data/voice-diagnostics
+tmutil addexclusion data/voice-diagnostics
+tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
+```
+
+For other backup programs, exclude `data/voice-diagnostics` there. See the [specification](specifications/voice-diagnostics.md).
+
+## The Settings page
+
+**The Settings page** shows all settings, and edits those of voice and the speech services. *Save* writes them to `config/nexus.toml` and keeps its comments; the previous version stays beside it as `nexus.toml.bak`. *Reload* activates changed settings of voice and its diagnostics without a restart, also if you edited the file yourself. The page says which other changes need a restart. It works only on the computer that runs Nexus. See the [specification](specifications/settings-page.md).
+
+## Inference profiles, keys and addresses
+
+Inference profiles are described under `[inference]`. Only the `ollama_native` adapter is implemented; other profiles are checked and otherwise unused. `config/nexus.example.toml` and `.env.example` show the format.
+
+- **Keys** belong in the environment or in `.env`, which Git ignores but which is not encrypted. The configuration holds only the variable's name. Nexus parses the whole `.env` file, but resolves only the key of the profile being activated.
+- **Names** starting with `NEXUS_` are reserved for settings, so `api_key_env` can't refer to one.
+- **HTTPS** is required for any host that does not look local, whatever the profile's `provider` is called. Plain HTTP is accepted for loopback, private addresses, single-label names, `.local` and `.home.arpa`. That check reads the URL only and doesn't make the network trustworthy: with HTTP, anyone on the path can read conversations, so using it is your decision. A profile with a key may use HTTP only on loopback.
+- **Configuration errors** give the location and the kind of error, but not the rejected value, and show names that Nexus doesn't define as `<name>`. This can't protect a secret put in a field meant to be displayed, such as a device name. Nexus refuses to load its configuration while `PYDANTIC_SETTINGS_DEBUG` has any value, because Pydantic would log raw settings.
+
+## LangSmith
+
+The same request records can be sent to LangSmith, a cloud service, without text of conversations. It is off by default, and needs `uv sync --extra langsmith` and a key that can only write traces. See `[observability.langsmith]` in the example configuration, and [ADR 0006](adr/0006-optional-export-to-langsmith.md).
+
+## Access from the network
+
+Nexus listens on this computer only. `uv run nexus serve --lan` accepts connections from the network. **It has no authentication and no encryption,** so use it only in a network that you trust, and never forward its port to the internet.
+
+| With `--lan`, another computer | |
+|---|---|
+| **Can use** | The chat, the list of devices with their addresses, the health check, and the description of the API at `/docs` |
+| **Is refused** | Settings, Activity, Lab, MCP servers, diagnostics, and the events of a device |
+
+**Nexus refuses to start with `--lan` if inference or a speech service is configured.** See [Security](../SECURITY.md).

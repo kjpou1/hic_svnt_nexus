@@ -57,7 +57,7 @@ nexus.toml ─> runtime ─┬─ LanguagePolicy ─> AgentEngine ─> RunContex
 
 As in [Milestone 04](milestone04.md#3-running-it), with these differences:
 
-- **`assets/en-donkey` is in Git,** so voice works from the start. All other recordings are not, and each installation makes its own; see the [README](../../README.md).
+- **`assets/en-donkey` is in Git,** so voice works from the start. All other recordings are not, and each installation makes its own; see [Installation](../installation.md#voice).
 - **Volumes need a speech server with `output_gain_db`.** The change exists only in the local repository of the server on Kenneth's computer. **Kenneth publishes it separately, and it is no condition for this milestone.** With an older server, answers with a volume other than 0 fail with `gain_unsupported`, and all others work.
 - The local `config/nexus.toml` holds Kenneth's voices, volumes and policies. It is not in Git, and must not be replaced.
 
@@ -87,7 +87,7 @@ The [register](../roadmap/deferred-work.md) is the authority.
 |---|---|
 | Remaining physical validation. *Save and Reload* is partly shown, everything else is open | [D18](../roadmap/deferred-work.md#d18-remaining-physical-validation) |
 | A fourth language, and the languages that a skill supports | [D19](../roadmap/deferred-work.md#d19-a-fourth-language) |
-| Better voices. **`en-donkey` has to be replaced before the repository is shared** | [D20](../roadmap/deferred-work.md#d20-better-voices) |
+| Better voices. `en-donkey` had to be replaced before the repository is shared, which was [decided differently](../roadmap/deferred-work.md#d33-publication-considerations) on 2027-01-01 | [D20](../roadmap/deferred-work.md#d20-better-voices) |
 | Translation skill, with model evaluations | [D21](../roadmap/deferred-work.md#d21-translation-skill) |
 | Evaluation set for Milestone 03 | [D3](../roadmap/deferred-work.md#d3-evaluation-harness) |
 

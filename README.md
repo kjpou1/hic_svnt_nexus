@@ -159,7 +159,7 @@ Nexus is under active development. The following reflects the capabilities deliv
 | Model-assisted routing | Implemented |
 | Date, time and date calculation skills | Implemented |
 | Model-assisted translation | Implemented |
-| English, Italian and Spanish voice interaction | Implemented |
+| English, Italian and Spanish voice interaction | Implemented. [Cannot be reproduced from public sources yet](docs/installation.md#voice) |
 | Configurable language and voice policies | Implemented |
 | MCP server registration and discovery | Implemented |
 | Per-tool agent and voice permissions | Implemented |
@@ -171,6 +171,7 @@ Nexus is under active development. The following reflects the capabilities deliv
 | Persistent memory and personal knowledge | Planned |
 | Runtime and storage isolation | Planned |
 | Enforced execution sandboxing | Planned |
+| Inference and speech services on another computer | Planned |
 | Cloud inference adapters | Planned |
 | Household automation | Planned |
 | Subagents and coordination | Future exploration |
@@ -274,28 +275,37 @@ It makes that discipline even more important.
 
 These technologies represent the current implementation rather than permanent architectural requirements.
 
-The Raspberry Pi 5 is the initial orchestration target, with computationally intensive services able to run independently.
+**Today, Nexus, Ollama and the speech services have to run on the same computer.** Nexus refuses to start with a model or a speech service elsewhere. It is developed and tested on a Mac with Apple Silicon.
+
+**The intended deployment is distributed:** Nexus on a Raspberry Pi 5, with the computationally intensive services on another computer. The services are separate programs behind replaceable interfaces already, but [secure access between computers is still missing](docs/roadmap/deferred-work.md#d8-inference-beyond-this-computer).
 
 ## Getting started
 
 Nexus can be run without a voice terminal or a language model. Optional capabilities are enabled through configuration.
 
-From the repository root:
+With [uv](https://docs.astral.sh/uv/) installed:
 
 ```bash
+git clone https://github.com/kjpou1/hic_svnt_nexus.git
+cd hic_svnt_nexus
 cp config/nexus.example.toml config/nexus.toml
 uv run nexus serve
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000), and ask *What time is it?*
 
-By default, Nexus listens on the local loopback interface.
+Everything else is optional:
 
-Additional capabilities, including local model inference, voice services, MCP servers and diagnostics, require configuration.
+| Next step | Guide |
+|---|---|
+| A local model, a voice terminal and spoken answers | [Installation](docs/installation.md) |
+| Settings, keys, MCP servers and their permissions, diagnostics | [Configuration](docs/configuration.md) |
 
-External tool use must be explicitly permitted. Diagnostic storage is optional and may contain private conversation content. The experimental `--lan` option does not provide authentication and is restricted when certain capabilities are enabled.
+Before you turn on more:
 
-See the [example configuration](config/nexus.example.toml), [MCP configuration](config/mcp.example.toml) and relevant specifications before enabling these capabilities.
+- **Nexus has no authentication.** It listens on this computer only. The `--lan` option opens the chat to the whole network. See [Security](SECURITY.md).
+- **External tools must be explicitly permitted.** After that, the model decides when to use them, and what it searches for leaves your computer.
+- **Diagnostics are off by default, and store private conversations as readable text.** [Exclude their folder from backups first](docs/configuration.md#exclude-the-folder-from-backups-first).
 
 ## Testing and evaluation
 
@@ -308,7 +318,7 @@ uv run pyright
 uv run pytest
 ```
 
-Browser tests use Playwright and simulated devices and services.
+Browser tests use Playwright and simulated devices and services, and are [run separately](docs/testing-and-evaluation.md#software-tests).
 
 Model evaluations are separate from conventional software tests and examine behavior such as routing correctness, translation, tool selection and response quality.
 
@@ -322,6 +332,9 @@ The documentation records both the resulting system and the engineering journey 
 
 | Documentation | Purpose |
 |---|---|
+| [Installation](docs/installation.md) | First run, local model, voice terminal and voice |
+| [Configuration](docs/configuration.md) | Settings, keys, MCP servers, diagnostics and network access |
+| [Vision](docs/vision.md) | What Nexus is meant to become |
 | [Architecture](docs/architecture.md) | Components, execution paths and ownership |
 | [Agent Harness Engineering](docs/learning/agent-harness-engineering.md) | Connecting theory and study material with Nexus |
 | [Teachable Moments](docs/learning/) | Focused engineering lessons |
@@ -345,8 +358,12 @@ We aim to understand not only how to build an intelligent system, but why partic
 
 **We are learning agent harness engineering by building a real one.**
 
+## Contributing
+
+Problems and ideas are welcome as [issues](https://github.com/kjpou1/hic_svnt_nexus/issues). Please read [Contributing](CONTRIBUTING.md) first, and report vulnerabilities as described in [Security](SECURITY.md).
+
 ## License
 
 Hic Svnt Nexus is licensed under the [MIT License](LICENSE).
 
-Third-party components and assets may be subject to their own licensing terms.
+**The Donkey voice and recorded web content are not covered by it.** See the [third-party notices](THIRD_PARTY_NOTICES.md).
