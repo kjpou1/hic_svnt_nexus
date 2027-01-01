@@ -1,6 +1,6 @@
 # Publication
 
-**Status: the documentation is prepared, reviewed and accepted** on 2027-01-01, with [pull request 16](https://github.com/kjpou1/hic_svnt_nexus/pull/16). **The repository is still private.** Kenneth decides separately about the visibility, and [steps before it are open](#before-the-visibility-changes). This is independent of [Milestone 09](roadmap.md#milestone-09).
+**Status: the documentation is prepared, reviewed and accepted** on 2027-01-01, with [pull request 16](https://github.com/kjpou1/hic_svnt_nexus/pull/16). **The repository is still private. Only the [final approval of Kenneth](#checklist) is missing.** This is independent of [Milestone 09](roadmap.md#milestone-09).
 
 **Goal:** publish the complete engineering journey, with its history, experiments, failures, Teachable Moments and decisions.
 
@@ -72,17 +72,34 @@ The corrections changed documents only, so the tests were not repeated.
 
 ## Coordination with Milestone 09
 
-Its branch is not changed from here. Compared with it at `f94f5a3`:
+**Done on 2027-01-01:** Milestone 09 has taken in `main` with `1c41a54`. Before that, its branch was compared at `f94f5a3`, with these notes:
 
 - **`README.md` conflicts,** with or without this work, because the README was rewritten on `main` after the branch began. **Take the README of `main`.**
 - **The text about tests that Milestone 09 wrote into the old README belongs into [Testing and evaluation](testing-and-evaluation.md#software-tests):** the full regression with `scripts/regression.py`, its exit codes and the targeted tests. That document does not mention the script yet, because `main` does not have it.
 - From then on, instructions for use go into the documents under `docs/`, and not into the README.
-- **Before the visibility of the repository changes, `EXP-025/raw.tar.xz` has to be reviewed.** It is on the pushed branch of Milestone 09 already, and all branches become public together, whether they are merged or not. Its logs contain paths of the development computer and its load. In the audit, gitleaks reported about 80 further places there, which were not checked one by one. **This review is outstanding,** and no part of this documentation work.
+- **`EXP-025/raw.tar.xz` was [reviewed](#review-of-the-archive-of-exp-025), and stays as it is.** It is on the pushed branch of Milestone 09 already, and all branches become public together, whether they are merged or not.
 - When its checkpoints are accepted, the [study record](learning/agent-harness-engineering.md) needs sections 10 and 11 again.
 
-## Settings on GitHub, proposed
+## Review of the archive of EXP-025
 
-**Nothing of this has been applied.** Repository settings need the approval of Kenneth.
+**Completed on 2027-01-01. Nothing was found that prevents the publication.** An automated inspection of every file in `raw.tar.xz`, on the branch of Milestone 09 at `1c41a54` (Git blob `58bd8baa`):
+
+| Checked | Result |
+|---|---|
+| Files | 624: the 307 of the experiment, among them those in `signal/`, and 317 hidden ones that macOS added. Each hidden one holds only the attribute `com.apple.provenance`, with the same value in all |
+| The 80 findings of gitleaks | **All are one invented key from `tests/unit/test_secrets.py`,** in the names of its tests. They are in the four files `runs/*/python.jsonl` |
+| Other patterns for keys, tokens, passwords and mail addresses | Only invented values, in the names of tests |
+| The real keys of `.env` | Do not occur |
+| Network addresses and host names | Local ones, public examples and invented ones, all from tests |
+| Personal data | The local user name, in paths and as the owner of the files; ordinary paths; the load of the computer |
+
+**Decided by Kenneth on the same day:** the archive is kept as evidence, and the user name, paths and measurements are acceptable. Neither the archive nor the history was changed.
+
+**Limit:** patterns find what looks like a secret. Nobody read every line.
+
+## Settings on GitHub
+
+**Applied on 2027-01-01,** with the approval of Kenneth, as far as GitHub allows it for a private repository.
 
 **Description,** chosen by Kenneth on 2027-01-01:
 
@@ -98,18 +115,43 @@ Its branch is not changed from here. Compared with it at `f94f5a3`:
 | Evidence-driven engineering | `llm-evaluation` |
 | Technology | `python`, `fastapi`, `wyoming` |
 
-| Setting | Proposal |
+| Setting | State |
 |---|---|
-| Private vulnerability reporting | **Turn on together with the publication.** [SECURITY.md](../SECURITY.md) depends on it |
-| Secret scanning, with push protection | Turn on |
-| `main` | Protect it against forced pushes and deletion |
-| Wiki | Turn off. It is empty |
+| Description and topics | Applied |
+| `main` | Protected against forced pushes and deletion, for everybody, by the ruleset *Protect main*. Ordinary pushes and merges work as before |
+| Wiki | Turned off. It was empty |
+| Private vulnerability reporting | **After the publication.** GitHub does not offer it for this private repository. [SECURITY.md](../SECURITY.md) depends on it |
+| Secret scanning, with push protection | **After the publication.** GitHub answered that it is not available for this repository |
 
-## Before the visibility changes
+## Final review
 
-1. ~~Kenneth reviews and merges this branch.~~ Done on 2027-01-01.
-2. Description, topics and settings are applied.
-3. **`EXP-025/raw.tar.xz` on the branch of Milestone 09 is reviewed,** apart from this work. Outstanding; see [above](#coordination-with-milestone-09).
-4. Branches, issues and pull requests are looked at once more. **All of them become public, with the whole history.**
-5. Kenneth changes the visibility.
-6. The link for reporting a vulnerability is tried, and the first run from a fresh public copy.
+On 2027-01-01, of a fresh copy of everything that is on GitHub: 3 branches, 7 pull requests and 236 commits. `main` was at `029c9a9`, and Milestone 09 at `1c41a54`.
+
+| Checked | Result |
+|---|---|
+| The 10 commits since the audit | No credentials, and no new personal data |
+| The whole history, with gitleaks | The same 12 invented test values as in the audit, and nothing else |
+| The real keys of `.env`, in every stored object | Do not occur |
+| Private runtime files, ever committed | None. Of `assets/`, only the Donkey voice |
+| Issues, pull requests and their comments | No credentials, private paths, addresses or attachments |
+| Tags, releases, GitHub Actions, artifacts, caches, secrets, webhooks, deploy keys | None exist |
+
+**Commits that are pushed later are not covered.** Look at them before the visibility changes.
+
+## Checklist
+
+**Before:**
+
+1. ~~Kenneth reviews and merges the preparation.~~ Done.
+2. ~~Description, topics and settings are applied.~~ Done, except for two that need a public repository.
+3. ~~`EXP-025/raw.tar.xz` is reviewed.~~ [Done](#review-of-the-archive-of-exp-025).
+4. ~~Branches, issues and pull requests are looked at once more.~~ [Done](#final-review). **All of them become public, with the whole history.**
+5. **Commits pushed since the final review are checked for credentials.**
+6. **Kenneth approves, and the visibility changes.**
+
+**Directly afterwards:**
+
+1. Turn on private vulnerability reporting, and try the link in [SECURITY.md](../SECURITY.md).
+2. Turn on secret scanning with push protection, and look at its first results. The 12 invented test values may be reported.
+3. Check that the protection of `main` is still active.
+4. Try the first run from a fresh public copy, without being signed in.
