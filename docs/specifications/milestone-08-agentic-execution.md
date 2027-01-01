@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31, revised the same day  
 **Checkpoints:** 08.0 to 08.12, with their [state at the closure](#every-step)  
-**Status:** **The scope is frozen, and the closure boundary was approved by Kenneth on 2027-01-01. Not closed yet:** the [review of the last commits](milestone-08-code-review.md) and the final approval are missing. The [regression and both evaluations](../handoffs/milestone08.md#evaluation-before-the-merge) ran on 2027-01-01. **The criterion for routing was not met, and Kenneth accepted the limitations for Milestone 09.** **[State at the closure](#state-at-the-closure) says what was built, validated, accepted and [moved to Milestone 09](../roadmap.md#milestone-09).** [Handoff](../handoffs/milestone08.md). The parts below were written before the code. Where they say *proposed* or *recommended* and [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) or the state at the closure say something else, those apply  
+**Status:** **The scope is frozen, and the closure boundary was approved by Kenneth on 2027-01-01. Final approval granted by him on the same day. Not closed yet:** only the merge, and its record, are missing. The [independent review](milestone-08-code-review.md) is complete, without blocking findings. The [regression and both evaluations](../handoffs/milestone08.md#evaluation-before-the-merge) ran on 2027-01-01. **The criterion for routing was not met, and Kenneth accepted the limitations for Milestone 09.** **[State at the closure](#state-at-the-closure) says what was built, validated, accepted and [moved to Milestone 09](../roadmap.md#milestone-09).** [Handoff](../handoffs/milestone08.md). The parts below were written before the code. Where they say *proposed* or *recommended* and [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) or the state at the closure say something else, those apply  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -116,7 +116,7 @@ flowchart LR
 
 #### Accepted in principle
 
-**The independent review at `6a4b1bd` accepted the architecture in principle,** and had eight findings. Their corrections, `74df1bd`, were accepted in principle on 2027-01-01, and the voice approval, `9f42f76`, was accepted on the same day. **Neither commit was part of that review:** the [next one](milestone-08-code-review.md) is prepared.
+**The independent review at `6a4b1bd` accepted the architecture in principle,** and had eight findings. Their corrections, `74df1bd`, were accepted in principle on 2027-01-01, and the voice approval, `9f42f76`, was accepted on the same day. Neither commit was part of that review. **The [second review](milestone-08-code-review.md#findings-of-this-review), of `6a4b1bd..2280440`, accepted both on 2027-01-01,** without new blocking findings.
 
 ### The criteria
 
@@ -1207,7 +1207,7 @@ Three different things, as the [roadmap](../roadmap.md#workspace-isolation-and-s
 | **A10** | One connection for each action? | Yes, and measured |
 | **A11** | Tavily without a key, or with one? | **With a key, decided by Kenneth.** See [below](#a11-tavily-with-or-without-a-key). Open: the account has no *pay as you go* |
 | **A12** | May search words be sent to Tavily for EXP-022, and which ones? (part of D12) | Yes, a fixed list of invented queries, at most 30 calls, approved with the experiment |
-| **A13** | Does a changed definition block the tool? | Yes. In the Lab until it was seen again, for an agent until it is permitted again |
+| **A13** | Does a changed definition block the tool? | Yes. In the Lab until it was seen again, for an agent until it is permitted again. *Clarified on 2027-01-01:* [the permission is for the definition](milestone-08-code-review.md#clarification-a-definition-that-returns), and may be effective again if that returns |
 | **A14** | Does the Lab need a stored permission for each tool? *(Changed since the second version)* | No. Enabling the server and *Execute tool* are enough |
 | **A15** | Can tools be selected for the agent already in phase 1? | Yes, in `include`, with a fingerprint. Without effect, and shown again before agentic execution is turned on |
 | **A16** | Which part of JSON Schema gets controls? | The [table above](#controls-made-from-a-schema). JSON for the rest. `pattern` is left to the server |
@@ -1505,7 +1505,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 | **Who decides** | A person, with the checkbox *Also for the voice* below *Permit for agents*. **Off until somebody ticks it** |
 | **Which tools** | Only web search, as before. For others the page shows no such checkbox, the backend refuses it, and the voice would not be offered them |
 | **Where it is saved** | `voice = ["tavily_search"]`, beside `active` |
-| **When it ends** | With the permission for agents, and with a changed definition. **Permitting the tool again does not bring it back** |
+| **When it ends** | With the permission for agents, and with a changed definition. **Permitting the changed tool does not bring it back.** If the approved definition itself returns, [both permissions may be effective again](milestone-08-code-review.md#clarification-a-definition-that-returns) |
 | **When it is checked** | When the tool is offered, before it is called, and right before the request leaves |
 | **Without it** | The voice has no tools, and its router and prompt know that. The chat is not affected |
 

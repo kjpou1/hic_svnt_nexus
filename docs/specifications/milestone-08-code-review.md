@@ -1,11 +1,11 @@
 # Milestone 08: independent code review
 
-**Status:** the first review, at `6a4b1bd`, is complete. **The review of `6a4b1bd..2280440` is prepared, and not done. It is required before the final approval.** Its subject is the code of two commits, and one test that was added later. This preparation was written by Claude, who also wrote the code, **so it is no review.**
+**Status:** **both independent reviews are complete. The second, of `6a4b1bd..2280440`, had no new blocking findings on 2027-01-01, and the corrections and the new test are accepted.** [One clarification](#findings-of-this-review) is recorded. The review is closed. The sections from [The corrections](#the-corrections) to [Where to look](#where-to-look) were written before it by Claude, who also wrote the code, **so they are no review.**
 
 | Review | Range | Result |
 |---|---|---|
 | **Independent review, by Kenneth,** 2027-01-01 | `970c744` to `6a4b1bd` | Architecture accepted in principle. Eight findings |
-| **Independent review of the corrections** | `6a4b1bd` to `2280440` | **Open** |
+| **Independent review of the corrections,** 2027-01-01 | `6a4b1bd` to `2280440` | **No new blocking findings. Accepted.** One clarification |
 
 ```bash
 git diff 6a4b1bd 2280440 -- src frontend tests config
@@ -36,7 +36,7 @@ git diff 6a4b1bd 2280440 -- src frontend tests config
 |---|---|---|
 | Off by default | `voice: bool = False` in the API and [`permit`](../../src/hic_svnt_nexus/core/mcp_administration.py#L540), an empty list in the file | Yes |
 | Ends with the permission for agents | `permit` keeps only names that are still permitted. `permitted` demands both | Yes |
-| Ends with a changed definition | The fingerprint. Permitting again does not bring it back | Yes |
+| Ends with a changed definition | The fingerprint. Permitting the changed one does not bring it back. [If the definition itself returns](#findings-of-this-review), the approval does too | Yes, without the return |
 | Checked right before the call | `may_call` carries `by_voice` to the transport | Yes |
 | Web search only | When approving, in `permit`, and again in [`_offer_voice_tools`](../../src/hic_svnt_nexus/core/runtime.py#L265) | Yes, both |
 | Chat needs only the permission for agents | `offer()` without `by_voice` | Yes |
@@ -59,4 +59,22 @@ git diff 6a4b1bd 2280440 -- src frontend tests config
 
 ## Findings of this review
 
-*None recorded yet.*
+**Reported by Kenneth on 2027-01-01. The review was static,** and read the code that was pushed to GitHub. No tests were run for it.
+
+- **No new blocking findings.**
+- **Accepted:** the corrections, and `test_the_router_of_the_voice_ignores_tools_that_only_the_chat_has`.
+- **The transfers to Milestone 09 stay as they are.**
+- **The remote branch was verified at `a3fc083`.** Everything after `2280440` is documentation and evaluation results.
+
+### Clarification: a definition that returns
+
+**A permission belongs to one definition of a tool, by its fingerprint. It is no permission for the name of the tool.** Not blocking, and **accepted as it is. No task follows from it.**
+
+| What happens | Effect on the permissions |
+|---|---|
+| The definition changes | The tool is not offered and not called. The saved permission stays in `mcp.toml`, with the old fingerprint |
+| **The approved definition returns, and nobody has changed the permission meanwhile** | **The original permission may be effective again, without asking anybody.** So may the approval for the voice |
+| A person permits the changed definition | Its fingerprint replaces the old one, and the approval for the voice ends. The return of the old definition then brings nothing back |
+| A person withdraws the permission | It is gone, whatever the definition does |
+
+*The rows were read in [`permitted`](../../src/hic_svnt_nexus/core/mcp_administration.py#L388) and [`permit`](../../src/hic_svnt_nexus/core/mcp_administration.py#L540). No test covers the return of a definition.*

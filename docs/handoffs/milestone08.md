@@ -7,9 +7,9 @@ Written 2027-01-01 for whoever continues, person or coding agent. Read `AGENTS.m
 | **Scope** | **Frozen by Kenneth.** Nothing new is added |
 | **Functionality** | Accepted by Kenneth in parts: [every step](../specifications/milestone-08-agentic-execution.md#every-step). **Not all planned steps are built** |
 | **Final regression** | **Passed at `2280440`:** 3,012 Python tests, and 930 browser tests in three browsers |
-| **Independent review** | Done at `6a4b1bd`, architecture accepted in principle. **The two commits after it were not part of it** |
+| **Independent review** | **Complete.** Architecture accepted in principle at `6a4b1bd`. Corrections accepted at `2280440`, [without new blocking findings](../specifications/milestone-08-code-review.md#findings-of-this-review) |
 | **Live validation** | Five requests in the chat on 2026-12-31, before the later changes of prompts. **Web search by voice was never tried on the Donkey** |
-| **Closure** | **Boundary and transfer approved by Kenneth on 2027-01-01. Not closed yet:** [what is missing](#7-closure) |
+| **Closure** | **Boundary and transfer approved by Kenneth on 2027-01-01. Final approval granted by him on the same day. Not closed yet, until the merge is recorded:** [what is missing](#7-closure) |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | [Milestone 09](../roadmap.md#milestone-09). A preliminary scope only |
 
@@ -40,6 +40,7 @@ Written 2027-01-01 for whoever continues, person or coding agent. Read `AGENTS.m
 
 - **There is one way to a tool:** `McpServers`, for the Lab and for the agent. A test of the imports holds it.
 - **Permission is asked three times:** when a tool is offered, before the call, and right before the request leaves.
+- **A permission belongs to one definition, and not to a name.** If a changed definition returns to the approved one, the permission [may be effective again](../specifications/milestone-08-code-review.md#clarification-a-definition-that-returns). Accepted.
 - **Chat needs the permission for agents. Voice needs its own one in addition,** and gets only web search.
 - **Only `no_match` leads to tools,** never `uncertain` or `ambiguous`.
 - **After the first result, nothing more can be sent outside.** A page could otherwise make the model send parts of the conversation.
@@ -73,7 +74,8 @@ As in [Milestone 06](milestone06.md#3-running-it), and the [README](../../README
 | **Full regression:** all Python tests | `2280440` | **3,012 passed** |
 | **Full regression:** all browser tests, in Chromium, WebKit and Firefox | `2280440` | **930 passed,** 310 in each. No failures and nothing skipped |
 | **Evaluation of routing and translation** | `2280440` | [See below](#evaluation-before-the-merge) |
-| Independent review by Kenneth | `6a4b1bd` | Architecture accepted in principle. Eight findings, corrected in `74df1bd` |
+| Independent review by Kenneth | `6a4b1bd` | Architecture accepted in principle. Eight findings. Seven corrected in `74df1bd` and `9f42f76`, one of them in part, and one moved to R2 |
+| **Independent review of the corrections,** static | `6a4b1bd..2280440` | **No new blocking findings. Corrections and the new test accepted** |
 
 ### Evaluation before the merge
 
@@ -160,16 +162,18 @@ Every single result: [translation](../../evals/benchmarks/translation/README.md#
 | Transfer of R1 to R9, although 08.6 and 08.10 were conditions for enabling | **Approved by Kenneth** on 2027-01-01. R3 is an investigation, R9 depends on a real need |
 | Issue #14 | Moved as R1. No blocker, by decision of Kenneth |
 | Documentation | Done |
-| **Independent review of `6a4b1bd..2280440`** | **Open, and required.** [Prepared](../specifications/milestone-08-code-review.md) |
+| **Independent review of `6a4b1bd..2280440`** | **Done** on 2027-01-01, [no new blocking findings](../specifications/milestone-08-code-review.md#findings-of-this-review) |
 | Final regression: everything, in three browsers, at the frozen revision | **Done** at `2280440`, 2027-01-01 |
 | **Evaluation of translation, and of routing** | **Done** on 2027-01-01. Translation accepted by Kenneth under its scoring rules. **The criterion for routing was not met. Kenneth accepted the limitations** for R8 ([results](#evaluation-before-the-merge)) |
 | Live validation in the chat and on the Donkey | **Open, and no condition,** by decision of Kenneth. No paid search without permission |
-| Final approval, push, and merge into `main` | **Open** |
+| Final approval | **Granted by Kenneth** on 2027-01-01, with all accepted limitations, deferred requirements and transfers as recorded here |
+| Merge into `main` | **Open.** Done by Kenneth |
 
 **What is left, in this order:**
 
-1. **The independent review,** outside of this session. Its findings go into the [record](../specifications/milestone-08-code-review.md#findings-of-this-review).
-2. **Corrections,** only if the review demands them. If one changes code, the affected tests run again. Whether the regression or an evaluation has to be repeated is then decided by what changed. Without a change of code, the results at `2280440` stay valid: everything after it is documentation and evaluation results.
-3. **Final approval by Kenneth.** Then push, merge, and the commit that marks the milestone as closed.
+1. **The merge into `main`, by Kenneth,** with a pull request. On 2027-01-01, `main` was still at `970c744`, where this branch began, so there was nothing to reconcile.
+2. **The commit that marks the milestone as closed,** with the revision of the merge: here, in the [specification](../specifications/milestone-08-agentic-execution.md), and in the [roadmap](../roadmap.md). Issue #14 stays open, as R1.
+
+**The regression and the evaluations are not repeated.** Their results at `2280440` stay valid, because everything after it is documentation and evaluation results.
 
 **No further change of prompts or application, and no experiment, is required for Milestone 08.** Work on Milestone 09 has not begun.
