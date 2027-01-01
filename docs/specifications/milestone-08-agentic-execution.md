@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31, revised the same day  
 **Checkpoints:** 08.0 to 08.12, with their [state at the closure](#every-step)  
-**Status:** **The scope is frozen, and the closure boundary was approved by Kenneth on 2027-01-01. Not closed yet:** the [review of the last commits](milestone-08-code-review.md), the final regression, the evaluation of translation and routing, and the final approval are missing. **[State at the closure](#state-at-the-closure) says what was built, validated, accepted and [moved to Milestone 09](../roadmap.md#milestone-09).** [Handoff](../handoffs/milestone08.md). The parts below were written before the code. Where they say *proposed* or *recommended* and [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) or the state at the closure say something else, those apply  
+**Status:** **The scope is frozen, and the closure boundary was approved by Kenneth on 2027-01-01. Not closed yet:** the [review of the last commits](milestone-08-code-review.md) and the final approval are missing. The [regression and both evaluations](../handoffs/milestone08.md#evaluation-before-the-merge) ran on 2027-01-01. **The criterion for routing was not met, and Kenneth accepted the limitations for Milestone 09.** **[State at the closure](#state-at-the-closure) says what was built, validated, accepted and [moved to Milestone 09](../roadmap.md#milestone-09).** [Handoff](../handoffs/milestone08.md). The parts below were written before the code. Where they say *proposed* or *recommended* and [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md), [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) or the state at the closure say something else, those apply  
 **Requirements:** the [proposed scope](../roadmap.md#proposed-scope) by Kenneth, [D22](../roadmap/deferred-work.md#d22-agentic-tool-execution), [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)
 
 **Goal:** Nexus can use tools of external servers under its own control, first by hand and without any model. Later, the model can ask for the same tools through the same code.
@@ -126,7 +126,7 @@ flowchart LR
 |---|---|
 | **EXP-022:** its questions are answered | **Not met.** Deferred by Kenneth |
 | **First objective,** each step done by Kenneth on the page | **Reached, and not recorded as a trial.** Kenneth registered the server, called its search in the Lab and got a real result |
-| **Unchanged:** chat, voice, routing and existing tests | All 3,010 unit and integration tests pass. **No complete run of the browser tests is recorded for this milestone,** and the [evaluation of routing and translation](../../evals/README.md) did not run after the descriptions of the router changed |
+| **Unchanged:** chat, voice, routing and existing tests | At `2280440`, all 3,012 Python tests and all 930 browser tests pass. Translation: 126 of 126. **Routing did not meet its criterion:** 10 of 162 runs used another skill than expected, and 4 search answers had no source. Accepted by Kenneth for R8 ([results](../handoffs/milestone08.md#evaluation-before-the-merge)) |
 
 **Phase 2, agentic execution:**
 

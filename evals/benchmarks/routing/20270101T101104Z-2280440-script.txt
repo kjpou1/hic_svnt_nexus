@@ -1,0 +1,189 @@
+"""Closure of Milestone 08: routing with a fake search, 54 questions of EXP-023 and 27 of EXP-021.
+
+    uv run --frozen python routing_closure.py RESTORED_EXP_023 OUTPUT.jsonl RUNS
+
+No maintained evaluation and no framework. Questions, fake results and rules are those of
+EXP-023 (pick/router.py, loaded from the restored files) and EXP-021 (``is_right``). New here:
+``has_tools`` and ``offer`` know ``by_voice``, the clock stands still, and every run is saved.
+Asks only the local model. The search is fake, and nothing else is contacted.
+"""
+
+import asyncio
+import hashlib
+import json
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from hic_svnt_nexus.core.config import load_settings
+from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.harness.context import ClientId, RunRequest
+from hic_svnt_nexus.skills.datetime.clock import LocalClock
+from hic_svnt_nexus.skills.translation.skill import find_language
+
+DATASET = Path("evals/datasets/routing-translation-v1.jsonl")
+LABELS = {"no_match": "general_question", "unsupported": "unsupported_action"}
+# When the run with 106 of 108 was made. The fake results speak of the days after it.
+NOW = datetime(2026, 12, 31, 22, 47, tzinfo=UTC)
+LocalClock.read = lambda self: NOW.astimezone(self._timezone)  # type: ignore[method-assign]
+
+folder = Path(sys.argv[1])
+script = folder / "pick/router.py"
+# Everything but its last line, which starts it.
+source, start = script.read_text("utf-8").rstrip().rsplit("\n", 1)
+assert start.startswith("asyncio.run(")
+old = {"__file__": str(script), "__name__": "exp023"}
+exec(compile(source, str(script), "exec"), old)
+SEARCH, CASES, show = old["SEARCH"], old["CASES"], old["show"]
+
+
+class Agents:
+    tools = old["Agents"].tools
+
+    def has_tools(self, *, by_voice=False):
+        return True
+
+    async def offer(self, *, by_voice=False):
+        return self.tools
+
+
+class Runtime(NexusRuntime):
+    last = None
+
+    def _observe(self, record):
+        self.last = record
+
+
+def judge_exp023(expected, want, found):
+    """The rule of pick/router.py, unchanged."""
+    got, given, detail = found["used"], [show(a) for a in found["arguments"]], found["detail"]
+    facts = ("rain", "19:30", "7:30", "9 January", "January 9", "tram", "Hong Kong")
+    return bool(
+        got == expected
+        and (want == "." or given == [want])
+        and (
+            got != SEARCH
+            or (("ZEBRA" in detail or any(x in detail for x in facts)) and "example.org" in detail)
+        )
+        and "can't help" not in detail
+        or expected == "refuse"
+        and found["outcome"] == "unsupported"
+    )
+
+
+def judge_exp021(item, found):
+    """``is_right`` of run_final.py for requests that are no translations. A search is no skill."""
+    skill, given = found["skill"], found["arguments"][0] if found["arguments"] else None
+    if found["failure"]:
+        return False
+    if item["expected"] == "none":
+        known = item["category"] == "other-target" and skill == "translation"
+        return skill is None or (known and find_language(given["target_language"]) is None)
+    if skill is None:
+        return LABELS.get(found["outcome"]) == item["expected"]
+    return skill == item["expected"] and given == item["arguments"]
+
+
+async def ask(rt, given, text):
+    given.clear()
+    began, tools, skill, answer, failure = time.monotonic(), [], None, "", None
+    request = RunRequest(rt.conversations.create(), ClientId("closure"), text)
+    async with rt.text_engine.open_run(request) as events:
+        async for e in events:
+            if e.type == "skill_started":
+                skill = e.skill
+            elif e.type == "tool_started":
+                tools.append({"tool": e.tool, "arguments": dict(e.arguments)})
+            elif e.type == "tool_finished":
+                tools[-1]["outcome"] = e.outcome
+            elif e.type == "run_failed":
+                failure = str(getattr(e, "code", e))
+            elif e.type == "run_completed":
+                answer = e.response.text
+    run = getattr(rt.last, "run", rt.last)
+    return {
+        "used": skill or (tools[-1]["tool"] if tools else "direct"),
+        "skill": skill,
+        "arguments": [dict(a) for a in given],
+        "tools": tools,
+        "route": run.route.name if run and run.route else None,
+        "outcome": run.route_outcome if run else None,
+        "failure": failure,
+        "answer": answer,
+        "detail": json.dumps(tools, ensure_ascii=False) + answer,
+        "seconds": round(time.monotonic() - began, 2),
+    }
+
+
+async def main():
+    output, runs = Path(sys.argv[2]), int(sys.argv[3])
+    items = [json.loads(x) for x in DATASET.read_text("utf-8").splitlines()]
+    items = [i for i in items if i["expected"] != "translation"]
+    assert len(CASES) == 54 and len(items) == 27
+    settings = load_settings(folder / "pick/nexus.toml", environment=False)
+    git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout
+    with output.open("x", encoding="utf-8") as file:
+
+        def write(row):
+            file.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+            file.flush()
+
+        write(
+            {
+                "kind": "evidence",
+                "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                "clock_of_nexus": NOW.isoformat(),
+                "commit": git("rev-parse", "HEAD").strip(),
+                "changed_source": git("status", "--short", "src").splitlines(),
+                "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                "exp023_script_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),
+                "dataset_sha256": hashlib.sha256(DATASET.read_bytes()).hexdigest(),
+                "configuration": (folder / "pick/nexus.toml").read_text("utf-8"),
+                "runs": runs,
+            }
+        )
+        async with Runtime(settings) as rt:
+            given = []
+            for skill in rt.skills:
+
+                def wrap(inner):
+                    async def execute(arguments, context):
+                        given.append(arguments)
+                        return await inner(arguments, context)
+
+                    return execute
+
+                skill.execute = wrap(skill.execute)
+            rt.agent_tools = Agents()
+            if runs == 0:
+                print("loaded:", [s.name for s in rt.skills], len(Agents.tools), "tools")
+                return
+            for n in range(1, runs + 1):
+                for expected, text, want in CASES:
+                    found = await ask(rt, given, text)
+                    good = judge_exp023(expected, want, found)
+                    write({"set": "exp023", "run": n, "request": text, "expected": expected,
+                           "want": want, "right": good, **found})  # fmt: skip
+                    report("exp023", n, good, expected, text, found)
+                for item in items:
+                    found = await ask(rt, given, item["request"])
+                    good = judge_exp021(item, found)
+                    write({"set": "routing", "run": n, "id": item["id"],
+                           "request": item["request"], "expected": item["expected"],
+                           "want": item["arguments"], "right": good, **found})  # fmt: skip
+                    report("routing", n, good, item["expected"], item["request"], found)
+        write({"kind": "end"})
+
+
+def report(name, n, good, expected, text, found):
+    print(
+        f"{'ok ' if good else 'BAD'} {name} {n} {found['seconds']:5.1f}s {expected} -> "
+        f"{found['used']}/{found['outcome']} {found['arguments']} {found['failure'] or ''} | {text}"
+        f" | {found['answer'][:200]!r}",
+        flush=True,
+    )
+
+
+asyncio.run(main())

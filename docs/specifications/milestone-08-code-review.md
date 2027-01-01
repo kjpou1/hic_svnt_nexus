@@ -1,20 +1,21 @@
 # Milestone 08: independent code review
 
-**Status:** the first review, at `6a4b1bd`, is complete. **The review of `6a4b1bd..9f42f76` is prepared, and not done.** Only the code of these two commits is its subject. This preparation was written by Claude, who also wrote the code, **so it is no review.**
+**Status:** the first review, at `6a4b1bd`, is complete. **The review of `6a4b1bd..2280440` is prepared, and not done. It is required before the final approval.** Its subject is the code of two commits, and one test that was added later. This preparation was written by Claude, who also wrote the code, **so it is no review.**
 
 | Review | Range | Result |
 |---|---|---|
 | **Independent review, by Kenneth,** 2027-01-01 | `970c744` to `6a4b1bd` | Architecture accepted in principle. Eight findings |
-| **Independent review of the corrections** | `6a4b1bd` to `9f42f76` | **Open** |
+| **Independent review of the corrections** | `6a4b1bd` to `2280440` | **Open** |
 
 ```bash
-git diff 6a4b1bd 9f42f76 -- src frontend tests config
+git diff 6a4b1bd 2280440 -- src frontend tests config
 ```
 
 | Commit | Content |
 |---|---|
 | `74df1bd` | Corrections of the eight findings |
 | `9f42f76` | The approval for the voice, and the answer for times that a clock change skips |
+| `2280440` | One test for the router of the voice. No application code |
 
 ## The corrections
 

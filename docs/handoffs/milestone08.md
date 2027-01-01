@@ -6,7 +6,7 @@ Written 2027-01-01 for whoever continues, person or coding agent. Read `AGENTS.m
 |---|---|
 | **Scope** | **Frozen by Kenneth.** Nothing new is added |
 | **Functionality** | Accepted by Kenneth in parts: [every step](../specifications/milestone-08-agentic-execution.md#every-step). **Not all planned steps are built** |
-| **Final regression** | **Not run.** All 3,010 unit and integration tests pass at `9f42f76`. **No complete run of the browser tests is recorded for this milestone** |
+| **Final regression** | **Passed at `2280440`:** 3,012 Python tests, and 930 browser tests in three browsers |
 | **Independent review** | Done at `6a4b1bd`, architecture accepted in principle. **The two commits after it were not part of it** |
 | **Live validation** | Five requests in the chat on 2026-12-31, before the later changes of prompts. **Web search by voice was never tried on the Donkey** |
 | **Closure** | **Boundary and transfer approved by Kenneth on 2027-01-01. Not closed yet:** [what is missing](#7-closure) |
@@ -70,22 +70,30 @@ As in [Milestone 06](milestone06.md#3-running-it), and the [README](../../README
 | Ruff, format, Pyright | `9f42f76` | No findings |
 | Browser tests of MCP and the Lab, Chromium and WebKit | The same work, shortly before its commit | 40 passed |
 | A large part of the browser tests, without Firefox | Before `a302723` was committed | 428 passed |
-| **All browser tests, 930 in three browsers** | | **Not run in this milestone.** The last complete run was 837 at `fd6b0a6`, for Milestone 07 |
-| **Evaluation of routing and translation** | | **Not run since the descriptions of the router changed** in `1d145ae` and `a302723` |
+| **Full regression:** all Python tests | `2280440` | **3,012 passed** |
+| **Full regression:** all browser tests, in Chromium, WebKit and Firefox | `2280440` | **930 passed,** 310 in each. No failures and nothing skipped |
+| **Evaluation of routing and translation** | `2280440` | [See below](#evaluation-before-the-merge) |
 | Independent review by Kenneth | `6a4b1bd` | Architecture accepted in principle. Eight findings, corrected in `74df1bd` |
 
 ### Evaluation before the merge
 
-**Required by Kenneth, because the descriptions of the router changed. Not run yet.**
+**Run on 2027-01-01 at `2280440`, as required by Kenneth, because the descriptions of the router had changed.** Local model only. Nothing was sent to a search service.
 
-| | Translation | Routing |
-|---|---|---|
-| **Procedure** | [`translation_evaluation.py`](../../evals/README.md): 42 requests, 3 runs | **No maintained evaluation.** The closest is the script of [EXP-023, part 3](../learning/experiments/EXP-023/part-3-router.txt): 54 questions through the real router and chat, with a fake search. [How to repeat it](../learning/prompt-experiment-method.md#10-repeating-the-experiments) |
-| **Earlier result** | **No approved baseline.** [Two results](../../evals/benchmarks/translation/README.md) can be named for comparison. The newer one is `157be9d` | 106 of 108 runs on 2026-12-31, made while that code was being written |
-| **Criteria** | Exit code 1 for a regression. **No pass mark:** a person decides | None was set |
-| **Does not cover** | Tools, and the router while tools are permitted | The 27 requests of the [routing dataset](../../evals/datasets/routing-translation-v1.jsonl) that are no translations. No runner uses them since EXP-021, whose script does not know the skills for dates |
+**This is no unconditional pass. The criterion for routing, no request to an incorrect skill, was not met.** Kenneth accepted the results on 2027-01-01, with the open limitations and the observed or suspected regressions, and moved them to [R8](../roadmap/deferred-work.md#what-the-closure-of-milestone-08-found). The rules of the evaluations were not changed afterwards.
 
-**To be decided by Kenneth before they run:** which earlier result counts for the comparison, and what is acceptable.
+| Check | Earlier | At `2280440` | |
+|---|---:|---:|---|
+| Python tests | | **3,012 of 3,012** | Passed |
+| Browser tests, three browsers | | **930 of 930** | Passed |
+| Translation, automated checks | 125 of 126 | **126 of 126** | **No regression detected under the existing automated scoring rules** |
+| Routing, EXP-023: the answer is right | 106 of 108 | **106 of 108** | Unchanged |
+| Routing, EXP-023: strict, by the rule of the script | 103 of 108 | **98 of 108** | **Declined** |
+| Routing, EXP-023: the answer is right, and names its source after a search | 106 of 108 | **102 of 108** | **Declined.** The 4 runs are among 12 searches |
+| Routing, additional requests, strict | No comparable run | **48 of 54** | |
+| **Routing together, strict** | | **146 of 162** | |
+| **Runs with another skill than expected** | | **10 of 162** | **Criterion not met.** 8 had the right date, 2 were refused |
+
+Every single result: [translation](../../evals/benchmarks/translation/README.md#2027-01-01-third-run-for-the-closure-of-milestone-08), with the answers of the conversation that no program scores, and [routing](../../evals/benchmarks/routing/README.md).
 
 ## 5. Known limitations
 
@@ -114,6 +122,15 @@ As in [Milestone 06](milestone06.md#3-running-it), and the [README](../../README
 
 ### Limits, by decision or not yet examined
 
+**From the evaluation, all accepted by Kenneth and moved to R8.** Which of them are regressions is [listed there](../roadmap/deferred-work.md#what-the-closure-of-milestone-08-found):
+
+- **If the router is not sure, the conversation may translate into an excluded language,** or choose one by itself. Known since 2026-12-31. [D27](../roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation), R8.
+- **An answer after a search may lack its source,** although the instruction asks for it. Seen in 4 of 12 runs. R8.
+- **Questions about today's date may go to `date_calculation`,** with a right answer. R8.
+- **The language of a written request is often recorded wrongly,** now for 19 of 42 requests instead of 15. R8.
+- **Days between two dates are calculated wrongly,** because no skill does it. The automated rule did not notice. R8.
+
+**Others:**
 
 - **How reliably the model uses tools in Nexus is not known.** The [good figures](../learning/milestone-08-engineering-findings.md) come from experiments, with questions and checks that Claude wrote. No threshold was set.
 - **The model can answer wrongly from memory,** without searching, and without a sign of it.
@@ -143,8 +160,16 @@ As in [Milestone 06](milestone06.md#3-running-it), and the [README](../../README
 | Transfer of R1 to R9, although 08.6 and 08.10 were conditions for enabling | **Approved by Kenneth** on 2027-01-01. R3 is an investigation, R9 depends on a real need |
 | Issue #14 | Moved as R1. No blocker, by decision of Kenneth |
 | Documentation | Done |
-| Independent review of `6a4b1bd..9f42f76` | **Open.** [Prepared](../specifications/milestone-08-code-review.md) |
-| Final regression: everything, in three browsers, at the frozen revision | **Open** |
-| **Evaluation of translation, and of routing** | **Open, and a condition for the merge,** by decision of Kenneth. [What exists for it](#evaluation-before-the-merge) |
+| **Independent review of `6a4b1bd..2280440`** | **Open, and required.** [Prepared](../specifications/milestone-08-code-review.md) |
+| Final regression: everything, in three browsers, at the frozen revision | **Done** at `2280440`, 2027-01-01 |
+| **Evaluation of translation, and of routing** | **Done** on 2027-01-01. Translation accepted by Kenneth under its scoring rules. **The criterion for routing was not met. Kenneth accepted the limitations** for R8 ([results](#evaluation-before-the-merge)) |
 | Live validation in the chat and on the Donkey | **Open, and no condition,** by decision of Kenneth. No paid search without permission |
-| Final approval, and merge into `main` | **Open** |
+| Final approval, push, and merge into `main` | **Open** |
+
+**What is left, in this order:**
+
+1. **The independent review,** outside of this session. Its findings go into the [record](../specifications/milestone-08-code-review.md#findings-of-this-review).
+2. **Corrections,** only if the review demands them. If one changes code, the affected tests run again. Whether the regression or an evaluation has to be repeated is then decided by what changed. Without a change of code, the results at `2280440` stay valid: everything after it is documentation and evaluation results.
+3. **Final approval by Kenneth.** Then push, merge, and the commit that marks the milestone as closed.
+
+**No further change of prompts or application, and no experiment, is required for Milestone 08.** Work on Milestone 09 has not begun.

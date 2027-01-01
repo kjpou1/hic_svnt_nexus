@@ -5,7 +5,7 @@ These judge **how the real model behaves**. Software tests in [`tests/`](../test
 | Folder | Content |
 |---|---|
 | `datasets/` | Requests with expected outcomes, one JSONL file for each set. No code |
-| `benchmarks/` | Results. [Their state](benchmarks/translation/README.md): one historical snapshot, **no approved baseline** |
+| `benchmarks/` | Results of [translation](benchmarks/translation/README.md), and of one run of [routing with a fake search](benchmarks/routing/README.md). **No approved baseline** |
 | `evaluators/` | Empty. There is no general framework, on purpose |
 
 ## Translation

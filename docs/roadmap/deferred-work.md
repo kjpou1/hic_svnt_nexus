@@ -432,13 +432,15 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **State:** accepted for now by Kenneth on 2026-12-31, and deferred until after Milestone 06 as [issue #11](https://github.com/kjpou1/hic_svnt_nexus/issues/11), which has the requirements. The [result](../../evals/benchmarks/translation/README.md) is preserved as a historical snapshot. **There is no approved regression baseline.** Nothing is authorized: no new run, no other scoring, and no change to prompts or routing.
 - **Known limitations of Nexus:**
   - If the router is not sure, the conversation may translate all the same. Of 12 such answers, 7 had a language that the dataset forbids: **1 explicit exclusion that was violated, and 6 undecided choices** that were answered with both languages.
-  - The language of a request in the written chat is recorded wrongly in 15 of 42 requests ([D17](#d17-recognition-and-choice-of-language)), and so a Spanish request was refused in Italian.
+  - **Seen again on 2027-01-01,** in 4 of 9 answers, among them an excluded language once. [Compared with the earlier runs](../../evals/benchmarks/translation/README.md#the-answers-of-the-conversation-compared-with-157be9d), it is this limitation, and no regression.
+  - The language of a request in the written chat is recorded wrongly in 15 of 42 requests, and 19 on 2027-01-01 ([D17](#d17-recognition-and-choice-of-language)), and so a Spanish request was refused in Italian.
 - **To do in the evaluation:**
   - Score what the user gets in the end, also if the conversation answers. Today only the decision of the router counts there.
   - Decide what is right for an **undecided** request, such as *into English or Italian*: both languages, a question, or no translation. Keep it apart from an **explicit exclusion**, where the excluded language is wrong in any case.
   - ~~Record that the runner turned `LLMRouter` on.~~ Done with checkpoint 07.3 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#c2-recorded-configuration-of-an-evaluation-g1-g2).
   - Then run it again, and decide about a first baseline.
 - **Order:** the expectations and the scoring first, and only then corrections of Nexus. Otherwise nobody can show that they help.
+- **Goes to [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) as part of R8,** by decision of Kenneth on 2027-01-01.
 - **Reconsider:** with the next work on evaluation, or before a skill that acts, because a request that was declined must not act through another way ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)).
 
 ## D28. Judging the quality of translations
@@ -466,10 +468,34 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - **Write new held-out questions, and run them only for a final version.** Those of EXP-023 were seen before the final version was chosen.
   - Let somebody other than the author check the expected answers and the scoring. Until now, Claude wrote both.
   - Decide how many *different* questions are needed. Repeated runs of one question are hardly independent.
+  - **Turn the one run of [routing with a fake search](../../evals/benchmarks/routing/README.md) into a maintained evaluation,** which scores the route, the answer and the source separately. Today one rule mixes them, and its count differs from the right answers.
+  - **Decide what is right for today's date:** `date_calculation` with 0 days gives the right answer, and is not the expected skill.
+  - **Examine why two search answers named no source,** and why three requests are routed in another way than in EXP-021.
   - Reuse what the present runner does well: commit, configuration, fingerprints and hashes in every result.
+- **Found at the closure of Milestone 08,** and accepted for transfer: [see below](#what-the-closure-of-milestone-08-found).
 - **Not now:** no general framework, and no restructuring of the present evaluation. No live calls of a paid service: recorded answers are enough.
 - **Dependencies:** the scoring of answers of the conversation ([D27](#d27-exceptions-of-the-translation-evaluation)). It serves part of [D3](#d3-evaluation-harness), and does not replace what Milestone 03 demands.
 - **Reconsider:** before the next change of the model or of the prompts for tools, or when a second tool server is added.
+
+### What the closure of Milestone 08 found
+
+**Accepted by Kenneth on 2027-01-01 for transfer, although the criterion for routing was not met.** Nothing was corrected. Evidence: [routing](../../evals/benchmarks/routing/README.md) and [translation](../../evals/benchmarks/translation/README.md#2027-01-01-third-run-for-the-closure-of-milestone-08).
+
+- **Demonstrated** means: the same request and evaluation, and a worse result in every run.
+- **Probable** means: worse than earlier, but the cause, the setup or chance is not excluded.
+- **Pre-existing** means: seen in an earlier run too.
+
+| Subject | What was found | Kind |
+|---|---|---|
+| **Incorrect request language metadata** | Four Italian requests are now recorded with the language of the target, 3 of 3 runs each, and were right in `157be9d`. 19 of 42 requests instead of 15 | **Demonstrated regression.** The other 15: pre-existing |
+| **Missing source attribution** | Two questions, 4 of 12 searches. Before, all 12 had a source. The instruction was rewritten in between | **Probable regression.** Cause not proven |
+| **Incorrect skill selection, additional requests** | *Oggi quanti ne abbiamo del mese?* to `date_calculation`, and *buen viaje en otro idioma* to `translation`. A third request became uncertain. All 2 of 2, and right in EXP-021 | **Probable regression.** EXP-021 had fewer skills and no tools |
+| **Skill overlap of `datetime` and `date_calculation`** | Today's date in EXP-023: 6 runs, and 5 before. The date is right | **Pre-existing.** One run more is no evidence |
+| **Translation fallback behaviour** | An excluded language, or one that the conversation chose by itself: 4 of 9 answers ([D27](#d27-exceptions-of-the-translation-evaluation)) | **Pre-existing,** with normal variability. No evidence of a regression |
+| **Incorrect factual answers missed by automated scoring** | The days between Christmas and New Year's Eve: wrong in both runs, and counted as right | **Pre-existing** |
+| **Limitations of the evaluation criteria** | One rule mixes skill, fact and source. Answers of the conversation, the language metadata and the quality of translations are not scored. Few different questions, written by Claude. No pass mark for translation | **Pre-existing** |
+
+**The strict count fell from 103 to 98 of 108.** Four of the five are the missing sources, and one is another run of the known overlap.
 
 ## D31. Execution sandboxing
 
