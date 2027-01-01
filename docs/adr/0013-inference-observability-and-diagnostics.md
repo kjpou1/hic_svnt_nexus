@@ -126,7 +126,7 @@ LLMRouter ── validated decision, with the call_id ────────�
 | Button | Has | What was said |
 |---|---|---|
 | **JSONL** | The record of each request, complete as the API gives it: routing attempts, offered skills, model calls, skill, times, language | Never |
-| **CSV** | The same as columns, one row for each request. Only verified token counts. Interrupted routing calls only by their `call_id`. Of several model calls for the answer only the last, and no tools: JSONL has them | Never |
+| **CSV** | The same as columns, one row for each request. Only verified token counts. Interrupted routing calls only by their `call_id`. Of several model calls for the answer only the last, with [counts and sums of all](../specifications/milestone-09-calls-in-activity.md#copies): JSONL has each, and the tools | Never |
 | **JSONL with stored model calls** | Also `inspected`, in the form of the copy in the details: submitted bodies, raw answers, validated decisions, and the voice turn if it is stored | If it is stored |
 
 - **Each line says `contains_conversation_text` for itself.** `inspected: null` means that nothing is stored about the content of that request, or not any more. Without the third button, there is no such field.

@@ -2,7 +2,6 @@
 // time and is never added to it. No time is adjusted, and what is not known is null, not zero.
 // Nothing here touches the page.
 
-import { firstTextSeconds } from "./format.js";
 import { ROUTERS, SKILLS, VOICE_STAGES } from "./trace.js";
 
 /** By how many seconds times may disagree, because they come from different clocks. */
@@ -162,7 +161,7 @@ export function measure(record, turn = null) {
     summary: [
       ...(turn ? [["Whole turn", turn.seconds], ["Response latency", turn.response_seconds]] : []),
       ["Request in the harness", seconds],
-      ...(turn ? [] : [["First text", firstTextSeconds(record)]]),
+      ...(turn ? [] : [["First answer text", record.first_answer_text_seconds]]),
     ].filter(([name, value], index) => index === 0 || name === "Request in the harness" || isKnown(value)),
     stages: turn && !stage ? [...root.children, ...request.children] : listStages(root),
     isConsistent,

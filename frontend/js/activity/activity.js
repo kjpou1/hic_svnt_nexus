@@ -1,12 +1,12 @@
 import { getActivity } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
+import { sumTokens } from "./calls.js";
 import { renderDetail } from "./detail.js";
 import {
   UNKNOWN,
   clockTime,
   dateTime,
   duration,
-  firstTextSeconds,
   integer,
   keyOf,
   outcomeOf,
@@ -14,7 +14,7 @@ import {
   plural,
   shortDateTime,
   shortId,
-  verifiedUsage,
+  tokenSum,
 } from "./format.js";
 import { forgetInspections } from "./inspect.js";
 import { createRequestsExport } from "./requests-export.js";
@@ -68,9 +68,9 @@ const COLUMNS = [
   },
   { id: "outcome", label: "Outcome", value: outcomeOf, text: outcomeOf },
   { id: "duration", label: "Duration", numeric: true, value: (r) => r.measured_by_nexus?.seconds ?? null, text: (r) => duration(r.measured_by_nexus?.seconds) },
-  { id: "first", label: "First text", numeric: true, minor: 3, value: firstTextSeconds, text: (r) => duration(firstTextSeconds(r)) },
-  { id: "input", label: "Tokens in", numeric: true, minor: 4, value: (r) => verifiedUsage(r)?.input_tokens ?? null, text: (r) => integer(verifiedUsage(r)?.input_tokens) },
-  { id: "output", label: "Tokens out", numeric: true, minor: 4, value: (r) => verifiedUsage(r)?.output_tokens ?? null, text: (r) => integer(verifiedUsage(r)?.output_tokens) },
+  { id: "first", label: "First answer text", numeric: true, minor: 3, value: (r) => r.first_answer_text_seconds ?? null, text: (r) => duration(r.first_answer_text_seconds) },
+  { id: "input", label: "Tokens in", numeric: true, minor: 4, value: (r) => sumTokens(r, "input_tokens").tokens, text: (r) => tokenSum(sumTokens(r, "input_tokens")) },
+  { id: "output", label: "Tokens out", numeric: true, minor: 4, value: (r) => sumTokens(r, "output_tokens").tokens, text: (r) => tokenSum(sumTokens(r, "output_tokens")) },
 ];
 
 function markCell(cell, column) {
@@ -309,7 +309,7 @@ function renderSummary({ summary }) {
       { text: summary.total ? `${integer(summary.completed)} of ${plural(summary.total, "request")}` : "" },
     ]),
     metric("Average duration", duration(summary.duration.seconds), [
-      { text: `First text after ${duration(summary.first_text.seconds)}` },
+      { text: `First answer text after ${duration(summary.first_answer_text.seconds)}` },
     ]),
     metric("Verified tokens", [[integer(input.tokens), "in"], [integer(output.tokens), "out"]], [
       { text: tokenCoverage(summary) },

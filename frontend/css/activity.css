@@ -5,6 +5,8 @@
   --stage-route: light-dark(#007f9e, #1f9fbd);
   --stage-skill: light-dark(#c0468a, #e06aa6);
   --stage-model: light-dark(#6a4ce2, #9179e6);
+  /* That of speech synthesis, which is never in the same chart. */
+  --stage-tool: light-dark(#c08600, #c4920f);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -660,7 +662,8 @@
   text-align: start;
 }
 
-.call-details {
+.call-details,
+.stages .facts {
   grid-column: 1 / -1;
 }
 
@@ -676,6 +679,14 @@
 
 .call-details > :not(summary) {
   margin-top: 0.75rem;
+}
+
+.call-details > .note {
+  text-align: start;
+}
+
+.calls {
+  gap: 1rem;
 }
 
 .stages .verification .note {
@@ -793,6 +804,10 @@
 
 [data-stage="skill"] {
   --stage: var(--stage-skill);
+}
+
+[data-stage="tool"] {
+  --stage: var(--stage-tool);
 }
 
 [data-stage="model"] {

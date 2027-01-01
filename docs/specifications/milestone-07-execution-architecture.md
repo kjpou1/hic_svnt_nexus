@@ -72,7 +72,7 @@ Checked by comparing the settings before and after `prepare_settings`:
 | **G3** | The programmatic entry point was not documented as an interface. One had to read the evaluation to find it | Medium. **Closed by 07.1a** |
 | **G4** | Start and stop were written twice, and differently. In [`execute`](../../scripts/translation_evaluation.py#L285), `start()` was outside `try`, so a failed start would not have been cleaned up. The server did it right | Low. **Closed by 07.2** |
 | **G5** | The events are enough for the answer and the outcome of a run. Times, routing and model calls are only in the record, and it goes only to observers. So the evaluation waits for a file to get them | Low. It works, and one caller needs it |
-| **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L229) dropped it | **High** for an honest execution flow. **The API has it since 07.4, the page since 07.5** |
+| **G6** | **Activity shows a request as *completed* if nobody could answer it.** `response` is stored, but [`StoredRun`](../../src/hic_svnt_nexus/observability/activity.py#L230) dropped it | **High** for an honest execution flow. **The API has it since 07.4, the page since 07.5** |
 | **G7** | Time that a client held the stream (`delivery_seconds`) and the time until the conversation was released are stored and dropped in the same way. **A slow browser looks like a slow model** | Medium. **The API has them since 07.4, the page since 07.6** |
 | **G8** | **A request does not lead to its voice turn.** The way back existed only from the turn to the request | High for the end-to-end view. **Possible since 07.4, and used by the page since 07.5** |
 | **G9** | Voice turns are stored only with voice diagnostics on, for 24 h by default. Without them, no end-to-end view is possible afterwards ([D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records)) | A decision, see [D5](#d-decisions) |
@@ -304,7 +304,7 @@ Distribution of measured time
 | **Whole turn** | Acceptance of the request after the wake word | End of the turn, playback included | `seconds` of the turn |
 | **Request in the harness** | Claim of the conversation | Release of everything, including time that the client held | `seconds` of the run |
 | **Response latency**, voice | End of speech | Reply handed to the connection. **Not when it was heard** | `response_seconds` |
-| **First text**, browser | Start of the request | First text in Nexus. **Not when it was seen** | `first_text_seconds` with its offset |
+| **First answer text**, browser. *First text* until 2027-01-01 | Start of the request | [First text of the final answer](milestone-09-calls-in-activity.md#first-text) in Nexus. **Not when it was seen** | `first_answer_text_seconds` |
 
 A browser or programmatic request has no voice stages, and the view does not mention them.
 

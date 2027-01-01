@@ -14,7 +14,7 @@ import pytest
 import pytest_asyncio
 from conftest import FRONTEND
 from fixtures.ollama_server import OllamaServer, ollama_serving
-from fixtures.records import CALL, RUN, TOOL_RUN
+from fixtures.records import ANSWERING_CALL, ASKING_CALL, CALL, NOW, RUN, SEARCH, TOOL_RUN
 from fixtures.server import serving
 from playwright.async_api import Browser, Locator, Page, Route, expect
 
@@ -32,9 +32,16 @@ from hic_svnt_nexus.core.config import (
 from hic_svnt_nexus.core.runtime import NexusRuntime
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId, RunRequest
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
+from hic_svnt_nexus.harness.inspection import InspectedCall
 from hic_svnt_nexus.harness.prompts import PromptIdentity
-from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, StepRecord
+from hic_svnt_nexus.harness.records import (
+    RefusedRequest,
+    RequestRecord,
+    StepRecord,
+    ToolCallRecord,
+)
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
+from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
 from hic_svnt_nexus.observability.jsonl import to_json
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -368,7 +375,9 @@ async def test_details_keep_the_sources_apart(open_activity: Opener) -> None:
     history = activity.detail.locator("section", has_text="Conversation history")
     await expect(nexus).to_contain_text("Routing")
     await expect(nexus).to_contain_text(re.compile(r"Model call\s*4\.10 s"))
-    await expect(nexus).to_contain_text(re.compile(r"First visible text\s*600 ms"))
+    await expect(nexus).to_contain_text(
+        re.compile(r"First answer text, since the request began\s*600 ms")
+    )
     await expect(nexus).not_to_contain_text("Skill")
     await expect(provider).to_contain_text(re.compile("^Reported by the provider\\s*Verified"))
     await expect(provider).to_contain_text(re.compile(r"Model loading\s*250 ms"))
@@ -486,7 +495,7 @@ async def test_model_call_of_a_skill_is_shown_within_it(open_activity: Opener) -
     await routing_of(activity)
     await expect(activity.detail).to_contain_text("Model call, within the skill")
     await expect(activity.detail).to_contain_text("Input tokens")
-    await expect(activity.detail).not_to_contain_text("First visible text")
+    await expect(activity.detail).not_to_contain_text("First answer text")
 
 
 async def test_failed_model_call_of_a_router(open_activity: Opener) -> None:
@@ -541,6 +550,216 @@ async def test_router_call_can_be_opened(open_activity: Opener) -> None:
     assert await routing.evaluate("element => element.scrollWidth <= element.clientWidth")
     # The call of the answer.
     await expect(activity.detail).to_contain_text(re.compile(r"Answer format\s*Free text"))
+
+
+def with_tools(**changes: Any) -> RequestRecord:
+    return replace(TOOL_RUN, started_at=datetime.now(UTC) - timedelta(minutes=5), **changes)
+
+
+def calls_of(activity: ActivityPage) -> Locator:
+    return activity.detail.get_by_role("region", name="Calls for the answer")
+
+
+@pytest.mark.parametrize("width", [1600, 390])
+async def test_every_call_of_a_run_is_shown_in_its_order(open_activity: Opener, width: int) -> None:
+    activity = await open_activity([with_tools()], width=width)
+    await activity.rows.click()
+    await expect(activity.detail).to_contain_text("2 model calls, 1 tool call")
+    calls = calls_of(activity)
+    await expect(calls).to_contain_text(
+        re.compile(r"Input tokens\s*1,872, from 2 of 2 model calls")
+    )
+    await expect(calls).to_contain_text(re.compile(r"Output tokens\s*63, from 2 of 2 model calls"))
+    asking, search, answering = [calls.locator("ol > li").nth(n) for n in range(3)]
+    await expect(calls.locator("ol > li")).to_have_count(3)
+    await expect(asking).to_contain_text(re.compile(r"Model call 1\s*1\.00 s"))
+    await expect(asking).to_contain_text("small · 700 input and 40 output tokens")
+    await expect(asking).to_contain_text("Asked for web__search")
+    for text in (
+        r"Tool call 1 · web__search\s*900 ms\s*Completed",
+        r"Asked for by\s*Model call 1",
+        r"Result sent to\s*Model call 2",
+        r"Began, since the request began\s*After 1\.50 s",
+        r"Length of the result\s*Complete",
+        r"Arguments and result\s*Not stored, on purpose",
+    ):
+        await expect(search).to_contain_text(re.compile(text))
+    await expect(answering).to_contain_text("1,172 input and 23 output tokens")
+
+    await asking.locator("summary").click()
+    await expect(asking).to_contain_text(
+        re.compile(r"First text of the call, since it began\s*No text arrived")
+    )
+    await expect(asking.get_by_role("button", name="Inspect")).to_be_visible()
+    await answering.locator("summary").click()
+    await expect(answering).to_contain_text(
+        re.compile(r"First text of the call, since it began\s*600 ms")
+    )
+    await expect(answering).to_contain_text("Content not stored, on purpose")
+    await expect(answering.get_by_role("button", name="Inspect")).to_have_count(0)
+
+    # The same calls beside routing, each at its time.
+    nexus = activity.detail.locator("section", has_text="Measured by Nexus").first
+    rows = nexus.locator(".stages > li > span:first-child")
+    await expect(rows).to_have_text(
+        ["Routing", "Model call 1", "Tool call 1 · web__search", "Model call 2"]
+    )
+    await expect(nexus).to_contain_text(
+        re.compile(r"First answer text, since the request began\s*3\.00 s")
+    )
+    assert await calls.evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+@pytest.mark.parametrize(
+    ("changes", "texts"),
+    [
+        (
+            {"outcome": "not_executed", "reason": "limit_reached", "seconds": None},
+            (r"Not started\s*Not executed", r"Reason\s*No further call was allowed"),
+        ),
+        (
+            {"outcome": "not_executed", "reason": "unknown_tool", "seconds": None, "name": None},
+            (r"Tool call 1\s*Not started", r"named a tool that does not exist"),
+        ),
+        (
+            {"outcome": "failed", "reason": "timeout"},
+            (r"900 ms\s*Failed, without a usable answer", r"Reason\s*It took too long"),
+        ),
+        (
+            {"outcome": "reported_error", "truncated": True},
+            (r"answered with an error", r"Cut: the model got only its beginning"),
+        ),
+        (
+            {"outcome": "unknown", "reason": "cancelled", "result_sent_to": None},
+            (r"Not known whether it was executed", r"Result sent to\s*No model call"),
+        ),
+        # A time that is missing although it was executed.
+        (
+            {"seconds": None, "offset_seconds": None},
+            (r"web__search\s*—\s*Completed", r"the request began\s*Not recorded"),
+        ),
+        (
+            {"requested_by": "9" * 32, "result_sent_to": "8" * 32},
+            (r"Asked for by\s*Not known", r"Result sent to\s*Not known"),
+        ),
+    ],
+    ids=["refused", "invented", "failed", "error", "cancelled", "no times", "no relation"],
+)
+async def test_what_became_of_a_tool_is_shown(
+    open_activity: Opener, changes: dict[str, Any], texts: tuple[str, ...]
+) -> None:
+    if changes.get("outcome") == "not_executed":
+        changes = changes | {"offset_seconds": None}
+    activity = await open_activity([with_tools(tool_calls=(replace(SEARCH, **changes),))])
+    await activity.rows.click()
+    item = calls_of(activity).locator("ol > li", has_text="Tool call 1")
+    for text in texts:
+        await expect(item).to_contain_text(re.compile(text))
+
+
+async def test_flowchart_leads_to_the_details_of_the_last_call(open_activity: Opener) -> None:
+    activity = await open_activity([with_tools()])
+    await activity.rows.click()
+    await activity.detail.get_by_role("tab", name="Execution").click()
+    await activity.detail.locator(".flow").get_by_role("button").last.click()
+    summary = calls_of(activity).locator("summary", has_text="Details of model call 2")
+    await expect(summary).to_be_focused()
+    await expect(calls_of(activity).locator("details[open]")).to_have_count(1)
+
+
+async def test_tools_that_never_began_keep_their_place(open_activity: Opener) -> None:
+    def refused(call_id: str, asked_by: str) -> ToolCallRecord:
+        return ToolCallRecord(
+            call_id * 32, asked_by * 32, "web__search", "not_executed", "repeated"
+        )
+
+    last = replace(ANSWERING_CALL, call_id="8" * 32, offset_seconds=3.4, seconds=0.1)
+    record = with_tools(
+        earlier_model_calls=(ASKING_CALL, ANSWERING_CALL),
+        tool_calls=(SEARCH, refused("6", "2"), refused("7", "4")),
+        model_call=last,
+    )
+    activity = await open_activity([record])
+    await activity.rows.click()
+    await expect(calls_of(activity).locator("ol > li > span:first-child")).to_have_text(
+        [
+            "Model call 1",
+            "Tool call 1 · web__search",
+            "Tool call 2 · web__search",
+            "Model call 2",
+            "Tool call 3 · web__search",
+            "Model call 3",
+        ]
+    )
+
+
+async def test_no_further_calls_and_calls_that_were_not_recorded(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    activity = await open_activity([run("aaaa", now, 2)])
+    await activity.rows.click()
+    await expect(activity.detail).to_contain_text("1 model call, no tool calls")
+    await expect(calls_of(activity)).to_have_count(0)
+    await expect(activity.detail).to_contain_text("from before calls had identifiers")
+    stored: Any = to_json(run("bbbb", now, 2), NAMES, datetime.now(UTC))
+    del stored["earlier_model_calls"], stored["tool_calls"]
+    activity.file.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    await activity.refresh()
+    await activity.row("bbbb").click()
+    await expect(activity.detail).to_contain_text("Others, and tools, were not recorded then")
+
+
+async def test_reasons_for_missing_content_are_kept_apart(open_activity: Opener) -> None:
+    body = {
+        "messages": [{"role": "user", "content": "private question"}],
+        "tools": [{"type": "function", "function": {"name": "web__search"}}],
+    }
+    async with ollama_serving(OllamaServer(DECISION)) as ollama:
+        activity = await open_activity(ollama=ollama)
+        store = activity.runtime.diagnostics
+        inspector = store.begin_run()
+        assert inspector is not None
+        record = with_tools()
+        inspector.add_call(
+            InspectedCall(TOOL_RUN.run_id, NOW, ASKING_CALL, json.dumps(body).encode(), "")
+        )
+        await store.settle()
+        activity.store(record)
+        await activity.refresh()
+        await activity.rows.click()
+        first = calls_of(activity).locator("ol > li").first
+        await first.locator("summary").first.click()
+        inspect = first.get_by_role("button", name="Inspect")
+        content = first.locator(".inspection-content")
+        await inspect.click()
+        await expect(content).to_contain_text("private question")
+        await content.get_by_text("Show the tools").click()
+        await expect(content.get_by_role("region", name="Show the tools")).to_contain_text(
+            "web__search"
+        )
+        await expect(content).to_contain_text("It asked for tools. With which arguments is not")
+
+        # Other content of the request is there, and that of its router is not.
+        routing = activity.detail.get_by_role("region", name="Routing").locator("details")
+        await routing.locator("summary").first.click()
+        await routing.get_by_role("button", name="Inspect").click()
+        await expect(routing).to_contain_text("Other calls of this request are stored")
+
+        async def ask_again(text: str) -> None:
+            await first.get_by_role("button", name="Hide content").click()
+            await inspect.click()
+            await expect(content).to_contain_text(text)
+
+        await store.clear()
+        await ask_again("is on now. It was off at the time, or the content was deleted or lost")
+        store.configure(DiagnosticsPolicy())
+        await ask_again("in Settings is off. Whether it was on at the time is not recorded")
+        old: Any = to_json(record, NAMES, datetime.now(UTC) - timedelta(hours=25))
+        activity.file.write_text(json.dumps(old) + "\n", encoding="utf-8")
+        await activity.page.reload()
+        await activity.rows.click()
+        await first.locator("summary").first.click()
+        await inspect.click()
+        await expect(content).to_contain_text("older than 24 h, and content is deleted after that")
 
 
 QUESTION = "Che ora  è <b>adesso</b>?"
@@ -865,6 +1084,46 @@ async def test_routing_and_language_are_columns_of_the_table(open_activity: Open
     assert "[object" not in table
 
 
+AGGREGATES = (
+    "model_call_count",
+    "input_tokens",
+    "input_tokens_call_count",
+    "output_tokens",
+    "output_tokens_call_count",
+)
+
+
+async def test_numbers_about_all_calls_tell_zero_from_unknown(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    silent = replace(ASKING_CALL, reported=None, report_verified=False)
+    records = [
+        replace(TOOL_RUN, run_id=RunId("a" * 32), started_at=now, earlier_model_calls=(silent,)),
+        run("bbbb", now + timedelta(seconds=1), 1, model_call=None),
+        RefusedRequest(ClientId("test"), now + timedelta(seconds=2), "conversation_busy"),
+    ]
+    activity = await open_activity(records)
+    old: Any = to_json(run("cccc", now + timedelta(seconds=3), 1), NAMES, datetime.now(UTC))
+    del old["earlier_model_calls"], old["tool_calls"]
+    with activity.file.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(old) + "\n")
+    await activity.refresh()
+    await expect(activity.rows).to_have_count(4)
+    # Newest first. One call did not report, so there were at least these.
+    assert await activity.column("Tokens in") == ["1,200", "—", "—", "≥ 1,172"]
+
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 4 requests as CSV")
+    rows = list(csv.DictReader(io.StringIO(table)))
+    names = [f"conversation_{name}" for name in AGGREGATES] + ["tool_call_count"]
+    assert [[row[name] for name in names] for row in rows] == [
+        # Not recorded, never a run, never any, and one of two known.
+        [""] * 6,
+        [""] * 6,
+        ["0", "", "0", "", "0", "0"],
+        ["2", "1172", "1", "23", "1", "1"],
+    ]
+
+
 async def test_calls_of_a_run_with_tools_are_in_jsonl_and_no_broken_columns(
     open_activity: Opener,
 ) -> None:
@@ -876,9 +1135,16 @@ async def test_calls_of_a_run_with_tools_are_in_jsonl_and_no_broken_columns(
     table = await copied(activity, CSV_NAME, "Copied 1 request as CSV")
     [row] = csv.DictReader(io.StringIO(table))
     assert row["model_call_input_tokens"] == "1172"
+    counts = {name: row[f"conversation_{name}"] for name in AGGREGATES}
+    assert counts == dict(zip(AGGREGATES, ("2", "1872", "2", "63", "2"), strict=True))
+    assert (row["tool_call_count"], row["tool_call_completed_count"]) == ("1", "1")
+    # Since the request began, and since the last call began.
+    assert float(row["first_answer_text_seconds"]) == pytest.approx(3.0)
+    assert row["model_call_first_text_seconds"] == "0.6"
     assert not {"earlier_model_calls", "tool_calls"} & row.keys()
     assert "[object" not in table
     found = json.loads(await copied(activity, JSONL_NAME, "Copied 1 request as JSONL"))
+    assert found["request"]["first_answer_text_seconds"] == pytest.approx(3.0)
     assert [len(found["request"][name]) for name in ("earlier_model_calls", "tool_calls")] == [1, 1]
 
 

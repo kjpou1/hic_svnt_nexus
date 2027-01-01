@@ -275,7 +275,9 @@ def test_totals_without_measurements_are_unknown_and_not_zero(path: Path) -> Non
     result = evaluate(path, refusal(0)).summary
     assert result is not None
     assert result.input.tokens is result.output.tokens is result.cached_input.tokens is None
-    assert result.duration.seconds is result.first_text.seconds is result.cache_hit_rate is None
+    assert (
+        result.duration.seconds is result.first_answer_text.seconds is result.cache_hit_rate is None
+    )
     assert (result.total, result.refused, result.completion_rate) == (1, 1, 0)
 
 
@@ -293,7 +295,9 @@ def test_completion_rate_counts_all_requests(path: Path) -> None:
     assert result.completion_rate == 0.4
     assert (result.duration.seconds, result.duration.requests) == (3, 4)
     # From the start of the request, not of the model call.
-    assert result.first_text.seconds == pytest.approx(0.6)
+    assert result.first_answer_text.seconds == pytest.approx(0.6)
+    # The failed and the cancelled one have a text too, but no answer.
+    assert result.first_answer_text.requests == 2
 
 
 def test_outcome_narrows_the_list_but_not_the_summary(path: Path) -> None:
@@ -550,7 +554,7 @@ def test_text_of_a_skill_is_not_visible_before_its_end(path: Path) -> None:
     result = evaluate(path, run(1, skill=StepRecord("datetime", 0.1, 2.1)))
     assert result.summary is not None
     assert (result.summary.model_calls, result.summary.input.tokens) == (1, 30)
-    assert result.summary.first_text.requests == 0
+    assert result.summary.first_answer_text.requests == 0
 
 
 def test_attempts_from_before_routers_asked_models_are_read(path: Path) -> None:
@@ -742,6 +746,48 @@ def test_nothing_else_in_a_call_is_passed_on(path: Path) -> None:
     result = summarize(read_records(path, 4), "all", None, None, NOW)
     assert only_record(result)["tool_calls"][0]["name"] == "unrecognized"
     assert "private" not in result.model_dump_json()
+
+
+def test_first_answer_text_is_that_of_the_last_call_of_an_answered_run(path: Path) -> None:
+    # What the first call wrote before it asked for a tool was discarded.
+    talking = replace(ASKING_CALL, first_text_seconds=0.2)
+    spoken = replace(TOOL_RUN, earlier_model_calls=(talking,))
+    result = evaluate(path, spoken)
+    record = only_record(result)
+    assert record["first_answer_text_seconds"] == pytest.approx(2.4 + 0.6)
+    assert result.summary is not None
+    assert result.summary.first_answer_text.seconds == pytest.approx(3.0)
+    # Of each call, whatever became of it.
+    [asking], answering = record["earlier_model_calls"], record["model_call"]
+    firsts = [call["measured_by_nexus"]["first_text_seconds"] for call in (asking, answering)]
+    assert firsts == [0.2, 0.6]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"outcome": "failed", "failure": "answer_truncated", "response": None},
+        {"outcome": "cancelled", "response": None},
+        {"response": "unsupported"},
+        # As in a record that does not say whether it was an answer.
+        {"response": None},
+        {"skill": StepRecord("datetime", 0.1, 2.1)},
+        {"model_call": None},
+        {"model_call": replace(CALL, first_text_seconds=None)},
+        {"model_call": replace(CALL, offset_seconds=-1.0)},
+    ],
+    ids=["failed", "cancelled", "unsupported", "old", "skill", "no call", "no text", "no offset"],
+)
+def test_first_answer_text_that_is_not_available_is_not_zero(
+    path: Path, changes: dict[str, Any]
+) -> None:
+    result = evaluate(path, run(1, **changes), run(2))
+    records = [item.record for item in result.requests]
+    values = [each.first_answer_text_seconds for each in records if isinstance(each, StoredRun)]
+    assert sorted(values, key=str) == [pytest.approx(0.6), None]
+    assert result.summary is not None
+    assert result.summary.first_answer_text.seconds == pytest.approx(0.6)
+    assert result.summary.first_answer_text.requests == 1
 
 
 def test_damaged_call_makes_its_record_unreadable(path: Path) -> None:

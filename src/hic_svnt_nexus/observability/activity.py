@@ -23,6 +23,7 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationError,
+    computed_field,
     model_validator,
 )
 
@@ -262,6 +263,24 @@ class StoredRun(_Stored):
         calls = reversed(self.conversation_calls)
         return next((call.model for call in calls if call.model), None)
 
+    @computed_field
+    @property
+    def first_answer_text_seconds(self) -> float | None:
+        """From the start of the run until the first text of the final answer arrived in Nexus,
+        and not until it was seen or heard. Calculated from the last model call, so text that an
+        earlier one wrote before it asked for a tool does not count.
+
+        Null unless the run was answered and the time is known. Null for a skill, whose text
+        appears only at its end.
+        """
+        is_answered = self.outcome == "completed" and self.response == "answered"
+        if not is_answered or self.measured_by_nexus.skill or self.model_call is None:
+            return None
+        measured = self.model_call.measured_by_nexus
+        if measured.offset_seconds is None or measured.first_text_seconds is None:
+            return None
+        return measured.offset_seconds + measured.first_text_seconds
+
     @property
     def ended_at(self) -> datetime:
         try:
@@ -333,7 +352,8 @@ class Summary(BaseModel):
     completion_rate: float | None
     """Completed requests among all, including cancelled and refused ones."""
     duration: Average
-    first_text: Average
+    first_answer_text: Average
+    """Of the runs that have ``first_answer_text_seconds``, and ``requests`` says how many."""
     model_calls: int
     """All for answers and of skills, including those whose usage is unknown or not verified.
     Calls of routers are in no total. A total of tokens from fewer calls is incomplete."""
@@ -651,23 +671,10 @@ def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
         unrecognized=len(records) - sum(counts.values()),
         completion_rate=counts["completed"] / len(records) if records else None,
         duration=Average.of(run.measured_by_nexus.seconds for run in runs),
-        # What a skill gets from the model is not shown as it arrives.
-        first_text=Average.of(
-            _first_text(run.model_call)
-            for run in runs
-            if run.model_call and not run.measured_by_nexus.skill
-        ),
+        first_answer_text=Average.of(run.first_answer_text_seconds for run in runs),
         model_calls=len(calls),
         input=TokenTotal.of(usage.input_tokens for usage in usages),
         output=TokenTotal.of(usage.output_tokens for usage in usages),
         cached_input=TokenTotal.of(usage.cached_input_tokens for usage in usages),
         cache_hit_rate=sum(hit for hit, _ in cached) / cacheable if cacheable else None,
     )
-
-
-def _first_text(call: ModelCall) -> float | None:
-    """Return the time from the start of the request, which is what somebody waits for."""
-    measured = call.measured_by_nexus
-    if measured.offset_seconds is None or measured.first_text_seconds is None:
-        return None
-    return measured.offset_seconds + measured.first_text_seconds

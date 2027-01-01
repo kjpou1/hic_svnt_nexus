@@ -22,7 +22,7 @@ const MEANINGS = {
   "Whole turn": "From the wake word until everything has ended, with playback",
   "Response latency": "From the end of speech until the reply was handed over, not until it was heard",
   "Request in the harness": "From the claim of the conversation until everything was released",
-  "First text": "From the start of the request until text arrived in Nexus, not until it was seen",
+  "First answer text": "From the start of the request until the first text of the answer arrived in Nexus, not until it was seen",
 };
 const BASIS = {
   measured: "Measured",
