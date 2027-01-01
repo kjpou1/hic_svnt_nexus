@@ -28,6 +28,7 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
     ToolCallRecord,
+    ToolPreparationRecord,
 )
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
@@ -1528,3 +1529,95 @@ async def test_several_calls_fit_on_a_phone(view: ExecutionPage, tab: str) -> No
     assert await view.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     panel = view.detail.get_by_role("tabpanel", name=tab)
     assert await panel.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+
+
+# Tool preparation
+
+
+def prepared(
+    letter: str = "4", outcome: Any = "completed", offered: int | None = 1, **more: Any
+) -> RunRecord:
+    """One model call, after 0.5 s in which Nexus found out which tools there are."""
+    found = ToolPreparationRecord(1.11, 0.5, outcome, offered)
+    known: dict[str, Any] = {
+        "model_call": call("3", "conversation", 1.61, 0.2),
+        "tool_preparation": found,
+    }
+    return conversation(letter, **(known | more))
+
+
+@pytest.mark.parametrize(
+    ("outcome", "offered", "state", "text"),
+    [
+        ("completed", 1, "done", "1 tool offered"),
+        ("completed", 0, "done", "No tools offered"),
+        ("timeout", None, "failed", "the request went on without tools"),
+        ("failed", None, "failed", "the request went on without tools"),
+    ],
+)
+async def test_tool_preparation_is_a_step(
+    view: ExecutionPage, outcome: str, offered: int | None, state: str, text: str
+) -> None:
+    await view.store(prepared(outcome=outcome, offered=offered))
+    await view.open("4")
+    assert (await steps_of(view))[3:] == [
+        ("General question", "decision"),
+        ("Tool preparation", state),
+        ("Conversation model", "done"),
+        ("Answered", "done"),
+    ]
+    await expect(view.steps.nth(4)).to_contain_text(text)
+    await expect(view.steps.nth(4)).to_contain_text("500 ms")
+    await view.detail.get_by_role("button", name="Show Tool preparation in Diagnostics").click()
+    section = view.detail.get_by_role("region", name="Tool preparation")
+    await expect(section).to_contain_text(text)
+    await expect(section).to_contain_text("may only have led to fewer tools")
+
+
+async def test_tool_preparation_is_shown_however_short_it_was(view: ExecutionPage) -> None:
+    found = ToolPreparationRecord(1.11, 0.00002, "completed", 0)
+    await view.store(prepared(tool_preparation=found))
+    await view.open("4")
+    await expect(view.steps.nth(4)).to_contain_text("< 1 ms")
+    await view.show("Performance")
+    panel = view.detail.get_by_role("tabpanel", name="Performance")
+    await expect(panel.locator(".waterfall")).to_contain_text("Tool preparation")
+
+
+async def test_request_cancelled_during_tool_preparation(view: ExecutionPage) -> None:
+    record = prepared(outcome="cancelled", offered=None, model_call=None)
+    ended: dict[str, Any] = {"seconds": 1.61, "conversation_held_seconds": 1.61}
+    await view.store(replace(record, outcome="cancelled", response=None, **ended))
+    await view.open("4")
+    assert (await steps_of(view))[-2:] == [
+        ("Tool preparation", "cancelled"),
+        ("Cancelled", "cancelled"),
+    ]
+    await expect(view.steps.last).to_contain_text("Ended at Tool preparation")
+
+
+async def test_tool_preparation_has_its_own_part_of_the_time(view: ExecutionPage) -> None:
+    await view.store(prepared())
+    result = await measured(view, "4")
+    assert [(stage["label"], stage["seconds"]) for stage in result["stages"]] == [
+        ("Routing", 1.11),
+        ("Tool preparation", 0.5),
+        ("Conversation inference", 0.2),
+    ]
+    shares = {part["kind"]: part["seconds"] for part in result["distribution"]["parts"]}
+    assert shares["preparation"] == pytest.approx(0.5)
+    assert "tool" not in shares
+    assert sum(shares.values()) == pytest.approx(1.82)
+
+
+async def test_earlier_records_have_no_tool_preparation(view: ExecutionPage) -> None:
+    stored = to_json(as_recorded(conversation()), NAMES, datetime.now(UTC))
+    measurements: Any = stored["measured_by_nexus"]
+    del measurements["tool_preparation"]
+    view.write(stored)
+    await view.page.locator("#activity-refresh").click()
+    await view.open("c")
+    await expect(view.detail).not_to_contain_text("Tool preparation")
+    for name in ("Diagnostics", "Performance"):
+        await view.show(name)
+        await expect(view.detail).not_to_contain_text("Tool preparation")

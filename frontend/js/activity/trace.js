@@ -3,8 +3,10 @@
 // here touches the page, and nothing here was said by anybody.
 
 import {
+  PREPARATION,
   TOOL_OUTCOMES,
   TOOL_REASONS,
+  describePreparation,
   describeStep,
   groupAttempts,
   hasNotBegun,
@@ -154,9 +156,17 @@ function describeCalls(record, end) {
   return { steps, ended };
 }
 
+const PREPARATION_STATES = { completed: "done", timeout: "failed", failed: "failed", cancelled: "cancelled" };
+
+/** Finding out which tools the request may use. Only a cancellation ends the request here. */
+function describePreparationStep(call) {
+  const state = PREPARATION_STATES[call.outcome] ?? "unknown";
+  return step(PREPARATION, state, describePreparation(call), { seconds: call.seconds, target: { kind: "preparation", call } });
+}
+
 /** The steps of a request within the harness, and which of them ended it early, if known. */
 function describeRun(record) {
-  const { skill } = record.measured_by_nexus;
+  const { skill, tool_preparation: preparation } = record.measured_by_nexus;
   const call = record.model_call;
   const end = findEnd(record);
   const steps = describeRoute(record, end);
@@ -168,6 +178,10 @@ function describeRun(record) {
         ? ["done", "Completed"]
         : ["unknown", "Whether it completed is not recorded"];
   let ended = end === "route" && lastRouting?.state !== "decision" ? lastRouting : null;
+  if (preparation) {
+    steps.push(describePreparationStep(preparation));
+    if (record.outcome === "cancelled" && preparation.outcome === "cancelled") ended = steps.at(-1);
+  }
   if (!skill && hasSeveralCalls(record)) {
     const calls = describeCalls(record, end);
     return { steps: [...steps, ...calls.steps], ended: calls.ended ?? ended };

@@ -32,7 +32,12 @@ from hic_svnt_nexus.harness.inference import (
     TokenUsage,
 )
 from hic_svnt_nexus.harness.prompts import PromptIdentity
-from hic_svnt_nexus.harness.records import RefusedRequest, StepRecord, ToolCallRecord
+from hic_svnt_nexus.harness.records import (
+    RefusedRequest,
+    StepRecord,
+    ToolCallRecord,
+    ToolPreparationRecord,
+)
 from hic_svnt_nexus.harness.router import OfferedSkill, PhraseRouter, RouteAttempt
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, to_json
@@ -111,6 +116,7 @@ async def test_stored_run(tmp_path: Path) -> None:
                 "interrupted_model_calls": [],
             },
             "skill": None,
+            "tool_preparation": None,
         },
         "model_call": {
             "call_id": None,
@@ -582,3 +588,23 @@ async def test_tool_calls_are_stored_without_anything_that_a_model_wrote(tmp_pat
         "truncated": True,
     }
     assert (second["name"], second["reason"]) == ("unrecognized", "unknown_tool")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "offered"), [("completed", 2), ("completed", 0), ("timeout", None)]
+)
+def test_tool_preparation_is_stored(outcome: Any, offered: int | None) -> None:
+    found = ToolPreparationRecord(0.1, 1.25, outcome, offered)
+    stored = cast(Any, to_json(replace(STORED, tool_preparation=found), NAMES, NOW))
+    assert stored["measured_by_nexus"]["tool_preparation"] == {
+        "offset_seconds": 0.1,
+        "seconds": 1.25,
+        "outcome": outcome,
+        "tools_offered": offered,
+    }
+
+
+def test_tool_preparation_holds_no_text() -> None:
+    found = ToolPreparationRecord(0.1, 1.25, cast(Any, SECRET), cast(Any, SECRET))
+    stored = to_json(replace(STORED, tool_preparation=found), NAMES, NOW)
+    assert SECRET not in json.dumps(stored)

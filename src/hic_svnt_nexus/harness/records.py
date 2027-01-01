@@ -43,6 +43,7 @@ ToolOutcome = Literal[
 ToolReason = (
     ToolErrorCode | Literal["unknown_tool", "limit_reached", "repeated", "cancelled", "defect"]
 )
+PreparationOutcome = Literal["completed", "timeout", "failed", "cancelled"]
 RefusalReason = Literal["invalid_request", "conversation_not_found", "conversation_busy"]
 
 
@@ -54,6 +55,23 @@ class StepRecord:
     # Since the run began.
     offset_seconds: float
     seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class ToolPreparationRecord:
+    """Finding out which tools a run may use, before the model is asked.
+
+    A run whose preparation timed out or failed goes on without tools.
+    """
+
+    # Since the run began.
+    offset_seconds: float
+    seconds: float
+    # "completed" says that there was an answer. It does not say that every source of tools was
+    # reached: one that was not may only have led to fewer tools.
+    outcome: PreparationOutcome
+    # None unless completed.
+    tools_offered: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +208,8 @@ class RunRecord:
     # Those before ``model_call``, and what they asked for. Both in their order.
     earlier_model_calls: tuple[ModelCallRecord, ...] = ()
     tool_calls: tuple[ToolCallRecord, ...] = ()
+    # None if nobody had to find out, such as for a skill.
+    tool_preparation: ToolPreparationRecord | None = None
 
 
 @dataclass(frozen=True, slots=True)

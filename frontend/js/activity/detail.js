@@ -1,7 +1,9 @@
 import {
+  PREPARATION,
   TOOL_OUTCOMES,
   TOOL_REASONS,
   answerCalls,
+  describePreparation,
   describeStep,
   firstTextOf,
   hasCallLists,
@@ -43,10 +45,11 @@ const PURPOSES = { routing: "Routing", conversation: "Conversation", skill: "Ski
 
 /** The stages of a request, in order. Each has an offset and a duration measured by Nexus. */
 function listStages(record) {
-  const { route, skill } = record.measured_by_nexus;
+  const { route, skill, tool_preparation: preparation } = record.measured_by_nexus;
   const stages = [];
   if (route) stages.push({ id: "route", label: "Routing", step: route });
   if (skill) stages.push({ id: "skill", label: `Skill ${skill.name ?? ""}`, step: skill });
+  if (preparation) stages.push({ id: "preparation", label: PREPARATION, step: preparation });
   if (hasSeveralCalls(record)) {
     for (const each of listSteps(record)) {
       const { kind, call } = each;
@@ -366,6 +369,22 @@ function toolCallRow(step, nameOf) {
   return row;
 }
 
+/** Between routing and the first model call. Nothing if it did not happen or is not recorded. */
+function preparationSection({ measured_by_nexus: { tool_preparation: preparation } }) {
+  if (!preparation) return [];
+  const root = section(
+    PREPARATION,
+    facts([
+      ["Result", describePreparation(preparation)],
+      ["Began, since the request began", beginning(preparation.offset_seconds)],
+      ["Duration, measured by Nexus", duration(preparation.seconds)],
+    ]),
+    create("p", "note", "Nexus found out which tools this request may use. A source of tools that could not be reached may only have led to fewer tools."),
+  );
+  places.set(preparation, root);
+  return [root];
+}
+
 function callsSection(record) {
   const steps = listSteps(record);
   const models = steps.filter(({ kind }) => kind === "model");
@@ -524,6 +543,7 @@ function diagnostics(record) {
       ...(call ? [create("p", "note", "First text is when it arrived in Nexus, not when it was seen or heard.")] : []),
     ),
     ...routingSection(record),
+    ...preparationSection(record),
     ...languageSection(record),
     ...(isSeveral ? [callsSection(record)] : []),
     ...(answer ? [answer, historySection(call), createInspection(record, call)] : []),

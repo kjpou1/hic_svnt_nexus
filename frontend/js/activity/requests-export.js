@@ -93,7 +93,7 @@ function flatten(record) {
   // One row for each request, so it has the last model call and numbers about all. JSONL has each.
   const { earlier_model_calls: _earlier, tool_calls: _tools, ...single } = record;
   const { measured_by_nexus: measured, language, model_call: call, ...rest } = single;
-  const { route, skill } = measured ?? {};
+  const { route, skill, tool_preparation: preparation } = measured ?? {};
   return Object.fromEntries([
     ["contains_conversation_text", false],
     ...Object.entries(rest),
@@ -104,6 +104,8 @@ function flatten(record) {
     ["skill", skill?.name],
     ["skill_offset_seconds", skill?.offset_seconds],
     ["skill_seconds", skill?.seconds],
+    ["tool_preparation_seconds", preparation?.seconds],
+    ["tool_preparation_outcome", preparation?.outcome],
     ...prefixed("language", language ?? {}),
     ...(route?.attempts ?? []).flatMap(flattenAttempt),
     ["interrupted_call_ids", (route?.interrupted_model_calls ?? []).map(({ call_id: id }) => id).join(" ")],

@@ -39,6 +39,7 @@ from hic_svnt_nexus.harness.records import (
     RequestRecord,
     StepRecord,
     ToolCallRecord,
+    ToolPreparationRecord,
 )
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
@@ -1122,6 +1123,21 @@ async def test_numbers_about_all_calls_tell_zero_from_unknown(open_activity: Ope
         ["0", "", "0", "", "0", "0"],
         ["2", "1172", "1", "23", "1", "1"],
     ]
+
+
+async def test_tool_preparation_is_in_the_copies(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    found = ToolPreparationRecord(0.5, 0.25, "completed", 0)
+    records = [
+        replace(TOOL_RUN, run_id=RunId("a" * 32), started_at=now, tool_preparation=found),
+        run("bbbb", now + timedelta(seconds=1), 1),
+    ]
+    activity = await open_activity(records)
+    await simulate_clipboard(activity.page)
+    table = await copied(activity, CSV_NAME, "Copied 2 requests as CSV")
+    rows = list(csv.DictReader(io.StringIO(table)))
+    names = ("tool_preparation_seconds", "tool_preparation_outcome")
+    assert [[row[name] for name in names] for row in rows] == [["", ""], ["0.25", "completed"]]
 
 
 async def test_calls_of_a_run_with_tools_are_in_jsonl_and_no_broken_columns(

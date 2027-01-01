@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State: 09.2a, 09.2b and 09.2c are accepted by Kenneth and closed,** on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown.
+**State: 09.2a, 09.2b and 09.2c are accepted by Kenneth and closed,** on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. **09.2d, [tool preparation](#tool-preparation), is implemented, and waits for its acceptance.**
 
 ## What Diagnostics shows
 
@@ -86,8 +86,26 @@ Each model call and each tool call is a step of its own, in the order of *Diagno
 - **Tools that never began have no bar.** They are listed below with their reason.
 - **The first answer text** is a line within the bar of the last model call, if the [rule](#first-text) gives a time.
 - **What the service reported** is there for every model call that reached it.
-- **Time between calls is *Other*.** In the real run with a search, that is 1.02 s between routing and the first model call. The records do not say what it was.
+- **Time between calls is *Other*.** In the real run with a search, that is 1.02 s between routing and the first model call. Its record does not say what it was. Since 09.2d, [tool preparation](#tool-preparation) is measured there.
 - Tools have the colour of skills. A request with a skill has no tools, so the two never meet, and its neighbours were checked already.
+
+## Tool preparation
+
+After routing matched nothing, and before the first model call, the engine finds out which tools the run may use. Since 09.2d, `measured_by_nexus.tool_preparation` records that:
+
+| Field | Meaning |
+|---|---|
+| `offset_seconds`, `seconds` | When it began, since the run began, and how long it took |
+| `outcome` | `completed`, `timeout` at the limit of the engine, `failed`, or `cancelled` with the run |
+| `tools_offered` | How many tools the run got. Null unless completed |
+
+- **Null** if it did not happen, such as for a skill or an uncertain request, and in earlier records. Those are not changed, and nothing is estimated for them: their time stays in *Other*.
+- **Completed does not say that every source of tools was reached.** One that was not may only have led to fewer tools.
+- **The record does not say why it took long,** and nobody may conclude that from the time alone.
+- No names of tools or servers and no texts of errors are stored.
+- **The behaviour is as before:** tools, permissions, limits, and that a run goes on without tools if this fails.
+
+It is a step in *Diagnostics* and *Execution*, a bar and a part of its own in *Performance*, also if it took almost no time or found no tools. It has the colour of tools, hatched. The CSV copy has `tool_preparation_seconds` and `tool_preparation_outcome`, and JSON has all of it.
 
 ## Validation of 09.2b
 
@@ -121,3 +139,9 @@ On 2027-01-01. Static checks pass. The tests of *Activity*, *Execution* and the 
 | WebKit | 339 | 382 s |
 | Firefox | 339 | 417 s |
 | **All, at the same time** | **4077** | **419 s** |
+
+## Validation of 09.2d
+
+On 2027-01-01. The engine is tested with simulated sources of tools: slow, without tools, failing, at the limit, and cancelled.
+
+**Outstanding: three searches by voice,** the first directly after a restart of Nexus, and two more without one. Their durations are recorded here, each by itself.

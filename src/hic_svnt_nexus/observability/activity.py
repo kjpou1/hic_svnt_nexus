@@ -204,6 +204,15 @@ class SkillStep(Step):
     name: Name | None
 
 
+class ToolPreparation(Step):
+    """Finding out which tools the run may use, before the model is asked."""
+
+    outcome: Word | None
+    """``completed`` does not say that every source of tools was reached."""
+    tools_offered: Count | None
+    """Null unless it completed."""
+
+
 class RunMeasurements(_Stored):
     """Measured by Nexus."""
 
@@ -213,6 +222,8 @@ class RunMeasurements(_Stored):
     recorded."""
     route: RouteStep | None
     skill: SkillStep | None
+    tool_preparation: ToolPreparation | None = None
+    """Null if it did not happen, such as for a skill, and in earlier records."""
 
 
 class LanguageResolution(_Stored):

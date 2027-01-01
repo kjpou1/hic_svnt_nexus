@@ -1,6 +1,9 @@
 // The model and tool calls for the answer of a request, as its record has them. Calls of routers
 // are not among them. Nothing here touches the page.
 
+import { plural } from "./format.js";
+import { words } from "./routes.js";
+
 const isKnown = (value) => value !== null && value !== undefined;
 
 /** All recorded model calls for the answer or of the skill, in their order. */
@@ -84,8 +87,23 @@ export const hasSeveralCalls = (record) => answerCalls(record).length > 1 || Boo
 
 export const toolName = ({ name }) => (!name || name === "unrecognized" ? null : name);
 
+export const PREPARATION = "Tool preparation";
+
+const PREPARATION_OUTCOMES = {
+  timeout: "It took too long, so the request went on without tools",
+  failed: "Failed, so the request went on without tools",
+  cancelled: "Cancelled",
+};
+
+/** What came of finding out which tools a request may use. */
+export function describePreparation({ outcome, tools_offered: offered }) {
+  if (outcome !== "completed") return words(PREPARATION_OUTCOMES, outcome);
+  if (!isKnown(offered)) return "Completed";
+  return offered ? `${plural(offered, "tool")} offered` : "No tools offered";
+}
+
 export const describeStep = ({ kind, number, call }) =>
-  kind === "model" ? `Model call ${number}` : [`Tool call ${number}`, toolName(call)].filter(Boolean).join(" · ");
+  kind === "preparation" ? PREPARATION : kind === "model" ? `Model call ${number}` : [`Tool call ${number}`, toolName(call)].filter(Boolean).join(" · ");
 
 export const hasNotBegun = ({ outcome, offset_seconds: offset }) => outcome === "not_executed" && offset === null;
 

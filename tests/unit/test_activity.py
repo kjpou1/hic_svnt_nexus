@@ -22,6 +22,7 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
     ToolCallRecord,
+    ToolPreparationRecord,
 )
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability import activity
@@ -975,3 +976,21 @@ async def test_failing_thread_is_reported(path: Path, monkeypatch: pytest.Monkey
         patch.setattr(threading.Thread, "start", fail)
         assert (await query(log)).storage == "unavailable"
     assert (await query(log)).storage == "empty"
+
+
+def test_tool_preparation_is_unknown_in_earlier_records(path: Path) -> None:
+    found = ToolPreparationRecord(0.1, 0.02, "completed", 0)
+    record = only_record(evaluate(path, run(1, tool_preparation=found)))
+    assert record["measured_by_nexus"]["tool_preparation"] == {
+        "offset_seconds": 0.1,
+        "seconds": 0.02,
+        "outcome": "completed",
+        "tools_offered": 0,
+    }
+    stored = json.loads(line(run(1)))
+    del stored["measured_by_nexus"]["tool_preparation"]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    record = only_record(summarize(reading, "all", None, None, NOW))
+    assert record["measured_by_nexus"]["tool_preparation"] is None

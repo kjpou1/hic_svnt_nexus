@@ -2,7 +2,7 @@
 // written beside its bar, so no bar is needed to read it.
 
 import { describe } from "../shared/dom.js";
-import { TOOL_OUTCOMES, TOOL_REASONS, describeStep } from "./calls.js";
+import { PREPARATION, TOOL_OUTCOMES, TOOL_REASONS, describeStep } from "./calls.js";
 import { duration, percent } from "./format.js";
 import { words } from "./routes.js";
 import { listCalls, measure } from "./timing.js";
@@ -13,6 +13,7 @@ const PARTS = {
   stt: "Speech recognition",
   route: "Routing",
   skill: "Skill",
+  preparation: PREPARATION,
   model: "Model calls",
   tool: "Tool calls",
   tts: "Speech synthesis",

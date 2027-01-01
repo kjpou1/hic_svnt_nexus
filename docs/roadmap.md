@@ -93,7 +93,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 |---|---|
 | **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
 | **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
-| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies, and 09.2c, *Execution* and *Performance*: accepted and closed on the same day.** The full regression passed. Unresolved: the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). Metadata of the execution only |
+| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies, and 09.2c, *Execution* and *Performance*: accepted and closed on the same day.** The full regression passed. Unresolved: the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). **09.2d, the time of [tool preparation](specifications/milestone-09-calls-in-activity.md#tool-preparation): implemented, not accepted yet.** Metadata of the execution only |
 | **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
 
 **Result of 09.0.** The full regression is one command, and runs Python, Chromium, WebKit and Firefox at the same time. It is run before each push:

@@ -2,7 +2,7 @@
 // time and is never added to it. No time is adjusted, and what is not known is null, not zero.
 // Nothing here touches the page.
 
-import { answerCalls, describeStep, groupAttempts, hasNotBegun, hasSeveralCalls, listSteps } from "./calls.js";
+import { PREPARATION, answerCalls, describeStep, groupAttempts, hasNotBegun, hasSeveralCalls, listSteps } from "./calls.js";
 import { ROUTERS, SKILLS, VOICE_STAGES } from "./trace.js";
 
 /** By how many seconds times may disagree, because they come from different clocks. */
@@ -68,7 +68,7 @@ function describeCalls(record) {
 
 /** The stages of a request within the harness, from its start. */
 function describeStages(record) {
-  const { route, skill } = record.measured_by_nexus;
+  const { route, skill, tool_preparation: preparation } = record.measured_by_nexus;
   const call = record.model_call;
   const measured = call?.measured_by_nexus;
   const stages = [];
@@ -80,6 +80,7 @@ function describeStages(record) {
     const children = [...describeAttempts({ ...route, attempts: route.attempts ?? [] }), ...interrupted];
     stages.push(node("route", "Routing", route.offset_seconds, route.seconds, { children }));
   }
+  if (preparation) stages.push(node("preparation", PREPARATION, preparation.offset_seconds, preparation.seconds));
   if (skill) {
     const children = call ? [node("model", describeModel(call), measured.offset_seconds, measured.seconds)] : [];
     stages.push(node("skill", SKILLS[skill.name] ?? `Skill ${skill.name ?? "not recorded"}`, skill.offset_seconds, skill.seconds, { children }));
@@ -131,7 +132,7 @@ function fits({ start, seconds, held, children }) {
   return !isKnown(end) || !isKnown(start) || !isKnown(seconds) || end <= start + seconds + TOLERANCE;
 }
 
-const ORDER = ["listening", "stt", "route", "skill", "model", "tool", "tts", "playback", "tone", "held", "other"];
+const ORDER = ["listening", "stt", "route", "skill", "preparation", "model", "tool", "tts", "playback", "tone", "held", "other"];
 
 /**
  * What each kind took by itself, without what is within it. So together, it is the whole. Null

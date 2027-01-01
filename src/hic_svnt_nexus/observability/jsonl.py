@@ -28,6 +28,7 @@ from hic_svnt_nexus.harness.records import (
     CallPurpose,
     ModelCallRecord,
     PolicySource,
+    PreparationOutcome,
     RefusalReason,
     RefusedRequest,
     RequestRecord,
@@ -37,6 +38,7 @@ from hic_svnt_nexus.harness.records import (
     StepRecord,
     ToolCallRecord,
     ToolOutcome,
+    ToolPreparationRecord,
 )
 from hic_svnt_nexus.harness.router import ChainStep, RouteOutcome, RouteReason
 from hic_svnt_nexus.harness.tools.contract import ToolErrorCode
@@ -150,6 +152,16 @@ def _run_measurements(run: RunRecord, names: Collection[str]) -> dict[str, objec
         "terminal_event_consumed": run.terminal_event_consumed is True,
         "route": run.route and _step(run.route) | _routing(run, names),
         "skill": run.skill and {"name": _known(run.skill.name, names)} | _step(run.skill),
+        "tool_preparation": run.tool_preparation and _tool_preparation(run.tool_preparation),
+    }
+
+
+def _tool_preparation(step: ToolPreparationRecord) -> dict[str, object]:
+    return {
+        "offset_seconds": _number(step.offset_seconds),
+        "seconds": _number(step.seconds),
+        "outcome": _known(step.outcome, get_args(PreparationOutcome)),
+        "tools_offered": _number(step.tools_offered),
     }
 
 

@@ -802,6 +802,15 @@
   --stage: var(--stage-route);
 }
 
+/* Hatched, so that it is not taken for the calls of tools. */
+[data-stage="preparation"] {
+  --stage: var(--stage-tool);
+}
+
+[data-stage="preparation"] .bar {
+  background: repeating-linear-gradient(135deg, var(--stage) 0 3px, var(--surface) 3px 6px);
+}
+
 [data-stage="skill"] {
   --stage: var(--stage-skill);
 }

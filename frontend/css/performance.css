@@ -84,8 +84,11 @@
   opacity: 0.8;
 }
 
-/* Waiting is no work of Nexus. */
-:is(.distribution > [data-stage="held"], [data-stage="held"] > .swatch) {
+/* Waiting is no work of Nexus, and preparing a tool is no call of it. */
+:is(
+  .distribution > :is([data-stage="held"], [data-stage="preparation"]),
+  :is([data-stage="held"], [data-stage="preparation"]) > .swatch
+) {
   background: repeating-linear-gradient(135deg, var(--stage) 0 3px, var(--surface) 3px 6px);
 }
 
