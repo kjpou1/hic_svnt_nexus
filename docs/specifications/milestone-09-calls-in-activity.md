@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State:** 09.2a is accepted. 09.2b is implemented on 2027-01-01, with an [incomplete browser run](#validation-of-092b). 09.2c, *Execution* and *Performance*, is implemented on the same day and **accepted in principle.** Open: Kenneth looks at it by hand, and the [full regression](#validation-of-092c).
+**State:** 09.2a is accepted. 09.2b is implemented on 2027-01-01, with an [incomplete browser run](#validation-of-092b). 09.2c, *Execution* and *Performance*, is implemented on the same day and **accepted in principle.** The [full regression](#validation-of-092c) passed. Open: Kenneth looks at it by hand, and a failure in WebKit is unresolved.
 
 ## What Diagnostics shows
 
@@ -102,14 +102,23 @@ Each model call and each tool call is a step of its own, in the order of *Diagno
 - **Chromium:** `test_a_turn_has_its_details_and_its_flowchart_apart[chromium-1280]`, a new test. It opened a second turn while the first was still loading, so the page moved below the click. That is the probable cause, and the message of the failure was lost with the run. The test waits now, and passed 24 of 24 times under load, in all three browsers.
 - **WebKit:** `test_distribution_is_the_whole_and_counts_nothing_twice[webkit-1600-cancelled conversation]`, an old test of *Performance*. **Its cause is unknown,** and its message was lost too. It passed in three later repetitions, which does not explain the failure.
 - **Afterwards, with the first answer text:** `test_activity`, `test_execution` and `test_voice_history` ran to the end in Chromium, and all 171 passed. WebKit and Firefox were not run again.
-- **The full regression is deferred** to the next agreed checkpoint, before the push. Both tests have to be looked at there.
+- **The full regression is deferred** to the next agreed checkpoint, before the push. Both tests have to be looked at there. Done with [09.2c](#validation-of-092c): both passed.
 
 ## Validation of 09.2c
 
-On 2027-01-01. Static checks pass. The tests of *Activity*, *Execution* and the voice history pass in Chromium (183). The new tests, with the older ones that their selection includes, pass in Chromium, WebKit and Firefox (45). The real run with a search was looked at by hand, from a temporary copy of its record, in light and dark. Nothing in Python was changed. 
+On 2027-01-01. Static checks pass. The tests of *Activity*, *Execution* and the voice history pass in Chromium (183). The new tests, with the older ones that their selection includes, pass in Chromium, WebKit and Firefox (45). The real run with a search was looked at by hand, from a temporary copy of its record, in light and dark. Nothing in Python was changed.
 
 **Outstanding:**
 
 - Kenneth looks at *Execution* and *Performance* by hand.
-- **The full regression,** which is required before the next push.
-- **The failure in WebKit [above](#validation-of-092b), whose cause is unknown.** That the test passed later does not explain it, and the full regression has to look at it again.
+- **Unresolved: the failure in WebKit [above](#validation-of-092b).** The test passed in the full regression, in all three browsers. Its cause is still unknown, so it can come back. If it does, its message has to be kept and the cause found.
+
+**The full regression passed** on 2027-01-01, with `c068d9f`, which contains `main` at `d0bbc32`. Every test ran exactly once, none failed and none was skipped:
+
+| Job | Tests | Time |
+|---|---|---|
+| Python | 3060 | 181 s |
+| Chromium | 339 | 337 s |
+| WebKit | 339 | 382 s |
+| Firefox | 339 | 417 s |
+| **All, at the same time** | **4077** | **419 s** |
