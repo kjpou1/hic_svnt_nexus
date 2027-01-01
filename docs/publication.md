@@ -1,6 +1,6 @@
 # Publication
 
-**Status: in preparation, on the branch `docs/publication-preparation`.** The repository is private. Kenneth reviews this work before the merge, and decides separately about the visibility. This is independent of [Milestone 09](roadmap.md#milestone-09).
+**Status: the documentation is prepared, reviewed and accepted** on 2027-01-01, with [pull request 16](https://github.com/kjpou1/hic_svnt_nexus/pull/16). **The repository is still private.** Kenneth decides separately about the visibility, and [steps before it are open](#before-the-visibility-changes). This is independent of [Milestone 09](roadmap.md#milestone-09).
 
 **Goal:** publish the complete engineering journey, with its history, experiments, failures, Teachable Moments and decisions.
 
@@ -53,6 +53,23 @@ On 2027-01-01, on macOS, with the changes of this branch:
 
 **Not checked:** voice, a live web search, inference with a real model, Linux and the Raspberry Pi.
 
+## Independent review
+
+On 2027-01-01, of pull request 16:
+
+| Commit | Result |
+|---|---|
+| `dc755938` | Accepted in principle, with three corrections |
+| `f066bca3` | All three resolved. **Accepted,** and the merge authorized by Kenneth |
+
+| | Finding | Corrected in |
+|---|---|---|
+| 1 | The archive of EXP-025 is on a pushed branch already, so its review has to come before the visibility changes, and not only before a merge | [Coordination with Milestone 09](#coordination-with-milestone-09) |
+| 2 | Inference diagnostics do not store the content of every model call | [Configuration](configuration.md#diagnostics) |
+| 3 | Skills chosen by a phrase were not distinguished from model-assisted routing and skills | [Installation](installation.md#local-inference) |
+
+The corrections changed documents only, so the tests were not repeated.
+
 ## Coordination with Milestone 09
 
 Its branch is not changed from here. Compared with it at `f94f5a3`:
@@ -90,7 +107,7 @@ Its branch is not changed from here. Compared with it at `f94f5a3`:
 
 ## Before the visibility changes
 
-1. Kenneth reviews and merges this branch.
+1. ~~Kenneth reviews and merges this branch.~~ Done on 2027-01-01.
 2. Description, topics and settings are applied.
 3. **`EXP-025/raw.tar.xz` on the branch of Milestone 09 is reviewed,** apart from this work. Outstanding; see [above](#coordination-with-milestone-09).
 4. Branches, issues and pull requests are looked at once more. **All of them become public, with the whole history.**
