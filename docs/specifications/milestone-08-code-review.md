@@ -44,9 +44,9 @@ git diff 6a4b1bd 9f42f76 -- src frontend tests config
 
 ## Where to look
 
-**Found while preparing, and not changed:**
+**Found while preparing:**
 
-1. **A missing test, no known defect.** If the router of the voice were told that tools exist because the *chat* has some, no test would fail ([`has_tools`](../../src/hic_svnt_nexus/core/runtime.py#L189)). The code is right. A mistake there would change how a request is routed, and would permit nothing. *Proposed correction: one test with the router turned on.*
+1. **A missing test, no known defect.** If the router of the voice were told that tools exist because the *chat* has some, no test would fail ([`has_tools`](../../src/hic_svnt_nexus/core/runtime.py#L189)). The code was right, and was not changed. A mistake there would change how a request is routed, and would permit nothing. **Corrected on 2027-01-01, as asked by Kenneth:** `test_the_router_of_the_voice_ignores_tools_that_only_the_chat_has` fails if that mistake is made.
 
 **Questions worth an own judgment:**
 

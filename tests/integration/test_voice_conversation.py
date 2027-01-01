@@ -19,14 +19,19 @@ from fixtures.satellite import SimulatedSatellite, device_config, eventually, ru
 from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
 from httpx import ASGITransport, AsyncClient
+from pydantic import HttpUrl
 
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core import runtime as module
 from hic_svnt_nexus.core import speech as speech_module
 from hic_svnt_nexus.core.config import (
+    InferenceConfig,
+    InferenceProfile,
     JsonlConfig,
     LangSmithConfig,
+    LlmRoutingConfig,
     ObservabilityConfig,
+    RoutingConfig,
     Settings,
     VoiceConfig,
 )
@@ -173,6 +178,41 @@ async def test_without_an_approval_of_its_own_the_voice_has_no_tools(
     assert request.tools == ()
     assert "You have no tools" in request.messages[0].content
     assert tools.calls == []
+
+
+@pytest.mark.parametrize("is_approved", [False, True])
+async def test_the_router_of_the_voice_ignores_tools_that_only_the_chat_has(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, is_approved: bool
+) -> None:
+    caplog.set_level(logging.INFO)
+    started, finished = InferenceStarted("test", "model"), InferenceFinished("stop")
+    label = {"intent": "general_question", "language": "en", "arguments": {}}
+    decision = [started, TextDelta(json.dumps(label)), finished]
+    answer = [started, TextDelta("I do not know."), finished]
+    provider = RoundsProvider(decision, answer, decision, answer)
+    monkeypatch.setattr(module, "_create_provider", lambda *_: provider)
+    profile = InferenceProfile(
+        provider="ollama",
+        adapter="ollama_native",
+        base_url=HttpUrl("http://127.0.0.1:1"),
+        model="model",
+    )
+    inference = InferenceConfig(enabled=True, active_profile="test", profiles={"test": profile})
+    routing = RoutingConfig(llm=LlmRoutingConfig(enabled=True))
+    async with home(monkeypatch, inference=inference, routing=routing) as nexus:
+        nexus.runtime.agent_tools = Tools(is_approved)
+        await nexus.say("Has the bridge opened?")
+        await eventually(lambda: "Voice turn on test: answered" in caplog.text)
+        request = RunRequest(
+            nexus.runtime.conversations.create(), ClientId("http"), "Has the bridge opened?"
+        )
+        async with nexus.runtime.text_engine.open_run(request) as events:
+            async for _ in events:
+                pass
+    by_voice, _, by_chat, _ = (request.messages[0].content for request in provider.requests)
+    # How the router describes general questions if something can be looked up.
+    assert ("searched for" in by_voice) is is_approved
+    assert "searched for" in by_chat
 
 
 async def test_a_spoken_question_can_search_the_web_and_use_no_other_tool(

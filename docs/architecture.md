@@ -102,9 +102,7 @@ if settings.routing.llm.enabled:
     routes.append(RouteStep("llm", router))
     for tool_routes, by_voice in ((chat_routes, False), (voice_routes, True)):
         has_tools = partial(self._has_agent_tools, by_voice=by_voice)
-        tool_routes.append(
-            RouteStep("llm", _ToolAwareRouter(router, with_tools, has_tools))
-        )
+        tool_routes.append(RouteStep("llm", _ToolAwareRouter(router, with_tools, has_tools)))
 ```
 
 **Then the factory and the text engine (R8, R9, R11):**
