@@ -4,7 +4,7 @@
 
 This register records engineering work that Nexus intends to do, but not now. It is an index: the linked specifications, ADRs and learning documents hold the requirements and stay authoritative. If an entry and its source disagree, the source applies.
 
-**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). The [execution architecture](#d29-execution-pipelines-and-entry-points) was Milestone 07. [Agentic tool execution](#d22-agentic-tool-execution) is Milestone 08, which is being closed, and what it left is planned for [Milestone 09](../roadmap.md#milestone-09). The [roadmap](../roadmap.md) has the order of milestones. The other items have no place in the order yet.
+**An entry changes nothing by itself.** It does not authorize work, change the order of checkpoints, or relax a requirement. Decisions about order are made by Kenneth and recorded in the [Milestone 03 specification](../specifications/milestone-03-inference.md). The [current order](../specifications/milestone-03-inference.md#5-checkpoint-plan) is minimal text integration, then local telemetry and observability (D1), including checkpoint 03.2B.5D. Since 2026-12-28, end-to-end voice interaction with the Donkey devices comes after that, with its own specification. Enhanced context management (D2) and evaluation (D3) follow it. Translation (D21) and a part of D3 were delivered with [Milestone 06, Prompt Architecture and Model-Assisted Skills](../specifications/milestone-06-prompt-architecture.md). The [execution architecture](#d29-execution-pipelines-and-entry-points) was Milestone 07. [Agentic tool execution](#d22-agentic-tool-execution) was Milestone 08, and what it left is planned for [Milestone 09](../roadmap.md#milestone-09). The [roadmap](../roadmap.md) has the order of milestones. The other items have no place in the order yet.
 
 | Kind | Meaning |
 | --- | --- |
@@ -34,7 +34,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D17. Recognition and choice of language](#d17-recognition-and-choice-of-language) | Known limitation; future investigation |
 | [D18. Remaining physical validation](#d18-remaining-physical-validation) | Validation; compared with Milestone 05 on 2026-12-30, mostly still open, not a blocker |
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
-| [D20. Better voices](#d20-better-voices) | Enhancement; **replacing `en-donkey` is mandatory before the repository is shared** |
+| [D20. Better voices](#d20-better-voices) | Enhancement. Replacing `en-donkey` is no condition for the publication any more |
 | [D21. Translation skill](#d21-translation-skill) | **Delivered** with Milestone 06 |
 | [D22. Agentic tool execution](#d22-agentic-tool-execution) | **First version delivered** with Milestone 08; the rest is [planned for Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
@@ -47,6 +47,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D30. Evaluation of tools and search](#d30-evaluation-of-tools-and-search) | Planned for Milestone 09; not begun |
 | [D31. Execution sandboxing](#d31-execution-sandboxing) | **Blocker** for any tool that uses files or commands, and for servers over stdio |
 | [D32. Open questions about MCP and search](#d32-open-questions-about-mcp-and-search) | Follow-up of Milestone 08 |
+| [D33. Publication considerations](#d33-publication-considerations) | Deferred by Kenneth; no condition for the publication |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
@@ -357,7 +358,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 - **Reference:** [EXP-015](../learning/experiments/EXP-015-Reference-Voices.md); [boundaries of Milestone 05](../specifications/milestone-05-multilingual-conversation.md#5-boundaries).
 - **Decided by Kenneth on 2026-12-29:** the voices made with macOS are poor, but good enough for now. Better ones are needed later.
-- **Must be done before the repository is made public or shared:** replace `en-donkey`, which is derived from a film character and for which nobody gave permission.
+- **Until 2027-01-01, this said:** replace `en-donkey` before the repository is made public or shared, because it is derived from a film character and nobody gave permission. **Decided by Kenneth on 2027-01-01:** the voice stays in the public repository, as a synthetic voice that Kenneth created for this project. It is [not under the MIT License](../../THIRD_PARTY_NOTICES.md#the-donkey-voice). What its source means for the publication was [deferred, and not examined further](#d33-publication-considerations).
 - **Known limitation, not decided:** a volume belongs to a language and not to each recording. In a random choice, a voice that is nowhere a default voice speaks at 0 dB, and so may be quieter or louder than the others.
 - **Reconsider:** when a source with a licence or consent is found, or when the differences in volume disturb.
 
@@ -517,6 +518,18 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Agreeing to a single action by voice:** how, and who was it? Before the first tool that changes something.
 - **Dependencies:** each contact with Tavily needs the permission of Kenneth.
 - **Reconsider:** before a second search service, or when the free credits do not suffice.
+
+## D33. Publication considerations
+
+- **Reference:** [Publication](../publication.md).
+- **Found on 2027-01-01** by the audit before the publication, as questions for Kenneth:
+  1. The source of the Donkey voice ([D20](#d20-better-voices)), and what it means for sharing it.
+  2. Whether complete results of a web search may be published again, by the terms of the search service and the rights of the pages ([EXP-022](../learning/experiments/EXP-022-MCP-Tavily.md)).
+  3. Names and results of persons in the experiments.
+- **Decided by Kenneth on the same day:** all three are deferred, and are no condition for the publication. **The voice, the artwork, the experimental evidence, the personal references and the Git history stay as they are.**
+- **Not decided:** the questions themselves. Nothing here says that they were answered.
+- **Risk meanwhile:** what is published can be copied, and cannot be taken back.
+- **Reconsider:** if somebody objects, if the terms are examined, or if the voice is replaced.
 
 ## Follow-up investigations
 

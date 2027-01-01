@@ -53,7 +53,8 @@ enabled = false
 # instructions, messages and earlier turns, of chats in the browser AND of what is said to a
 # device, even if [voice.diagnostics] is off. Only on this computer, as readable text in
 # data/voice-diagnostics, for the time and within the size set in [voice.diagnostics] (24
-# hours and 10 MiB without it). Exclude that folder from backups first; see the README.
+# hours and 10 MiB without it). Exclude that folder from backups first; see
+# docs/configuration.md.
 # "Clear history" on the Settings page deletes both. Never sent to LangSmith.
 [observability.inference_diagnostics]
 enabled = false
@@ -78,7 +79,7 @@ enabled = false
 # lead_in = 1.8                 # speech that ends before this may be only the wake sound
 # lead_in_pause = 2.0           # so the request may follow within this time; 0 turns it off
 # [voice.diagnostics]           # for explaining failures later; exclude the folder from
-#                               # backups first, see "Persistent Voice Diagnostics" in README
+#                               # backups first, see docs/configuration.md
 # enabled = false               # true stores what is said and answered, as readable text in
 #                               # data/voice-diagnostics; never audio
 # retention_hours = 24          # 1 to 168; deleted by the hour, so up to an hour more
@@ -99,7 +100,7 @@ enabled = false
 
 # Optional: another voice for answers in one language. Repeat the section for each. All other
 # languages use the voice of [voice.tts]. You have to create these recordings yourself, see
-# "Speech services" in README.
+# "Voice" in docs/installation.md.
 # [voice.tts.language_voices.it]
 # reference_audio = "assets/voice-references/it-IT-alice.wav"
 # reference_text = "assets/voice-references/it-IT-alice.txt"
