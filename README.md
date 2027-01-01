@@ -12,7 +12,7 @@ The project started with a simple idea: **what if we gave our Amazon Echo Dots a
 
 Reclaiming the hardware was only the beginning.
 
-Nexus brings together artificial intelligence, deterministic programming, skills, external tools, personal knowledge and household automation within an independent, extensible intelligence and orchestration platform.
+Nexus is designed to bring together artificial intelligence, deterministic programming, skills, external tools, personal knowledge and household automation within an independent, extensible intelligence and orchestration platform.
 
 Beyond building a personal assistant intended for everyday use, the project provides a practical environment for understanding how modern agent harnesses are designed, implemented, tested and evaluated.
 
@@ -22,6 +22,30 @@ Rather than learning these concepts through isolated examples, we explore them t
 
 - **Hic Svnt** — inspired by the Latin phrase *Hic sunt dracones*, meaning *Here be dragons*. It represents exploration, experimentation and venturing into uncharted territory.
 - **Nexus** — the connection point between people, intelligence, knowledge, devices and services.
+
+## Enter Donkey
+
+*An open-source personal assistant with absolutely no affiliation with Alexa, and an unfortunate tendency to talk.*
+
+> Alexa had the hardware. Donkey has the personality.
+
+What began as an experiment to liberate an Amazon Echo Dot from its cloud dependencies evolved into a broader exploration of independent AI assistants.
+
+Three identities emerged along the way:
+
+- **Alexa Lobotomy** — liberating the hardware.
+- **Hic Svnt Nexus** — the intelligence and agent harness.
+- **Donkey** — the personality and voice companion.
+
+**Nexus is the brain. Donkey is the mouth.**
+
+Named after Shrek's talkative, loyal and endlessly curious companion, Donkey is learning to converse in multiple languages, starting with English, Italian and Spanish, with French and Portuguese to follow.
+
+Our reclaimed second-generation Echo Dot is the first voice terminal of the project, connected to Nexus through the Wyoming protocol. It is not a hardware requirement.
+
+One hardware liberation, one independent intelligence, and one very multilingual donkey.
+
+**Because intelligence doesn't have to take itself too seriously.**
 
 ## The four pillars
 
@@ -132,30 +156,6 @@ flowchart TD
 ```
 
 This diagram provides a conceptual overview. The detailed [architecture documentation](docs/architecture.md) describes the actual components, runtime ownership, execution contracts and entry points.
-
-## Enter Donkey
-
-*An open-source personal assistant with absolutely no affiliation with Alexa, and an unfortunate tendency to talk.*
-
-> Alexa had the hardware. Donkey has the personality.
-
-What began as an experiment to liberate an Amazon Echo Dot from its cloud dependencies evolved into a broader exploration of independent AI assistants.
-
-Three identities emerged along the way:
-
-- **Alexa Lobotomy** — liberating the hardware.
-- **Hic Svnt Nexus** — the intelligence and agent harness.
-- **Donkey** — the personality and voice companion.
-
-**Nexus is the brain. Donkey is the mouth.**
-
-Named after Shrek's talkative, loyal and endlessly curious companion, Donkey is learning to converse in multiple languages, starting with English, Italian and Spanish, with French and Portuguese to follow.
-
-Our reclaimed second-generation Echo Dot is the first voice terminal of the project, connected to Nexus through the Wyoming protocol. It is not a hardware requirement.
-
-One hardware liberation, one independent intelligence, and one very multilingual donkey.
-
-**Because intelligence doesn't have to take itself too seriously.**
 
 ## Current capabilities
 
