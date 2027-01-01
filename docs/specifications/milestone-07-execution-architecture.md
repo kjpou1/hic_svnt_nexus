@@ -260,7 +260,7 @@ flowchart TD
 - **The order is *Diagnostics*, *Execution*, *Performance*, and each request begins with *Diagnostics*,** whatever view was open for the last one. Kenneth decided this on 2026-12-31 during the review of 07.5, instead of *Execution* first ([D6](#d-decisions)). It keeps the way of working that exists, and the new views are one click away.
 - **A view is made when it is first opened.** So the voice turn is not looked for before *Execution* is.
 - **The voice turn is asked for only if the record says that the request was spoken,** or is too old to say anything about it (corrected in 07.7). The name of a client proves nothing. The answer has no texts. If there is no turn, the page says so, with the reason if it is known, and *Look again*.
-- **A voice turn shows the same flowchart when it is opened** in *Voice turns*, also if it never reached the harness.
+- **A voice turn shows the same flowchart** in *Voice turns*, also if it never reached the harness. Since 2027-01-01, an opened turn has the tabs *Diagnostics* and *Execution*, as a request has, and begins with *Diagnostics*. Before, the flowchart was above the details. The copies are above the tabs.
 - **While details are open beside the table,** that part of the page is higher than before. Otherwise, a flowchart would hardly be visible below many voice turns.
 
 **Filter by client,** asked for by Kenneth during 07.5: *Client* beside *Model* and *Outcome*. `GET /api/activity` has the parameter `client`, and names all clients that occur in `clients`. Like the model, it applies to the summary, the timeline and the table.

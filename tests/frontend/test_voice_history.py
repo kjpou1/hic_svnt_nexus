@@ -121,6 +121,56 @@ async def test_a_turn_explains_itself_when_it_is_opened(view: HistoryPage) -> No
     assert WORDS not in await view.page.content()
 
 
+@pytest.mark.parametrize("width", [1280, 390])
+async def test_a_turn_has_its_details_and_its_flowchart_apart(
+    view: HistoryPage, width: int
+) -> None:
+    await view.page.set_viewport_size({"width": width, "height": 900})
+    view.runtime.diagnostics.configure(ON)
+    await view.add(record(1, settings=SLOW), record(2, settings=SLOW))
+    await expect(view.turns).to_have_count(2, timeout=8000)
+    first, second = view.turns.nth(0), view.turns.nth(1)
+    for turn in (first, second):
+        await turn.locator("summary").click()
+        # Its details move whatever is below.
+        await expect(turn.locator(".voice-stages")).to_be_visible()
+    tabs = first.get_by_role("tab")
+    await expect(tabs).to_have_text(["Diagnostics", "Execution"])
+    diagnostics, execution = tabs.nth(0), tabs.nth(1)
+    stages, flow = first.locator(".voice-stages"), first.locator(".flow").first
+    copies = first.get_by_role("group", name="Copy this turn")
+
+    async def expect_diagnostics() -> None:
+        await expect(diagnostics).to_have_attribute("aria-selected", "true")
+        await expect(first.get_by_role("tabpanel")).to_have_count(1)
+        await expect(stages).to_be_visible()
+        await expect(first.get_by_text("Start of Nexus")).to_be_visible()
+        await expect(first.locator(".voice-moments")).to_have_count(1)
+        await expect(first.locator(".flow:visible")).to_have_count(0)
+        await expect(copies).to_be_visible()
+
+    await expect_diagnostics()
+    await diagnostics.press("ArrowRight")
+    await expect(execution).to_be_focused()
+    await expect(first.get_by_role("tabpanel", name="Execution")).to_be_visible()
+    await expect(flow).to_be_visible()
+    await expect(stages).to_be_hidden()
+    await expect(copies).to_be_visible()
+    assert await first.evaluate("element => element.scrollWidth <= element.clientWidth")
+    # Each turn has views of its own, also for assistive technology.
+    await expect(second.locator(".voice-stages")).to_be_visible()
+    ids = await view.page.locator("#history-turns [id]").evaluate_all("all => all.map(e => e.id)")
+    assert len(ids) == len(set(ids)) == 8
+
+    # A refresh changes nothing, and a turn that is opened again begins with Diagnostics.
+    await view.refresh()
+    await expect(flow).to_be_visible()
+    await first.locator("summary").first.click()
+    await expect(first.get_by_role("tab")).to_have_count(0)
+    await first.locator("summary").first.click()
+    await expect_diagnostics()
+
+
 async def test_a_removed_secret_is_told_with_the_turn(view: HistoryPage) -> None:
     view.runtime.diagnostics.configure(ON)
     stored = view.runtime.diagnostics.begin(unused)

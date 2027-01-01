@@ -913,6 +913,7 @@ async def test_turn_that_never_reached_the_harness(view: ExecutionPage) -> None:
     for letter, path in expected.items():
         stored = view.page.locator(f'#history-turns [data-turn^="{letter * 8}"]')
         await stored.locator("summary").first.click()
+        await stored.get_by_role("tab", name="Execution").click()
         flow = stored.get_by_role("list", name="Execution of the voice turn")
         nodes = flow.locator(".flow-node")
         await expect(nodes).to_have_count(len(path) + 1)

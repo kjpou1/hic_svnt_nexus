@@ -126,7 +126,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 - **The filter for a model** also finds a run whose last call was refused before it named one.
 - **Nothing new is stored,** and the format of the records is unchanged.
 
-**Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). **Open:** *Execution* and *Performance* show only the last model call (09.2c). The [browser tests are incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is not explained.
+**Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, a voice turn has its details and its flowchart in two tabs, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). **Open:** *Execution* and *Performance* show only the last model call (09.2c). The [browser tests are incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is not explained.
 
 ### Requirements transferred from Milestone 08
 
