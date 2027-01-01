@@ -9,7 +9,7 @@ Written 2027-01-01 for whoever continues, person or coding agent. Read `AGENTS.m
 | **Final regression** | **Passed at `2280440`:** 3,012 Python tests, and 930 browser tests in three browsers |
 | **Independent review** | **Complete.** Architecture accepted in principle at `6a4b1bd`. Corrections accepted at `2280440`, [without new blocking findings](../specifications/milestone-08-code-review.md#findings-of-this-review) |
 | **Live validation** | Five requests in the chat on 2026-12-31, before the later changes of prompts. **Web search by voice was never tried on the Donkey** |
-| **Closure** | **Boundary and transfer approved by Kenneth on 2027-01-01. Final approval granted by him on the same day. Not closed yet, until the merge is recorded:** [what is missing](#7-closure) |
+| **Closure** | **Closed on 2027-01-01:** accepted by Kenneth, and merged into `main` as `da35d0a`. [Conditions](#7-closure). Issue #14 stays open, as R1 |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | [Milestone 09](../roadmap.md#milestone-09). A preliminary scope only |
 
@@ -76,6 +76,8 @@ As in [Milestone 06](milestone06.md#3-running-it), and the [README](../../README
 | **Evaluation of routing and translation** | `2280440` | [See below](#evaluation-before-the-merge) |
 | Independent review by Kenneth | `6a4b1bd` | Architecture accepted in principle. Eight findings. Seven corrected in `74df1bd` and `9f42f76`, one of them in part, and one moved to R2 |
 | **Independent review of the corrections,** static | `6a4b1bd..2280440` | **No new blocking findings. Corrections and the new test accepted** |
+
+**The merge:** `da35d0a` has exactly the content of the approved branch at `15b2552`. No test was run again on it. After it, only documents were changed.
 
 ### Evaluation before the merge
 
@@ -167,13 +169,10 @@ Every single result: [translation](../../evals/benchmarks/translation/README.md#
 | **Evaluation of translation, and of routing** | **Done** on 2027-01-01. Translation accepted by Kenneth under its scoring rules. **The criterion for routing was not met. Kenneth accepted the limitations** for R8 ([results](#evaluation-before-the-merge)) |
 | Live validation in the chat and on the Donkey | **Open, and no condition,** by decision of Kenneth. No paid search without permission |
 | Final approval | **Granted by Kenneth** on 2027-01-01, with all accepted limitations, deferred requirements and transfers as recorded here |
-| Merge into `main` | **Open.** Done by Kenneth |
+| Merge into `main` | **Done** on 2027-01-01 as `da35d0a`, with [pull request #15](https://github.com/kjpou1/hic_svnt_nexus/pull/15), on the instruction of Kenneth |
 
-**What is left, in this order:**
+**Nothing is left for the closure.** `main` was still at `970c744`, where the branch began, so there was nothing to reconcile. Issue #14 stays open, as R1.
 
-1. **The merge into `main`, by Kenneth,** with a pull request. On 2027-01-01, `main` was still at `970c744`, where this branch began, so there was nothing to reconcile.
-2. **The commit that marks the milestone as closed,** with the revision of the merge: here, in the [specification](../specifications/milestone-08-agentic-execution.md), and in the [roadmap](../roadmap.md). Issue #14 stays open, as R1.
+**The regression and the evaluations were not repeated.** Their results at `2280440` stay valid, because everything after it is documentation and evaluation results.
 
-**The regression and the evaluations are not repeated.** Their results at `2280440` stay valid, because everything after it is documentation and evaluation results.
-
-**No further change of prompts or application, and no experiment, is required for Milestone 08.** Work on Milestone 09 has not begun.
+**No further change of prompts or application, and no experiment, was required for Milestone 08.** Work on Milestone 09 has not begun.

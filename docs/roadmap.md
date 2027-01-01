@@ -11,7 +11,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | 05 — Multilingual conversation | Closed on 2026-12-30. [Handoff](handoffs/milestone05.md) |
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
-| **08 — Agentic Execution and MCP** | **Final approval granted by Kenneth on 2027-01-01, after the independent review. Not closed yet: the merge, and its record, are missing.** [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
+| **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
 | **09 — Agent Runtime and Observability** | Provisional. [Preliminary scope](#milestone-09) only: no specification, not authorized, not begun |
 
 ## Milestone 07
