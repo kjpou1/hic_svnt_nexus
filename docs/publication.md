@@ -77,8 +77,22 @@ The corrections changed documents only, so the tests were not repeated.
 - **`README.md` conflicts,** with or without this work, because the README was rewritten on `main` after the branch began. **Take the README of `main`.**
 - **The text about tests that Milestone 09 wrote into the old README belongs into [Testing and evaluation](testing-and-evaluation.md#software-tests):** the full regression with `scripts/regression.py`, its exit codes and the targeted tests. That document does not mention the script yet, because `main` does not have it.
 - From then on, instructions for use go into the documents under `docs/`, and not into the README.
-- **Before the visibility of the repository changes, `EXP-025/raw.tar.xz` has to be reviewed.** It is on the pushed branch of Milestone 09 already, and all branches become public together, whether they are merged or not. Its logs contain paths of the development computer and its load. In the audit, gitleaks reported about 80 further places there, which were not checked one by one. **This review is outstanding,** and no part of this documentation work.
+- **`EXP-025/raw.tar.xz` is reviewed, and stays as it is.** It is on the pushed branch of Milestone 09 already, and all branches become public together, whether they are merged or not. See [below](#review-of-the-archive-of-exp-025).
 - When its checkpoints are accepted, the [study record](learning/agent-harness-engineering.md) needs sections 10 and 11 again.
+
+## Review of the archive of EXP-025
+
+On 2027-01-01, automated, of all 307 files in `raw.tar.xz`, including the folder `signal/`. No person read them one by one. **Nothing was found that prevents the publication,** so neither the archive nor the history was changed.
+
+| Checked | Result |
+|---|---|
+| gitleaks 8.30.1 | 80 findings, all of the rule `private-key`. **Each is the name of a test, exactly as pytest generates it from the tests in this repository,** with an invented value |
+| Other patterns for keys, tokens and passwords | Only values that are also written in the tests or the source |
+| Long random-looking text | All but ten are in the repository or in the name of a test. The ten have the shape of ordinary names in code |
+| Recorded conversations, environment variables, HTTP headers, e-mail addresses, names of real devices | None |
+| Network addresses | Only those that the tests contain |
+
+**It does contain,** and Kenneth accepted it on 2027-01-01: the local user name, paths of the development computer with the number of a session, and the load of the computer and its memory during the runs. The archive also holds 317 small macOS files (`._*`), which only say `com.apple.provenance`.
 
 ## Settings on GitHub, proposed
 
@@ -109,7 +123,7 @@ The corrections changed documents only, so the tests were not repeated.
 
 1. ~~Kenneth reviews and merges this branch.~~ Done on 2027-01-01.
 2. Description, topics and settings are applied.
-3. **`EXP-025/raw.tar.xz` on the branch of Milestone 09 is reviewed,** apart from this work. Outstanding; see [above](#coordination-with-milestone-09).
+3. ~~`EXP-025/raw.tar.xz` on the branch of Milestone 09 is reviewed, apart from this work.~~ Done on 2027-01-01; see [above](#review-of-the-archive-of-exp-025).
 4. Branches, issues and pull requests are looked at once more. **All of them become public, with the whole history.**
 5. Kenneth changes the visibility.
 6. The link for reporting a vulnerability is tried, and the first run from a fresh public copy.
