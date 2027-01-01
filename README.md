@@ -4,191 +4,302 @@
 
 ![Comic book cover, titled Alexa Lobotomy, It's alive! A laughing scientist raises both hands behind an opened Echo Dot with a glowing brain of circuits.](docs/images/alexa-lobotomy.webp)
 
-Hic Svnt Nexus is a local-first, hardware-independent personal intelligence and orchestration platform.
+## Introduction
+
+Hic Svnt Nexus is an open-source, local-first personal intelligence platform and a real-world project for learning agent harness engineering, developed using **vibe engineering**.
 
 The project started with a simple idea: **what if we gave our Amazon Echo Dots a lobotomy, removed their dependency on Alexa, and gave them a brain of our own?**
 
-Reclaiming the hardware was only the beginning. Nexus aims to bring together artificial intelligence, deterministic skills, personal knowledge and household automation into a system that we control.
+Reclaiming the hardware was only the beginning.
+
+Nexus brings together artificial intelligence, deterministic programming, skills, external tools, personal knowledge and household automation within an independent, extensible intelligence and orchestration platform.
+
+Beyond building a personal assistant intended for everyday use, the project provides a practical environment for understanding how modern agent harnesses are designed, implemented, tested and evaluated.
+
+Rather than learning these concepts through isolated examples, we explore them through the engineering challenges of a real, evolving software system.
 
 ## The name
 
 - **Hic Svnt** — inspired by the Latin phrase *Hic sunt dracones*, meaning *Here be dragons*. It represents exploration, experimentation and venturing into uncharted territory.
 - **Nexus** — the connection point between people, intelligence, knowledge, devices and services.
 
+## The four pillars
+
+### Real-world application
+
+Build a useful, private and extensible personal intelligence platform intended for everyday use. Real requirements drive the architectural decisions and engineering challenges of the project.
+
+### Agent harness engineering
+
+Learn how agent harnesses work by designing and implementing one from the ground up.
+
+The project draws inspiration from [Claude Code From Source](https://claude-code-from-source.com/), the [Agent Harness Engineering course](https://github.com/coderonfleek/harness-course-build) and other engineering resources.
+
+We study existing approaches, consider their applicability to Nexus, adapt them to our requirements and develop independent solutions where appropriate.
+
+### Vibe engineering
+
+Nexus is developed using vibe engineering, a human-led, AI-assisted approach that combines conversational collaboration with disciplined software engineering practices.
+
+AI assistants participate throughout the engineering lifecycle, including research, architecture, design, implementation, testing, code reviews and documentation.
+
+The human retains ownership of the project's direction, requirements, priorities, architectural decisions and final acceptance.
+
+The objective is not merely to accelerate software development with AI, but to explore how human judgment and artificial intelligence can work together to engineer complex, reliable software systems.
+
+### Evidence-driven engineering
+
+Architectural decisions should be informed by evidence rather than assumptions.
+
+Nexus uses controlled experiments, automated testing, model evaluations, performance measurements and real-world validation to investigate engineering questions and guide its development.
+
+Successful approaches, failed experiments, unexpected results and known limitations are all considered valuable learning outcomes.
+
 ## Guiding principles
 
-- **Local-first, cloud-optional.** Keep processing and data local where practical, with explicitly configured cloud providers when they offer a meaningful advantage.
 - **Intelligence on demand.** Use deterministic logic for predictable tasks, specialized decision models where beneficial, and general-purpose language models when reasoning is needed.
-- **Hardware-independent.** Support voice terminals and other interfaces without tying the assistant to a particular device.
-- **Provider-independent.** Keep speech recognition, synthesis and AI inference behind replaceable interfaces.
-- **Multilingual by design.** Support interaction across languages, including English, Spanish, Portuguese, French and Italian.
-- **Extensible.** Integrate new skills, devices, knowledge sources and services through well-defined interfaces.
+- **Local-first, cloud-optional.** Keep processing and data local where practical, while allowing explicitly configured external services when they provide a meaningful advantage.
+- **Hardware-independent.** Support voice terminals and other interfaces without tying the assistant to particular hardware.
+- **Provider-independent.** Keep speech recognition, speech synthesis, AI inference and external service integrations behind replaceable interfaces.
+- **Multilingual by design.** Treat language and voice selection as architectural concerns rather than application-specific additions.
+- **Observable by design.** Make execution paths, routing decisions, model interactions, tool calls, failures and performance inspectable.
+- **Explicit execution boundaries.** The harness controls which capabilities are available, what actions are permitted and how they are executed.
+- **Extensible.** Integrate new skills, tools, devices, models, knowledge sources and services through well-defined interfaces.
 - **Evaluation-driven.** Measure correctness, reliability, latency, resource utilization and inference costs to guide engineering decisions.
-- **User-controlled.** No required Amazon account, Alexa cloud service or Home Assistant installation.
+- **User-controlled.** Maintain human ownership of configuration, permissions, data and external service access, without requiring an Amazon account, Alexa cloud service or Home Assistant installation.
 
-The central philosophy is to **use only as much intelligence as the task requires, while maintaining control over privacy, performance and cost.**
+The central philosophy is to **use only as much intelligence as the task requires, while maintaining control over privacy, reliability, performance and cost.**
 
-## Project vision
+## Intelligence on demand
 
-Nexus is intended to orchestrate several independent capabilities:
+Not every request requires a language model, and not every problem requires agentic execution.
 
-- Voice and text interaction.
-- Speech-to-text, voice activity detection and text-to-speech.
-- Deterministic skills for everyday requests, such as time, timers and device control.
-- Intent routing and specialized decision models.
-- Local AI inference with optional cloud fallback.
-- Household automation through existing integrations such as [Frostfire IoT Hub](https://github.com/kjpou1/frostfire-iot-hub).
-- Conversational context, personal knowledge and memory.
-- A dedicated evaluation harness for comparing models, routing decisions and end-to-end behavior.
+Nexus is designed to support different levels of intelligence depending on the nature of the task.
 
-These are design goals, not a list of currently available features.
+| Execution approach | Example |
+|---|---|
+| Deterministic execution | Current time, date and date calculations |
+| Model-assisted routing | Identifying a suitable skill and its arguments |
+| Model-assisted skills | Translation |
+| Conversational inference | General questions and conversation |
+| Agentic execution | Retrieving information through authorized external tools |
 
-## Current status
+The objective is to select an appropriate execution approach rather than use the most powerful or complex one by default.
 
-**Early development — project foundation.**
-
-Prior engineering experiments have demonstrated:
-
-- A reclaimed second-generation Echo Dot operating as an independent Wyoming voice terminal.
-- Bidirectional audio over the local network, without Home Assistant.
-- On-device wake word detection and server-side voice activity detection.
-- Speech recognition using MLX Whisper and speech synthesis using Qwen3-TTS on Apple Silicon.
-- A complete spoken request and response cycle using a Raspberry Pi 5 and a deterministic time skill, without invoking an LLM.
-
-Nexus starts as a clean software project built on these findings. The hardware liberation procedure, firmware, and experimental scripts are outside this repository's scope. An Echo Dot is one possible voice terminal, not a required component.
-
-The first development milestone is to establish a maintainable, testable assistant core and reproduce the validated voice pipeline reliably.
+This allows us to investigate the trade-offs between deterministic programming, specialized decision models, local inference and cloud-based intelligence.
 
 ## Architecture
 
-A text pipeline for the browser and a voice pipeline for the devices feed one agent harness, which does all routing, skills and model calls. See [Architecture](docs/architecture.md).
+Nexus separates user-facing interfaces from the intelligence and execution capabilities of the system.
 
-## Running Nexus
+Browser interaction, voice terminals, evaluation runners and Python programs access a common execution architecture.
 
-Nexus currently connects to Wyoming voice terminals, keeps those connections alive and shows their status. It also has a browser chat that answers questions about the time and date without an LLM. With [local inference](#local-inference) enabled, a model on the same computer answers everything else. With [voice](#speech-services) enabled, it answers spoken requests aloud, in English, Italian and Spanish.
+The harness coordinates routing, skills, conversation state, inference, tool execution and observability, while keeping speech processing, device communication and external integrations behind their respective interfaces.
+
+```mermaid
+flowchart TD
+    Browser[Browser Chat]
+    Voice[Voice Terminals]
+    Eval[Evaluation Runners]
+    API[Python Programs]
+
+    Browser --> Runtime
+    Voice --> Runtime
+    Eval --> Runtime
+    API --> Runtime
+
+    Runtime[Nexus Runtime] --> Harness[Agent Harness]
+
+    Harness --> Routing[Routing]
+    Harness --> Context[Conversation Context]
+    Harness --> Observation[Observability]
+
+    Routing --> Skills[Skills]
+    Routing --> Inference[Model Inference]
+    Routing --> Agent[Bounded Agentic Execution]
+
+    Skills --> Deterministic[Deterministic Skills]
+    Skills --> Assisted[Model-Assisted Skills]
+    Assisted --> Inference
+
+    Agent --> Inference
+    Agent --> Tools[Authorized Tools]
+    Tools --> MCP[MCP Servers]
+
+    Observation --> Diagnostics[Diagnostics]
+    Observation --> Execution[Execution]
+    Observation --> Performance[Performance]
+```
+
+This diagram provides a conceptual overview. The detailed [architecture documentation](docs/architecture.md) describes the actual components, runtime ownership, execution contracts and entry points.
+
+## Meet Donkey
+
+Donkey is our reclaimed second-generation Amazon Echo Dot, operating as an independent voice terminal through the Wyoming protocol.
+
+The original Alexa hardware provides the microphone, speaker and device interface. Nexus provides the intelligence.
+
+Speech recognition, language detection, voice activity detection, orchestration and speech synthesis are handled by independent components.
+
+Donkey is the first voice terminal of the project, not a hardware requirement.
+
+**Nexus is the brain. Donkey is the mouth.**
+
+## Current capabilities
+
+Nexus is under active development. The following reflects the capabilities delivered through Milestone 08.
+
+| Capability | Status |
+|---|---|
+| Shared agent harness and execution architecture | Implemented |
+| Browser-based conversational interface | Implemented |
+| Wyoming voice terminal integration | Implemented |
+| Local inference through Ollama | Implemented |
+| Deterministic phrase routing | Implemented |
+| Model-assisted routing | Implemented |
+| Date, time and date calculation skills | Implemented |
+| Model-assisted translation | Implemented |
+| English, Italian and Spanish voice interaction | Implemented |
+| Configurable language and voice policies | Implemented |
+| MCP server registration and discovery | Implemented |
+| Per-tool agent and voice permissions | Implemented |
+| Manual MCP execution through the Experiment Lab | Implemented |
+| Bounded agentic tool execution | Initial implementation |
+| Execution diagnostics and performance visualization | Implemented, with multi-call limitations |
+| Model and routing evaluation | Partial implementation |
+| Advanced context management | Planned |
+| Persistent memory and personal knowledge | Planned |
+| Runtime and storage isolation | Planned |
+| Enforced execution sandboxing | Planned |
+| Cloud inference adapters | Planned |
+| Household automation | Planned |
+| Subagents and coordination | Future exploration |
+
+Implemented capabilities remain subject to their documented limitations. In particular, agentic tool execution is currently bounded, routing reliability remains an active engineering concern, and some physical voice validation is outstanding.
+
+For the detailed development status, see the [roadmap](docs/roadmap.md) and [Milestone 08 handoff](docs/handoffs/milestone08.md).
+
+## The engineering interface
+
+The Nexus frontend serves both as a personal assistant interface and as an environment for inspecting, configuring and experimenting with the system.
+
+| Area | Purpose |
+|---|---|
+| Chat | Conversational interaction |
+| Overview | System and connected device status |
+| Activity | Inspection of recorded requests and voice turns |
+| Diagnostics | Investigation of system behavior and failures |
+| Execution | Visualization of execution paths and routing decisions |
+| Performance | Analysis of latency and processing stages |
+| Experiment Lab | Controlled experiments with devices and external tools |
+| Settings | Configuration of system capabilities and policies |
+
+These interfaces are an integral part of our engineering approach.
+
+Understanding how and why a request was processed is as important as receiving its final answer.
+
+## Learning Agent Harness Engineering
+
+Nexus is a practical companion to our study of agent harness engineering.
+
+The project investigates concepts found in modern agent systems, including:
+
+- Conversation loops and asynchronous execution.
+- System prompts and prompt construction.
+- Inference provider abstraction.
+- Context and state management.
+- Intent routing and decision models.
+- Skills and tools.
+- Agentic execution loops.
+- Model Context Protocol.
+- Permissions and execution boundaries.
+- Concurrency and resource ownership.
+- Observability and diagnostics.
+- Evaluation engineering.
+- Memory, sandboxing and subagent architectures.
+
+Not all these concepts have been implemented. They represent both areas already explored and directions for future study.
+
+Our learning process follows an iterative cycle:
+
+1. Identify a real-world engineering requirement.
+2. Study relevant concepts, architectures and existing approaches.
+3. Consider alternatives and define acceptance criteria.
+4. Design and implement a solution appropriate for Nexus.
+5. Experiment, test, measure and evaluate.
+6. Review the implementation and its architectural implications.
+7. Document the decisions, evidence and lessons learned.
+
+The project maintains a growing collection of Teachable Moments, controlled experiments, architectural decision records and engineering findings.
+
+Our intention is to consolidate this material into a companion engineering book that connects theory with the practical experience of building Nexus.
+
+The [Agent Harness Engineering study record](docs/learning/agent-harness-engineering.md) documents how our implementation relates to the material we study.
+
+## Development methodology
+
+Nexus follows a specification-driven, incremental engineering approach.
+
+- Requirements, interfaces and acceptance criteria are defined before implementation.
+- Development is organized into independently reviewable milestones and checkpoints.
+- Components are designed to be independently testable.
+- Architectural decisions and their rationale are recorded.
+- Conventional software testing is kept separate from evaluations of probabilistic AI behavior.
+- Experiments are designed to investigate specific engineering questions.
+- Independent reviews challenge assumptions and identify defects.
+- Regression testing and mutation testing help validate implementation quality.
+- Known limitations and deferred requirements remain explicitly documented.
+
+AI-assisted development does not replace engineering discipline.
+
+It makes that discipline even more important.
+
+## Technology
+
+| Area | Current technology |
+|---|---|
+| Core language | Python 3.12 |
+| Backend | FastAPI |
+| Frontend | HTML, CSS and JavaScript |
+| Voice terminal protocol | Wyoming |
+| Speech recognition | Whisper MLX via an independent speech service |
+| Speech synthesis | Qwen3-TTS via an independent speech service |
+| Voice activity detection | WebRTC VAD |
+| Local model inference | Ollama |
+| External tool integration | MCP over Streamable HTTP |
+| Package and environment management | uv |
+| Software testing | pytest |
+| Browser testing | Playwright |
+| Static analysis | Ruff and Pyright |
+
+These technologies represent the current implementation rather than permanent architectural requirements.
+
+The Raspberry Pi 5 is the initial orchestration target, with computationally intensive services able to run independently.
+
+## Getting started
+
+Nexus can be run without a voice terminal or a language model. Optional capabilities are enabled through configuration.
+
+From the repository root:
 
 ```bash
-cp config/nexus.example.toml config/nexus.toml   # then describe your devices
+cp config/nexus.example.toml config/nexus.toml
 uv run nexus serve
 ```
 
-Open <http://127.0.0.1:8000> to chat; the Overview page shows the backend and your devices, the Activity page shows recent requests, and the [Lab page](src/hic_svnt_nexus/lab/README.md) runs experiments with a device, and the Settings page shows the configuration. The page keeps several chats side by side, but only until you reload it. Run the command from the repository root. Nexus listens on loopback only; `--lan` accepts connections from the network, without authentication.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
-To ask a question from the command line:
+By default, Nexus listens on the local loopback interface.
 
-```bash
-id=$(curl -s -X POST http://127.0.0.1:8000/api/conversations | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
-curl -N --json '{"text": "What time is it?"}' "http://127.0.0.1:8000/api/conversations/$id/messages"
-```
+Additional capabilities, including local model inference, voice services, MCP servers and diagnostics, require configuration.
 
-### Local inference
+External tool use must be explicitly permitted. Diagnostic storage is optional and may contain private conversation content. The experimental `--lan` option does not provide authentication and is restricted when certain capabilities are enabled.
 
-This needs [Ollama](https://ollama.com) with an installed model on the same computer. In `config/nexus.toml`:
+See the [example configuration](config/nexus.example.toml), [MCP configuration](config/mcp.example.toml) and relevant specifications before enabling these capabilities.
 
-```toml
-[inference]
-enabled = true
-active_profile = "ollama"
+## Testing and evaluation
 
-[inference.profiles.ollama]
-provider = "ollama"
-adapter = "ollama_native"
-base_url = "http://localhost:11434"
-model = "your-model"    # a name from `ollama list`
-```
-
-- Questions that Nexus can answer itself never reach the model.
-- Text appears muted while it arrives. Only a complete answer becomes part of the conversation.
-- **For now, everything must stay on this computer:** Nexus refuses to start if Ollama is elsewhere, or with `--lan`. It also refuses requests under other host names than local ones.
-- For each answer, the log has the durations and token counts, but no text of the conversation.
-- Nexus can also store one record for each request, without that text. This is off by default; see `[observability.jsonl]` in `config/nexus.example.toml`. The Activity page needs it, and works only on the computer that runs Nexus. The same records can be sent to LangSmith, a cloud service; see [section 6.8](docs/specifications/milestone-03-inference.md#68-checkpoint-032b5c--export-to-langsmith).
-
-### Speech services
-
-Nexus can be connected to a Whisper and a Qwen3-TTS service on the same computer; see `[voice.stt]` and `[voice.tts]` in `config/nexus.example.toml`. With `uv sync --extra vad-webrtc`, `[voice.vad]` and `voice.enabled = true`, a request after a wake word is answered aloud, in English, Italian or Spanish. **What is said then goes to these services,** so read the privacy gate in the [specification](docs/specifications/milestone-04-voice.md#privacy) first. This works with a real Donkey; recognition still refuses some real requests, see the [known limitations](docs/specifications/milestone-04-voice.md#13-known-limitations). As for inference, Nexus then refuses to start with `--lan`.
-
-**The repository provides one voice,** the English `assets/en-donkey`, and the example configuration uses it. It also speaks Italian and Spanish. It is synthetic, but derived from a film character, so it is for private use and not covered by the license of this project. **You have to create all other voices yourself.** A voice is a WAV file of at least 2 s and a text file with its exact words, named by `reference_audio` and `reference_text`. **Each language can have its own voice:** choose it on the Settings page under *Languages and Voices*, or name it in `[voice.tts.language_voices.it]`, and so on. The language of the answer selects it, and all others use the voice of `[voice.tts]`. This is recommended for Italian and Spanish, because the English voice is [hard to understand](docs/learning/experiments/EXP-017-Spoken-Answers.md) there. After a change in the file, press *Reload* on the Settings page. **Each skill can also answer in a fixed or random language, with a fixed or random voice:** see *Skill Response Policies* there, and [the specification](docs/specifications/milestone-05-multilingual-conversation.md#8-step-6-how-each-skill-answers).
-
-**Voices differ in loudness,** because each speaks about as loud as its recording. Change the volume of one on the Settings page, and press **Play** beside it to hear the number before you save it. It is `volume_db` in the configuration, -20 to 12 decibels: 6 is clearly louder. The speech service applies it to the finished speech, and the recording is not changed. If a voice is loud already, much more volume distorts it. This needs a service that lists `output_gain_db` in its `/capabilities`; with an older one, Nexus says so, and only a volume of 0 works.
-
-**The tool that generates voices works only on a Mac,** because it uses the speech synthesis of macOS:
-
-```bash
-uv run python scripts/macos_voice_reference.py list --language it --check   # which voices are really there
-uv run python scripts/macos_voice_reference.py generate Alice               # into assets/voice-references/
-```
-
-On other systems, create the two files in another way, such as a recording of your own, or copy them from a Mac. Use only voices that you may use, and keep them out of Git, which ignores everything else in `/assets/`.
-
-### Configuration
-
-Nexus combines these sources; the first one that sets a value wins, field by field:
-
-| Priority | Source | Settings | Provider keys |
-| --- | --- | --- | --- |
-| 1 | Explicit arguments, such as `--port` | Yes | No |
-| 2 | Process environment | `NEXUS_*` | Variable named by `api_key_env` |
-| 3 | `.env` in the working directory (optional) | `NEXUS_*` | Variable named by `api_key_env` |
-| 4 | `config/nexus.toml` | Yes | Never |
-| 5 | Defaults | Yes | No |
-
-Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
-
-**MCP servers** have a file of their own, `config/mcp.toml`, beside `nexus.toml`. Manage them on the Settings page, under *MCP Servers*: it creates the file and saves each change at once. ***Test and discover* asks an enabled server for its tools.** The Experiment Lab calls one of them by hand, with a form made from its schema, and without a model.
-
-**The browser chat can use these tools by itself,** such as a web search. To allow it, enable the server and tick *Permit for agents* at the tool. **From then on, the model decides when to call it, without asking you, and each call may cost money at the service.** To stop that, withdraw the permission or disable the server; both apply at once.
-
-- The chat shows which tool is called and with which arguments. The search text leaves your computer.
-- `inference.system_prompt` replaces the text of the chat. In a run with tools, what they can do is still added to it.
-- One message leads to at most three calls. After the first result, the model has to answer.
-- Skills such as date, time and translation come first, and need no tool. A voice device can use only web search, and only if *Also for the voice* is ticked at the tool.
-
-- Put the key into `.env`, and only the name of its variable into the page. The page never asks for a key or shows it. Only `.env` counts here, and not the process environment.
-- `available in .env` means that there is a value, and not that the server accepts it.
-- After you change the file in an editor, press *Activate* there. If an address, the access or a variable is new or different, the page shows it and asks, and the permissions of the server's tools are withdrawn.
-
-[`config/mcp.example.toml`](config/mcp.example.toml) shows all settings; no `NEXUS_*` variable changes them. The rules are in [ADR 0015](docs/adr/0015-mcp-server-configuration-and-credential-boundaries.md).
-
-**The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
-
-**Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.
-
-**Inference diagnostics** store what each model call was really sent and what the model answered, before Nexus read it. They have their own switch, *Store model calls*, off by default. **They are private: they include chats in the browser with their earlier messages, and what is said to a device even if voice turns are not stored.** They use the same folder, time and size limit as voice diagnostics, and *Clear history* deletes both. Known keys are removed from what is stored, also from voice turns, but this is no guarantee: Nexus cannot recognize a password that somebody types. They never reach the log, the request records or LangSmith. *Inspect* in the Request details on the Activity page shows them for each call, and copies them as JSON. The buttons at the top of these details copy the whole request: as JSON with all its stored model calls, or as CSV without what was said. The buttons above the list of requests copy all that match the filters, at most the newest 200, as JSONL or CSV: without what was said, or with the stored model calls. Each button says which. A copy does not expire. `GET /api/inference/runs/<run_id>` returns the same, only on this computer.
-
-**Exclude the folder from Time Machine before you turn them on,** because Nexus can't delete what a backup has copied:
-
-```bash
-mkdir -p -m 700 data/voice-diagnostics
-tmutil addexclusion data/voice-diagnostics
-tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
-```
-
-See the [specification](docs/specifications/voice-diagnostics.md).
-
-**The Settings page** shows all settings, and edits those of voice and the speech services. *Save* writes them to `config/nexus.toml` and keeps its comments; the previous version stays beside it as `nexus.toml.bak`. *Reload* activates changed settings of voice and its diagnostics without a restart, also if you edited the file yourself. The page says which other changes need a restart. It works only on the computer that runs Nexus. See the [specification](docs/specifications/settings-page.md).
-
-Inference profiles are described under `[inference]`. Only the `ollama_native` adapter is implemented; other profiles are checked and otherwise unused. `config/nexus.example.toml` and `.env.example` show the format.
-
-- **Keys** belong in the environment or in `.env`, which Git ignores but which is not encrypted. The configuration holds only the variable's name. Nexus parses the whole `.env` file, but resolves only the key of the profile being activated.
-- **Names** starting with `NEXUS_` are reserved for settings, so `api_key_env` can't refer to one.
-- **HTTPS** is required for any host that does not look local, whatever the profile's `provider` is called. Plain HTTP is accepted for loopback, private addresses, single-label names, `.local` and `.home.arpa`. That check reads the URL only and doesn't make the network trustworthy: with HTTP, anyone on the path can read conversations, so using it is your decision. A profile with a key may use HTTP only on loopback.
-- **Configuration errors** give the location and the kind of error, but not the rejected value, and show names that Nexus doesn't define as `<name>`. This can't protect a secret put in a field meant to be displayed, such as a device name. Nexus refuses to load its configuration while `PYDANTIC_SETTINGS_DEBUG` has any value, because Pydantic would log raw settings.
-
-Echo Dot Assist serves one Wyoming client at a time, so disconnect any other client, such as Home Assistant, first.
-
-## Development approach
-
-Nexus follows a specification-driven, incremental engineering approach:
-
-- Define requirements, interfaces and acceptance criteria before implementation.
-- Build small, independently testable components.
-- Separate conventional software tests from evaluations of AI behavior.
-- Record significant architectural decisions.
-- Measure real-world performance before introducing additional complexity.
-
-The initial development environment uses Python 3.12, uv, a project-local virtual environment, pytest, Ruff and Pyright. The Raspberry Pi 5 is the initial orchestration target, with external inference services running independently.
-
-## Testing
+Conventional software checks:
 
 ```bash
 uv run ruff check .
@@ -197,27 +308,45 @@ uv run pyright
 uv run pytest
 ```
 
-The browser tests are separate, because they need Playwright and its browsers. They use a simulated device and simulated faults, and no configuration, hardware or external service.
+Browser tests use Playwright and simulated devices and services.
 
-```bash
-uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
-uv run --group browser pytest tests/frontend -k "not firefox"       # before each push
-uv run --group browser pytest tests/frontend                        # before a merge to main
-uv run --group browser pyright -p tests/frontend
-```
+Model evaluations are separate from conventional software tests and examine behavior such as routing correctness, translation, tool selection and response quality.
 
-While working on a page, `-k chromium` is enough.
+A successful software regression does not, by itself, establish that a language model behaves reliably.
 
-On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.
+See [Testing and Evaluation](docs/testing-and-evaluation.md) and the [evaluation framework](evals/README.md).
 
-**Evaluations of the real model are separate,** and never part of these tests. For routing and translation, with the configured local model:
+## Documentation
 
-```bash
-uv run --frozen python scripts/translation_evaluation.py run --runs 3
-```
+The documentation records both the resulting system and the engineering journey behind it.
 
-[evals/README.md](evals/README.md) explains what is needed, how it is scored, and how results are compared with a baseline.
+| Documentation | Purpose |
+|---|---|
+| [Architecture](docs/architecture.md) | Components, execution paths and ownership |
+| [Agent Harness Engineering](docs/learning/agent-harness-engineering.md) | Connecting theory and study material with Nexus |
+| [Teachable Moments](docs/learning/) | Focused engineering lessons |
+| [Experiments](docs/learning/experiments/) | Experimental methods, evidence and findings |
+| [Architectural Decision Records](docs/adr/) | Architectural decisions and rationale |
+| [Specifications](docs/specifications/) | Requirements, design and acceptance criteria |
+| [Development Workflow](docs/development-workflow.md) | Engineering and collaboration practices |
+| [Testing and Evaluation](docs/testing-and-evaluation.md) | Verification and evaluation methodology |
+| [Milestone Handoffs](docs/handoffs/) | Development outcomes and known limitations |
+| [Roadmap](docs/roadmap.md) | Current development direction |
+| [Deferred Work](docs/roadmap/deferred-work.md) | Outstanding requirements and engineering questions |
+| [References](docs/references.md) | External learning and engineering resources |
+
+## A continuing engineering journey
+
+Hic Svnt Nexus is not intended to demonstrate a finished or definitive agent harness architecture.
+
+It is a real-world system that evolves as we learn, experiment, encounter new requirements and reconsider previous decisions.
+
+We aim to understand not only how to build an intelligent system, but why particular architectural approaches work, where they fail and what trade-offs they introduce.
+
+**We are learning agent harness engineering by building a real one.**
 
 ## License
 
 Hic Svnt Nexus is licensed under the [MIT License](LICENSE).
+
+Third-party components and assets may be subject to their own licensing terms.
