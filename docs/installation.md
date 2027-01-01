@@ -54,7 +54,14 @@ base_url = "http://localhost:11434"
 model = "your-model"    # a name from `ollama list`
 ```
 
-- Questions that Nexus can answer itself never reach the model.
+Three ways lead to an answer, and **only the first one never asks the model:**
+
+| | What happens | Asks the model |
+|---|---|---|
+| **A phrase matches the whole request,** such as *What time is it?* | A deterministic skill answers | Never |
+| **No phrase matches, and `[routing.llm]` is on** | The model chooses a skill with its arguments, or none. A deterministic skill, such as date and time, then calculates the answer itself. A model-assisted skill, such as translation, asks the model again | Once to choose, and once more for a model-assisted skill |
+| **No skill is chosen** | The model answers in a conversation, with [permitted tools](configuration.md#mcp-servers) if there are any. In doubt about the skill, it gets no tools | Yes |
+
 - Text appears muted while it arrives. Only a complete answer becomes part of the conversation.
 - **For now, everything must stay on this computer.** Using a model elsewhere is [planned](roadmap/deferred-work.md#d8-inference-beyond-this-computer). Nexus refuses to start if Ollama is elsewhere, or with `--lan`. It also refuses requests under other host names than local ones.
 - For each answer, the log has the durations and token counts, but no text of the conversation.
@@ -62,7 +69,7 @@ model = "your-model"    # a name from `ollama list`
 
 The evaluations of this project use `qwen3.5:9b`. Other models work if Ollama has them, but nobody has evaluated them with Nexus.
 
-To let the model choose a skill when no phrase matches, which translations need, also set `enabled = true` under `[routing.llm]`.
+**Model-assisted routing is off by default.** To turn it on, set `enabled = true` under `[routing.llm]`. Translations need it, because no phrase leads to them. It costs one more request to the model for each message that matches no phrase.
 
 ## A voice terminal
 

@@ -60,7 +60,7 @@ Its branch is not changed from here. Compared with it at `f94f5a3`:
 - **`README.md` conflicts,** with or without this work, because the README was rewritten on `main` after the branch began. **Take the README of `main`.**
 - **The text about tests that Milestone 09 wrote into the old README belongs into [Testing and evaluation](testing-and-evaluation.md#software-tests):** the full regression with `scripts/regression.py`, its exit codes and the targeted tests. That document does not mention the script yet, because `main` does not have it.
 - From then on, instructions for use go into the documents under `docs/`, and not into the README.
-- **Before Milestone 09 is merged into a public `main`,** look at `EXP-025/raw.tar.xz`. Its logs contain paths of the development computer and its load. In the audit, gitleaks reported about 80 further places there, which were not checked one by one. **This review is outstanding,** and no part of this documentation work.
+- **Before the visibility of the repository changes, `EXP-025/raw.tar.xz` has to be reviewed.** It is on the pushed branch of Milestone 09 already, and all branches become public together, whether they are merged or not. Its logs contain paths of the development computer and its load. In the audit, gitleaks reported about 80 further places there, which were not checked one by one. **This review is outstanding,** and no part of this documentation work.
 - When its checkpoints are accepted, the [study record](learning/agent-harness-engineering.md) needs sections 10 and 11 again.
 
 ## Settings on GitHub, proposed
@@ -92,6 +92,7 @@ Its branch is not changed from here. Compared with it at `f94f5a3`:
 
 1. Kenneth reviews and merges this branch.
 2. Description, topics and settings are applied.
-3. Branches, issues and pull requests are looked at once more. **All of them become public, with the whole history.**
-4. Kenneth changes the visibility.
-5. The link for reporting a vulnerability is tried, and the first run from a fresh public copy.
+3. **`EXP-025/raw.tar.xz` on the branch of Milestone 09 is reviewed,** apart from this work. Outstanding; see [above](#coordination-with-milestone-09).
+4. Branches, issues and pull requests are looked at once more. **All of them become public, with the whole history.**
+5. Kenneth changes the visibility.
+6. The link for reporting a vulnerability is tried, and the first run from a fresh public copy.
