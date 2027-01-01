@@ -2,13 +2,24 @@
 // say: a step without a record is left out, and what is not known is called unknown. Nothing
 // here touches the page, and nothing here was said by anybody.
 
+import {
+  TOOL_OUTCOMES,
+  TOOL_REASONS,
+  describeStep,
+  groupAttempts,
+  hasNotBegun,
+  hasSeveralCalls,
+  listSteps,
+  toolName,
+} from "./calls.js";
 import { FAILURES, REASONS, ROUTES, words } from "./routes.js";
 import { describeOutcome, describeReason } from "./turn.js";
 
 /**
  * A step: `label`, its `state`, the `result` in words, and if known `seconds`, a `note` and the
  * model `calls` within it. Their time is a part of that of the step. `steps` are the parts of a
- * group. A step without `seconds` was not measured.
+ * group. A step without `seconds` was not measured. `target` is the model or tool call that the
+ * step is, and `attempts` are those that it stands for.
  *
  * States: done, unmatched, decision, unsupported, rejected, failed, cancelled, unknown.
  */
@@ -85,6 +96,64 @@ function describeRoute(record, end) {
   return route.attempts ? [routing, ...describeDecision(route, skill)] : [routing];
 }
 
+const TOOL_STATES = { completed: "done", reported_error: "failed", failed: "failed", not_executed: "unmatched" };
+const CALL_STATES = { completed: "done", cancelled: "cancelled", busy: "rejected" };
+const CALL_RESULTS = { busy: "The model was busy", cancelled: "Cancelled" };
+
+/** The tool during which a request was cancelled. Nobody knows what became of it. */
+const isStoppedIn = (record, { kind, call }) =>
+  record.outcome === "cancelled" && kind === "tool" && call.outcome === "unknown" && call.reason === "cancelled";
+
+function describeToolCall(record, item) {
+  const { call } = item;
+  const { outcome, reason, seconds, truncated } = call;
+  const isStopped = isStoppedIn(record, item);
+  const notes = [
+    reason && !isStopped ? words(TOOL_REASONS, reason) : "",
+    isStopped ? words(TOOL_OUTCOMES, outcome) : "",
+    truncated ? "The model got only the beginning of the result" : "",
+  ];
+  const state = isStopped ? "cancelled" : (TOOL_STATES[outcome] ?? "unknown");
+  const result = isStopped ? "Cancelled" : hasNotBegun(call) ? "Not started" : words(TOOL_OUTCOMES, outcome);
+  const more = { note: notes.filter(Boolean).join(" · "), target: item };
+  return step(describeStep(item), state, result, hasNotBegun(call) ? more : { ...more, seconds });
+}
+
+function describeModelCall(record, item) {
+  const { call, tools } = item;
+  const names = tools.map((tool) => toolName(tool) ?? "an unknown tool").join(", ");
+  // Only the last call can have written the answer.
+  const isAnswer = call === record.model_call && record.outcome === "completed" && record.response === "answered";
+  const own = call.outcome === "completed" ? "Completed" : words(CALL_RESULTS, call.outcome);
+  const result = names ? `Asked for ${names}` : isAnswer ? "Wrote the answer" : own;
+  return step(describeStep(item), call.outcome === null ? "unknown" : (CALL_STATES[call.outcome] ?? "failed"), result, {
+    seconds: call.measured_by_nexus.seconds,
+    note: call.model ?? "",
+    target: item,
+  });
+}
+
+/** Every model and tool call in its order, and which of them ended the request early, if known. */
+function describeCalls(record, end) {
+  let ended = null;
+  const steps = groupAttempts(listSteps(record)).map((item) => {
+    const isLast = (item.attempts?.at(-1) ?? item).call === record.model_call;
+    const isGroup = item.kind === "busy";
+    let found = isGroup
+      ? step("Model busy", "rejected", `${item.attempts.length} attempts`, { attempts: item.attempts })
+      : item.kind === "tool"
+        ? describeToolCall(record, item)
+        : describeModelCall(record, item);
+    if (end === "model" && isLast) {
+      const [state, result] = ending(record);
+      found = { ...found, state, result: isGroup ? `${result} · ${found.result}` : result };
+      ended = found;
+    } else if (isStoppedIn(record, item)) ended = found;
+    return found;
+  });
+  return { steps, ended };
+}
+
 /** The steps of a request within the harness, and which of them ended it early, if known. */
 function describeRun(record) {
   const { skill } = record.measured_by_nexus;
@@ -99,6 +168,10 @@ function describeRun(record) {
         ? ["done", "Completed"]
         : ["unknown", "Whether it completed is not recorded"];
   let ended = end === "route" && lastRouting?.state !== "decision" ? lastRouting : null;
+  if (!skill && hasSeveralCalls(record)) {
+    const calls = describeCalls(record, end);
+    return { steps: [...steps, ...calls.steps], ended: calls.ended ?? ended };
+  }
   if (skill) {
     const label = SKILLS[skill.name] ?? `Skill ${skill.name ?? "not recorded"}`;
     steps.push(step(label, ...state("skill"), { seconds: skill.seconds, calls: call ? [call] : [] }));

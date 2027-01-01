@@ -12,7 +12,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
-| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a, its API, is accepted, and 09.2b, *Diagnostics* and copies, is implemented. The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
+| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a, its API, is accepted, and 09.2b and 09.2c, the views and copies, are implemented. The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
 
 ## Milestone 07
 
@@ -93,7 +93,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 |---|---|
 | **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
 | **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
-| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies: implemented on the same day.** Metadata of the execution only. *Execution* and *Performance* follow |
+| **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies: implemented on the same day.** **09.2c, *Execution* and *Performance*: implemented on the same day, and accepted in principle.** Open: a look by hand, the full regression before the next push, and the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). Metadata of the execution only |
 | **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
 
 **Result of 09.0.** The full regression is one command, and runs Python, Chromium, WebKit and Firefox at the same time. It is run before each push:
@@ -126,7 +126,9 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 - **The filter for a model** also finds a run whose last call was refused before it named one.
 - **Nothing new is stored,** and the format of the records is unchanged.
 
-**Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, a voice turn has its details and its flowchart in two tabs, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). **Open:** *Execution* and *Performance* show only the last model call (09.2c). The [browser tests are incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is not explained.
+**Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, a voice turn has its details and its flowchart in two tabs, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). **Open:** the [browser tests are incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is not explained.
+
+**Result of 09.2c:** *Execution* and *Performance* show every model and tool call. [Details and limits](specifications/milestone-09-calls-in-activity.md#execution). The attempts at a busy model are [not recorded](roadmap/deferred-work.md#d34-recording-the-attempts-at-a-busy-model).
 
 ### Requirements transferred from Milestone 08
 
@@ -137,7 +139,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 | | Requirement | From | State today |
 |---|---|---|---|
 | **R1** | **Ownership of runtime and data.** The three criteria of [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14), none relaxed. [Two options are recommended](specifications/milestone-08-agentic-execution.md#what-issue-14-means-for-phase-1) | 08.6, A6, gap G19 | Not started. The folders are still relative to where Nexus was started. **Found since the issue was written:** it needs no second Nexus at the same time. Smaller limits are enough, also of one that is started later, or of the same one after an edit lost its limits. [Evidence, and what to avoid until then](handoffs/milestone08.md#issue-14-lost-diagnostics). **Condition for storing content of tools** |
-| **R2** | **Activity shows every model call and tool call of a run,** in *Diagnostics*, *Execution*, *Performance*, the totals and the copies | 08.8 (b), B9, gap G8 | **The records have them:** [`earlier_model_calls` and `tool_calls`](../src/hic_svnt_nexus/harness/records.py#L191). [`_summary`](../src/hic_svnt_nexus/observability/activity.py#L654) counts them all since 09.2a. *Diagnostics* and the copies have each since 09.2b. ***Execution* and *Performance* still show only the last model call** |
+| **R2** | **Activity shows every model call and tool call of a run,** in *Diagnostics*, *Execution*, *Performance*, the totals and the copies | 08.8 (b), B9, gap G8 | **The records have them:** [`earlier_model_calls` and `tool_calls`](../src/hic_svnt_nexus/harness/records.py#L191). [`_summary`](../src/hic_svnt_nexus/observability/activity.py#L654) counts them all since 09.2a. *Diagnostics* and the copies have each since 09.2b. *Execution* and *Performance* show each since 09.2c |
 | **R3** | **Investigate whether LangSmith should get several calls, and whether Nexus needs it at all.** An evaluation of the architecture, and **no commitment to adopt it,** by decision of Kenneth. If yes: a child for each call, without content | 08.8 (b), [D4](specifications/milestone-08-agentic-execution.md#d4-records-activity-and-evaluation) | [Left out on purpose](../src/hic_svnt_nexus/observability/langsmith.py#L23). Names of tools may not go there until Kenneth decides it |
 | **R4** | **Usage and cost of each model call,** and how the cost is known: measured, estimated, zero metered or unknown. Needs an ADR | 08.8a, [extension 1](specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs) | Tokens are recorded for each model call. Nothing about cost |
 | **R5** | **The origin of each record:** production, experiment or evaluation. Calls in the Lab appear in Activity, without content | Extension 1 | Not started. The Lab leaves no record |

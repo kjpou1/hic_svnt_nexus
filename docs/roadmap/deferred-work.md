@@ -48,6 +48,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D31. Execution sandboxing](#d31-execution-sandboxing) | **Blocker** for any tool that uses files or commands, and for servers over stdio |
 | [D32. Open questions about MCP and search](#d32-open-questions-about-mcp-and-search) | Follow-up of Milestone 08 |
 | [D33. Publication considerations](#d33-publication-considerations) | Deferred by Kenneth; no condition for the publication |
+| [D34. Recording the attempts at a busy model](#d34-recording-the-attempts-at-a-busy-model) | Known limitation; deferred by Kenneth until a need is shown |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
@@ -530,6 +531,16 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Not decided:** the questions themselves. Nothing here says that they were answered.
 - **Risk meanwhile:** what is published can be copied, and cannot be taken back.
 - **Reconsider:** if somebody objects, if the terms are examined, or if the voice is replaced.
+
+## D34. Recording the attempts at a busy model
+
+- **State:** found with checkpoint 09.2c on 2027-01-01. Deferred by Kenneth on the same day.
+- **Limitation:** if the model is busy after a tool, the loop waits and asks again, for up to `busy_seconds`. Only the attempt with which it gives up is recorded. The waiting may appear as time that no step accounts for, which *Performance* calls *Other*.
+- **Not to be concluded:** that there were no such attempts, because the records have none. They cannot show it.
+- **Capability:** the run's record says how often the loop asked and how long it waited. *Execution* and *Performance* can show attempts already.
+- **Would change:** the loop, and what its record calls a model call. Today, a refusal is none.
+- **Reference:** [Execution](../specifications/milestone-09-calls-in-activity.md#execution).
+- **Reconsider:** if time that is not accounted for makes a real problem hard to explain, or if several devices often want the model at once ([D15](#d15-shared-access-to-the-model)).
 
 ## Follow-up investigations
 

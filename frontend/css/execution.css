@@ -41,7 +41,7 @@
 }
 
 /* The tabs are in front of what is scrolled to. */
-.detail-view :is(section, .call-details) {
+.detail-view :is(section, .call-details, .calls > li) {
   scroll-margin-top: 3.5rem;
 }
 
@@ -228,6 +228,30 @@
 
 .flow-open::after {
   content: " ›";
+}
+
+.flow-call[data-stage] {
+  border-color: color-mix(in srgb, var(--stage) 45%, var(--border));
+  background: color-mix(in srgb, var(--stage) 9%, var(--surface));
+}
+
+.flow-call[data-stage]:hover {
+  border-color: var(--stage);
+}
+
+.flow-call[data-stage] .flow-open {
+  color: var(--stage);
+}
+
+.flow-attempts {
+  grid-column: 2 / -1;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.flow-attempts summary {
+  color: var(--muted);
+  cursor: pointer;
 }
 
 /* What happened within the harness, during a voice turn. */

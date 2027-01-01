@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State:** 09.2a is accepted. 09.2b is implemented on 2027-01-01, with an [incomplete browser run](#validation-of-092b). *Execution* and *Performance* follow in 09.2c.
+**State:** 09.2a is accepted. 09.2b is implemented on 2027-01-01, with an [incomplete browser run](#validation-of-092b). 09.2c, *Execution* and *Performance*, is implemented on the same day and **accepted in principle.** Open: Kenneth looks at it by hand, and the [full regression](#validation-of-092c).
 
 ## What Diagnostics shows
 
@@ -61,6 +61,34 @@
 
 **Changed by this:** `summary.first_text` of the API is now `first_answer_text`. Before, it also had failed and cancelled runs whose last call had written text.
 
+## Execution
+
+Each model call and each tool call is a step of its own, in the order of *Diagnostics* and with the same name, and leads to its place there. There is no box around them. In a voice turn, they are within *Harness*, as before. A request with one model call and no tool looks as it did.
+
+| Step | Shows |
+|---|---|
+| Model call | Which tools it asked for, or that it wrote the answer, and its duration |
+| Tool call | Its outcome and reason, its duration, and whether the model got only the beginning of its result |
+| Tool that never began | *Not started*, with the reason and without a time |
+| Tool during which the request was cancelled | *Cancelled*, and that nobody knows whether it was executed. The request ended there |
+
+**Attempts at a busy model:** two or more in a row are one step, *Model busy*, which opens to show each. No time is given for it, because the waiting is not measured. The records, the copies and *Diagnostics* keep each attempt.
+
+> **Limit: Nexus does not record the attempts in between.** If the model is busy after a tool, the loop waits and asks again, but records a busy model only when it gives up ([`loop.py`](../../src/hic_svnt_nexus/harness/loop.py), and the test `test_a_later_round_waits_for_its_place_at_the_model`). So at most one such attempt is in a record, and this step does not appear for a real run today. It is tested with an invented record.
+>
+> - The waiting may appear as time that no step accounts for: a gap in the waterfall, and a part of *Other*.
+> - **A record without busy attempts does not show that there were none.**
+> - Recording them is [deferred](../roadmap/deferred-work.md#d34-recording-the-attempts-at-a-busy-model) by Kenneth, until a need is shown.
+
+## Performance
+
+- **Each call that began has its own bar,** also if it failed or was cancelled. *Distribution* has the new part *Tool calls*.
+- **Tools that never began have no bar.** They are listed below with their reason.
+- **The first answer text** is a line within the bar of the last model call, if the [rule](#first-text) gives a time.
+- **What the service reported** is there for every model call that reached it.
+- **Time between calls is *Other*.** In the real run with a search, that is 1.02 s between routing and the first model call. The records do not say what it was.
+- Tools have the colour of skills. A request with a skill has no tools, so the two never meet, and its neighbours were checked already.
+
 ## Validation of 09.2b
 
 **The browser tests are complete in Chromium only.** Kenneth stopped the run of four files (`test_activity`, `test_execution`, `test_voice_history`, `test_voice_trace`) on 2027-01-01. Of 177 tests for each browser:
@@ -75,3 +103,13 @@
 - **WebKit:** `test_distribution_is_the_whole_and_counts_nothing_twice[webkit-1600-cancelled conversation]`, an old test of *Performance*. **Its cause is unknown,** and its message was lost too. It passed in three later repetitions, which does not explain the failure.
 - **Afterwards, with the first answer text:** `test_activity`, `test_execution` and `test_voice_history` ran to the end in Chromium, and all 171 passed. WebKit and Firefox were not run again.
 - **The full regression is deferred** to the next agreed checkpoint, before the push. Both tests have to be looked at there.
+
+## Validation of 09.2c
+
+On 2027-01-01. Static checks pass. The tests of *Activity*, *Execution* and the voice history pass in Chromium (183). The new tests, with the older ones that their selection includes, pass in Chromium, WebKit and Firefox (45). The real run with a search was looked at by hand, from a temporary copy of its record, in light and dark. Nothing in Python was changed. 
+
+**Outstanding:**
+
+- Kenneth looks at *Execution* and *Performance* by hand.
+- **The full regression,** which is required before the next push.
+- **The failure in WebKit [above](#validation-of-092b), whose cause is unknown.** That the test passed later does not explain it, and the full regression has to look at it again.

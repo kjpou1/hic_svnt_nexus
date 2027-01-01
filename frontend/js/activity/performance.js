@@ -2,7 +2,9 @@
 // written beside its bar, so no bar is needed to read it.
 
 import { describe } from "../shared/dom.js";
+import { TOOL_OUTCOMES, TOOL_REASONS, describeStep } from "./calls.js";
 import { duration, percent } from "./format.js";
+import { words } from "./routes.js";
 import { listCalls, measure } from "./timing.js";
 import { createTurnLookup } from "./turn-lookup.js";
 
@@ -12,6 +14,7 @@ const PARTS = {
   route: "Routing",
   skill: "Skill",
   model: "Model calls",
+  tool: "Tool calls",
   tts: "Speech synthesis",
   playback: "Playback",
   tone: "Failure tone",
@@ -70,6 +73,26 @@ function createTrack(start, seconds, whole) {
   return track;
 }
 
+/** Attempts at a busy model come one after another, and are folded into one row. */
+function foldAttempts(items, rows) {
+  const folded = [];
+  let group = null;
+  items.forEach(({ group: name }, index) => {
+    if (!name) {
+      group = null;
+      folded.push(rows[index]);
+      return;
+    }
+    if (group?.name !== name) {
+      group = { name, list: createList("ol", "stages") };
+      const details = create("details", "call-details", create("summary", "", name), group.list);
+      folded.push(create("li", "", details));
+    }
+    group.list.append(rows[index]);
+  });
+  return folded;
+}
+
 /** On one scale, which ends with the longest. */
 function createBars({ stages }) {
   const longest = Math.max(...stages.map(({ seconds }) => seconds ?? 0));
@@ -78,7 +101,7 @@ function createBars({ stages }) {
     row.dataset.stage = kind;
     return row;
   });
-  return section("Duration of each stage", stages.length ? createList("ul", "stages", ...rows) : note("No stage is recorded."));
+  return section("Duration of each stage", stages.length ? createList("ul", "stages", ...foldAttempts(stages, rows)) : note("No stage is recorded."));
 }
 
 function createDistribution({ distribution: { parts, missing }, whole }) {
@@ -102,18 +125,29 @@ function createDistribution({ distribution: { parts, missing }, whole }) {
   return section("Distribution of measured time", bar, legend, ...notes);
 }
 
+const describeMark = ({ label, mark, basis }) =>
+  `The line in ${label} is the first answer text, ${duration(mark)} from the left${basis === "approximate" ? ", approximately" : ""}. It is when the text arrived in Nexus, not when it was seen or heard.`;
+
 function createWaterfall({ rows, whole }) {
   const axis = create("div", "waterfall-axis", ...[0, whole / 2, whole].map((time) => create("span", "", time ? duration(time) : "0")));
   axis.setAttribute("aria-hidden", "true");
   const used = new Set();
-  const items = rows.map(({ kind, label, start, seconds, basis, depth }) => {
+  let marked = null;
+  const items = rows.map(({ kind, label, start, seconds, basis, depth, mark }) => {
     let from = "position not recorded";
     if (start !== null) {
       used.add(basis);
       from = `from ${start ? duration(start) : "0 s"}${basis === "measured" ? "" : `, ${basis}`}`;
     }
     const name = create("span", "waterfall-name", create("span", "", label), create("small", "", from));
-    const row = create("li", "", name, create("span", "value", duration(seconds)), createTrack(start, seconds, whole));
+    const track = createTrack(start, seconds, whole);
+    if (mark !== undefined && mark !== null && start !== null) {
+      marked = { label, mark, basis };
+      const marker = create("span", "marker");
+      marker.style.left = share(mark, whole);
+      track.append(marker);
+    }
+    const row = create("li", "", name, create("span", "value", duration(seconds)), track);
     Object.assign(row.dataset, { stage: kind, basis, depth });
     row.style.setProperty("--depth", depth);
     return row;
@@ -132,7 +166,8 @@ function createWaterfall({ rows, whole }) {
   return section(
     "Waterfall",
     axis,
-    createList("ol", "stages waterfall", ...items),
+    createList("ol", "stages waterfall", ...foldAttempts(rows, items)),
+    ...(marked ? [note(describeMark(marked))] : []),
     note("How the start of each bar is known. All durations are measured."),
     legend,
   );
@@ -175,6 +210,16 @@ function createClientTimes({ busy, held }) {
   return entries.length ? [facts(entries)] : [];
 }
 
+/** They took no time that was measured, so they have no bar. */
+function createNotStarted({ notStarted }) {
+  if (!notStarted.length) return [];
+  const entries = notStarted.map((step) => {
+    const { outcome, reason } = step.call;
+    return [describeStep(step), words(reason ? TOOL_REASONS : TOOL_OUTCOMES, reason ?? outcome)];
+  });
+  return [section("Tool calls that did not start", facts(entries))];
+}
+
 function draw(record, turn) {
   const timing = measure(record, turn);
   const content = [createSummary(timing), ...createClientTimes(timing), createBars(timing)];
@@ -189,7 +234,7 @@ function draw(record, turn) {
         : "Nothing took any measurable time";
     content.push(note(`${why}, so neither a distribution nor a waterfall is drawn.`));
   }
-  return [...content, ...createReports(record)];
+  return [...content, ...createNotStarted(timing), ...createReports(record)];
 }
 
 export function createPerformance(record) {

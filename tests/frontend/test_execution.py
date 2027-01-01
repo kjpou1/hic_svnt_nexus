@@ -27,6 +27,7 @@ from hic_svnt_nexus.harness.records import (
     RequestRecord,
     RunRecord,
     StepRecord,
+    ToolCallRecord,
 )
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
@@ -37,7 +38,17 @@ from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 MODEL = "qwen3.5:9b"
-NAMES = {"ollama", MODEL, "phrases", "llm", "datetime", "translation", "query", "text"}
+NAMES = {
+    "ollama",
+    MODEL,
+    "phrases",
+    "llm",
+    "datetime",
+    "translation",
+    "query",
+    "text",
+    "web__search",
+}
 WORDS = "Tell me a s3cret"
 REPORT = InferenceFinished(
     "stop", TokenUsage(338, 48, 316), InferenceTimings(1.05, 0.001, 0.1, 0.9)
@@ -1310,3 +1321,210 @@ async def test_performance_fits_its_place(view: ExecutionPage) -> None:
           return name.getBoundingClientRect().right <= value.getBoundingClientRect().left + 1;
         })"""
     )
+
+
+# Several calls, as the agent loop makes them
+
+
+def tool(
+    letter: str, asked_by: str, offset: float | None, seconds: float | None, **more: Any
+) -> ToolCallRecord:
+    known: dict[str, Any] = {"name": "web__search", "outcome": "completed"}
+    return ToolCallRecord(
+        call_id=letter * 32,
+        requested_by=asked_by * 32,
+        offset_seconds=offset,
+        seconds=seconds,
+        **(known | more),
+    )
+
+
+def searched(letter: str = "3", **changes: Any) -> RunRecord:
+    """Two model calls, and between them a search and one that was not allowed any more."""
+    known: dict[str, Any] = {
+        "route_outcome": "no_match",
+        "route_attempts": (NO_PHRASE, llm("no_match", "chain_ended")),
+        "earlier_model_calls": (call("3", "conversation", 1.11, 1.0, first_text_seconds=None),),
+        "tool_calls": (
+            tool("8", "3", 2.2, 0.8, result_sent_to="4" * 32),
+            tool("9", "3", None, None, outcome="not_executed", reason="limit_reached"),
+        ),
+        "model_call": call("4", "conversation", 3.1, 0.8),
+    }
+    return run(letter, 4.0, **(known | changes))
+
+
+SEARCHED = [
+    ("Browser request", "start"),
+    ("PhraseRouter", "unmatched"),
+    ("LLMRouter", "done"),
+    ("General question", "decision"),
+    ("Model call 1", "done"),
+    ("Tool call 1 · web__search", "done"),
+    ("Tool call 2 · web__search", "unmatched"),
+    ("Model call 2", "done"),
+    ("Answered", "done"),
+]
+
+
+async def steps_of(view: ExecutionPage) -> list[tuple[str, str]]:
+    return [(name, state) for name, state in await view.path()]
+
+
+async def test_calls_are_a_flat_sequence(view: ExecutionPage) -> None:
+    await view.store(searched())
+    await view.open("3")
+    assert await steps_of(view) == SEARCHED
+    await expect(view.flow.locator(".flow")).to_have_count(0)
+    asking, search, refused, answering = (view.steps.nth(index) for index in range(4, 8))
+    await expect(asking).to_contain_text("Asked for web__search, web__search")
+    await expect(search).to_contain_text("800 ms")
+    await expect(refused).to_contain_text("Not started · No further call was allowed")
+    await expect(refused.locator(".flow-time")).to_have_count(0)
+    await expect(answering).to_contain_text("Wrote the answer")
+
+
+@pytest.mark.parametrize("name", ["Model call 1", "Tool call 1 · web__search", "Model call 2"])
+async def test_each_call_leads_to_its_diagnostics(view: ExecutionPage, name: str) -> None:
+    await view.store(searched())
+    await view.open("3")
+    await view.detail.get_by_role("button", name=f"Show {name} in Diagnostics").click()
+    await expect(view.detail.get_by_role("tab", name="Diagnostics")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    focused = view.page.locator(":focus")
+    await expect(focused).to_contain_text(name, ignore_case=True)
+
+
+async def test_calls_of_a_voice_turn_stay_within_the_harness(view: ExecutionPage) -> None:
+    stages = (
+        StageRecord("listening", 0.0, 2.0),
+        StageRecord("stt", 2.0, 1.0),
+        StageRecord("run", 3.0, 4.05),
+        StageRecord("tts", 7.05, 1.0),
+        StageRecord("playback", 8.05, 2.0),
+    )
+    record = replace(searched(), client_id=ClientId("donkey"))
+    await view.store(record, turns=[replace(turn("3", stages=stages), seconds=10.1)])
+    await view.open("3")
+    await expect(view.flow).to_contain_text("Playback")
+    within = view.detail.get_by_role("list", name="Within Harness")
+    names = await within.locator(".flow-node strong").all_text_contents()
+    assert names == [name for name, _ in SEARCHED[1:-1]]
+    found = await measured(view, "3")
+    assert found["isConsistent"]
+    parts = {part["kind"]: part["seconds"] for part in found["distribution"]["parts"]}
+    assert parts["tool"] == pytest.approx(0.8)
+    assert sum(parts.values()) == pytest.approx(10.1)
+
+
+async def test_attempts_at_a_busy_model_are_one_group(view: ExecutionPage) -> None:
+    def busy(letter: str, offset: float) -> ModelCallRecord:
+        return call(
+            letter, "conversation", offset, 0.01, outcome="busy", first_text_seconds=None, **STOPPED
+        )
+
+    asking = searched().earlier_model_calls or ()
+    attempts = (busy("a", 3.01), busy("b", 3.27), busy("c", 3.53))
+    answering = call("4", "conversation", 3.8, 0.2)
+    await view.store(searched(earlier_model_calls=(*asking, *attempts), model_call=answering))
+    await view.open("3")
+    names = [name for name, _ in await steps_of(view)]
+    assert names[4:] == [
+        "Model call 1",
+        "Tool call 1 · web__search",
+        "Tool call 2 · web__search",
+        "Model busy",
+        "Model call 5",
+        "Answered",
+    ]
+    group = view.steps.nth(7)
+    await expect(group).to_contain_text("3 attempts")
+    # How long it waited is not recorded, so no time is given for the group.
+    await expect(group.locator(".flow-time")).to_have_count(0)
+    await expect(group.get_by_role("button")).to_have_count(0)
+    await group.locator("summary").click()
+    await expect(group.get_by_role("button")).to_have_count(3)
+    await expect(group).to_contain_text("Model call 3 · 10 ms")
+    await view.show("Performance")
+    panel = view.detail.get_by_role("tabpanel", name="Performance")
+    await expect(panel.get_by_text("Model busy · 3 attempts")).to_have_count(2)
+    found = await measured(view, "3")
+    parts = {part["kind"]: part["seconds"] for part in found["distribution"]["parts"]}
+    assert parts["model"] == pytest.approx(1.1 + 1.0 + 0.03 + 0.2)
+
+
+async def test_one_busy_attempt_is_no_group(view: ExecutionPage) -> None:
+    last = call("4", "conversation", 3.1, 0.01, outcome="busy", first_text_seconds=None, **STOPPED)
+    await view.store(searched(model_call=last, outcome="failed", failure="model_busy"))
+    await view.open("3")
+    assert (await steps_of(view))[-2:] == [("Model call 2", "failed"), ("Failed", "failed")]
+    await expect(view.steps.last).to_contain_text("Ended at Model call 2")
+
+
+async def test_request_cancelled_during_a_tool(view: ExecutionPage) -> None:
+    await view.store(
+        searched(
+            earlier_model_calls=(),
+            model_call=call("3", "conversation", 1.11, 1.0, first_text_seconds=None),
+            tool_calls=(tool("8", "3", 2.2, 0.5, outcome="unknown", reason="cancelled"),),
+            outcome="cancelled",
+        )
+    )
+    await view.open("3")
+    name = "Tool call 1 · web__search"
+    assert (await steps_of(view))[-2:] == [(name, "cancelled"), ("Cancelled", "cancelled")]
+    await expect(view.steps.nth(-2)).to_contain_text("Not known whether it was executed")
+    await expect(view.steps.last).to_contain_text(f"Ended at {name}")
+    stages = {stage["label"]: stage["seconds"] for stage in (await measured(view, "3"))["stages"]}
+    assert stages[name] == pytest.approx(0.5)
+
+
+async def test_performance_has_a_bar_for_each_call_that_began(view: ExecutionPage) -> None:
+    await view.store(searched())
+    panel = await open_performance(view, "3")
+    found = await measured(view, "3")
+    assert [(stage["label"], stage["seconds"]) for stage in found["stages"]] == [
+        ("Routing", 1.11),
+        ("Model call 1", 1.0),
+        ("Tool call 1 · web__search", 0.8),
+        ("Model call 2", 0.8),
+    ]
+    parts = {part["kind"]: part["seconds"] for part in found["distribution"]["parts"]}
+    assert parts["tool"] == pytest.approx(0.8)
+    assert parts["model"] == pytest.approx(1.1 + 1.0 + 0.8)
+    assert sum(parts.values()) == pytest.approx(4.0)
+    missing = panel.locator("section", has_text="Tool calls that did not start")
+    await expect(missing).to_contain_text("Tool call 2 · web__search")
+    await expect(missing).to_contain_text("No further call was allowed for this request")
+    # The moment of the first answer text lies within the second call.
+    await expect(panel.locator(".waterfall .marker")).to_have_count(1)
+    await expect(panel.locator(".waterfall li", has=view.page.locator(".marker"))).to_contain_text(
+        "Model call 2"
+    )
+    for name in ("LLMRouter", "Model call 1", "Model call 2"):
+        await expect(panel.locator(".reports h4", has_text=name)).to_have_count(1)
+
+
+async def test_failed_tool_keeps_its_time(view: ExecutionPage) -> None:
+    failed = tool("8", "3", 2.2, 0.8, outcome="failed", reason="timeout")
+    await view.store(searched(tool_calls=(failed,)))
+    await view.open("3")
+    assert ("Tool call 1 · web__search", "failed") in await steps_of(view)
+    await expect(view.steps.nth(5)).to_contain_text("It took too long")
+    found = await measured(view, "3")
+    assert ("Tool call 1 · web__search", 0.8) in [
+        (s["label"], s["seconds"]) for s in found["stages"]
+    ]
+    assert found["notStarted"] == []
+
+
+@pytest.mark.parametrize("view", [390], indirect=True)
+@pytest.mark.parametrize("tab", ["Execution", "Performance"])
+async def test_several_calls_fit_on_a_phone(view: ExecutionPage, tab: str) -> None:
+    await view.store(searched())
+    await view.open("3")
+    await view.show(tab)
+    assert await view.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    panel = view.detail.get_by_role("tabpanel", name=tab)
+    assert await panel.evaluate("e => e.scrollWidth <= e.clientWidth + 1")

@@ -1,6 +1,7 @@
 // The flowchart of one request or voice turn. See trace.js for what it shows. It never asks for
 // anything that was said: the voice turn comes from the list, which has no texts.
 
+import { describeStep } from "./calls.js";
 import { duration } from "./format.js";
 import { traceRequest, traceTurn } from "./trace.js";
 import { createTurnLookup } from "./turn-lookup.js";
@@ -42,6 +43,23 @@ function createCallButton(call, text, owner, showCall) {
   return button;
 }
 
+/** Leads to the model or tool call that a step is. */
+function createPlaceButton(item, text, showCall) {
+  const button = createCallButton(item.call, text, "", showCall);
+  button.dataset.stage = item.kind;
+  button.setAttribute("aria-label", `${text}. Show ${describeStep(item)} in Diagnostics`);
+  return button;
+}
+
+/** Attempts at a busy model. How long Nexus waited between them is not recorded. */
+function createAttempts(attempts, showCall) {
+  const content = attempts.map((item) => {
+    const text = `${describeStep(item)} · ${duration(item.call.measured_by_nexus.seconds)}`;
+    return showCall ? createPlaceButton(item, text, showCall) : create("p", "", text);
+  });
+  return create("details", "flow-attempts", create("summary", "", "Show the attempts"), ...content);
+}
+
 /** A call within a step, whose time is a part of that of the step. */
 function describeCall({ model, outcome, measured_by_nexus: { seconds } }) {
   const parts = [`Asked ${model ?? "a model"}`, seconds === null ? "" : `${duration(seconds)} of it`];
@@ -50,7 +68,7 @@ function describeCall({ model, outcome, measured_by_nexus: { seconds } }) {
 }
 
 function createStep(step, showCall) {
-  const { label, state, result, seconds, note, calls, call, steps, isEnd } = step;
+  const { label, state, result, seconds, note, calls, call, target, attempts, steps, isEnd } = step;
   const item = create("li", steps ? "flow-group" : "flow-step");
   item.dataset.state = state;
   const isTerminal = isEnd || state === "start";
@@ -62,7 +80,9 @@ function createStep(step, showCall) {
   if (showCall) {
     for (const each of calls) node.append(createCallButton(each, describeCall(each), label, showCall));
     if (call) node.append(createCallButton(call, "Model call", label, showCall));
+    if (target) node.append(createPlaceButton(target, "Measurements", showCall));
   }
+  if (attempts) node.append(createAttempts(attempts, showCall));
   item.append(node);
   if (steps) item.append(createFlow(steps, `Within ${label}`, showCall));
   return item;

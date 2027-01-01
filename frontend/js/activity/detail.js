@@ -1,4 +1,16 @@
-import { answerCalls, firstTextOf, hasCallLists, listSteps, sumTokens } from "./calls.js";
+import {
+  TOOL_OUTCOMES,
+  TOOL_REASONS,
+  answerCalls,
+  describeStep,
+  firstTextOf,
+  hasCallLists,
+  hasNotBegun,
+  hasSeveralCalls,
+  listSteps,
+  sumTokens,
+  toolName,
+} from "./calls.js";
 import {
   dateTime,
   duration,
@@ -28,44 +40,6 @@ const CHAIN = {
 };
 
 const PURPOSES = { routing: "Routing", conversation: "Conversation", skill: "Skill" };
-
-const TOOL_OUTCOMES = {
-  completed: "Completed",
-  reported_error: "The tool answered with an error",
-  not_executed: "Not executed",
-  failed: "Failed, without a usable answer",
-  unknown: "Not known whether it was executed",
-};
-
-// Why a tool gave no answer.
-const TOOL_REASONS = {
-  invalid_arguments: "The arguments were wrong",
-  disabled: "The tool was disabled",
-  not_authorized: "The tool was not permitted",
-  definition_changed: "The tool had changed since it was permitted",
-  unavailable: "The tool could not be reached",
-  unauthenticated: "The credentials were not accepted",
-  rejected: "The server refused the call",
-  timeout: "It took too long",
-  too_large: "The answer was too large",
-  invalid_response: "The answer was not usable",
-  outcome_unknown: "The connection ended before an answer",
-  unknown_tool: "The model named a tool that does not exist",
-  limit_reached: "No further call was allowed for this request",
-  repeated: "The same call was made before",
-  cancelled: "The request was cancelled",
-  defect: "Internal error",
-};
-
-/** Whether the calls need a list of their own. One model call alone is shown without it. */
-const hasSeveralCalls = (record) => answerCalls(record).length > 1 || Boolean(record.tool_calls?.length);
-
-const toolName = ({ name }) => (!name || name === "unrecognized" ? null : name);
-
-const describeStep = ({ kind, number, call }) =>
-  kind === "model" ? `Model call ${number}` : [`Tool call ${number}`, toolName(call)].filter(Boolean).join(" · ");
-
-const hasNotBegun = ({ outcome, offset_seconds: offset }) => outcome === "not_executed" && offset === null;
 
 /** The stages of a request, in order. Each has an offset and a duration measured by Nexus. */
 function listStages(record) {
@@ -178,7 +152,7 @@ function callEntries({ purpose, provider, model, prompt, answer_schema: schema, 
   ];
 }
 
-/** Where each model call of the shown request is in Diagnostics. */
+/** Where each model and tool call of the shown request is in Diagnostics. */
 const places = new Map();
 
 /** A skill as it was offered to a model, with the arguments that the model could fill in. */
@@ -371,6 +345,7 @@ function toolCallRow(step, nameOf) {
   const { call } = step;
   const { outcome, reason, seconds, offset_seconds: offset } = call;
   const row = create("li");
+  places.set(call, row);
   const found = create("span", "outcome", words(TOOL_OUTCOMES, outcome));
   found.dataset.outcome = { completed: "completed", failed: "failed", reported_error: "failed", not_executed: "refused" }[outcome] ?? "";
   const isStarted = !hasNotBegun(call);
@@ -474,8 +449,8 @@ function languageSection({ language, measured_by_nexus: { skill } }) {
 function showPlace(place) {
   if (!place) return;
   if (place.tagName === "DETAILS") place.open = true;
-  const target = place.querySelector("summary, h3");
-  if (target.tagName === "H3") target.tabIndex = -1;
+  const target = place.querySelector("summary, h3") ?? place;
+  if (target.tagName !== "SUMMARY") target.tabIndex = -1;
   place.scrollIntoView({ block: "start" });
   target.focus({ preventScroll: true });
   place.dataset.found = "";

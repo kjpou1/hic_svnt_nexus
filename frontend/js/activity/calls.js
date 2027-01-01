@@ -48,3 +48,58 @@ export function firstTextOf({ measured_by_nexus: measured }) {
   if (!isKnown(measured.offset_seconds) || !isKnown(measured.first_text_seconds)) return null;
   return measured.offset_seconds + measured.first_text_seconds;
 }
+
+// Names and words, the same in every view
+
+export const TOOL_OUTCOMES = {
+  completed: "Completed",
+  reported_error: "The tool answered with an error",
+  not_executed: "Not executed",
+  failed: "Failed, without a usable answer",
+  unknown: "Not known whether it was executed",
+};
+
+// Why a tool gave no answer.
+export const TOOL_REASONS = {
+  invalid_arguments: "The arguments were wrong",
+  disabled: "The tool was disabled",
+  not_authorized: "The tool was not permitted",
+  definition_changed: "The tool had changed since it was permitted",
+  unavailable: "The tool could not be reached",
+  unauthenticated: "The credentials were not accepted",
+  rejected: "The server refused the call",
+  timeout: "It took too long",
+  too_large: "The answer was too large",
+  invalid_response: "The answer was not usable",
+  outcome_unknown: "The connection ended before an answer",
+  unknown_tool: "The model named a tool that does not exist",
+  limit_reached: "No further call was allowed for this request",
+  repeated: "The same call was made before",
+  cancelled: "The request was cancelled",
+  defect: "Internal error",
+};
+
+/** Whether the calls need a list of their own. One model call alone is shown without it. */
+export const hasSeveralCalls = (record) => answerCalls(record).length > 1 || Boolean(record.tool_calls?.length);
+
+export const toolName = ({ name }) => (!name || name === "unrecognized" ? null : name);
+
+export const describeStep = ({ kind, number, call }) =>
+  kind === "model" ? `Model call ${number}` : [`Tool call ${number}`, toolName(call)].filter(Boolean).join(" · ");
+
+export const hasNotBegun = ({ outcome, offset_seconds: offset }) => outcome === "not_executed" && offset === null;
+
+/**
+ * The same steps, but two or more attempts in a row at a busy model become one of the kind
+ * "busy", which has them as `attempts`. Only the loop repeats a call, and only for that reason.
+ */
+export function groupAttempts(steps) {
+  const groups = [];
+  for (const step of steps) {
+    const isBusy = step.kind === "model" && step.call.outcome === "busy";
+    const last = groups.at(-1);
+    if (isBusy && last?.kind === "busy") last.attempts.push(step);
+    else groups.push(isBusy ? { kind: "busy", attempts: [step] } : step);
+  }
+  return groups.map((group) => (group.attempts?.length === 1 ? group.attempts[0] : group));
+}
