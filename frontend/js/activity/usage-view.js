@@ -4,6 +4,7 @@
 import { describe } from "../shared/dom.js";
 import { TOOL_OUTCOMES } from "./calls.js";
 import { describeCallCost, describeCost, explainCost } from "./costs.js";
+import { describeCallCredits, describeServers, explainCredits } from "./credits.js";
 import { duration, integer, tokenSum } from "./format.js";
 import { createJoinedView } from "./joined.js";
 import { words } from "./routes.js";
@@ -75,7 +76,7 @@ function createCallRow({ label, call, state, counts, unverified }) {
 }
 
 function createToolRow(tool) {
-  const head = createHead("row", tool.label, `${words(TOOL_OUTCOMES, tool.call.outcome)} · no tokens of its own`, `${describeTool(tool)}.`);
+  const head = createHead("row", tool.label, `${words(TOOL_OUTCOMES, tool.call.outcome)} · ${describeCallCredits(tool.call)}`, `${describeTool(tool)}.`);
   head.colSpan = 1 + COUNTS.length;
   const row = create("tr", "", head);
   row.dataset.state = "tool";
@@ -113,10 +114,11 @@ function draw(shown) {
       ["Cost", describeCost(usage.cost)],
       ["Duration of the request", duration(usage.seconds)],
       ["Tool calls", describeTools(usage.tools)],
+      ...(usage.credits.length ? [["Credits by MCP server", describeServers(usage.credits)]] : []),
     ]),
     usage.groups.length ? section("By purpose", createTable("Model call", ...usage.groups.map(createGroup))) : note("No model was called."),
     ...createServices(usage),
-    ...[...explainCounts(usage, shown.turn), ...explainCost(usage.cost)].map(note),
+    ...[...explainCounts(usage, shown.turn), ...explainCost(usage.cost), ...explainCredits(usage.credits)].map(note),
   ];
 }
 

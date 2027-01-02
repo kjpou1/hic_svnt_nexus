@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Self
+from uuid import uuid4
 
 from hic_svnt_nexus.harness.context import (
     ClientId,
@@ -187,6 +188,9 @@ class ToolCallRecord:
     # Whether the model got only the beginning of the result.
     truncated: bool = False
     result_sent_to: str | None = None
+    # As configured when the call began, and never reported by the service. None if nobody has
+    # configured it, and if the tool was not executed.
+    configured_credits: float | None = None
 
 
 PolicySource = Literal["settings", "default"]
@@ -247,6 +251,49 @@ class RunRecord:
     # None if nobody had to find out, such as for a skill.
     tool_preparation: ToolPreparationRecord | None = None
     origin: Origin = "production"
+
+
+def describe_experiment(
+    name: str,
+    started_at: datetime,
+    seconds: float,
+    outcome: ToolOutcome,
+    reason: ToolReason | None,
+    configured_credits: float | None,
+) -> RunRecord:
+    """A run of nothing but one tool call. Nobody asked a model, and nobody was answered."""
+    ended: RunOutcome = "failed"
+    if outcome in ("completed", "reported_error"):
+        ended = "completed"
+    elif reason == "cancelled":
+        ended = "cancelled"
+    call = ToolCallRecord(
+        uuid4().hex,
+        None,
+        name,
+        outcome,
+        reason,
+        0.0,
+        seconds,
+        configured_credits=None if outcome == "not_executed" else configured_credits,
+    )
+    return RunRecord(
+        run_id=RunId(uuid4().hex),
+        conversation_id=None,
+        client_id=ClientId("lab"),
+        started_at=started_at,
+        seconds=seconds,
+        conversation_held_seconds=None,
+        outcome=ended,
+        failure=None,
+        response=None,
+        terminal_event_consumed=False,
+        route=None,
+        skill=None,
+        model_call=None,
+        tool_calls=(call,),
+        origin="experiment",
+    )
 
 
 @dataclass(frozen=True, slots=True)

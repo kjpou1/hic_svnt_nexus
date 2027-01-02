@@ -62,6 +62,7 @@ Purpose = Literal["routing", "conversation", "skill"]
 # The bounds of the writer: whatever lies outside was not written by it.
 Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
 Seconds = Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)]
+Credits = Seconds
 
 
 # Stored records, as far as the view needs them. Fields that are not named here, such as
@@ -192,6 +193,15 @@ class ToolCall(_Stored):
     seconds: Seconds | None
     truncated: bool
     """Whether the model got only the beginning of the result."""
+    configured_credits: Credits | None = None
+    """As somebody has configured them, and not reported by the service. Null, not 0, if nobody
+    had, if the tool was not executed, and in earlier records."""
+
+    @property
+    def server(self) -> str | None:
+        """Of an MCP tool. Its name begins with the one of the server, which never has "__"."""
+        server, mark, _ = (self.name or "").partition("__")
+        return server if server and mark else None
 
 
 class OfferedSkill(_Stored):
@@ -429,6 +439,22 @@ class CostTotal(BaseModel):
     """Whether the cost of everything is known."""
 
 
+class ServerCredits(BaseModel):
+    """The configured credits of the tools of one MCP server, for calls that may have run.
+
+    Those of several servers are never added, because each service has credits of its own.
+    """
+
+    server: str | None
+    """Null for tools that belong to none."""
+    credits: float | None
+    """Null, not 0, if no call has any recorded."""
+    credited_calls: int
+    tool_calls: int
+    complete: bool
+    """Whether each call has its credits. Otherwise there were at least these."""
+
+
 class CallUsage(BaseModel):
     """What some model calls used. Cached input is a part of the input."""
 
@@ -462,6 +488,7 @@ class UsageTotals(CallUsage):
     by_purpose: list[PurposeUsage]
     by_service: list[ServiceUsage]
     """The one with the most tokens comes first."""
+    credits_by_server: list[ServerCredits]
 
 
 class Average(BaseModel):
@@ -873,7 +900,29 @@ def _usage(runs: Sequence[StoredRun]) -> UsageTotals:
             if own or lacking[purpose]
         ],
         by_service=by_service,
+        credits_by_server=_add_credits(runs),
     )
+
+
+def _add_credits(runs: Sequence[StoredRun]) -> list[ServerCredits]:
+    servers: dict[str | None, list[float | None]] = {}
+    for run in runs:
+        for call in run.tool_calls or []:
+            if call.outcome != "not_executed":
+                servers.setdefault(call.server, []).append(call.configured_credits)
+    result: list[ServerCredits] = []
+    for server, credits in sorted(servers.items(), key=lambda each: each[0] or ""):
+        known = [value for value in credits if value is not None]
+        result.append(
+            ServerCredits(
+                server=server,
+                credits=math.fsum(known) if known else None,
+                credited_calls=len(known),
+                tool_calls=len(credits),
+                complete=len(known) == len(credits),
+            )
+        )
+    return result
 
 
 def _add_costs(calls: Sequence[ModelCall], *, is_lacking: bool, tool_calls: int) -> CostTotal:

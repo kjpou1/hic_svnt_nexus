@@ -13,6 +13,7 @@ import {
   getMcpServers,
   getMcpTools,
   permitMcpTool,
+  setMcpCredits,
 } from "../shared/api.js";
 import { describe, instantiate, setStatus, setText } from "../shared/dom.js";
 import { DENIALS, describeClaims, describeConnection, describeFound, describeProblem, timeOf } from "../shared/mcp.js";
@@ -84,6 +85,7 @@ const PERMISSIONS = {
 };
 
 const LABELS = {
+  credits: "Credits",
   name: "Name",
   url: "Address",
   auth: "Access",
@@ -151,6 +153,24 @@ function describeSignIn({ auth, contact }) {
   return contact && !contact.error ? `Not refused at ${timeOf(contact.at)}. Not proven yet` : "Not tried";
 }
 
+/** What a call uses, by what a person knows about the service. It permits nothing. */
+function prepareCredits(server, tool, credits) {
+  const input = credits.elements.credits;
+  input.value = server.credits_per_call[tool] ?? "";
+  input.setAttribute("aria-label", `Credits for each call of ${tool}`);
+  credits.querySelector("button").setAttribute("aria-label", `Save credits of ${tool}`);
+  credits.addEventListener("submit", (event) => {
+    event.preventDefault();
+    // Something that is no number has an empty value, and must not remove what is configured.
+    if (busy || !credits.reportValidity()) return;
+    const value = input.value === "" ? null : Number(input.value);
+    act(
+      () => setMcpCredits(state.file, server.name, tool, value),
+      value === null ? `No credits are configured for ${tool} any more.` : `From now on, each call of ${tool} is recorded with ${value} ${value === 1 ? "credit" : "credits"}.`,
+    );
+  });
+}
+
 function createTool(server, tool) {
   const { root, field } = instantiate("mcp-tool-template");
   // Only as text: everything here may have been written by a stranger.
@@ -189,6 +209,7 @@ function createTool(server, tool) {
       if (!saved) voice.checked = !voice.checked;
     });
   });
+  prepareCredits(server, tool.name, field("credits-form"));
   return root;
 }
 

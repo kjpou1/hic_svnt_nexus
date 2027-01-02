@@ -1,7 +1,9 @@
 // The tokens of all requests that are selected, by purpose and by model. The backend adds them up,
 // by the same rules as usage.js does for one request.
 
+import { describe } from "../shared/dom.js";
 import { describeCost, explainCost } from "./costs.js";
+import { describeCredits, describeServers, explainCredits, nameServer } from "./credits.js";
 import { integer, plural, tokenSum } from "./format.js";
 import { createHead, createTable } from "./usage-view.js";
 import { GROUPS } from "./usage.js";
@@ -56,10 +58,25 @@ function createNamedTable(name, label, ...rows) {
   return table;
 }
 
+/** They are no tokens, so they get no row among them. */
+function createCredits(servers) {
+  const heading = document.createElement("h3");
+  heading.textContent = "Configured credits by MCP server";
+  const list = document.createElement("dl");
+  list.className = "facts";
+  describe(
+    list,
+    servers.map((each) => [nameServer(each), describeCredits(each)]),
+  );
+  return [heading, list];
+}
+
 export function renderUsageTotals({ usage }) {
-  section.hidden = !usage.model_calls && !usage.requests_lacking_calls;
+  const servers = usage.credits_by_server;
+  // A tool may have been called by hand, without any model.
+  section.hidden = !usage.model_calls && !usage.requests_lacking_calls && !servers.length;
   if (section.hidden) return;
-  line.textContent = `${write(usage.input)} in · ${write(usage.output)} out, with routing · Cost: ${describeCost(usage.cost)}`;
+  line.textContent = `${write(usage.input)} in · ${write(usage.output)} out, with routing · Cost: ${describeCost(usage.cost)}${servers.length ? ` · ${describeServers(servers)}` : ""}`;
   const total = createRow("All", usage);
   total.className = "usage-sum";
   const purposes = usage.by_purpose.map((each) => createRow(GROUPS[each.purpose], each));
@@ -81,5 +98,7 @@ export function renderUsageTotals({ usage }) {
         (isComplete ? "" : " ≥ means that some tokens are not known, so there were at least these."),
     ),
     ...explainCost(usage.cost).map(createNote),
+    ...(servers.length ? createCredits(servers) : []),
+    ...explainCredits(servers).map(createNote),
   );
 }

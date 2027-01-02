@@ -588,6 +588,7 @@ async def test_tool_calls_are_stored_without_anything_that_a_model_wrote(tmp_pat
         "offset_seconds": 0.5,
         "seconds": 1.5,
         "truncated": True,
+        "configured_credits": None,
     }
     assert (second["name"], second["reason"]) == ("unrecognized", "unknown_tool")
 

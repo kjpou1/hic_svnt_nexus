@@ -1127,6 +1127,7 @@ async def test_routing_and_language_are_columns_of_the_table(open_activity: Open
     assert "[object" not in table
 
 
+CREDITS = ("sum", "credited_call_count", "call_count")
 AGGREGATES = (
     "model_call_count",
     "input_tokens",
@@ -1196,6 +1197,9 @@ async def test_calls_of_a_run_with_tools_are_in_jsonl_and_no_broken_columns(
     counts = {name: row[f"conversation_{name}"] for name in AGGREGATES}
     assert counts == dict(zip(AGGREGATES, ("2", "1872", "2", "63", "2"), strict=True))
     assert (row["tool_call_count"], row["tool_call_completed_count"]) == ("1", "1")
+    # Nobody had configured credits, which is not 0.
+    credits = [row[f"configured_credits_web_{name}"] for name in CREDITS]
+    assert credits == ["", "0", "1"]
     # Since the request began, and since the last call began.
     assert float(row["first_answer_text_seconds"]) == pytest.approx(3.0)
     assert row["model_call_first_text_seconds"] == "0.6"

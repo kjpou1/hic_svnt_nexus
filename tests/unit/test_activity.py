@@ -1225,3 +1225,39 @@ def test_a_damaged_cost_spoils_only_its_line(path: Path) -> None:
     path.write_bytes(with_cost(1, stored_cost("estimated", -1, "USD")) + line(routed(2)))
     reading = read_records(path, 4)
     assert (numbers(reading), reading.skipped_lines) == ([2], 1)
+
+
+def called(name: str, credits: float | None, outcome: Any = "completed") -> ToolCallRecord:
+    return replace(SEARCH, name=name, outcome=outcome, configured_credits=credits)
+
+
+def test_credits_are_added_for_each_server_and_never_across_them(path: Path) -> None:
+    calls = (
+        called("web__search", 1),
+        called("web__search", 0.5, "failed"),
+        called("web__search", None, "not_executed"),
+        called("maps__find__place", 3, "unknown"),
+        called("maps__find__place", None),
+        called("free__look", 0),
+        called("none__look", None),
+    )
+    more = replace(TOOL_RUN, run_id=RunId("7" * 32), tool_calls=(called("web__search", 2),))
+    usage = usage_of(path, replace(TOOL_RUN, tool_calls=calls), more)
+    assert [tuple(each.model_dump().values()) for each in usage.credits_by_server] == [
+        ("free", 0, 1, 1, True),
+        ("maps", 3, 1, 2, False),
+        ("none", None, 0, 1, False),
+        ("web", 3.5, 3, 3, True),
+    ]
+    # Credits are no money.
+    assert usage.cost.unknown_tool_calls == 7
+
+
+def test_calls_from_before_credits_are_read_and_are_not_0(path: Path) -> None:
+    stored: Any = to_json(TOOL_RUN, NAMES, NOW)
+    del stored["tool_calls"][0]["configured_credits"]
+    path.write_text(json.dumps(stored) + "\n")
+    summary = summarize(read_records(path, 4), "all", None, None, NOW).summary
+    assert summary is not None
+    [web] = summary.usage.credits_by_server
+    assert (web.server, web.credits, web.tool_calls) == ("web", None, 1)

@@ -3,6 +3,7 @@
 
 import { describeStep, isNeverSent, listSteps, sumTokens } from "./calls.js";
 import { sumCosts } from "./costs.js";
+import { sumCredits } from "./credits.js";
 import { plural } from "./format.js";
 import { ROUTERS } from "./trace.js";
 
@@ -116,6 +117,7 @@ export function measureUsage(record) {
     // Calls that may be lacking belong to none of them.
     services: [...services.values()].map(({ entries: own, ...service }) => ({ ...service, total: sum(own, []) })),
     cost: sumCosts(entries.map(({ call }) => call), record.tool_calls ?? [], missing.length > 0),
+    credits: sumCredits(record.tool_calls ?? []),
     seconds: record.measured_by_nexus.seconds ?? null,
     // Null if the record is too old to say.
     tools: Array.isArray(record.tool_calls) ? items.flatMap(({ tool }) => (tool ? [tool] : [])) : null,

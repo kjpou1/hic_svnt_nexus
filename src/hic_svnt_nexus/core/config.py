@@ -73,6 +73,7 @@ SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_na
 # Single underscores only: "__" separates the parts of an environment variable.
 ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
 ToolName = Annotated[str, StringConstraints(min_length=1, max_length=128)]
+Credits = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 McpServerName = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$", max_length=32)
 ]
@@ -591,6 +592,9 @@ class McpToolsConfig(_ConfigModel):
     active: tuple[ToolName, ...] = ()
     # Those of them that may also be used by voice. It adds to the permission, and is none.
     voice: tuple[ToolName, ...] = ()
+    # What one call of a tool uses, as somebody has written it. It permits nothing. A tool
+    # without an entry is not configured, which is not 0.
+    credits_per_call: dict[ToolName, Credits] = {}
 
 
 class McpServerConfig(_ConfigModel):

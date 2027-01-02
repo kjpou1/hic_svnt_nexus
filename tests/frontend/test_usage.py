@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from fixtures.records import SEARCH
 from playwright.async_api import Locator, expect
 from test_execution import (
     MODEL,
@@ -40,7 +41,7 @@ from test_view_export import (
 
 from hic_svnt_nexus.core.config import CostConfig
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
-from hic_svnt_nexus.harness.records import ModelCallRecord, RunRecord
+from hic_svnt_nexus.harness.records import ModelCallRecord, RunRecord, ToolCallRecord
 from hic_svnt_nexus.observability.jsonl import to_json
 
 __all__ = ["view"]  # The fixture of the other file.
@@ -188,7 +189,10 @@ async def test_tools_have_relations_and_no_tokens(view: ExecutionPage) -> None:
         ("3" * 32, None),
     ]
     assert not [name for each in tools["calls"] for name in each if "token" in name]
-    assert text.count("no tokens of its own") == 2
+    # Nobody had configured credits. The other one was not executed.
+    assert text.count("no credits recorded.") == text.count("no credits used.") == 1
+    assert "no tokens of its own" not in text
+    assert "web: no credits recorded, 1 call" in text
 
 
 async def usage_of_open(view: ExecutionPage, root: Locator) -> tuple[Any, str]:
@@ -574,3 +578,57 @@ async def test_cost_is_not_claimed_without_a_request(view: ExecutionPage) -> Non
     await view.store(turns=[searched_turn()])
     root = await open_turn(view, "3", NAME)
     await expect(root).to_contain_text("Not known without the record of the request")
+
+
+def credited(name: str, credits: float | None, outcome: Any = "completed") -> ToolCallRecord:
+    return replace(SEARCH, name=name, outcome=outcome, configured_credits=credits)
+
+
+async def test_configured_credits_of_a_request_and_of_the_page(view: ExecutionPage) -> None:
+    calls = (
+        credited("tavily__tavily_search", 1),
+        credited("tavily__tavily_search", 1, "failed"),
+        credited("maps__find", 0.5),
+        credited("maps__find", None),
+        credited("maps__find", None, "not_executed"),
+    )
+    await view.store(counted("3", tool_calls=calls), counted("5", tool_calls=calls[:1]))
+    root = await open_request(view, "3", NAME)
+    panel = root.get_by_role("tabpanel", name=NAME)
+    await expect(panel).to_contain_text("Completed · 1 credit, configured")
+    await expect(panel).to_contain_text("Completed · 0.5 credits, configured")
+    await expect(panel).to_contain_text("Completed · no credits recorded")
+    await expect(panel).to_contain_text("Not executed · no credits used")
+    sums = "maps: ≥ 0.5 credits, from 1 of 2 calls · tavily: 2 credits, from 2 calls"
+    await expect(panel).to_contain_text(sums)
+    await expect(panel).to_contain_text("configured by you, and not reported by the service")
+    data, text = await usage_of_open(view, root)
+    assert sums in text
+    tools = data["usage"]["tool_calls"]
+    assert [each["configured_credits"] for each in tools["calls"]] == [1, 1, 0.5, None, None]
+    maps, tavily = tools["configured_credits_by_server"]
+    assert (maps["credits"], maps["complete"]) == (0.5, False)
+    assert tavily == {
+        "server": "tavily",
+        "credits": 2,
+        "credited_calls": 2,
+        "tool_calls": 2,
+        "complete": True,
+    }
+    # The totals are the sum of the requests.
+    section, *_ = await totals(view)
+    await expect(section).to_contain_text("Configured credits by MCP server")
+    await expect(section.locator(".facts dt")).to_have_text(["maps", "tavily"])
+    await expect(section.locator(".facts dd")).to_have_text(
+        ["≥ 0.5 credits, from 1 of 2 calls", "3 credits, from 3 calls"]
+    )
+
+
+async def test_credits_are_shown_for_a_tool_that_was_called_by_hand(view: ExecutionPage) -> None:
+    by_hand = replace(credited("tavily__tavily_search", 1), requested_by=None, result_sent_to=None)
+    record = counted(
+        "3", tool_calls=(by_hand,), earlier_model_calls=(), model_call=None, route=None
+    )
+    await view.store(replace(record, route_attempts=(), origin="experiment"))
+    section = view.page.locator("#activity-usage")
+    await expect(section.locator("summary")).to_contain_text("tavily: 1 credit, from 1 call")

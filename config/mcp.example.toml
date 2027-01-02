@@ -26,3 +26,10 @@ api_key_env = "TAVILY_API_KEY"  # A name in .env. The process environment is not
                                 # page: without "active" and the fingerprint that it writes, a
                                 # name does not count. "voice" lists those that the voice may use
                                 # too: only web searches, and only if they are permitted.
+
+# What one call of a tool uses, from 0 to 1000000. It is recorded with each call and shown in
+# Activity. It permits and limits nothing, and is not what the service reports. Without an entry,
+# a tool is not configured, which is not 0. Set it on the page, or here after the server was
+# confirmed: confirming a server removes everything under its "tools".
+# [servers.tavily.tools.credits_per_call]
+# tavily_search = 1             # An example: a basic search of Tavily. An advanced one uses 2.

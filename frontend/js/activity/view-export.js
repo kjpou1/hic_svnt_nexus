@@ -4,6 +4,7 @@
 
 import { TOOL_OUTCOMES, describeStep, explainNotStarted, hasNotBegun } from "./calls.js";
 import { describeCallCost, describeCost, explainCost } from "./costs.js";
+import { describeCallCredits, describeServers, explainCredits } from "./credits.js";
 import { createCopyButtons } from "./export.js";
 import { dateTime, describeOrigin, duration, integer, outcomeOf, shortId, tokenSum } from "./format.js";
 import { FAILURES, words } from "./routes.js";
@@ -167,7 +168,7 @@ const usageCallAsData = ({ label, call, state, counts, unverified }) => ({
 function usageAsData(shown) {
   const why = explainNoUsage(shown);
   if (why) return { usage: null, no_usage_because: why, cost: null, duration_seconds: null };
-  const { groups, missing, total, services, tools, cost, seconds } = measureUsage(shown.request);
+  const { groups, missing, total, services, tools, cost, credits, seconds } = measureUsage(shown.request);
   return {
     usage: {
       total: sumAsData(total),
@@ -184,7 +185,9 @@ function usageAsData(shown) {
       tool_calls: tools && {
         count: tools.length,
         by_outcome: countTools(tools),
-        calls: tools.map(({ label, call }) => ({ label, ...pick(call, ["call_id", "name", "outcome", "reason", "requested_by", "result_sent_to"]) })),
+        calls: tools.map(({ label, call }) => ({ label, ...pick(call, ["call_id", "name", "outcome", "reason", "requested_by", "result_sent_to", "configured_credits"]) })),
+        // As configured, and not reported by the services. Never added across servers.
+        configured_credits_by_server: credits,
       },
     },
     no_usage_because: null,
@@ -324,7 +327,7 @@ function usageAsSections(shown) {
   const why = explainNoUsage(shown);
   if (why) return [[why], [`Cost: ${describeNoCost(shown)}`]];
   const usage = measureUsage(shown.request);
-  const { groups, total, tools, cost, seconds } = usage;
+  const { groups, total, tools, cost, credits, seconds } = usage;
   const compared = compareServices(usage);
   return [
     [
@@ -337,12 +340,12 @@ function usageAsSections(shown) {
     ...groups.map(({ label, rows, missing, total: own }) => [
       `${label}: ${describeSum(own)}`,
       ...missing.map((text) => `${indent(1)}${text}`),
-      ...rows.map(({ entry, tool }) => (entry ? usageCallAsLine(entry) : `${indent(2)}${tool.label} · ${words(TOOL_OUTCOMES, tool.call.outcome)} · no tokens of its own. ${describeTool(tool)}`)),
+      ...rows.map(({ entry, tool }) => (entry ? usageCallAsLine(entry) : `${indent(2)}${tool.label} · ${words(TOOL_OUTCOMES, tool.call.outcome)} · ${describeCallCredits(tool.call)}. ${describeTool(tool)}`)),
     ]),
     ...(groups.length ? [] : [["No model was called."]]),
     ...(compared.length ? [["By provider and model", ...compared.map(({ provider, model, total: own }) => `${provider ?? "Provider not known"} · ${model ?? "model not known"}: ${describeSum(own)}`)]] : []),
-    [`Cost: ${describeCost(cost)}`, `Duration of the request: ${time(seconds)}`, `Tool calls: ${describeTools(tools)}`],
-    [...explainCounts(usage, shown.turn), ...explainCost(cost)],
+    [`Cost: ${describeCost(cost)}`, `Duration of the request: ${time(seconds)}`, `Tool calls: ${describeTools(tools)}`, ...(credits.length ? [`Credits by MCP server: ${describeServers(credits)}`] : [])],
+    [...explainCounts(usage, shown.turn), ...explainCost(cost), ...explainCredits(credits)],
   ];
 }
 

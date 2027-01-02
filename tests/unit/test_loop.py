@@ -587,3 +587,45 @@ async def test_tool_preparation_is_not_recorded_if_nobody_asks(route: Unrouted) 
     nexus = Nexus(RoundsProvider(say("Hello.")), ScriptedTool("x"), route=route)
     await nexus.ask()
     assert nexus.record.tool_preparation is None
+
+
+class CountedTool(ScriptedTool):
+    configured_credits: float | None = 1.5
+
+
+@pytest.mark.parametrize(
+    ("answer", "outcome", "credits"),
+    [
+        ("Found.", "completed", 1.5),
+        (ToolResult("quota", is_error=True), "reported_error", 1.5),
+        # The service may have counted these.
+        (ToolError("outcome_unknown"), "unknown", 1.5),
+        (ToolError("invalid_response"), "failed", 1.5),
+        (ToolError("unavailable"), "not_executed", None),
+    ],
+)
+async def test_configured_credits_are_recorded_with_each_call_that_may_have_run(
+    answer: Any, outcome: str, credits: float | None
+) -> None:
+    nexus = Nexus(RoundsProvider(ask(search()), say("Yes.")), CountedTool(answer))
+    await nexus.ask()
+    [call] = nexus.record.tool_calls
+    assert (call.outcome, call.configured_credits) == (outcome, credits)
+
+
+async def test_credits_are_those_of_the_moment_when_the_call_began() -> None:
+    async def change() -> None:
+        tool.configured_credits = 7
+
+    tool = CountedTool(change, "Found.")
+    calls = ask(search("a", "one"), search("b", "one"), search("c", "two"))
+    nexus = Nexus(RoundsProvider(calls, say("Yes.")), tool)
+    await nexus.ask()
+    # The second one is a repetition, and was refused.
+    assert [call.configured_credits for call in nexus.record.tool_calls] == [1.5, None, 7]
+
+
+async def test_a_tool_without_configured_credits_has_none_and_not_0() -> None:
+    nexus = Nexus(RoundsProvider(ask(search()), say("Yes.")), ScriptedTool("Found."))
+    await nexus.ask()
+    assert nexus.record.tool_calls[0].configured_credits is None

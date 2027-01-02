@@ -1,6 +1,6 @@
 # Milestone 09: review of the records (R3), and usage of tokens (R4)
 
-**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** **[R6](#r6-what-a-request-cost), the cost, is built, and accepted by Kenneth on 2027-01-02.** **[R5](#r5-the-origin-of-a-request), the origin of a request, is built, and accepted by Kenneth on 2027-01-02.** **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
+**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** **[R6](#r6-what-a-request-cost), the cost, is built, and accepted by Kenneth on 2027-01-02.** **[R7](#part-3-usage-of-external-tools-r7), the configured credits, is built, and accepted by Kenneth on 2027-01-02.** **[R5](#r5-the-origin-of-a-request), the origin of a request, is built, and accepted by Kenneth on 2027-01-02.** **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
@@ -83,7 +83,7 @@ Request     input 4,120 (cached 1,980)   output 212        from 3 of 3 model cal
 
 Routing     Model call · <model>         input   910 (cached 880)   output  24
 Answer      Model call 1 · <model>       input 1,120 (cached 700)   output  38
-              Tool call 1 · search       no tokens of its own
+              Tool call 1 · search       1 credit, configured
                                          asked for by model call 1, read by model call 2
             Model call 2 · <model>       input 2,090 (cached 400)   output 150
 
@@ -212,7 +212,7 @@ Approved on 2027-01-02.
 
 ## Part 3: usage of external tools (R7)
 
-**Decided by Kenneth on 2027-01-02, after the [investigation](#investigation-the-foundation-for-later): a reduced scope.** A person may configure how many credits one call of an MCP tool uses. Nexus records that number with each call, and adds it up. **It is built at the checkpoint of R7, after R4 to R6.**
+**Decided by Kenneth on 2027-01-02, after the [investigation](#investigation-the-foundation-for-later): a reduced scope.** A person may configure how many credits one call of an MCP tool uses. Nexus records that number with each call, and adds it up. **Built, and [accepted by Kenneth](#validation-of-r7) on 2027-01-02.**
 
 **Not part of it:** adapters for providers, reading usage from answers, prices, and a subsystem for accounting.
 
@@ -249,10 +249,12 @@ tavily_search = 1
 - **The page and each copy say: configured by you, and not reported by the service.**
 - **A call without a number makes the sum incomplete,** as for tokens: *≥ 2 credits, from 2 of 3 calls*. Calls that were not executed do not count for that.
 - **Credits of different servers are never added to each other,** because a credit of one service is not one of another. Each server has its own sum.
-- *No tokens of its own* stays, and so does the cost of a tool as *not known*. Credits are no money.
+- **The credits replace the words *no tokens of its own*,** by decision of Kenneth on 2027-01-02. The cost of a tool stays *not known*, because credits are no money.
 - Text, JSON, image, and the CSV and JSONL copies of requests have it too, through what exists.
 
 **The totals of the page have the credits by server too,** beside the tokens by purpose and model of [R4.2](#r42-totals-of-the-page), for the same selected requests and by the same rules: from how many calls, ≥ if some have no number, and no sum over several servers. Added by Kenneth on 2027-01-02. **Nothing else is added:** the number still comes only from *credits per call*.
+
+**The server is read from the name of the tool,** such as `tavily__tavily_search`, because the name of a server never has two underscores. Calls by hand in the Lab are counted too, and the filter *Origin* separates them.
 
 ### Acceptance criteria of R7
 
@@ -263,6 +265,18 @@ tavily_search = 1
 5. Two servers have two sums, for a request and in the totals of the page. The totals agree with the sum of the requests.
 6. The Settings page keeps the numbers when a permission changes.
 7. The [rules for settings](../../AGENTS.md#configuration-changes) are followed: example file, `docs/configuration.md` and tests. **An older Nexus refuses a `mcp.toml` with this entry,** because it allows no unknown settings.
+
+### Validation of R7
+
+On 2027-01-02. Affected tests only: 648 of the backend, and 501 in Chromium, WebKit and Firefox. The full regression is outstanding, as for R4 to R6. **Accepted by Kenneth by using it:**
+
+| | Recorded |
+|---|---|
+| **Origins** | The browser, the Donkey and the Lab, with one call of Tavily and one configured credit each |
+| **Totals of the page** | 5,137 input tokens, 9 of them cached, and 240 output tokens. Six model calls, all zero metered. Three credits of Tavily. **They agree exactly with the requests** |
+| **Image** | The PNG has the usage, and says where the credits come from |
+
+**Corrected with R7:** since R5, the Lab imported the records of the harness, against the [rule for the Lab](../../src/hic_svnt_nexus/lab/README.md). The focused tests of R5 did not include the one that checks it. Now the [route of the Lab](../../src/hic_svnt_nexus/backend/routes/lab.py) makes the record, and the rule is unchanged.
 
 ### Investigation: the foundation for later
 

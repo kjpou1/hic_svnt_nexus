@@ -4,6 +4,7 @@
 
 import { ApiError, getInspectedRun } from "../shared/api.js";
 import { answerCalls, hasCallLists, sumTokens } from "./calls.js";
+import { sumCredits } from "./credits.js";
 import { createCopyButtons, rowsAsCsv } from "./export.js";
 import { plural } from "./format.js";
 
@@ -87,6 +88,10 @@ function aggregate(record) {
     ["conversation_output_tokens_call_count", output.calls],
     ["tool_call_count", record.tool_calls.length],
     ["tool_call_completed_count", record.tool_calls.filter(({ outcome }) => outcome === "completed").length],
+    // As configured, and not reported. Each server for itself, like the routers.
+    ...sumCredits(record.tool_calls).flatMap(({ server, credits, credited_calls: credited, tool_calls: calls }) =>
+      prefixed(`configured_credits_${server ?? "other"}`, { sum: credits, credited_call_count: credited, call_count: calls }),
+    ),
   ];
 }
 

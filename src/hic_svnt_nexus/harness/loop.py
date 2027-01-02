@@ -38,7 +38,7 @@ from hic_svnt_nexus.harness.records import (
     ToolReason,
     describe_tool_error,
 )
-from hic_svnt_nexus.harness.tools.contract import Tool, ToolError, ToolResult
+from hic_svnt_nexus.harness.tools.contract import CreditedTool, Tool, ToolError, ToolResult
 from hic_svnt_nexus.harness.tools.dates import describe_dates, mark_dates
 from hic_svnt_nexus.harness.tools.passages import choose_passages, read_pages
 from hic_svnt_nexus.harness.tools.shorten import shorten
@@ -301,11 +301,15 @@ class AgentLoop:
             text = self._describe_refusal(objection)
         else:
             self._executed.append((call.name, call.arguments))
+            if isinstance(tool, CreditedTool):
+                record = replace(record, configured_credits=tool.configured_credits)
             self.tool_calls.append(record)
             try:
                 yield ToolStarted(self._run_id, record.call_id, call.name, call.arguments)
                 outcome, reason, text, is_cut = await self._execute(tool, call)
                 record = replace(record, outcome=outcome, reason=reason, truncated=is_cut)
+                if outcome == "not_executed":
+                    record = replace(record, configured_credits=None)
             finally:
                 record = replace(record, seconds=self._clock.elapsed() - began)
                 self.tool_calls[-1] = record

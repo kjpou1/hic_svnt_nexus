@@ -28,6 +28,7 @@ from hic_svnt_nexus.devices.base import (
     DeviceBusyError,
     DeviceUnavailableError,
 )
+from hic_svnt_nexus.harness.records import RunRecord, describe_experiment, describe_tool_error
 from hic_svnt_nexus.harness.tools.contract import ToolError
 from hic_svnt_nexus.lab import device as lab
 from hic_svnt_nexus.lab import fixtures, speech, tools
@@ -245,6 +246,17 @@ async def run_speech_experiment(
     return _stream(events, runtime)
 
 
+def _describe_call(ended: tools.EndedCall, credits: float | None) -> RunRecord:
+    result = ended.result
+    if isinstance(result, ToolError):
+        outcome, reason = describe_tool_error(result.code), result.code
+    elif isinstance(result, str):
+        outcome, reason = "unknown", result
+    else:
+        outcome, reason = ("reported_error" if result.is_error else "completed"), None
+    return describe_experiment(ended.tool, ended.at, ended.seconds, outcome, reason, credits)
+
+
 async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[ExperimentEvent]]:
     """Find the tool that the person has seen. Whether it may be called, it decides itself."""
     call = await read_json_body(request, _ToolCall, _MAX_TOOL_BYTES)
@@ -258,12 +270,14 @@ async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[Expe
         raise HTTPException(409, "tool_changed" if changed else "tool_not_discovered") from err
     settings = {"server": call.server, "tool": call.tool, "fingerprint": call.fingerprint}
     runtime: NexusRuntime = request.app.state.runtime
+    # Of the moment when it began, like those of an agent.
+    credits = administration.credits(call.server, call.tool)
     events = tools.tool_call(
         tool,
         call.arguments,
         settings,
         request.app.state.last_tool_call,
-        runtime.observe_experiment,
+        lambda ended: runtime.observe_experiment(_describe_call(ended, credits)),
     )
     async with aclosing(events):
         yield events

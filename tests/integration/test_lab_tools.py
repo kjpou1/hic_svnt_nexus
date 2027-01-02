@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncGenerator, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,11 +14,11 @@ from fixtures.satellite import eventually
 from fixtures.tool_lab import KEY, RUN, SERVER, Lab, open_lab
 from httpx import Response
 
-from hic_svnt_nexus.harness.records import RunRecord
+from hic_svnt_nexus.backend.routes.lab import _describe_call
 from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError, ToolResult
 from hic_svnt_nexus.lab.events import ExperimentFinished, ToolAnswered
 from hic_svnt_nexus.lab.fixtures import LastCall
-from hic_svnt_nexus.lab.tools import tool_call
+from hic_svnt_nexus.lab.tools import EndedCall, tool_call
 
 QUERY = "a-private-question"
 
@@ -50,7 +51,7 @@ async def test_any_tool_is_called_once(
     outcome: ToolResult | ToolError, expected: tuple[str, str | None]
 ) -> None:
     scripted = Scripted(outcome)
-    observed: list[RunRecord] = []
+    observed: list[EndedCall] = []
     call = tool_call(scripted, {"query": QUERY}, {"tool": "x"}, LastCall(), observed.append)
     events = [event async for event in call]
     finished = events[-1]
@@ -61,7 +62,8 @@ async def test_any_tool_is_called_once(
     answered = [event for event in events if isinstance(event, ToolAnswered)]
     assert len(answered) == isinstance(outcome, ToolResult)
     assert "Found." not in repr(events)
-    [record] = observed
+    [ended] = observed
+    record = _describe_call(ended, 1)
     [recorded] = record.tool_calls
     assert (record.origin, recorded.name, recorded.requested_by) == ("experiment", "scripted", None)
     assert QUERY not in repr(record)
@@ -261,7 +263,7 @@ async def test_a_cancelled_call_is_recorded_as_unknown() -> None:
             await asyncio.Event().wait()
             raise AssertionError
 
-    waiting, observed = Waiting(ToolResult("")), list[RunRecord]()
+    waiting, observed = Waiting(ToolResult("")), list[EndedCall]()
 
     async def consume() -> None:
         async for _ in tool_call(waiting, {}, {}, LastCall(), observed.append):
@@ -272,6 +274,37 @@ async def test_a_cancelled_call_is_recorded_as_unknown() -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    [record] = observed
+    [ended] = observed
+    record = _describe_call(ended, 1)
     [call] = record.tool_calls
     assert (record.outcome, call.outcome, call.reason) == ("cancelled", "unknown", "cancelled")
+    # The service may have counted it. One that was never sent was not.
+    assert call.configured_credits == 1
+    refused = _describe_call(replace(ended, result=ToolError("disabled")), 1)
+    assert refused.tool_calls[0].configured_credits is None
+
+
+async def test_configured_credits_are_recorded_and_earlier_calls_keep_theirs(
+    recorded_lab: Lab,
+) -> None:
+    lab = recorded_lab
+    body = await lab.discover()
+    read(await lab.run(body, {"query": QUERY}))
+    for credits in (1, 2.5):
+        file = (await lab.nexus.get("/api/mcp")).json()["file"]
+        answer = await lab.nexus.post(
+            f"{SERVER}/credits", json={"file": file, "tool": "search", "credits": credits}
+        )
+        assert answer.json()["servers"][0]["credits_per_call"] == {"search": credits}
+        read(await lab.run(body, {"query": QUERY}))
+    answer = await read_activity(lab, 3)
+    newest_first = [request["record"]["tool_calls"][0] for request in answer["requests"]]
+    assert [call["configured_credits"] for call in newest_first] == [2.5, 1, None]
+    [web] = answer["summary"]["usage"]["credits_by_server"]
+    assert web == {
+        "server": "web",
+        "credits": 3.5,
+        "credited_calls": 2,
+        "tool_calls": 3,
+        "complete": False,
+    }

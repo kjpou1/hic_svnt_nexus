@@ -132,6 +132,7 @@ def _tool_call(call: ToolCallRecord) -> dict[str, object]:
         "offset_seconds": _number(call.offset_seconds),
         "seconds": _number(call.seconds),
         "truncated": call.truncated is True,
+        "configured_credits": _number(call.configured_credits),
     }
 
 

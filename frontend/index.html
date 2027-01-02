@@ -581,6 +581,10 @@
         <details><summary>Schema of the arguments</summary><pre data-field="schema" tabindex="0"></pre></details>
         <label><input type="checkbox" data-field="permit"> <span data-field="permit-label"></span></label>
         <label class="mcp-voice" data-field="voice-row" hidden><input type="checkbox" data-field="voice"> <span>Also for the voice. Speech can be misheard, and nobody sees what is searched for.</span></label>
+        <form class="mcp-credits" data-field="credits-form" novalidate>
+          <label>Credits for each call <input name="credits" type="number" min="0" max="1000000" step="any" placeholder="Not configured"></label>
+          <button type="submit" class="quiet-button">Save credits</button>
+        </form>
       </li>
     </template>
     <template id="exchange-template">

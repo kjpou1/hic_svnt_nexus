@@ -5,6 +5,7 @@ import os
 import stat
 import tomllib
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from hic_svnt_nexus.core.mcp_administration import (
     UnknownServerError,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
-from hic_svnt_nexus.harness.tools.contract import ToolDefinition
+from hic_svnt_nexus.harness.tools.contract import CreditedTool, ToolDefinition
 from hic_svnt_nexus.integrations.mcp.servers import DiscoveredTool, Discovery
 
 KEY = "tvly-0123456789-secret"
@@ -689,6 +690,53 @@ async def test_the_log_names_the_server_and_nothing_else(
         assert private not in caplog.text
 
 
+# Credits
+
+
+async def test_credits_survive_permissions_and_end_with_the_address(files: Files) -> None:
+    administration = await start_discovered(files, SEARCH, ("a.b", "Other."))
+    mark = describe(administration, SEARCH, ("a.b", "Other."))["search"]
+    state = await administration.state()
+    assert administration.credits("tavily", "search") is None
+    state = await administration.set_credits(state.file, "tavily", "search", 1.0)
+    # It permits nothing.
+    assert not administration.has_tools()
+    assert "search = 1\n" in files.mcp.read_text()
+    state = await administration.set_credits(state.file, "tavily", "a.b", 0.5)
+    files.replace("search = 1\n", "search = 1  # Basic search.\n")
+    state = await administration.activate((await administration.state()).file, {})
+    state = await administration.permit(state.file, "tavily", "search", mark)
+    state = await administration.permit(state.file, "tavily", "search", None)
+    state = await administration.permit(state.file, "tavily", "search", mark)
+    assert dict(state.servers[0].credits_per_call) == {"search": 1, "a.b": 0.5}
+    assert "# Basic search." in files.mcp.read_text()
+    [tool] = await administration.offer()
+    assert isinstance(tool, CreditedTool) and tool.configured_credits == 1
+    # A tool that is offered already has the new number with its next call.
+    state = await administration.set_credits(state.file, "tavily", "search", 2)
+    assert tool.configured_credits == 2
+    assert files.start().credits("tavily", "search") == 2
+    state = await administration.set_credits(state.file, "tavily", "search", None)
+    assert tool.configured_credits is None
+    assert dict(administration.permitted("tavily")) == {"search": mark}
+    other = replace(ENTRY, url="https://mcp.example.com/else/")
+    state = await administration.edit(state.file, "tavily", other)
+    assert "tools" not in files.server() and not state.servers[0].credits_per_call
+    state = await administration.delete(state.file, "tavily")
+    assert state.servers == ()
+
+
+@pytest.mark.parametrize("credits", [-1, float("inf"), float("nan"), 2e6])
+async def test_impossible_credits_are_refused(files: Files, credits: float) -> None:
+    administration = await start_discovered(files, SEARCH)
+    before, state = files.mcp.read_text(), await administration.state()
+    with pytest.raises(SettingsRefusedError):
+        await administration.set_credits(state.file, "tavily", "search", credits)
+    with pytest.raises(SettingsRefusedError):
+        await administration.set_credits(state.file, "tavily", "invented", 1)
+    assert files.mcp.read_text() == before
+
+
 # The example
 
 
@@ -706,3 +754,11 @@ def test_a_name_in_an_error_is_hidden() -> None:
     with pytest.raises(ConfigurationError) as caught:
         parse_mcp_config(f'[servers."{KEY}"]\nurl = "https://example.com/"\n'.encode())
     assert KEY not in str(caught.value)
+
+
+def test_the_credits_of_the_example_are_valid() -> None:
+    text = (Path(__file__).parents[2] / "config/mcp.example.toml").read_text()
+    section = text[text.index("# [servers.tavily.tools.credits_per_call]") :]
+    lines = [line.removeprefix("# ") for line in section.splitlines()[:2]]
+    config = parse_mcp_config((text + "\n" + "\n".join(lines) + "\n").encode())
+    assert config.servers["tavily"].tools.credits_per_call == {"tavily_search": 1}

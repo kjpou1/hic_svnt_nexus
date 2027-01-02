@@ -126,6 +126,10 @@ export const getMcpTools = (name) => getJson(`${mcpServer(name)}/tools`, [], TIM
 export const permitMcpTool = (file, name, tool, fingerprint, voice = false) =>
   sendSettings(`${mcpServer(name)}/permissions`, "POST", { file, tool, fingerprint, voice });
 
+/** What one call of a tool uses. `null`: no longer configured, which is not 0. */
+export const setMcpCredits = (file, name, tool, credits) =>
+  sendSettings(`${mcpServer(name)}/credits`, "POST", { file, tool, credits });
+
 /** Use the file as an editor has written it. `confirmed` has the associations by server. */
 export const activateMcpFile = (file, confirmed) =>
   sendSettings("/api/mcp/activate", "POST", { file, confirmed });

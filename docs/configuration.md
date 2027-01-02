@@ -82,6 +82,8 @@ To go back **before step 6**, stop Nexus, rename `data/` of the workspace, and c
 - `available in .env` means that there is a value, and not that the server accepts it.
 - After you change the file in an editor, press *Activate* there. If an address, the access or a variable is new or different, the page shows it and asks, and the permissions of the server's tools are withdrawn.
 
+**Credits for each call** of a tool are optional: beside the tool on the Settings page, or in `[servers.NAME.tools.credits_per_call]`, as `tavily_search = 1`. A change on the page needs no restart. They are recorded with each call from then on and shown in Activity, and permit or limit nothing. They are what you have configured, and not what the service reports. Without an entry, a tool is *not configured*, which is not 0. Another address, access or variable of the server removes them, like the permissions. **An older Nexus refuses a file with this section.**
+
 [`config/mcp.example.toml`](../config/mcp.example.toml) shows all settings; no `NEXUS_*` variable changes them. The rules are in [ADR 0015](adr/0015-mcp-server-configuration-and-credential-boundaries.md).
 
 ## Diagnostics
