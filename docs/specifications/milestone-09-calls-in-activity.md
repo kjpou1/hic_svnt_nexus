@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State: 09.2a, 09.2b and 09.2c are accepted by Kenneth and closed,** on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. **09.2d, [tool preparation](#tool-preparation), is implemented, and waits for its acceptance.**
+**State: 09.2a to 09.2d are accepted by Kenneth and closed.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d).
 
 ## What Diagnostics shows
 
@@ -144,4 +144,28 @@ On 2027-01-01. Static checks pass. The tests of *Activity*, *Execution* and the 
 
 On 2027-01-01. The engine is tested with simulated sources of tools: slow, without tools, failing, at the limit, and cancelled.
 
-**Outstanding: three searches by voice,** the first directly after a restart of Nexus, and two more without one. Their durations are recorded here, each by itself.
+**Three requests by voice, with the Donkey,** one after another and without a restart between them, done by Kenneth:
+
+| Request | Tool preparation | Tools offered | Tool calls |
+|---|---:|---:|---:|
+| News about Luxembourg | **822.917 ms** | 1 | 1 |
+| News about Italy | 0.232 ms | 1 | 0 |
+| Developments in AI | 0.119 ms | 1 | 0 |
+
+- **Which code:** the first request came 81 s after the start of Nexus. That one ran `cbfdbf1` with changes of R1 that were not committed yet. They do not touch the engine, which measures this.
+- **The time that was *Other* is now named.** About 823 ms moved from *Other* to *Tool preparation*, and the total is unchanged.
+- **One long preparation and two short ones are consistent with caching.** The cause was not measured, so this is no proof. It is one series of three.
+- **Diagnostics, *Execution* and *Performance*** were looked at by hand, after the page was reloaded.
+- **Only the first request led to a search,** although all three had the tool. That does not concern this measurement. It is evidence for [R8](../roadmap/deferred-work.md#searches-that-were-not-made-by-voice), and no prompt was changed.
+
+**The full regression passed** on 2027-01-01, with `cbfdbf1`. Every test ran exactly once, none failed and none was skipped:
+
+| Job | Tests | Time |
+|---|---|---|
+| Python | 3074 | 181 s |
+| Chromium | 348 | 343 s |
+| WebKit | 348 | 387 s |
+| Firefox | 348 | 424 s |
+| **All, at the same time** | **4118** | **425 s** |
+
+**Accepted** by Kenneth on 2027-01-02. **09.2d is closed.**

@@ -475,6 +475,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - **Examine why two search answers named no source,** and why three requests are routed in another way than in EXP-021.
   - Reuse what the present runner does well: commit, configuration, fingerprints and hashes in every result.
 - **Found at the closure of Milestone 08,** and accepted for transfer: [see below](#what-the-closure-of-milestone-08-found).
+- **Found with the Donkey in Milestone 09,** and transferred: [searches that were not made](#searches-that-were-not-made-by-voice).
 - **Not now:** no general framework, and no restructuring of the present evaluation. No live calls of a paid service: recorded answers are enough.
 - **Dependencies:** the scoring of answers of the conversation ([D27](#d27-exceptions-of-the-translation-evaluation)). It serves part of [D3](#d3-evaluation-harness), and does not replace what Milestone 03 demands.
 - **Reconsider:** before the next change of the model or of the prompts for tools, or when a second tool server is added.
@@ -498,6 +499,20 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 | **Limitations of the evaluation criteria** | One rule mixes skill, fact and source. Answers of the conversation, the language metadata and the quality of translations are not scored. Few different questions, written by Claude. No pass mark for translation | **Pre-existing** |
 
 **The strict count fell from 103 to 98 of 108.** Four of the five are the missing sources, and one is another run of the known overlap.
+
+### Searches that were not made, by voice
+
+**Transferred to R8 by Kenneth on 2027-01-02,** from the [validation of 09.2d](../specifications/milestone-09-calls-in-activity.md#validation-of-092d). Three spoken requests to the same running Nexus, each with one tool offered, the web search by Tavily:
+
+| Request | Searched |
+|---|---|
+| News about Luxembourg | Yes |
+| **News about Italy** | **No** |
+| **Developments in AI** | **No** |
+
+- **Seen once each.** So nobody knows how often it happens, or why. The tool was offered, and its preparation was short in both cases, so a missing tool is not the reason.
+- **For the evaluation:** questions about news, by voice, where a search is expected; whether one was made; and whether an answer without one claims to be current.
+- **No prompt is changed now.**
 
 ## D31. Execution sandboxing
 
