@@ -6,7 +6,7 @@
 
 ## Introduction
 
-Hic Svnt Nexus is an open-source, local-first personal intelligence platform and a real-world project for learning agent harness engineering, developed using **vibe engineering**.
+Hic Svnt Nexus is an open-source, local-first personal intelligence platform and a real-world project for learning agent harness engineering, developed using **agentic engineering**.
 
 The project started with a simple idea: **what if we gave our Amazon Echo Dots a lobotomy, removed their dependency on Alexa, and gave them a brain of our own?**
 
@@ -61,13 +61,13 @@ The project draws inspiration from [Claude Code From Source](https://claude-code
 
 We study existing approaches, consider their applicability to Nexus, adapt them to our requirements and develop independent solutions where appropriate.
 
-### Vibe engineering
+### Agentic engineering
 
-Nexus is developed using vibe engineering, a human-led, AI-assisted approach that combines conversational collaboration with disciplined software engineering practices.
+Nexus is developed using agentic engineering, a human-led approach in which AI agents carry out engineering work under disciplined software engineering practices. This is how we develop Nexus, while agent harness engineering is the discipline we study and apply.
 
-AI assistants participate throughout the engineering lifecycle, including research, architecture, design, implementation, testing, code reviews and documentation.
+AI agents participate throughout the engineering lifecycle, including research, architecture, design, implementation, testing, code reviews and documentation.
 
-The human retains ownership of the project's direction, requirements, priorities, architectural decisions and final acceptance.
+The human retains ownership of the project's direction, requirements, priorities, architectural decisions, engineering standards, validation and final acceptance.
 
 The objective is not merely to accelerate software development with AI, but to explore how human judgment and artificial intelligence can work together to engineer complex, reliable software systems.
 
@@ -246,7 +246,7 @@ Our learning process follows an iterative cycle:
 
 The project maintains a growing collection of Teachable Moments, controlled experiments, architectural decision records and engineering findings.
 
-Our intention is to consolidate this material into a companion engineering book that connects theory with the practical experience of building Nexus.
+Our intention is to consolidate this material into a [companion engineering book](docs/book/README.md) that connects theory with the practical experience of building Nexus.
 
 The [Agent Harness Engineering study record](docs/learning/agent-harness-engineering.md) documents how our implementation relates to the material we study.
 
@@ -349,6 +349,7 @@ The documentation records both the resulting system and the engineering journey 
 | [Configuration](docs/configuration.md) | Settings, keys, MCP servers, diagnostics and network access |
 | [Vision](docs/vision.md) | What Nexus is meant to become |
 | [Architecture](docs/architecture.md) | Components, execution paths and ownership |
+| [Companion book](docs/book/README.md) | *Building Hic Svnt Nexus*, a living engineering book. It begins with the [introduction](docs/book/00-introduction.md) |
 | [Agent Harness Engineering](docs/learning/agent-harness-engineering.md) | Connecting theory and study material with Nexus |
 | [Teachable Moments](docs/learning/) | Focused engineering lessons |
 | [Experiments](docs/learning/experiments/) | Experimental methods, evidence and findings |
