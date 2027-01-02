@@ -2,37 +2,10 @@
 // written beside its bar, so no bar is needed to read it.
 
 import { describe } from "../shared/dom.js";
-import { PREPARATION, TOOL_OUTCOMES, TOOL_REASONS, describeStep } from "./calls.js";
-import { duration, percent } from "./format.js";
-import { words } from "./routes.js";
-import { listCalls, measure } from "./timing.js";
-import { createTurnLookup } from "./turn-lookup.js";
-
-const PARTS = {
-  listening: "Listening",
-  stt: "Speech recognition",
-  route: "Routing",
-  skill: "Skill",
-  preparation: PREPARATION,
-  model: "Model calls",
-  tool: "Tool calls",
-  tts: "Speech synthesis",
-  playback: "Playback",
-  tone: "Failure tone",
-  held: "Held by the client",
-  other: "Other",
-};
-const MEANINGS = {
-  "Whole turn": "From the wake word until everything has ended, with playback",
-  "Response latency": "From the end of speech until the reply was handed over, not until it was heard",
-  "Request in the harness": "From the claim of the conversation until everything was released",
-  "First answer text": "From the start of the request until the first text of the answer arrived in Nexus, not until it was seen",
-};
-const BASIS = {
-  measured: "Measured",
-  calculated: "Calculated from the durations of the steps before it",
-  approximate: "Approximate: the request begins slightly after its stage in the voice turn",
-};
+import { describeStep, explainNotStarted } from "./calls.js";
+import { duration } from "./format.js";
+import { createJoinedView } from "./joined.js";
+import { BASIS, MEANINGS, PARTS, REFUSED, describeMark, describeShare, explainMissingCharts, listCalls, measure } from "./timing.js";
 
 function create(tag, className, ...content) {
   const element = document.createElement(tag);
@@ -43,7 +16,6 @@ function create(tag, className, ...content) {
 
 const note = (text) => create("p", "note", text);
 const share = (part, whole) => `${Math.max(0, Math.min(100, (part / whole) * 100))}%`;
-const describeShare = (part) => (part < 0.001 ? "< 0.1%" : percent(part));
 
 function section(title, ...content) {
   return create("section", "", create("h3", "", title), ...content);
@@ -125,9 +97,6 @@ function createDistribution({ distribution: { parts, missing }, whole }) {
   if (missing.length) notes.push(note(`Not recorded, so its time is in the part around it: ${missing.join(", ")}.`));
   return section("Distribution of measured time", bar, legend, ...notes);
 }
-
-const describeMark = ({ label, mark, basis }) =>
-  `The line in ${label} is the first answer text, ${duration(mark)} from the left${basis === "approximate" ? ", approximately" : ""}. It is when the text arrived in Nexus, not when it was seen or heard.`;
 
 function createWaterfall({ rows, whole }) {
   const axis = create("div", "waterfall-axis", ...[0, whole / 2, whole].map((time) => create("span", "", time ? duration(time) : "0")));
@@ -214,33 +183,34 @@ function createClientTimes({ busy, held }) {
 /** They took no time that was measured, so they have no bar. */
 function createNotStarted({ notStarted }) {
   if (!notStarted.length) return [];
-  const entries = notStarted.map((step) => {
-    const { outcome, reason } = step.call;
-    return [describeStep(step), words(reason ? TOOL_REASONS : TOOL_OUTCOMES, reason ?? outcome)];
-  });
+  const entries = notStarted.map((step) => [describeStep(step), explainNotStarted(step.call)]);
   return [section("Tool calls that did not start", facts(entries))];
 }
 
 function draw(record, turn) {
   const timing = measure(record, turn);
-  const content = [createSummary(timing), ...createClientTimes(timing), createBars(timing)];
-  if (timing.rows) {
-    const why = "The recorded parts are longer than the whole, so no distribution is drawn.";
-    content.push(timing.distribution ? createDistribution(timing) : note(why), createWaterfall(timing));
-  } else {
-    const why = !timing.isConsistent
-      ? "The recorded times do not fit together"
-      : timing.whole === null
-        ? "The whole duration is not recorded"
-        : "Nothing took any measurable time";
-    content.push(note(`${why}, so neither a distribution nor a waterfall is drawn.`));
-  }
-  return [...content, ...createNotStarted(timing), ...createReports(record)];
+  const missing = explainMissingCharts(timing);
+  return [
+    createSummary(timing),
+    ...createClientTimes(timing),
+    createBars(timing),
+    ...(timing.rows && timing.distribution ? [createDistribution(timing)] : []),
+    ...(missing ? [note(missing)] : []),
+    ...(timing.rows ? [createWaterfall(timing)] : []),
+    ...createNotStarted(timing),
+    ...(record ? createReports(record) : []),
+  ];
 }
 
-export function createPerformance(record) {
-  if (record.kind === "refused_request") return note("This request was refused before it ran, so nothing was measured.");
-  const chart = create("div", "performance", ...draw(record, null));
-  const lookup = createTurnLookup(record, (turn) => chart.replaceChildren(...draw(record, turn)));
-  return create("div", "performance", lookup, chart);
+function createView(known) {
+  return createJoinedView("performance", known, ({ request, turn }) => {
+    if (request?.kind === "refused_request") return [note(REFUSED)];
+    return draw(request, turn);
+  });
 }
+
+/** Of a request. If it did not come over HTTP, its voice turn is looked for. */
+export const createPerformance = (record) => createView({ request: record });
+
+/** The same from the side of the voice turn, whose request is looked for. */
+export const createTurnPerformance = (turn) => createView({ turn });

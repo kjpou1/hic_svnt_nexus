@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State: 09.2a to 09.2d are accepted by Kenneth and closed.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d). **Outstanding:** [09.2e](../roadmap.md#outstanding-092e), the export of *Execution* and *Performance*, not started.
+**State: 09.2a to 09.2e are accepted by Kenneth.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d). 09.2e, the [export of *Execution* and *Performance*](#copies-of-execution-and-performance), on 2027-01-02. **Outstanding for 09.2e:** the full regression, and the [clipboard of the real Safari](#validation-of-092e).
 
 ## What Diagnostics shows
 
@@ -107,6 +107,37 @@ After routing matched nothing, and before the first model call, the engine finds
 
 It is a step in *Diagnostics* and *Execution*, a bar and a part of its own in *Performance*, also if it took almost no time or found no tools. It has the colour of tools, hatched. The CSV copy has `tool_preparation_seconds` and `tool_preparation_outcome`, and JSON has all of it.
 
+## Copies of Execution and Performance
+
+09.2e, [required](../roadmap.md#requirements-of-092e), approved and [accepted](#validation-of-092e) by Kenneth on 2027-01-02.
+
+### Two ways to the same view
+
+| Opened from | Begins with | Looks for |
+|---|---|---|
+| **Requests** | The record of the request | Its voice turn, if it was spoken. Since Milestone 07 |
+| **Voice turns** | The stored voice turn | Its request, by the run ID. **New:** until 09.2e, *Harness* was one step there, and there was no *Performance* |
+
+Both use the same components, and show the same when both records are there. The records have different lifetimes, so one can be gone: **the page and every copy say so.** Then *Harness* is a part of its own in *Performance*, and is not counted as *Other*. A turn that never reached the harness lacks nothing. While the other record is looked for, nothing can be copied.
+
+### Formats
+
+The buttons are below the tabs, in each of the two views. Those above the tabs are unchanged.
+
+| Format | Contents |
+|---|---|
+| **Text** | Every step with its state, time and reason, or every section of *Performance* |
+| **JSON** | The same as data, with `view`, `format_version` and `contains_conversation_text: false`. Times are seconds and are not rounded |
+| **Image (PNG)** | The whole view in the theme of the page, 560 wide at double resolution, with a header. Without buttons, and with everything opened that is folded |
+
+- **Unknown is never zero.** In JSON, it is `null`, and `timing` of a step says why: `measured`, `not_recorded`, `not_started` or `not_applicable`. `reported_by_service` is null without the record of the request, and empty if there was no call.
+- **`not_complete_because`** has the reason if the other record is missing.
+- **Nothing that was said.** The copies name each field that they take, so that a new field of a record does not get into them by itself. They have names of devices, models and tools, the wake word, and identifiers.
+- **An image is never cut.** A canvas can be 16,384 pixels high in every supported browser. A longer view gets a lower resolution, and the page says so.
+- **The image becomes a file only if the browser does not copy it, and only by a click on *Download image*.** This is the first file that Activity hands out. Nexus cannot delete it.
+
+No dependency was added: the browser draws the elements of the page through SVG and a canvas.
+
 ## Validation of 09.2b
 
 **The browser tests are complete in Chromium only.** Kenneth stopped the run of four files (`test_activity`, `test_execution`, `test_voice_history`, `test_voice_trace`) on 2027-01-01. Of 177 tests for each browser:
@@ -169,3 +200,25 @@ On 2027-01-01. The engine is tested with simulated sources of tools: slow, witho
 | **All, at the same time** | **4118** | **425 s** |
 
 **Accepted** by Kenneth on 2027-01-02. **09.2d is closed.**
+
+## Validation of 09.2e
+
+On 2027-01-02. **Automated,** affected tests only: 696 passed in Chromium, WebKit and Firefox, and the static checks had no findings. Their clipboard is simulated, and their WebKit is the one of Playwright.
+
+**By hand, by Kenneth:**
+
+| Subject | Result |
+|---|---|
+| Copies of *Execution*, for requests from the browser and from the Donkey | Passed |
+| *Requests* and *Voice turns* show the same | Passed |
+| JSON | Passed |
+| Images are complete, in the light and the dark theme | Passed |
+| The frame around *Harness* in the image, which was missing during the development | Confirmed |
+| **Copying in the real Safari** | **Not tested.** Skipped on purpose |
+
+**Outstanding:**
+
+- **A manual check of the clipboard in the real Safari.** This is no passed test. If Safari refuses the image, *Download image* should appear, and that was not seen there either.
+- **The full regression,** together with [R1.5](milestone-09-workspaces.md). It was not run for 09.2e.
+
+**Accepted** by Kenneth on 2027-01-02.

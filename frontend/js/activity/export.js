@@ -1,5 +1,6 @@
-// Copies for the clipboard, and those of voice turns. Nothing here writes a file or sends
-// anything: only a click hands data to the clipboard, which keeps it for longer than Nexus does.
+// Copies for the clipboard, and those of voice turns. Nothing here sends anything: only a click
+// hands data to the clipboard, which keeps it for longer than Nexus does. Only an image that could
+// not be copied can become a file, and only by another click.
 
 import { ApiError } from "../shared/api.js";
 import { clockTime, dateTime, duration, plural } from "./format.js";
@@ -146,29 +147,30 @@ function createIcon(name) {
 }
 
 /** What was to be copied could not be put together. The browser has no part in it. */
-class PreparationError extends Error {}
+export class PreparationError extends Error {}
 
 async function prepare(made) {
   try {
     return await made;
   } catch (error) {
+    if (error instanceof PreparationError) throw error;
     throw new PreparationError(error instanceof ApiError ? error.message : "Nexus did not answer.");
   }
 }
 
-/** Copy the text of `made`, or of its promise, and return its name. */
-async function copy(made) {
+/** Copy the text of `made`, or the text or image of its promise, and return its name. */
+async function copy(made, type) {
   if (!(made instanceof Promise)) {
     await navigator.clipboard.writeText(made[0]);
     return made[1];
   }
   const prepared = prepare(made);
-  const blob = prepared.then(([text]) => new Blob([text], { type: "text/plain" }));
+  const blob = prepared.then(([content]) => (content instanceof Blob ? content : new Blob([content], { type })));
   // Its error is reported below.
   blob.catch(() => {});
   try {
     // At once, with a promise: later, a browser no longer takes it for the result of the click.
-    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    await navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
   } catch (error) {
     await prepared;
     throw error;
@@ -176,10 +178,21 @@ async function copy(made) {
   return (await prepared)[1];
 }
 
+/** Hand a file to the browser, which stores it or asks where. */
+function download(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  // Not at once: the browser may not have begun to read it.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 /**
  * Buttons that copy, and one place that says what happened. Each of `formats` has an icon,
  * a name, and `create`, which is called only by a click and returns the text and its name, or
- * a promise of them.
+ * a promise of them. One with a `type` other than text makes an image, and `getFileName` names the
+ * file that is offered if the browser does not copy it.
  */
 export function createCopyButtons(label, note, formats) {
   const root = document.createElement("div");
@@ -189,7 +202,12 @@ export function createCopyButtons(label, note, formats) {
   const status = document.createElement("span");
   status.setAttribute("role", "status");
   let timer;
-  const buttons = formats.map(({ icon, name, create }) => {
+  const offer = document.createElement("button");
+  offer.type = "button";
+  offer.className = "quiet-button";
+  offer.textContent = "Download image";
+  offer.hidden = true;
+  const buttons = formats.map(({ icon, name, create, type = "text/plain", getFileName }) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "icon-button";
@@ -199,19 +217,34 @@ export function createCopyButtons(label, note, formats) {
     button.addEventListener("click", async () => {
       clearTimeout(timer);
       let failed = false;
+      let made;
+      offer.hidden = true;
+      status.classList.remove("error");
       for (const each of buttons) each.disabled = true;
       try {
-        const made = create();
-        if (made instanceof Promise) status.textContent = "Reading…";
-        status.textContent = `Copied ${await copy(made)}`;
+        made = create();
+        if (made instanceof Promise) status.textContent = getFileName ? "Drawing…" : "Reading…";
+        status.textContent = `Copied ${await copy(made, type)}`;
       } catch (error) {
         failed = true;
         const reason = error instanceof PreparationError ? error.message : "the browser did not allow it.";
         status.textContent = `Not copied: ${reason}`;
+        if (getFileName && !(error instanceof PreparationError)) {
+          const [blob, description] = await made;
+          offer.onclick = () => {
+            download(blob, getFileName());
+            offer.hidden = true;
+            status.classList.remove("error");
+            status.textContent = `Download started ${description}`;
+          };
+          offer.hidden = false;
+        }
       }
       for (const each of buttons) each.disabled = false;
       button.focus({ preventScroll: true });
       status.classList.toggle("error", failed);
+      // With an offer, its reason stays too.
+      if (!offer.hidden) return;
       timer = setTimeout(() => (status.textContent = ""), failed ? FEEDBACK_MS * 3 : FEEDBACK_MS);
     });
     return button;
@@ -219,7 +252,7 @@ export function createCopyButtons(label, note, formats) {
   const hint = document.createElement("span");
   hint.className = "note";
   hint.textContent = note;
-  root.append(...buttons, status, hint);
+  root.append(...buttons, status, offer, hint);
   return root;
 }
 

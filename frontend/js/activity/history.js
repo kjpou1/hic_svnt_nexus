@@ -4,8 +4,9 @@
 import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
 import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
-import { createTurnFlow } from "./execution.js";
+import { createTurnExecution } from "./execution.js";
 import { createListExport, createTurnExport, describeRemoved } from "./export.js";
+import { createTurnPerformance } from "./performance.js";
 import { onRunChange, wantedRun } from "./run-search.js";
 import {
   OUTCOMES,
@@ -154,7 +155,8 @@ function createDetail(detail) {
   }
   const views = createViews(`turn-${turn.record.turn_id}`, "Views of the voice turn", {
     diagnostics: () => diagnostics,
-    execution: () => [createTurnFlow(turn.record)],
+    execution: () => [createTurnExecution(turn.record)],
+    performance: () => [createTurnPerformance(turn.record)],
   });
   // The copies are above the views, and so is what has to be known about them.
   const parts = [createTurnExport(detail), ...views.elements];

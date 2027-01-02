@@ -32,7 +32,7 @@ export const getDevices = () => getJson("/api/devices");
 
 /** Recent requests; `filters` are the parameters of the API. */
 export const getActivity = (filters, signal) =>
-  getJson(`/api/activity?${new URLSearchParams(filters)}`, [signal]);
+  getJson(`/api/activity?${new URLSearchParams(filters)}`, signal ? [signal] : []);
 
 /** What a device just did, latest first. Nothing that was said. */
 export const getDeviceEvents = (id) => getJson(`/api/devices/${encodeURIComponent(id)}/events`);

@@ -136,7 +136,7 @@ async def test_a_turn_has_its_details_and_its_flowchart_apart(
         # Its details move whatever is below.
         await expect(turn.locator(".voice-stages")).to_be_visible()
     tabs = first.get_by_role("tab")
-    await expect(tabs).to_have_text(["Diagnostics", "Execution"])
+    await expect(tabs).to_have_text(["Diagnostics", "Execution", "Performance"])
     diagnostics, execution = tabs.nth(0), tabs.nth(1)
     stages, flow = first.locator(".voice-stages"), first.locator(".flow").first
     copies = first.get_by_role("group", name="Copy this turn")
@@ -161,7 +161,7 @@ async def test_a_turn_has_its_details_and_its_flowchart_apart(
     # Each turn has views of its own, also for assistive technology.
     await expect(second.locator(".voice-stages")).to_be_visible()
     ids = await view.page.locator("#history-turns [id]").evaluate_all("all => all.map(e => e.id)")
-    assert len(ids) == len(set(ids)) == 8
+    assert len(ids) == len(set(ids)) == 12
 
     # A refresh changes nothing, and a turn that is opened again begins with Diagnostics.
     await view.refresh()

@@ -234,7 +234,7 @@ Added at Kenneth's request, to collect evidence before the rule for accepting a 
 
 ### Copying turns
 
-Added at Kenneth's request, for analysis in other programs. Buttons copy to the clipboard; there is no file, no destination and nothing automatic.
+Added at Kenneth's request, for analysis in other programs. Buttons copy to the clipboard; there is no file, no destination and nothing automatic. *Execution* and *Performance* of a turn have [copies of their own](milestone-09-calls-in-activity.md#copies-of-execution-and-performance), without what was said, and only their image can become a file.
 
 | Where | Format | What was said |
 |---|---|---|

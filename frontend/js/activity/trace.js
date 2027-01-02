@@ -323,6 +323,9 @@ function describeTurnEnd(record, request) {
   return step(label, state, "", { note: notes.filter(Boolean).join(". "), isEnd: true });
 }
 
+/** A request, its voice turn, or both. One of them may be null. */
+export const traceBoth = (request, turn) => (turn ? traceTurn(turn, request) : traceRequest(request));
+
 /** A voice turn, with the steps of its request if there is a record of it. */
 export function traceTurn(record, request = null) {
   const wake = record.wake_word ? `Wake word “${record.wake_word}”` : "Voice request";
@@ -338,7 +341,7 @@ export function traceTurn(record, request = null) {
   // Never left out, even if the turn does not have the stage.
   if (request && !record.stages.some(({ name }) => name === "run")) {
     const place = record.stages.filter(({ name }) => ["listening", "stt"].includes(name)).length;
-    const group = step("Harness", "unknown", "Not recorded in the voice turn", { steps: describeRun(request).steps });
+    const group = step("Harness", "unknown", "Not recorded in the voice turn", { seconds: null, steps: describeRun(request).steps });
     steps.splice(place, 0, group);
   }
   return [step(wake, "start", `from ${record.device_id}`), ...steps, describeTurnEnd(record, request)];

@@ -3,7 +3,44 @@
 // Nothing here touches the page.
 
 import { PREPARATION, answerCalls, describeStep, groupAttempts, hasNotBegun, hasSeveralCalls, listSteps } from "./calls.js";
+import { duration, percent } from "./format.js";
 import { ROUTERS, SKILLS, VOICE_STAGES } from "./trace.js";
+
+// Words, the same on the page and in its copies
+
+export const PARTS = {
+  listening: "Listening",
+  stt: "Speech recognition",
+  route: "Routing",
+  harness: "Harness, its steps not known",
+  skill: "Skill",
+  preparation: PREPARATION,
+  model: "Model calls",
+  tool: "Tool calls",
+  tts: "Speech synthesis",
+  playback: "Playback",
+  tone: "Failure tone",
+  held: "Held by the client",
+  other: "Other",
+};
+export const MEANINGS = {
+  "Whole turn": "From the wake word until everything has ended, with playback",
+  "Response latency": "From the end of speech until the reply was handed over, not until it was heard",
+  "Request in the harness": "From the claim of the conversation until everything was released",
+  "First answer text": "From the start of the request until the first text of the answer arrived in Nexus, not until it was seen",
+};
+export const BASIS = {
+  measured: "Measured",
+  calculated: "Calculated from the durations of the steps before it",
+  approximate: "Approximate: the request begins slightly after its stage in the voice turn",
+};
+
+export const REFUSED = "This request was refused before it ran, so nothing was measured.";
+
+export const describeShare = (part) => (part < 0.001 ? "< 0.1%" : percent(part));
+
+export const describeMark = ({ label, mark, basis }) =>
+  `The line in ${label} is the first answer text, ${duration(mark)} from the left${basis === "approximate" ? ", approximately" : ""}. It is when the text arrived in Nexus, not when it was seen or heard.`;
 
 /** By how many seconds times may disagree, because they come from different clocks. */
 const TOLERANCE = 0.05;
@@ -108,7 +145,9 @@ const move = (item, by) => ({
 
 function describeTurn(turn, request) {
   const children = turn.stages.map(({ name, offset_seconds: offset, seconds }) =>
-    name === "run"
+    name === "run" && !request
+      ? node("harness", "Harness", offset, seconds)
+      : name === "run"
       ? node("other", "Harness", offset, seconds, { children: request.children.map((child) => move(child, offset)) })
       : node(name, VOICE_STAGES[name] ?? name, offset, seconds),
   );
@@ -132,7 +171,7 @@ function fits({ start, seconds, held, children }) {
   return !isKnown(end) || !isKnown(start) || !isKnown(seconds) || end <= start + seconds + TOLERANCE;
 }
 
-const ORDER = ["listening", "stt", "route", "skill", "preparation", "model", "tool", "tts", "playback", "tone", "held", "other"];
+const ORDER = ["listening", "stt", "harness", "route", "skill", "preparation", "model", "tool", "tts", "playback", "tone", "held", "other"];
 
 /**
  * What each kind took by itself, without what is within it. So together, it is the whole. Null
@@ -164,7 +203,7 @@ function distribute(root) {
 
 /** For the bars: every stage once, side by side, and nothing that is within another one. */
 const listStages = (root) =>
-  root.children.flatMap((child) => (child.label === "Harness" ? child.children : [child]));
+  root.children.flatMap((child) => (child.kind === "other" ? child.children : [child]));
 
 function listRows(items, depth = 0) {
   return items.flatMap((item) => [{ ...item, depth }, ...listRows(item.children, depth + 1)]);
@@ -178,31 +217,45 @@ function sumHeld(record) {
   return held.every(isKnown) ? sum(held) : null;
 }
 
-/** Everything the view shows. `turn` is the record of the voice turn, if there is one. */
+/**
+ * Everything the view shows, of a request, its voice turn, or both: one of them may be null. Of a
+ * turn without the record of its request, nobody knows what happened within the harness.
+ */
 export function measure(record, turn = null) {
-  const request = describeRequest(record);
+  const request = record && describeRequest(record);
   const root = turn ? describeTurn(turn, request) : request;
   const stage = turn?.stages.find(({ name }) => name === "run");
   // Without its stage, the request has no place in the turn.
   const isPlaced =
-    !turn || (Boolean(stage) && (!isKnown(request.seconds) || !isKnown(stage.seconds) || request.seconds <= stage.seconds + TOLERANCE));
+    !turn || !request || (Boolean(stage) && (!isKnown(request.seconds) || !isKnown(stage.seconds) || request.seconds <= stage.seconds + TOLERANCE));
   const isConsistent = isPlaced && fits(root);
-  const { conversation_held_seconds: busy, seconds } = record.measured_by_nexus;
+  const { conversation_held_seconds: busy, seconds } = record?.measured_by_nexus ?? {};
   return {
     whole: root.seconds,
     summary: [
       ...(turn ? [["Whole turn", turn.seconds], ["Response latency", turn.response_seconds]] : []),
-      ["Request in the harness", seconds],
+      ...(request ? [["Request in the harness", seconds ?? null]] : []),
       ...(turn ? [] : [["First answer text", record.first_answer_text_seconds]]),
     ].filter(([name, value], index) => index === 0 || name === "Request in the harness" || isKnown(value)),
-    stages: turn && !stage ? [...root.children, ...request.children] : listStages(root),
+    stages: turn && request && !stage ? [...root.children, ...request.children] : listStages(root),
     isConsistent,
     distribution: isConsistent && root.seconds ? distribute(root) : null,
     rows: isConsistent && root.seconds ? listRows(root.children) : null,
     busy: busy ?? null,
-    held: sumHeld(record),
-    notStarted: listSteps(record).filter(({ kind, call }) => kind === "tool" && hasNotBegun(call)),
+    held: record ? sumHeld(record) : null,
+    notStarted: (record ? listSteps(record) : []).filter(({ kind, call }) => kind === "tool" && hasNotBegun(call)),
   };
+}
+
+/** Why a chart is not drawn, or null if both are. */
+export function explainMissingCharts({ rows, distribution, whole, isConsistent }) {
+  if (rows) return distribution ? null : "The recorded parts are longer than the whole, so no distribution is drawn.";
+  const why = !isConsistent
+    ? "The recorded times do not fit together"
+    : whole === null
+      ? "The whole duration is not recorded"
+      : "Nothing took any measurable time";
+  return `${why}, so neither a distribution nor a waterfall is drawn.`;
 }
 
 /** Every model call of the request, with the stage that it belongs to. */

@@ -105,6 +105,9 @@ export function describePreparation({ outcome, tools_offered: offered }) {
 export const describeStep = ({ kind, number, call }) =>
   kind === "preparation" ? PREPARATION : kind === "model" ? `Model call ${number}` : [`Tool call ${number}`, toolName(call)].filter(Boolean).join(" · ");
 
+/** Why a tool call never began. */
+export const explainNotStarted = ({ outcome, reason }) => words(reason ? TOOL_REASONS : TOOL_OUTCOMES, reason ?? outcome);
+
 export const hasNotBegun = ({ outcome, offset_seconds: offset }) => outcome === "not_executed" && offset === null;
 
 /**

@@ -17,6 +17,11 @@
   --stage: var(--stage-stt);
 }
 
+/* In the place of routing, which it has within it. Hatched below, because its steps are not known. */
+[data-stage="harness"] {
+  --stage: var(--stage-route);
+}
+
 [data-stage="tts"] {
   --stage: var(--stage-tts);
 }
@@ -33,6 +38,12 @@
   display: grid;
   gap: 1rem;
   min-width: 0;
+}
+
+/* Also among the voice turns and in an image, where the details of a request are not around it. */
+.performance h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
 }
 
 .timing-summary {
@@ -86,8 +97,9 @@
 
 /* Waiting is no work of Nexus, and preparing a tool is no call of it. */
 :is(
-  .distribution > :is([data-stage="held"], [data-stage="preparation"]),
-  :is([data-stage="held"], [data-stage="preparation"]) > .swatch
+  .distribution > :is([data-stage="held"], [data-stage="preparation"], [data-stage="harness"]),
+  :is([data-stage="held"], [data-stage="preparation"], [data-stage="harness"]) > .swatch,
+  [data-stage="harness"] .bar
 ) {
   background: repeating-linear-gradient(135deg, var(--stage) 0 3px, var(--surface) 3px 6px);
 }

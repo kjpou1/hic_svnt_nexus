@@ -211,7 +211,7 @@
   background: color-mix(in srgb, var(--stage-model) 9%, var(--surface));
 }
 
-.flow-call:hover {
+button.flow-call:hover {
   border-color: var(--stage-model);
 }
 
@@ -235,7 +235,7 @@
   background: color-mix(in srgb, var(--stage) 9%, var(--surface));
 }
 
-.flow-call[data-stage]:hover {
+button.flow-call[data-stage]:hover {
   border-color: var(--stage);
 }
 
@@ -276,4 +276,35 @@
 
 .voice-turns .flow .flow {
   margin: 0;
+}
+
+/* The copy of a view as an image. It has a width of its own, and is as high as it needs. */
+.view-image {
+  display: block;
+  height: auto;
+  padding: 1.25rem;
+  overflow: visible;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.view-image header {
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.view-image h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.15rem;
+}
+
+.view-image > * + :not(header) {
+  margin-top: 1rem;
+}
+
+.view-image .call-details summary {
+  list-style: none;
 }
