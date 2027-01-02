@@ -514,6 +514,20 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **For the evaluation:** questions about news, by voice, where a search is expected; whether one was made; and whether an answer without one claims to be current.
 - **No prompt is changed now.**
 
+### A conversation about tennis
+
+**Recorded for R8 on 2027-01-02, as reported by Kenneth.** The requests, their number and their records are not written down here, so this cannot be repeated from this entry alone.
+
+| Finding | What is known about it |
+|---|---|
+| **The router had no history** | **By design:** [LLMRouter does not see earlier turns](../components/routing.md). So a request that only makes sense after an earlier one is judged without it |
+| **A request was wrongly classified as `unsupported_action`** | The [design](../specifications/milestone-06-llm-router-design.md#1-in-short) answers it with a fixed sentence and without another model call |
+| **A tool was not called where it was needed** | If this was the same request, it follows from the classification: the conversation model, which alone can call tools, was never asked. If not, it belongs to the [searches that were not made](#searches-that-were-not-made-by-voice) |
+
+- **Not established:** whether the missing history caused the classification, and how often this happens.
+- **For the evaluation:** conversations with several turns, whose later requests depend on the earlier ones. For each: the decision of the router, whether a tool was called, and the answer. The same later request with its context written out would show what the history changes.
+- **Nothing is changed now,** neither prompts nor routing. Whether the router gets history is a decision of its own: it costs time in every request, and may change decisions that are right today.
+
 ## D31. Execution sandboxing
 
 - **State:** recorded on 2027-01-01 with the closure of Milestone 08. **Not part of Milestone 09 unless Kenneth decides so.** No solution is approved.

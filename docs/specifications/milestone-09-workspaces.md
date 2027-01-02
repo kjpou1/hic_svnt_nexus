@@ -1,6 +1,6 @@
 # Milestone 09: workspaces and ownership of data (R1)
 
-**State: R1.1 to R1.4 are accepted. Outstanding: R1.5, the full regression.** The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` was not. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
+**State: R1.1 to R1.4 are accepted, and the functional validation of R1 was completed by Kenneth on 2027-01-02. Outstanding: the final full regression (R1.5).** The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` was not. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
 
 | Checkpoint | |
 |---|---|
@@ -8,7 +8,7 @@
 | **R1.2** Identity and ownership | Accepted on 2027-01-01. **Extended by Kenneth on 2027-01-01 to all entry points** |
 | **R1.3** Storage in the workspace, and migration | **Accepted by Kenneth on 2027-01-02,** after the [migration of real data](#acceptance-of-r13). [Below](#storage-in-the-workspace-r13) |
 | **R1.4** Issue #14 and isolated tests | Accepted by Kenneth on 2027-01-02, [below](#issue-14-r14) |
-| **R1.5** Full regression, documentation | **Outstanding.** The full regression was not run for any part of R1 |
+| **R1.5** Full regression, documentation | **Functional validation: completed on 2027-01-02,** as reported by Kenneth. **Outstanding: the final full regression.** It was not run for any part of R1 |
 
 ## Audit
 
