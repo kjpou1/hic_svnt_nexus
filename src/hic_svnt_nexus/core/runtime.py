@@ -57,7 +57,7 @@ from hic_svnt_nexus.harness.inference import InferenceProvider
 from hic_svnt_nexus.harness.llm_router import LLMRouter
 from hic_svnt_nexus.harness.loop import LoopLimits, ToolAccess
 from hic_svnt_nexus.harness.policies import LanguagePolicy
-from hic_svnt_nexus.harness.records import RequestRecord
+from hic_svnt_nexus.harness.records import RequestRecord, RunRecord
 from hic_svnt_nexus.harness.router import (
     CompositeRouter,
     PhraseRouter,
@@ -212,10 +212,13 @@ class NexusRuntime:
         records = settings.observability.jsonl
         file = workspace.locate(records.path.name) if workspace and records.enabled else None
         self._record_writers = _create_record_writers(settings, names, env_file)
+        # The one of them that stays on this computer.
+        self._file_writer: JsonlWriter | None = None
         if workspace and file:
             sink = BoundedFile(file, records.max_bytes, records.max_files)
             writer = JsonlWriter(sink, _list_names(settings, names), hold=workspace.hold)
             self._record_writers.insert(0, writer)
+            self._file_writer = writer
         self.activity = ActivityLog(file, records.max_files)
         # Knows the keys of this Nexus. For whatever writes content to a file.
         self.secrets = SecretFilter(find_secrets(settings, env_file))
@@ -432,6 +435,17 @@ class NexusRuntime:
         try:
             for writer in self._record_writers:
                 writer(record)
+        finally:
+            log_record(record)
+
+    def observe_experiment(self, record: RunRecord) -> None:
+        """Store what was tried in the Lab. It stays on this computer, unlike requests."""
+        try:
+            if self._file_writer is not None:
+                self._file_writer(record)
+        except Exception:
+            # Observing an experiment must not change its result.
+            _LOGGER.exception("Observing an experiment failed")
         finally:
             log_record(record)
 

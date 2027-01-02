@@ -3,7 +3,7 @@
 // Nothing here touches the page.
 
 import { PREPARATION, answerCalls, describeStep, groupAttempts, hasNotBegun, hasSeveralCalls, listSteps } from "./calls.js";
-import { duration, percent } from "./format.js";
+import { duration, isExperiment, percent } from "./format.js";
 import { ROUTERS, SKILLS, VOICE_STAGES } from "./trace.js";
 
 // Words, the same on the page and in its copies
@@ -27,6 +27,7 @@ export const MEANINGS = {
   "Whole turn": "From the wake word until everything has ended, with playback",
   "Response latency": "From the end of speech until the reply was handed over, not until it was heard",
   "Request in the harness": "From the claim of the conversation until everything was released",
+  Experiment: "From the call of the tool until its answer or its error",
   "First answer text": "From the start of the request until the first text of the answer arrived in Nexus, not until it was seen",
 };
 export const BASIS = {
@@ -132,8 +133,11 @@ function describeStages(record) {
   return stages.map((stage) => (isKnown(first) && call && stage.call === call ? { ...stage, mark: first } : stage));
 }
 
+// In the Lab, there is neither a conversation nor an answer.
+const nameRequest = (record) => (record && isExperiment(record) ? "Experiment" : "Request in the harness");
+
 const describeRequest = (record) =>
-  node("other", "Request in the harness", 0, record.measured_by_nexus.seconds, { children: describeStages(record) });
+  node("other", nameRequest(record), 0, record.measured_by_nexus.seconds, { children: describeStages(record) });
 
 const move = (item, by) => ({
   ...item,
@@ -234,9 +238,9 @@ export function measure(record, turn = null) {
     whole: root.seconds,
     summary: [
       ...(turn ? [["Whole turn", turn.seconds], ["Response latency", turn.response_seconds]] : []),
-      ...(request ? [["Request in the harness", seconds ?? null]] : []),
+      ...(request ? [[nameRequest(record), seconds ?? null]] : []),
       ...(turn ? [] : [["First answer text", record.first_answer_text_seconds]]),
-    ].filter(([name, value], index) => index === 0 || name === "Request in the harness" || isKnown(value)),
+    ].filter(([name, value], index) => index === 0 || name === nameRequest(record) || isKnown(value)),
     stages: turn && request && !stage ? [...root.children, ...request.children] : listStages(root),
     isConsistent,
     distribution: isConsistent && root.seconds ? distribute(root) : null,

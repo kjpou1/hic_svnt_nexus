@@ -155,6 +155,7 @@ class _Recording:
             routed_language=self.routed_language,
             language_policy_source=self.language_policy_source,
             response_language_source=self.response_language_source,
+            origin=self.request.origin,
         )
 
 
@@ -220,7 +221,9 @@ class AgentEngine:
             text, lease = self._admit(request)
         except (InvalidRequestError, ConversationNotFoundError, ConversationBusyError) as err:
             self._report(
-                RefusedRequest(request.client_id, datetime.now(UTC), _describe_refusal(err))
+                RefusedRequest(
+                    request.client_id, datetime.now(UTC), _describe_refusal(err), request.origin
+                )
             )
             raise
         recording: _Recording | None = None

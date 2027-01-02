@@ -278,6 +278,7 @@ async def test_records_of_clients_that_stop_reading() -> None:
     assert (before.outcome, before.model_call.outcome) == ("cancelled", "cancelled")
     assert before.model_call.delivery_seconds >= 0.4
     assert (after.outcome, after.terminal_event_consumed) == ("completed", False)
+    assert after.conversation_held_seconds is not None
     assert after.conversation_held_seconds < after.seconds
     assert (read.outcome, read.terminal_event_consumed) == ("completed", True)
 

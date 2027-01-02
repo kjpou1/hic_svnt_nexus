@@ -145,6 +145,7 @@ export function describeCoverage({ calls, neverSent }, { calls: reporting }) {
 }
 
 export function describeTool({ askedBy, givenTo, call }) {
+  if (!call.requested_by) return "Called by hand in the Lab, without a model";
   const asked = askedBy ? `Asked for by ${askedBy.toLowerCase()}` : "Which model call asked for it is not known";
   if (givenTo) return `${asked}, result given to ${givenTo.toLowerCase()}`;
   return `${asked}, ${call.result_sent_to ? "which one got its result is not known" : "no model call got its result"}`;

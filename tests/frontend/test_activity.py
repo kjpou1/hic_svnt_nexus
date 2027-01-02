@@ -265,6 +265,43 @@ async def test_filters(open_activity: Opener) -> None:
     await expect(activity.rows).to_have_count(7)
 
 
+async def test_origin_filter(open_activity: Opener) -> None:
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    activity = await open_activity(
+        [
+            run("aaaa0000", now, 2),
+            run("bbbb0000", now, 2, origin="evaluation"),
+            run("cccc0000", now, 2, origin="experiment"),
+        ]
+    )
+    # An earlier version of Nexus did not say.
+    lines = activity.file.read_text(encoding="utf-8").splitlines()
+    early = json.loads(lines[0].replace("aaaa", "dddd"))
+    del early["origin"]
+    with activity.file.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(early) + "\n")
+    await activity.refresh()
+    await expect(activity.rows).to_have_count(4)
+    requests = activity.summary.first
+    await expect(requests).to_contain_text("With 1 experiment and 1 evaluation request")
+
+    origin = activity.page.get_by_label("Origin", exact=True)
+    for choice, name in (
+        ("Production", "aaaa"),
+        ("Experiment", "cccc"),
+        ("Evaluation", "bbbb"),
+        ("Not recorded", "dddd"),
+    ):
+        await origin.select_option(choice)
+        await expect(activity.rows).to_have_count(1)
+        await expect(activity.row(name)).to_have_count(1)
+    await expect(requests).not_to_contain_text("With")
+    await activity.rows.click()
+    await expect(activity.detail).to_contain_text("Not recorded")
+    await origin.select_option("Experiment")
+    await expect(requests).to_contain_text("Only 1 experiment")
+
+
 async def test_client_filter(open_activity: Opener) -> None:
     now = datetime.now(UTC) - timedelta(minutes=5)
     voice = {"client_id": ClientId("donkey")}

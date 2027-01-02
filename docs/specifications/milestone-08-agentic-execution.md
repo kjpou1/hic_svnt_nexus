@@ -1355,7 +1355,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 **It continues [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs),** and keeps its decision: the request records are the only source, without a second instrumentation.
 
-**Calls in the Lab appear in Activity, as an origin of their own and without private content.** Decided by Kenneth. Until now, experiments left no record there, because no request was answered. **Each record names its origin: `production`, `experiment` or `evaluation`,** so that their costs can be told apart, and sums are never mixed unnoticed. Evaluations write to files of their own today, and get the origin when they are counted.
+**Calls in the Lab appear in Activity, as an origin of their own and without private content.** Decided by Kenneth. Until now, experiments left no record there, because no request was answered. **Each record names its origin: `production`, `experiment` or `evaluation`,** so that their costs can be told apart, and sums are never mixed unnoticed. Evaluations write to files of their own. **Built as [R5 of Milestone 09](milestone-09-usage-and-cost.md#r5-the-origin-of-a-request).**
 
 **Not proposed:** budgets, alerts, prices loaded from the network, and an account with a service.
 

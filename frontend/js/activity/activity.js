@@ -39,6 +39,7 @@ const from = element("activity-from");
 const to = element("activity-to");
 const model = element("activity-model");
 const client = element("activity-client");
+const origin = element("activity-origin");
 const outcome = element("activity-outcome");
 const rows = element("activity-rows");
 const detail = element("activity-detail");
@@ -215,12 +216,12 @@ const findRun = (id) => activity?.requests.map(({ record }) => record).find((r) 
 /** From a voice turn. A filter may hide the request, so without it, all are listed. */
 async function showRun({ id, onMissing }) {
   if (!findRun(id)) {
-    const before = [period.querySelector(":checked"), model.value, client.value, outcome.value, wantedRun()];
+    const before = [period.querySelector(":checked"), model.value, client.value, origin.value, outcome.value, wantedRun()];
     clearFilters();
     await refresh();
     if (!findRun(id)) {
       before[0].checked = true;
-      [, model.value, client.value, outcome.value] = before;
+      [, model.value, client.value, origin.value, outcome.value] = before;
       setRun(before[4]);
       onMissing();
       refresh();
@@ -293,6 +294,16 @@ function outcomeCounts(summary) {
     .map((name) => ({ outcome: name, text: `${integer(summary[name])} ${name}` }));
 }
 
+/** Says if others than usual requests are in all of these numbers. */
+function describeMixture({ total, by_origin: { experiment = 0, evaluation = 0 } }) {
+  const parts = [
+    experiment ? plural(experiment, "experiment") : "",
+    evaluation ? plural(evaluation, "evaluation request") : "",
+  ].filter(Boolean);
+  if (!parts.length) return "";
+  return `${experiment + evaluation === total ? "Only" : "With"} ${parts.join(" and ")}`;
+}
+
 /** Each count has its own coverage: equal numbers need not mean the same calls. */
 function tokenCoverage({ input, output, model_calls: calls, model_calls_never_sent: unsent }) {
   if (!calls) return "No model calls";
@@ -305,7 +316,7 @@ function tokenCoverage({ input, output, model_calls: calls, model_calls_never_se
 function renderSummary({ summary }) {
   const { input, output, cached_input: cached } = summary;
   const metrics = [
-    metric("Requests", integer(summary.total), outcomeCounts(summary)),
+    metric("Requests", integer(summary.total), [...outcomeCounts(summary), { text: describeMixture(summary) }]),
     metric("Completion rate", percent(summary.completion_rate), [
       { text: summary.total ? `${integer(summary.completed)} of ${plural(summary.total, "request")}` : "" },
     ]),
@@ -512,6 +523,7 @@ function filters() {
   }
   if (outcome.value) parameters.outcome = outcome.value;
   if (client.value) parameters.client = client.value;
+  if (origin.value) parameters.origin = origin.value;
   if (model.value === "none") parameters.model = "";
   else if (model.value.startsWith("=")) parameters.model = model.value.slice(1);
   return parameters;
@@ -544,19 +556,20 @@ async function refresh() {
   timer = setTimeout(refresh, POLL_INTERVAL_MS);
 }
 
-for (const control of [period, from, to, model, client, outcome]) control.addEventListener("change", refresh);
+for (const control of [period, from, to, model, client, origin, outcome]) control.addEventListener("change", refresh);
 element("activity-refresh").addEventListener("click", refresh);
 function clearFilters() {
   period.querySelector('[value="all"]').checked = true;
   model.value = ALL_MODELS;
   client.value = "";
+  origin.value = "";
   outcome.value = "";
   setRun("");
 }
 
 onRunChange(() => {
   // They do not apply meanwhile, but are kept.
-  for (const control of [period, from, to, model, client, outcome]) control.disabled = Boolean(wantedRun());
+  for (const control of [period, from, to, model, client, origin, outcome]) control.disabled = Boolean(wantedRun());
   refresh();
 });
 

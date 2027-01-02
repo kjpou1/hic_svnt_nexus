@@ -313,7 +313,9 @@ async def execute(
 async def ask(runtime: NexusRuntime, text: str) -> Row:
     """Ask like the written chat, in a new conversation, and collect all that is known."""
     # Nobody says which language the request has, so the router has to find out.
-    request = RunRequest(runtime.conversations.create(), ClientId("evaluation"), text)
+    request = RunRequest(
+        runtime.conversations.create(), ClientId("evaluation"), text, origin="evaluation"
+    )
     run_id, answer, failure = "", None, None
     async with runtime.text_engine.open_run(request) as events:
         async for event in events:

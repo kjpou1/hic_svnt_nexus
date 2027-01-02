@@ -39,6 +39,8 @@ class ConversationBusyError(RequestError):
 
 
 LanguageSource = Literal["client", "speech_recognition"]
+Origin = Literal["production", "experiment", "evaluation"]
+"""What a request was made for. Only recorded; it changes nothing."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +55,7 @@ class RunRequest:
     language: str | None = None
     # How the client knows it. Only recorded; it changes nothing.
     language_source: LanguageSource = "client"
+    origin: Origin = "production"
 
 
 @dataclass(frozen=True, slots=True)

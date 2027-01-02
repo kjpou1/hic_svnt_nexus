@@ -1,6 +1,6 @@
 # Milestone 09: review of the records (R3), and usage of tokens (R4)
 
-**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** Cost is not started. **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
+**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** Cost is not started. **[R5](#r5-the-origin-of-a-request), the origin of a request, is built, and accepted by Kenneth on 2027-01-02.** **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
@@ -134,6 +134,32 @@ On 2027-01-02. **Automated,** affected tests only: 744 passed in Chromium, WebKi
 - **Copies have no totals of the page.**
 - **Validated on 2027-01-02 with affected tests only:** 125 of the backend, and 312 in Chromium, WebKit and Firefox. The full regression is outstanding, as for R4.1.
 - **Accepted by Kenneth on 2027-01-02, by using it:** the totals by purpose and by model agree with the sum, and requests that the deterministic `DateTimeSkill` answers add no tokens.
+
+## R5: the origin of a request
+
+**Built, and accepted by Kenneth on 2027-01-02.** The direction is that of [extension 1](milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs): sums must not be mixed unnoticed.
+
+| Origin | Which requests | In Activity |
+|---|---|---|
+| **Production** | Chat and voice | As before |
+| **Experiment** | **A tool call in the Lab.** New: until now it left no record | A request from `lab` with one tool call |
+| **Evaluation** | Those of `scripts/translation_evaluation.py` | **No.** They have the origin, and stay in the temporary file of the evaluation, as before |
+| **Not recorded** | All from before R5. **Nobody guesses it afterwards** | As before |
+
+- **The record has one new field,** `origin`, for requests and for refused ones. The version of the format stays 1, and earlier records stay readable. **An older Nexus skips the calls of the Lab as damaged lines,** because no model asked for them.
+- **Only recorded.** It changes nothing about how a request is executed, and no client can choose it over HTTP.
+- **A call in the Lab is stored with its tool, times, outcome and reason,** also if it failed or was cancelled. **Arguments and answers are not,** and its connection to a file that somebody keeps is not either.
+- **Other experiments leave no record:** devices and speech have no model call and no tool call.
+- **Activity has a filter *Origin*** beside the others. Like them, it applies to the summary and the totals too. Without it, *Requests* says *With 2 experiments*, because they are in all numbers, such as the average duration. Details and copies name the origin.
+- **LangSmith gets neither the origin nor any experiment.**
+
+**Validation on 2027-01-02.** Affected tests only: 767 of the backend, and 792 in Chromium, WebKit and Firefox. The full regression is outstanding, as for R4. **Accepted by Kenneth by using it:**
+
+| Filter *Origin* | Requests | |
+|---|---|---|
+| Production | 4 | |
+| Experiment | 1 | A tool call over MCP in the Lab. It adds no tokens of a model |
+| All | 5 | The tokens agree: 4,306 input, of these 704 cached, and 193 output, from six model calls |
 
 ## Decisions of Kenneth
 

@@ -1109,3 +1109,54 @@ def test_requests_without_a_model_used_no_tokens(path: Path) -> None:
     usage = usage_of(path, refusal(0))
     assert (tokens_of(usage), usage.input.complete) == ((0, 0, 0), True)
     assert usage.by_purpose == usage.by_service == []
+
+
+# What a request was made for
+
+
+def without_origin(record: RequestRecord) -> bytes:
+    stored = json.loads(line(record))
+    del stored["origin"]
+    return json.dumps(stored).encode() + b"\n"
+
+
+def test_requests_are_told_apart_by_their_origin(path: Path) -> None:
+    tried = replace(refusal(4), origin="experiment")
+    path.write_bytes(
+        line(run(1, model_call=with_usage(TokenUsage(30, 9))))
+        + line(run(2, origin="evaluation", model_call=with_usage(TokenUsage(500, 50))))
+        + line(tried)
+        + without_origin(run(3, model_call=with_usage(TokenUsage(7, 1))))
+        + without_origin(refusal(5))
+    )
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+
+    def select(origin: Any) -> Activity:
+        return summarize(reading, "all", None, None, NOW, origin=origin)
+
+    everything = select(None).summary
+    assert everything is not None
+    assert everything.by_origin == {
+        "production": 1,
+        "evaluation": 1,
+        "experiment": 1,
+        "not_recorded": 2,
+    }
+    found = {
+        origin: (result.matching, result.summary and result.summary.usage.input.tokens)
+        for origin in ("production", "evaluation", "experiment", "not_recorded")
+        if (result := select(origin))
+    }
+    # Earlier requests are not taken for any of the others.
+    assert found == {
+        "production": (1, 30),
+        "evaluation": (1, 500),
+        "experiment": (1, 0),
+        "not_recorded": (2, 7),
+    }
+
+
+def test_an_earlier_request_says_that_its_origin_is_not_known(path: Path) -> None:
+    path.write_bytes(without_origin(run(1)))
+    assert only_record(summarize(read_records(path, 4), "all", None, None, NOW))["origin"] is None

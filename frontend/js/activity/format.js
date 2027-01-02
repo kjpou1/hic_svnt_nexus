@@ -58,6 +58,13 @@ export const keyOf = (record) => record.run_id ?? `refused ${record.recorded_at}
 export const outcomeOf = (record) =>
   record.kind === "refused_request" ? "refused" : (record.outcome ?? "unrecognized");
 
+const ORIGINS = { production: "Production", experiment: "Experiment", evaluation: "Evaluation" };
+
+export const isExperiment = ({ origin }) => origin === "experiment";
+
+/** What a request was made for. Earlier records do not say. */
+export const describeOrigin = ({ origin }) => ORIGINS[origin] ?? "Not recorded";
+
 /** Tokens of several calls. If some did not report any, there were at least these. */
 export const tokenSum = ({ tokens, isComplete }) =>
   `${isKnown(tokens) && !isComplete ? "≥ " : ""}${integer(tokens)}`;

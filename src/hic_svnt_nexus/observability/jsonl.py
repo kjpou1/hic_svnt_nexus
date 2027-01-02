@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, get_args
 
-from hic_svnt_nexus.harness.context import LanguageSource, Outcome
+from hic_svnt_nexus.harness.context import LanguageSource, Origin, Outcome
 from hic_svnt_nexus.harness.events import FailureCode
 from hic_svnt_nexus.harness.inference import (
     CompletionReason,
@@ -84,7 +84,11 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
     ``names`` are those of the configured providers and models, and of routers, skills and
     their arguments.
     """
-    common: dict[str, object] = {"schema_version": SCHEMA_VERSION, "recorded_at": now.isoformat()}
+    common: dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
+        "recorded_at": now.isoformat(),
+        "origin": _known(record.origin, get_args(Origin)),
+    }
     if isinstance(record, RefusedRequest):
         return common | {
             "kind": "refused_request",
@@ -96,7 +100,8 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
         "kind": "run",
         "started_at": record.started_at.isoformat(),
         "run_id": _matching(record.run_id, _GENERATED_ID),
-        "conversation_id": _matching(record.conversation_id, _GENERATED_ID),
+        "conversation_id": record.conversation_id
+        and _matching(record.conversation_id, _GENERATED_ID),
         "client_id": _matching(record.client_id, _CLIENT_ID),
         "outcome": _known(record.outcome, get_args(RunOutcome)),
         "failure": _known(record.failure, get_args(FailureCode)),
@@ -113,7 +118,7 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
 def _tool_call(call: ToolCallRecord) -> dict[str, object]:
     return {
         "call_id": _matching(call.call_id, _GENERATED_ID),
-        "requested_by": _matching(call.requested_by, _GENERATED_ID),
+        "requested_by": call.requested_by and _matching(call.requested_by, _GENERATED_ID),
         "result_sent_to": call.result_sent_to and _matching(call.result_sent_to, _GENERATED_ID),
         # Of a tool that a person has permitted. Unrecognized if the model invented it.
         "name": _matching(call.name, _TOOL),

@@ -9,6 +9,7 @@ import contextlib
 import logging
 import os
 import threading
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass
@@ -48,6 +49,9 @@ PERIODS: dict[Period, timedelta | None] = {
     "all": None,
 }
 OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
+NOT_RECORDED = "not_recorded"
+"""The origin of records from before requests had one."""
+OriginFilter = Literal["production", "experiment", "evaluation", "not_recorded"]
 
 Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
 PromptName = Annotated[str, Field(pattern=r"^[a-z0-9_.]{1,64}$")]
@@ -157,11 +161,11 @@ class ModelCall(_Stored):
 
 
 class ToolCall(_Stored):
-    """A tool that a model asked for. Arguments and results are not in the records."""
+    """A tool that a model asked for, or a person in the Lab. Arguments and results are not in the records."""
 
     call_id: Word
-    requested_by: Word
-    """The ``call_id`` of the model call that asked for it."""
+    requested_by: Word | None
+    """The ``call_id`` of the model call that asked for it. Null for a person."""
     result_sent_to: Word | None
     """That of the model call that was first given its result. Null if there was none."""
     name: Name | None
@@ -258,6 +262,8 @@ class StoredRun(_Stored):
     started_at: AwareDatetime
     run_id: Word
     client_id: Word
+    origin: Word | None = None
+    """``production``, ``experiment`` or ``evaluation``. Null in earlier records."""
     outcome: Word | None
     failure: Word | None
     response: Word | None = None
@@ -346,6 +352,7 @@ class StoredRefusal(_Stored):
     # Has no duration, so one name for the time of both kinds is enough here.
     started_at: AwareDatetime = Field(validation_alias="refused_at")
     client_id: Word
+    origin: Word | None = None
     reason: Word | None
 
     @property
@@ -440,6 +447,8 @@ class Summary(BaseModel):
     cancelled: int
     refused: int
     unrecognized: int
+    by_origin: dict[str, int]
+    """How many of them have which origin, with ``not_recorded``. Only those that occur."""
     completion_rate: float | None
     """Completed requests among all, including cancelled and refused ones."""
     duration: Average
@@ -603,6 +612,7 @@ class ActivityLog:
         now: datetime,
         *,
         client: str | None = None,
+        origin: OriginFilter | None = None,
         run: str | None = None,
         since: datetime | None = None,
         until: datetime | None = None,
@@ -628,6 +638,7 @@ class ActivityLog:
             outcome,
             now,
             client=client,
+            origin=origin,
             run=run,
             since=since,
             until=until,
@@ -669,6 +680,7 @@ def summarize(
     now: datetime,
     *,
     client: str | None = None,
+    origin: OriginFilter | None = None,
     run: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
@@ -685,6 +697,7 @@ def summarize(
         and (until is None or record.started_at <= until)
         and (model is None or (record.model or "") == model)
         and (client is None or record.client_id == client)
+        and (origin is None or (record.origin or NOT_RECORDED) == origin)
     ]
     listed = [
         (group, record)
@@ -767,6 +780,7 @@ def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
         total=len(records),
         **counts,
         unrecognized=len(records) - sum(counts.values()),
+        by_origin=dict(Counter(record.origin or NOT_RECORDED for record in records)),
         completion_rate=counts["completed"] / len(records) if records else None,
         duration=Average.of(run.measured_by_nexus.seconds for run in runs),
         first_answer_text=Average.of(run.first_answer_text_seconds for run in runs),

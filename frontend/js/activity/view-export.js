@@ -4,7 +4,7 @@
 
 import { TOOL_OUTCOMES, describeStep, explainNotStarted, hasNotBegun } from "./calls.js";
 import { createCopyButtons } from "./export.js";
-import { dateTime, duration, integer, outcomeOf, shortId, tokenSum } from "./format.js";
+import { dateTime, describeOrigin, duration, integer, outcomeOf, shortId, tokenSum } from "./format.js";
 import { FAILURES, words } from "./routes.js";
 import { BASIS, PARTS, REFUSED, describeMark, describeShare, explainMissingCharts, listCalls, measure } from "./timing.js";
 import { traceBoth } from "./trace.js";
@@ -44,11 +44,11 @@ const describeTurnResult = (turn) =>
   turn.failure ? `${describeOutcome(turn)[0]}: ${describeReason(turn)}` : describeOutcome(turn)[0];
 
 /** The lines above the text and the image. */
-function describeOrigin({ request, turn, missing }) {
+function describeSubject({ request, turn, missing }) {
   return [
     ["Started", dateTime((turn ?? request).started_at)],
     ...(turn ? [["Device", turn.device_id], ["Voice turn", turn.turn_id], ["Result of the voice turn", describeTurnResult(turn)]] : []),
-    ...(request ? [...(turn ? [] : [["Client", request.client_id]]), ["Result of the request", describeRequestResult(request)]] : []),
+    ...(request ? [...(turn ? [] : [["Client", request.client_id]]), ["Origin", describeOrigin(request)], ["Result of the request", describeRequestResult(request)]] : []),
     ...(request?.run_id || turn?.run_id ? [["Run", request?.run_id ?? turn.run_id]] : []),
     ...(missing ? [["Not complete", missing]] : []),
   ];
@@ -208,6 +208,7 @@ function viewAsJson(name, shown) {
     not_complete_because: missing || null,
     request: request && {
       client_id: request.client_id,
+      origin: orNull(request.origin),
       outcome: outcomeOf(request),
       response: orNull(request.response),
       failure: orNull(request.failure ?? request.reason),
@@ -350,7 +351,7 @@ const AS_SECTIONS = {
 
 function viewAsText(name, shown) {
   const sections = [
-    [describeTitle(name, shown), "This text contains nothing that was said.", "", ...describeOrigin(shown).map(([label, value]) => `${label}: ${value}`)],
+    [describeTitle(name, shown), "This text contains nothing that was said.", "", ...describeSubject(shown).map(([label, value]) => `${label}: ${value}`)],
     ...AS_SECTIONS[name](shown),
   ];
   return `${sections.map((lines) => lines.join("\n")).join("\n\n")}\n`;
@@ -366,7 +367,7 @@ export function createViewExport(name, getShown, draw) {
   const title = TITLES[name];
   const createPng = async () => {
     const shown = getShown();
-    const { blob, scale } = await createImage(describeTitle(name, shown), describeOrigin(shown), draw());
+    const { blob, scale } = await createImage(describeTitle(name, shown), describeSubject(shown), draw());
     return [blob, scale < 1 ? "as image, complete but with a lower resolution because of its length" : "as image"];
   };
   const getFileName = () => {

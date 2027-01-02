@@ -14,6 +14,7 @@ from hic_svnt_nexus.harness.context import (
     ClientId,
     ConversationId,
     LanguageSource,
+    Origin,
     Outcome,
     RunId,
 )
@@ -43,6 +44,26 @@ ToolOutcome = Literal[
 ToolReason = (
     ToolErrorCode | Literal["unknown_tool", "limit_reached", "repeated", "cancelled", "defect"]
 )
+_BEFORE_CONTACT: frozenset[ToolErrorCode] = frozenset(
+    {
+        "invalid_arguments",
+        "disabled",
+        "not_authorized",
+        "definition_changed",
+        "unavailable",
+        "unauthenticated",
+        "timeout",
+    }
+)
+
+
+def describe_tool_error(code: ToolErrorCode) -> ToolOutcome:
+    """What a ``ToolError`` says about whether the tool was executed."""
+    if code in _BEFORE_CONTACT:
+        return "not_executed"
+    return "unknown" if code == "outcome_unknown" else "failed"
+
+
 PreparationOutcome = Literal["completed", "timeout", "failed", "cancelled"]
 RefusalReason = Literal["invalid_request", "conversation_not_found", "conversation_busy"]
 
@@ -137,13 +158,13 @@ class ModelCallRecord:
 
 @dataclass(frozen=True, slots=True)
 class ToolCallRecord:
-    """A model asked for a tool. Neither arguments nor results are here."""
+    """A model asked for a tool, or a person in the Lab. Neither arguments nor results are here."""
 
     # Made by Nexus. The one of the service could be any text.
     call_id: str
-    # The model call that asked for it. ``result_sent_to`` is the one that was first given its
+    # The model call that asked for it. None for a person. ``result_sent_to`` is the one that was first given its
     # result, and None if no later call got as far as asking the service.
-    requested_by: str
+    requested_by: str | None
     # None if the model invented it.
     name: str | None
     outcome: ToolOutcome
@@ -164,14 +185,17 @@ or to the client, or the skill itself."""
 
 @dataclass(frozen=True, slots=True)
 class RunRecord:
-    """One run, from the claim of its conversation until all of its resources are released."""
+    """One run, from the claim of its conversation until all of its resources are released.
+
+    Also one tool call of the Lab, which has no conversation and no answer.
+    """
 
     run_id: RunId
-    conversation_id: ConversationId
+    conversation_id: ConversationId | None
     client_id: ClientId
     started_at: datetime
     seconds: float
-    conversation_held_seconds: float
+    conversation_held_seconds: float | None
     # "completed" means that the turn is part of the conversation.
     outcome: RunOutcome
     failure: FailureCode | None
@@ -210,6 +234,7 @@ class RunRecord:
     tool_calls: tuple[ToolCallRecord, ...] = ()
     # None if nobody had to find out, such as for a skill.
     tool_preparation: ToolPreparationRecord | None = None
+    origin: Origin = "production"
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +247,7 @@ class RefusedRequest:
     client_id: ClientId
     refused_at: datetime
     reason: RefusalReason
+    origin: Origin = "production"
 
 
 RequestRecord = RunRecord | RefusedRequest

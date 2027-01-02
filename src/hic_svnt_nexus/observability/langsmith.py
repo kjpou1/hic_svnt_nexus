@@ -20,7 +20,7 @@ from hic_svnt_nexus.core.config import ConfigurationError, LangSmithConfig
 ENDPOINT = "https://eu.api.smith.langchain.com"
 # Nobody has decided that the languages may leave this computer, and the names of tools show
 # which services somebody uses. The model call is sent as a step of its own.
-_KEPT_HERE = ("model_call", "language", "earlier_model_calls", "tool_calls")
+_KEPT_HERE = ("model_call", "language", "earlier_model_calls", "tool_calls", "origin")
 KEY_PREFIX = "lsv2_tr_"
 """Of keys that can submit traces and read nothing."""
 
@@ -73,10 +73,11 @@ class LangSmithExporter:
 
 def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     """Describe a stored record as a trace: the request, and what happened during it."""
+    details = {n: value for n, value in record.items() if n not in _KEPT_HERE}
     if record["kind"] == "refused_request":
         refused_at = datetime.fromisoformat(record["refused_at"])
         return [
-            _run(uuid.uuid4(), "refused request", "chain", refused_at, 0, record, record["reason"])
+            _run(uuid.uuid4(), "refused request", "chain", refused_at, 0, details, record["reason"])
         ]
 
     # The same identifier as in the file and the log.
@@ -88,7 +89,6 @@ def to_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     failure = None
     if record["outcome"] != "completed":
         failure = record["failure"] or record["outcome"]
-    details = {n: value for n, value in record.items() if n not in _KEPT_HERE}
     root = _run(
         trace, "request", "chain", started_at, measured["seconds"], details | thread, failure
     )

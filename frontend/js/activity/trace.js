@@ -14,6 +14,7 @@ import {
   listSteps,
   toolName,
 } from "./calls.js";
+import { isExperiment } from "./format.js";
 import { FAILURES, REASONS, ROUTES, words } from "./routes.js";
 import { describeOutcome, describeReason } from "./turn.js";
 
@@ -184,6 +185,8 @@ function describeRun(record) {
   }
   if (!skill && hasSeveralCalls(record)) {
     const calls = describeCalls(record, end);
+    // Nothing but this one call can have failed in the Lab.
+    if (isExperiment(record) && record.outcome === "failed") ended = calls.steps.at(-1) ?? null;
     return { steps: [...steps, ...calls.steps], ended: calls.ended ?? ended };
   }
   if (skill) {
@@ -202,6 +205,7 @@ function describeEnd(record, { steps, ended }) {
   const { outcome, response, failure } = record;
   if (outcome === "completed") {
     if (response === "answered") return step("Answered", "done", "");
+    if (isExperiment(record)) return step("Completed", "done", "", { note: "An experiment answers nobody" });
     if (response !== "unsupported") {
       return step("Completed", "unknown", "", { note: "Whether this was an answer is not recorded" });
     }
@@ -220,8 +224,8 @@ function describeEnd(record, { steps, ended }) {
   return step("Failed", "failed", "", { note: `${why}${place}` });
 }
 
-const describeStart = ({ client_id: client }) =>
-  client === "http" ? step("Browser request", "start", "over HTTP") : step("Request", "start", `from ${client}`);
+const describeStart = ({ client_id: client, origin }) =>
+  isExperiment({ origin }) ? step("Experiment", "start", `from ${client}`) : client === "http" ? step("Browser request", "start", "over HTTP") : step("Request", "start", `from ${client}`);
 
 /** One request without its voice turn. */
 export function traceRequest(record) {

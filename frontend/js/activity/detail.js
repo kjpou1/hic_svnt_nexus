@@ -16,6 +16,7 @@ import {
 } from "./calls.js";
 import {
   dateTime,
+  describeOrigin,
   duration,
   integer,
   outcomeOf,
@@ -363,7 +364,7 @@ function toolCallRow(step, nameOf) {
     found,
     facts([
       ...(reason ? [["Reason", words(TOOL_REASONS, reason)]] : []),
-      ["Asked for by", nameOf(call.requested_by) ?? "Not known"],
+      ["Asked for by", call.requested_by ? (nameOf(call.requested_by) ?? "Not known") : "A person, in the Lab"],
       ["Result sent to", call.result_sent_to ? (nameOf(call.result_sent_to) ?? "Not known") : "No model call"],
       ...(isStarted ? [["Began, since the request began", beginning(offset)]] : []),
       ...(isAnswered ? [["Length of the result", call.truncated ? "Cut: the model got only its beginning" : "Complete"]] : []),
@@ -520,7 +521,7 @@ function diagnostics(record) {
   if (record.kind === "refused_request") {
     const note = "It was refused before it became a run, so there is no run ID and nothing was measured.";
     return [
-      facts([["Refused", dateTime(record.started_at)], ["Client", record.client_id]]),
+      facts([["Refused", dateTime(record.started_at)], ["Client", record.client_id], ["Origin", describeOrigin(record)]]),
       create("p", "note", note),
     ];
   }
@@ -540,6 +541,7 @@ function diagnostics(record) {
     facts([
       ["Started", dateTime(record.started_at)],
       ["Client", record.client_id],
+      ["Origin", describeOrigin(record)],
       ...(call ? [["Calls for the answer", countCalls(record)]] : []),
       ...(answer ? callEntries(call) : []),
     ]),

@@ -257,7 +257,14 @@ async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[Expe
         changed = err.code == "definition_changed"
         raise HTTPException(409, "tool_changed" if changed else "tool_not_discovered") from err
     settings = {"server": call.server, "tool": call.tool, "fingerprint": call.fingerprint}
-    events = tools.tool_call(tool, call.arguments, settings, request.app.state.last_tool_call)
+    runtime: NexusRuntime = request.app.state.runtime
+    events = tools.tool_call(
+        tool,
+        call.arguments,
+        settings,
+        request.app.state.last_tool_call,
+        runtime.observe_experiment,
+    )
     async with aclosing(events):
         yield events
 

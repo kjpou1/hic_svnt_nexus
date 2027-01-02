@@ -231,8 +231,18 @@ def translate(target: str) -> Callable[[str, bool], str]:
     return reply
 
 
-async def test_a_case_goes_through_the_real_runtime(tmp_path: Path) -> None:
+async def test_a_case_goes_through_the_real_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     saved: list[dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
+    find = evaluation._find_record  # pyright: ignore[reportPrivateUsage]
+
+    async def find_and_keep(file: Path, run_id: str) -> dict[str, Any]:
+        records.append(await find(file, run_id))
+        return records[-1]
+
+    monkeypatch.setattr(evaluation, "_find_record", find_and_keep)
     async with ollama_serving(Model(translate("Italian"))) as model:
         # Neither an export nor a voice may stop or leave the evaluation.
         settings = Settings(
@@ -242,6 +252,7 @@ async def test_a_case_goes_through_the_real_runtime(tmp_path: Path) -> None:
         )
         results = await evaluation.execute(settings, [CASE], 2, saved.append)
     assert results == saved
+    assert {record["origin"] for record in records} == {"evaluation"}
     assert [result["run"] for result in results] == [1, 2]
     result = results[0]
     assert (result["verdict"], result["reason"]) == ("right", "translated into it")

@@ -83,6 +83,7 @@ async def test_stored_run(tmp_path: Path) -> None:
     assert datetime.fromisoformat(stored.pop("recorded_at")).tzinfo is not None
     assert stored == {
         "schema_version": 1,
+        "origin": "production",
         "kind": "run",
         "started_at": "2026-12-28T00:00:00+00:00",
         "run_id": "a" * 32,
@@ -238,6 +239,7 @@ def test_other_requests() -> None:
 
     assert to_json(RefusedRequest(ClientId("http"), NOW, "conversation_busy"), NAMES, NOW) == {
         "schema_version": 1,
+        "origin": "production",
         "recorded_at": "2026-12-28T00:00:00+00:00",
         "kind": "refused_request",
         "refused_at": "2026-12-28T00:00:00+00:00",
@@ -608,3 +610,9 @@ def test_tool_preparation_holds_no_text() -> None:
     found = ToolPreparationRecord(0.1, 1.25, cast(Any, SECRET), cast(Any, SECRET))
     stored = to_json(replace(STORED, tool_preparation=found), NAMES, NOW)
     assert SECRET not in json.dumps(stored)
+
+
+def test_an_unknown_origin_is_not_stored() -> None:
+    record = replace(RUN, origin=cast(Any, "a-private-word"))
+    assert to_json(record, set(), NOW)["origin"] == "unrecognized"
+    assert to_json(RUN, set(), NOW)["origin"] == "production"

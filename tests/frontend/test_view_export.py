@@ -29,7 +29,7 @@ from test_execution import (
 )
 
 from hic_svnt_nexus.harness.context import ClientId
-from hic_svnt_nexus.harness.records import RunRecord
+from hic_svnt_nexus.harness.records import RunRecord, ToolCallRecord
 from hic_svnt_nexus.observability.jsonl import to_json
 from hic_svnt_nexus.voice.models import StageRecord, VoiceTurnRecord
 
@@ -599,3 +599,60 @@ async def test_an_image_that_cannot_be_drawn_is_not_offered(view: ExecutionPage)
         "Not copied: the image could not be drawn."
     )
     await expect(group.get_by_role("button", name="Download image")).to_be_hidden()
+
+
+# A tool call of the Lab
+
+
+def tried(letter: str = "7", **changes: Any) -> RunRecord:
+    tool = ToolCallRecord("9" * 32, None, "web__search", "completed", None, 0.0, 0.9)
+    known: dict[str, Any] = {
+        "client_id": ClientId("lab"),
+        "conversation_id": None,
+        "origin": "experiment",
+        "response": None,
+        "route": None,
+        "route_outcome": None,
+        "route_attempts": (),
+        "earlier_model_calls": (),
+        "model_call": None,
+        "tool_calls": (tool,),
+        "tool_preparation": None,
+        "seconds": 0.9,
+        "conversation_held_seconds": None,
+    }
+    return replace(searched(letter), **(known | changes))
+
+
+async def test_an_experiment_is_shown_as_what_it_was(view: ExecutionPage) -> None:
+    await view.store(tried())
+    root = await open_request(view, "7", "Execution")
+    assert await view.path() == [
+        ["Experiment", "start"],
+        ["Tool call 1 · web__search", "done"],
+        ["Completed", "done"],
+    ]
+    await expect(root).not_to_contain_text("not recorded")
+    text = (await copy(view, root, "Execution", "text")).decode()
+    assert "Origin: Experiment" in text
+    for name in ("Execution", "Performance", "Usage & Cost"):
+        await view.show(name)
+        data = await as_json(view, root, name)
+        assert (data["request"]["origin"], data["request"]["client_id"]) == ("experiment", "lab")
+    await view.show("Performance")
+    await expect(root).to_contain_text("From the call of the tool until")
+    await expect(root).not_to_contain_text("onversation")
+    await view.show("Usage & Cost")
+    await expect(root).to_contain_text("Called by hand in the Lab, without a model")
+    await view.show("Diagnostics")
+    await expect(root).to_contain_text("A person, in the Lab")
+
+
+async def test_a_failed_experiment_ended_at_its_tool(view: ExecutionPage) -> None:
+    tool = ToolCallRecord(
+        "9" * 32, None, "web__search", "not_executed", "invalid_arguments", 0.0, 0.01
+    )
+    await view.store(tried(outcome="failed", tool_calls=(tool,)))
+    await open_request(view, "7", "Execution")
+    await expect(view.flow).to_contain_text("The arguments were wrong")
+    await expect(view.flow).to_contain_text("Ended at Tool call 1 · web__search")

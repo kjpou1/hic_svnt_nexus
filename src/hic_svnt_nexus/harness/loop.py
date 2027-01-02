@@ -36,8 +36,9 @@ from hic_svnt_nexus.harness.records import (
     ToolCallRecord,
     ToolOutcome,
     ToolReason,
+    describe_tool_error,
 )
-from hic_svnt_nexus.harness.tools.contract import Tool, ToolError, ToolErrorCode, ToolResult
+from hic_svnt_nexus.harness.tools.contract import Tool, ToolError, ToolResult
 from hic_svnt_nexus.harness.tools.dates import describe_dates, mark_dates
 from hic_svnt_nexus.harness.tools.passages import choose_passages, read_pages
 from hic_svnt_nexus.harness.tools.shorten import shorten
@@ -76,17 +77,6 @@ class ToolAccess:
     today: Callable[[], date] | None = None
 
 
-_BEFORE_CONTACT: frozenset[ToolErrorCode] = frozenset(
-    {
-        "invalid_arguments",
-        "disabled",
-        "not_authorized",
-        "definition_changed",
-        "unavailable",
-        "unauthenticated",
-        "timeout",
-    }
-)
 _NOT_EXECUTED: dict[ToolReason, str] = {
     "unknown_tool": "there is no tool with this name",
     "limit_reached": "no further call is allowed for this request",
@@ -342,16 +332,14 @@ class AgentLoop:
             async with limit:
                 result: object = await tool.execute(call.arguments)
         except ToolError as err:
-            if err.code in _BEFORE_CONTACT:
-                return (
-                    "not_executed",
-                    err.code,
-                    self._describe_refusal(err.code, err.problems),
-                    False,
-                )
-            if err.code == "outcome_unknown":
-                return "unknown", err.code, _describe_unknown(), False
-            return "failed", err.code, "The tool gave no usable answer.", False
+            outcome = describe_tool_error(err.code)
+            if outcome == "not_executed":
+                text = self._describe_refusal(err.code, err.problems)
+            elif outcome == "unknown":
+                text = _describe_unknown()
+            else:
+                text = "The tool gave no usable answer."
+            return outcome, err.code, text, False
         except asyncio.CancelledError:
             # As for skills: without a request to this task, something else was cancelled.
             task = asyncio.current_task()
