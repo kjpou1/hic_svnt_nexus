@@ -2,7 +2,7 @@
 
 **A Practical Journey into Agent Harness Engineering** (working title)
 
-**Version 0.1, adopted by Kenneth on 2027-01-02.** The contents are a living table of contents, and no fixed commitment. The introduction and chapter 4 are written. The structure below is based on `main` at `b1542e1`, after Milestone 09.
+**Version 0.1, adopted by Kenneth on 2027-01-02.** The contents are a living table of contents, and no fixed commitment. The introduction and chapters 4 and 5 are written. The structure below is based on `main` at `b1542e1`, after Milestone 09.
 
 This folder is the home of the companion engineering book. It tells how Nexus was built, what we studied for it, what we measured and what went wrong. It is a living book: a chapter is published when its evidence is ready, and is corrected when Nexus changes.
 
@@ -47,7 +47,7 @@ If the book and one of these documents disagree, the document applies and the bo
 | # | Chapter | Main sources | State |
 |---|---|---|---|
 | 4 | [**A run is a stream with an owner**](a-run-is-a-stream-with-an-owner.md) | [TM 01](../learning/Nexus-Teachable-Moment-01-Async-Harness.md), [ADR 0001](../adr/0001-http-streaming-for-conversations.md), [ADR 0002](../adr/0002-harness-execution-architecture.md), [ADR 0016](../adr/0016-tool-calls-and-bounded-agentic-execution.md) | Written |
-| 5 | **Meeting the model without a framework.** Raw and streamed inference | [TM 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md), [TM 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md), EXP-001, EXP-005 | Ready |
+| 5 | [**Meeting the model without a framework.**](meeting-the-model-without-a-framework.md) Raw and streamed inference | [TM 02](../learning/Nexus-Teachable-Moment-02-Raw-Inference.md), [TM 03](../learning/Nexus-Teachable-Moment-03-Streaming-Inference.md), EXP-001, EXP-005 | Written |
 | 6 | **A contract between harness and model** | [TM 04](../learning/Nexus-Teachable-Moment-04-Inference-Provider-Contract.md), [TM 05](../learning/Nexus-Teachable-Moment-05-Ollama-Adapter.md), [ADR 0003](../adr/0003-inference-configuration-and-secret-management.md), [ADR 0004](../adr/0004-inference-provider-contract.md), EXP-003, EXP-004 | Ready |
 | 7 | **Every wait needs a limit.** How a slow browser stops a model | [TM 06](../learning/Nexus-Teachable-Moment-06-From-Model-to-Browser.md), [ADR 0005](../adr/0005-delivery-deadlines-and-connection-isolation.md), EXP-008 | Ready |
 | 8 | **Borrowing what others share.** Devices, conversations, and one GPU | [TM 08](../learning/Nexus-Teachable-Moment-08-Borrowing-and-Leasing.md), [ADR 0007](../adr/0007-lending-devices-to-experiments.md), EXP-002, EXP-006, EXP-007, EXP-010 | Ready |
