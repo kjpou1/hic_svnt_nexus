@@ -1,12 +1,12 @@
 # Milestone 09: workspaces and ownership of data (R1)
 
-**State: R1.1, R1.2 and R1.4 are accepted. R1.3 is implemented. Outstanding: the validation of its migration with real data, which Kenneth does together with Claude, and the full regression of R1.5.** No real data was migrated. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
+**State: R1.1 to R1.4 are accepted. Outstanding: R1.5, the full regression.** The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` was not. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
 
 | Checkpoint | |
 |---|---|
 | **R1.1** Audit | Done, [below](#audit) |
 | **R1.2** Identity and ownership | Accepted on 2027-01-01. **Extended by Kenneth on 2027-01-01 to all entry points** |
-| **R1.3** Storage in the workspace, and migration | Implemented, [below](#storage-in-the-workspace-r13). The rule for the name of the request records was accepted on 2027-01-02. **Outstanding: the migration of real data, and the acceptance** |
+| **R1.3** Storage in the workspace, and migration | **Accepted by Kenneth on 2027-01-02,** after the [migration of real data](#acceptance-of-r13). [Below](#storage-in-the-workspace-r13) |
 | **R1.4** Issue #14 and isolated tests | Accepted by Kenneth on 2027-01-02, [below](#issue-14-r14) |
 | **R1.5** Full regression, documentation | **Outstanding.** The full regression was not run for any part of R1 |
 
@@ -122,16 +122,40 @@ Tests: `tests/unit/test_storage.py` (interruption at each step, full disk, chang
 
 **Validation of R1.3:** static checks without findings; 3,175 Python tests passed; the 237 affected browser tests passed in Chromium, 69 of them only after the setup of these tests was corrected. The evidence of R1.2 was repeated with the same results. **Not run:** the full regression, WebKit, Firefox, the evaluation with the real model, a real device, Linux.
 
-### Before the real migration, for Kenneth
+### Acceptance of R1.3
 
-- **The backup.** `tmutil` says that `data/voice-diagnostics` is **included** in Time Machine, in both checkouts. Older backups may have its text. Nexus cannot delete that.
+**Accepted by Kenneth on 2027-01-02.** The real data of the development worktree, on macOS:
+
+| Step | Result |
+|---|---|
+| **Before** | Nexus stopped. The new `voice-diagnostics` folder was excluded from Time Machine before anything was copied |
+| **Migration** | 7 files, 325,483 bytes. A separate program found the same bytes, SHA-256 and times to the nanosecond, and unchanged originals |
+| **Validation by Kenneth** | Browser, Donkey, a program, the earlier records in Activity, and all of it after a restart |
+| **Before the deletion** | Nexus stopped. The originals were still those from before the migration. Each migrated file was intact, with new records only after the old ones. Every line was complete, and none of the 21 runs was there twice |
+| **`--delete-originals`** | 7 deleted, none kept because of a change. Only `.gitignore` and an empty folder are left in the checkout. The data in the workspace was not touched |
+
+**A program beside the running Nexus,** with the real model (`qwen3.5:9b`), started in the same checkout, once each:
+
+| Case | Result |
+|---|---|
+| No storage and no workspace | Answered, and no file written. Settings that store are refused |
+| `temporary_workspace()` with storage | Answered. One record and its diagnostics, in a workspace of its own outside of the checkout and of `~/.nexus`, which is deleted at the end |
+| Owning the workspace of the running Nexus | Refused, and its owner stayed the same |
+
+The files of the running Nexus were the same after each case, and had neither run. Devices, voice, external tools and the export were off.
+
+**Not covered:** the full regression (R1.5), Linux, and the data of `main`.
+
+### Before the migration of `main`
+
+- **The backup.** On 2027-01-02, `tmutil` said that `data/voice-diagnostics` was **included** in Time Machine, in both checkouts. Older backups may have its text, also that of the deleted originals. Nexus cannot delete that.
 - **`main` only after the merge,** because its code does not know workspaces.
 
 ### Questions
 
 | | Question | State |
 |---|---|---|
-| **Q1** | When are the originals deleted? They contain what was said, and nobody expires them | `--delete-originals` exists, and only a person calls it. **Recommended: within 24 hours,** as promised for the diagnostics. Each start reminds of it |
+| **Q1** | When are the originals deleted? They contain what was said, and nobody expires them | `--delete-originals` exists, and only a person calls it. **Recommended: within 24 hours,** as promised for the diagnostics. Each start reminds of it. **Done for the development worktree on 2027-01-02** |
 | **Q2** | What does `[observability.jsonl] path` mean? | **Accepted on 2027-01-02, simpler than recommended in R1.2:** only a name in the workspace, and no absolute path with a lock of its own. See [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md#decision-6-one-file-decides-which-folder-counts-and-the-old-data-is-copied) |
 | **Q3** | The same checkout, started later with smaller limits, still deletes by them, without a word | **They still do, and since R1.4 the log says so** |
 

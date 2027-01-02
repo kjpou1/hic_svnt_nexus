@@ -1,6 +1,6 @@
 # ADR 0017: workspaces, and who owns stored data
 
-Status: the direction was approved by Kenneth Pouncey on 2027-01-01, as R1 of [Milestone 09](../roadmap.md#milestone-09). **Decisions 1 to 4 were accepted with checkpoint R1.2. Decisions 5 and 6 are implemented with R1.3. Of them, the rule for the path of the request records was accepted on 2027-01-02. R1.3 is not accepted as a whole until real data was migrated.**
+Status: the direction was approved by Kenneth Pouncey on 2027-01-01, as R1 of [Milestone 09](../roadmap.md#milestone-09). **Decisions 1 to 4 were accepted with checkpoint R1.2. Decisions 5 and 6 were accepted with R1.3 on 2027-01-02,** after [real data was migrated](../specifications/milestone-09-workspaces.md#acceptance-of-r13).
 
 ## Context
 
