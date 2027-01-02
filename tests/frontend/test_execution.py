@@ -18,6 +18,7 @@ from playwright.async_api import Browser, Locator, Page, expect
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import BackendConfig, JsonlConfig, ObservabilityConfig, Settings
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.harness.context import ClientId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
@@ -272,15 +273,20 @@ class ExecutionPage:
 
 @pytest_asyncio.fixture(loop_scope="session", params=[1600])
 async def view(
-    browser: Browser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: Any
+    workspace: OwnedWorkspace,
+    browser: Browser,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: Any,
 ) -> AsyncGenerator[ExecutionPage]:
     monkeypatch.chdir(tmp_path)
-    file = tmp_path / "requests.jsonl"
+    file = workspace.storage / "requests.jsonl"
     app = create_app(
         Settings(
             backend=BackendConfig(frontend_dir=FRONTEND),
-            observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=True, path=file)),
-        )
+            observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=True)),
+        ),
+        workspace=workspace,
     )
     runtime: NexusRuntime = app.state.runtime
     async with serving(app) as url:

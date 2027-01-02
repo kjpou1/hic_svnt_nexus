@@ -21,6 +21,7 @@ import httpx
 from playwright.async_api import Page, async_playwright, expect
 
 DEVICE = "donkey-01"
+FRONTEND = Path(__file__).resolve().parents[4] / "frontend"
 LONGEST = 90_000  # Milliseconds, for a recovery that waits for a long sound.
 
 
@@ -32,13 +33,15 @@ def say(text: str) -> None:
 async def nexus(host: str, port: int, directory: str) -> AsyncGenerator[asyncio.subprocess.Process]:
     config = Path(directory) / "nexus.toml"
     config.write_text(
-        f'[backend]\nport = {port}\n[[devices]]\nid = "{DEVICE}"\nname = "Donkey"\n'
+        f'[workspace]\nroot = "{directory}/workspaces"\n'
+        f'[backend]\nport = {port}\nfrontend_dir = "{FRONTEND}"\n[[devices]]\nid = "{DEVICE}"\nname = "Donkey"\n'
         f'protocol = "wyoming"\nhost = "{host}"\nport = 16700\n'
     )
     with (Path(directory) / "log").open("ab") as log:
         process = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "hic_svnt_nexus", "serve", "--config", config,
-            stdout=log, stderr=log,
+            # Apart from the workspace and the data of this checkout. Added on 2027-01-01.
+            cwd=directory, stdout=log, stderr=log,
         )  # fmt: skip
     try:
         yield process

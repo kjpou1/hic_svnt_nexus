@@ -1,6 +1,7 @@
 """Application runtime: owns components and their lifecycle."""
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -47,6 +48,7 @@ from hic_svnt_nexus.core.speech import (
     prepare_voices,
 )
 from hic_svnt_nexus.core.supervisor import TaskSupervisor
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.devices.manager import DeviceManager
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.engine import AgentEngine
@@ -71,7 +73,7 @@ from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.activity import ActivityLog
 from hic_svnt_nexus.observability.devices import DeviceHistory
-from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy, DiagnosticStore
+from hic_svnt_nexus.observability.diagnostics import FOLDER, DiagnosticsPolicy, DiagnosticStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
 from hic_svnt_nexus.observability.log import log_record, log_voice_turn
 from hic_svnt_nexus.observability.secrets import SecretFilter
@@ -132,7 +134,18 @@ class _ToolAwareRouter:
 class NexusRuntime:
     """Coordinates startup and shutdown of all long-lived components."""
 
-    def __init__(self, settings: Settings, env_file: Path | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        env_file: Path | None = None,
+        workspace: OwnedWorkspace | None = None,
+    ) -> None:
+        """``workspace`` belongs to the caller. Only one runtime at a time can use it.
+
+        Without one, the runtime reads, writes and deletes no stored data, wherever it was
+        started, and refuses settings that need storage. See ADR 0017.
+        """
+        _check_storage(settings, workspace)
         # Every entry point needs a runtime, so none can bypass these checks. They come
         # before anything is created, and before any credential is read.
         self._inference_client: httpx.AsyncClient | None = None
@@ -168,6 +181,9 @@ class NexusRuntime:
                 self._inference_client, settings, voices
             )
         self.settings = settings
+        self.workspace = workspace
+        # Identifies this start in the diagnostics, and in the workspace while it is owned.
+        self.start_id = workspace.start_id if workspace else uuid4().hex
         self.events = EventBus()
         self._supervisor = TaskSupervisor()
         self.conversations = InMemoryConversationStore(
@@ -193,14 +209,22 @@ class NexusRuntime:
         names = [skill.name for skill in self.skills] + [step.name for step in routes]
         described = [skill for skill in self.skills if isinstance(skill, DescribedSkill)]
         names += [argument.name for skill in described for argument in skill.arguments]
+        records = settings.observability.jsonl
+        file = workspace.locate(records.path.name) if workspace and records.enabled else None
         self._record_writers = _create_record_writers(settings, names, env_file)
-        self.activity = ActivityLog(settings.observability.jsonl)
+        if workspace and file:
+            sink = BoundedFile(file, records.max_bytes, records.max_files)
+            writer = JsonlWriter(sink, _list_names(settings, names), hold=workspace.hold)
+            self._record_writers.insert(0, writer)
+        self.activity = ActivityLog(file, records.max_files)
         # Knows the keys of this Nexus. For whatever writes content to a file.
         self.secrets = SecretFilter(find_secrets(settings, env_file))
         self.diagnostics = DiagnosticStore(
             create_diagnostics_policy(settings),
-            _describe_start(settings),
+            _describe_start(settings, self.start_id),
+            folder=workspace.locate(FOLDER) if workspace else None,
             secrets=self.secrets,
+            hold=workspace.hold if workspace else contextlib.nullcontext,
         )
         clock = LocalClock(assistant.timezone)
         # An engine has no state of its own, so all others share these parts.
@@ -255,6 +279,8 @@ class NexusRuntime:
             self._voice.accept if self._voice else None,
         )
         self._started_at: datetime | None = None
+        # The workspace, from the start until nothing of this runtime needs it any more.
+        self._held = contextlib.ExitStack()
 
     def _has_agent_tools(self, *, by_voice: bool) -> bool:
         return self.agent_tools is not None and self.agent_tools.has_tools(by_voice=by_voice)
@@ -345,6 +371,8 @@ class NexusRuntime:
         failed, the caller has to call ``stop``.
         """
         self._check_can_start()
+        if self.workspace is not None:
+            self._held.enter_context(self.workspace.use_for_runtime())
         self._started_at = datetime.now(UTC)
         for writer in self._record_writers:
             writer.start()
@@ -359,6 +387,8 @@ class NexusRuntime:
             _LOGGER.info("Voice is enabled: speech after a wake word is sent to the services")
             _LOGGER.info("Voice settings: %s", self.tuning.describe())
         self.devices.start()
+        if self.workspace is not None:
+            _LOGGER.info("Workspace: %s", self.workspace.workspace.path)
         _LOGGER.info("Runtime started with %d device(s)", len(self.settings.devices))
 
     async def stop(self) -> None:
@@ -384,9 +414,13 @@ class NexusRuntime:
                         turns_ended = await self._voice.stop()
                 finally:
                     # Last, so that the turns that were just ended are stored too.
-                    await asyncio.gather(
-                        self.diagnostics.stop(), *(w.stop() for w in self._record_writers)
-                    )
+                    try:
+                        await asyncio.gather(
+                            self.diagnostics.stop(), *(w.stop() for w in self._record_writers)
+                        )
+                    finally:
+                        # A thread that is not ready yet holds the workspace by itself.
+                        self._held.close()
         self._started_at = None
         if stopped and turns_ended:
             _LOGGER.info("Runtime stopped")
@@ -445,6 +479,18 @@ class NexusRuntime:
                 _LOGGER.info("%s", await queue.get())
 
 
+def _check_storage(settings: Settings, workspace: OwnedWorkspace | None) -> None:
+    """Storage without an owner is refused here, so that no entry point can forget it."""
+    policy = create_diagnostics_policy(settings)
+    if workspace is None and (
+        settings.observability.jsonl.enabled or policy.enabled or policy.inference
+    ):
+        raise ConfigurationError(
+            "records and diagnostics need a workspace that this runtime owns; "
+            "see claim_workspace and temporary_workspace"
+        )
+
+
 def create_diagnostics_policy(settings: Settings) -> DiagnosticsPolicy:
     config = settings.voice.diagnostics
     return DiagnosticsPolicy(
@@ -455,12 +501,12 @@ def create_diagnostics_policy(settings: Settings) -> DiagnosticsPolicy:
     )
 
 
-def _describe_start(settings: Settings) -> dict[str, object]:
+def _describe_start(settings: Settings, start_id: str) -> dict[str, object]:
     """What applies to every voice turn until Nexus is restarted. No keys and no paths."""
     voice, inference = settings.voice, settings.inference
     profile = inference.profiles.get(inference.active_profile or "") if inference.enabled else None
     return {
-        "start_id": uuid4().hex,
+        "start_id": start_id,
         "version": settings.app_version,
         "detector": voice.vad.detector if voice.vad else None,
         "stt_timeout": voice.stt.timeout if voice.stt else None,
@@ -576,24 +622,25 @@ def _create_provider(client: httpx.AsyncClient, profile: InferenceProfile) -> Ol
         raise InferenceActivationError(str(err)) from err
 
 
+def _list_names(settings: Settings, parts: list[str]) -> set[str]:
+    """Return the names that records may contain. Others could be private."""
+    profile = settings.inference.profiles.get(settings.inference.active_profile or "")
+    if profile is None:
+        return set(parts)
+    return {*parts, profile.provider, profile.model or profile.provider}
+
+
 def _create_record_writers(
     settings: Settings, parts: list[str], env_file: Path | None
 ) -> list[JsonlWriter]:
-    names = set(parts)
-    profile = settings.inference.profiles.get(settings.inference.active_profile or "")
-    if profile is not None:
-        names |= {profile.provider, profile.model or profile.provider}
     writers: list[JsonlWriter] = []
-    file = settings.observability.jsonl
-    if file.enabled:
-        writers.append(JsonlWriter(BoundedFile(file.path, file.max_bytes, file.max_files), names))
     if settings.observability.langsmith.enabled:
         exporter = _create_exporter(settings, env_file)
         if exporter is not None:
             writers.append(
                 JsonlWriter(
                     exporter,
-                    names,
+                    _list_names(settings, parts),
                     subject="request records in LangSmith",
                     stop_timeout=_EXPORT_STOP_TIMEOUT,
                 )

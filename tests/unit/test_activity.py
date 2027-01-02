@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from fixtures.records import ASKING_CALL, CALL, NOW, RUN, SEARCH, TOOL_RUN
 
-from hic_svnt_nexus.core.config import JsonlConfig
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
@@ -920,7 +919,7 @@ async def test_blocked_disk_never_occupies_more_than_one_thread(
         return read_records(*args)
 
     monkeypatch.setattr(activity, "read_records", blocked)
-    log = ActivityLog(JsonlConfig(enabled=True, path=path), timeout=0.05)
+    log = ActivityLog(path, timeout=0.05)
     try:
         for _ in range(3):
             answers = await asyncio.gather(*(query(log) for _ in range(5)))
@@ -948,7 +947,7 @@ async def test_cancelled_request_does_not_disturb_others(
         return read_records(*args)
 
     monkeypatch.setattr(activity, "read_records", slow)
-    log = ActivityLog(JsonlConfig(enabled=True, path=path), timeout=5)
+    log = ActivityLog(path, timeout=5)
     async with asyncio.TaskGroup() as group:
         leaving, staying = group.create_task(query(log)), group.create_task(query(log))
         await asyncio.sleep(0.01)
@@ -960,10 +959,10 @@ async def test_cancelled_request_does_not_disturb_others(
 
 async def test_states_of_the_storage(path: Path) -> None:
     write(path, [run(1)])
-    assert await query(ActivityLog(JsonlConfig(path=path))) == Activity(storage="disabled")
-    missing = JsonlConfig(enabled=True, path=path.with_name("missing"))
+    assert await query(ActivityLog(None)) == Activity(storage="disabled")
+    missing = path.with_name("missing")
     assert (await query(ActivityLog(missing))).storage == "empty"
-    unusable = JsonlConfig(enabled=True, path=path / "below-a-file")
+    unusable = path / "below-a-file"
     assert (await query(ActivityLog(unusable))).storage == "unavailable"
 
 
@@ -971,7 +970,7 @@ async def test_failing_thread_is_reported(path: Path, monkeypatch: pytest.Monkey
     def fail(self: threading.Thread) -> None:
         raise RuntimeError("can't start new thread")
 
-    log = ActivityLog(JsonlConfig(enabled=True, path=path))
+    log = ActivityLog(path)
     with monkeypatch.context() as patch:
         patch.setattr(threading.Thread, "start", fail)
         assert (await query(log)).storage == "unavailable"

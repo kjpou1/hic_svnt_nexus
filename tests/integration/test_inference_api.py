@@ -22,6 +22,7 @@ from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.satellite import device_config, eventually, running_satellite
 from fixtures.server import serving
 from fixtures.tasks import running
+from fixtures.workspace import owning
 from httpx import AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
@@ -124,14 +125,15 @@ async def running_nexus(
             inference=ollama.settings(**limits),
             routing=RoutingConfig(llm=LlmRoutingConfig(enabled=routing)),
             observability=ObservabilityConfig(
-                jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig(),
+                jsonl=JsonlConfig(enabled=records is not None),
                 langsmith=LangSmithConfig(enabled=export),
                 inference_diagnostics=InferenceDiagnosticsConfig(enabled=inspection),
             ),
         )
-        app = create_app(settings)
-        async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
-            yield Nexus(client, app.state.runtime, ollama)
+        with owning(records.parent if records else Path("data")) as workspace:
+            app = create_app(settings, workspace=workspace)
+            async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
+                yield Nexus(client, app.state.runtime, ollama)
 
 
 def types(events: list[dict[str, Any]]) -> list[str]:

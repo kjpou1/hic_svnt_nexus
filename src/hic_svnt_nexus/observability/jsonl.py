@@ -8,7 +8,8 @@ import errno
 import json
 import os
 import re
-from collections.abc import Collection
+from collections.abc import Callable, Collection
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -349,8 +350,11 @@ class JsonlWriter(BackgroundWriter[bytes]):
         subject: str = "request records",
         queue_size: int = QUEUE_SIZE,
         stop_timeout: float = STOP_TIMEOUT,
+        hold: Callable[[], AbstractContextManager[object]] = nullcontext,
     ) -> None:
-        super().__init__(sink.append, subject, queue_size=queue_size, stop_timeout=stop_timeout)
+        super().__init__(
+            sink.append, subject, queue_size=queue_size, stop_timeout=stop_timeout, hold=hold
+        )
         self._names = frozenset(names)
 
     def __call__(self, record: RequestRecord) -> None:

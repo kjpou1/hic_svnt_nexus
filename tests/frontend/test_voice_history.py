@@ -22,6 +22,7 @@ from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import BackendConfig, JsonlConfig, ObservabilityConfig, Settings
 from hic_svnt_nexus.core.events import DeviceControlEvent
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.harness.context import RunId
 from hic_svnt_nexus.observability import diagnostics as module
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
@@ -73,7 +74,7 @@ class HistoryPage:
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def view(
-    browser: Browser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    workspace: OwnedWorkspace, browser: Browser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncGenerator[HistoryPage]:
     monkeypatch.chdir(tmp_path)
     settings = Settings(
@@ -81,7 +82,7 @@ async def view(
         devices=(device_config(1),),
         observability=ObservabilityConfig(jsonl=JsonlConfig(enabled=True)),
     )
-    app = create_app(settings)
+    app = create_app(settings, workspace=workspace)
     runtime: NexusRuntime = app.state.runtime
     async with serving(app) as url:
         context = await browser.new_context(viewport={"width": 1280, "height": 900})

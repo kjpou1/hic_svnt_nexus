@@ -13,6 +13,7 @@ import json
 import logging
 import re
 from collections.abc import Callable, Generator, Iterable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -40,8 +41,8 @@ from hic_svnt_nexus.voice.models import StageName, VoiceTurnRecord
 
 _LOGGER = logging.getLogger(__name__)
 
-# Fixed, so that no setting can write elsewhere. Relative to where Nexus is started.
-FOLDER = Path("data/voice-diagnostics")
+# In the storage of the runtime. Fixed, so that no setting can write elsewhere.
+FOLDER = "voice-diagnostics"
 MAX_RECORD_BYTES = 64 * 1024
 MAX_WAITING = 100
 CHECK_SECONDS = 600.0
@@ -100,10 +101,11 @@ class DiagnosticsStatus:
 class HourlyFiles:
     """One file of lines for each hour, so that expired ones can be deleted as a whole.
 
-    It handles only files with its own kind of name. Every method blocks.
+    It handles only files with its own kind of name. Every method blocks. Without a folder,
+    there is nothing to read or to delete, and nothing can be written.
     """
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path | None) -> None:
         self._folder = folder
 
     def append(self, line: bytes, at: datetime, max_bytes: int) -> None:
@@ -111,6 +113,8 @@ class HourlyFiles:
 
         The oldest files are deleted first if there is no room.
         """
+        if self._folder is None:
+            raise OSError("there is no storage")
         # One more byte for ending an incomplete line.
         self.shrink(max_bytes - len(line) - 1)
         self._folder.parent.mkdir(parents=True, exist_ok=True)
@@ -119,21 +123,27 @@ class HourlyFiles:
 
     def expire(self, before: datetime) -> None:
         """Delete files whose whole hour lies ``before``. See ``_delete`` about failures."""
-        _delete(file for file in self._list() if _hour_of(file) + _HOUR <= before)
+        old = [file for file in self._list() if _hour_of(file) + _HOUR <= before]
+        _delete(old, f"they are from before {before:%Y-%m-%d %H:%M} UTC")
 
     def shrink(self, max_bytes: int) -> None:
         """Delete the oldest files until the others take ``max_bytes`` at most."""
         sizes = {file: file.stat().st_size for file in self._list()}
         total = sum(sizes.values())
-        for file, size in sizes.items():
-            if total <= max_bytes:
-                break
-            file.unlink(missing_ok=True)
-            total -= size
+        deleted = 0
+        try:
+            for file, size in sizes.items():
+                if total <= max_bytes:
+                    break
+                file.unlink(missing_ok=True)
+                deleted += 1
+                total -= size
+        finally:
+            _log_deleted(deleted, f"all together may take {max_bytes} bytes now")
 
     def clear(self) -> None:
         """Delete all files. The folder stays, because it may be excluded from backups."""
-        _delete(self._list())
+        _delete(self._list(), "the history was cleared")
 
     def read(self, since: datetime, until: datetime | None = None) -> Generator[bytes]:
         """Yield the lines of all hours that touch this time, latest hour first."""
@@ -150,22 +160,33 @@ class HourlyFiles:
 
     def _list(self) -> list[Path]:
         """Return the files, oldest first."""
+        if self._folder is None:
+            return []
         try:
             return sorted(file for file in self._folder.iterdir() if _NAME.fullmatch(file.name))
         except FileNotFoundError:
             return []
 
 
-def _delete(files: Iterable[Path]) -> None:
+def _delete(files: Iterable[Path], reason: str) -> None:
     """Delete ``files``, also if one of them fails; then raise its ``OSError``."""
     failure: OSError | None = None
+    deleted = 0
     for file in files:
         try:
             file.unlink(missing_ok=True)
+            deleted += 1
         except OSError as error:
             failure = error
+    _log_deleted(deleted, reason)
     if failure is not None:
         raise failure
+
+
+def _log_deleted(count: int, reason: str) -> None:
+    """So that nobody has to guess why a history became shorter. Never with its content."""
+    if count:
+        _LOGGER.info("Deleted %d file(s) of stored diagnostics: %s", count, reason)
 
 
 def _hour_of(file: Path) -> datetime:
@@ -236,12 +257,18 @@ class DiagnosticStore:
         policy: DiagnosticsPolicy,
         context: Mapping[str, object],
         *,
-        folder: Path = FOLDER,
+        folder: Path | None,
         secrets: SecretFilter | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         check_seconds: float = CHECK_SECONDS,
+        hold: Callable[[], AbstractContextManager[object]] = contextlib.nullcontext,
     ) -> None:
-        """``context`` describes this start of Nexus, and becomes part of every record."""
+        """``context`` describes this start of Nexus, and becomes part of every record.
+
+        ``folder`` must belong to this runtime alone, because old files in it are deleted,
+        also while nothing is collected. ``None`` if it has no storage. ``hold`` keeps it as
+        long as the thread may still change something.
+        """
         self._policy = policy
         self._context = dict(context)
         self._now = now
@@ -260,6 +287,7 @@ class DiagnosticStore:
             queue_size=MAX_WAITING,
             idle=self._maintain,
             idle_seconds=check_seconds,
+            hold=hold,
         )
 
     # Lifecycle

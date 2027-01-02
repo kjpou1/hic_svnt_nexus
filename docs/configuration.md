@@ -8,6 +8,7 @@ Where Nexus gets its settings, and what to know before you turn something on. To
 | `config/mcp.toml` | MCP servers and the permissions of their tools |
 | `.env` | Keys. Not encrypted, so run `chmod 600 .env` |
 | `data/` | Request records and diagnostics, if they are turned on |
+| `.nexus-workspace.json` | Names the [workspace](#workspaces) of this checkout. **Do not copy it to another one** |
 | `assets/` | Voices of your own |
 
 ## Sources and their priority
@@ -23,6 +24,34 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 | 5 | Defaults | Yes | No |
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
+
+## Workspaces
+
+The first `nexus serve` in a checkout creates its workspace, `~/.nexus/workspaces/<checkout>-<id>/`, with an identity that stays. **Only one Nexus at a time can use it,** and a second one in the same checkout is refused. Each worktree gets its own.
+
+    uv run nexus workspace                # which one, and whether it is in use. Changes nothing
+    uv run nexus workspace --attach ID    # use an existing one here, such as after moving the folder
+
+- **Request records, diagnostics and calls kept in the Lab are in `data/` of the workspace.** `[observability.jsonl] path` chooses only the name there. A path to another folder is refused, because two Nexus could write to it.
+- **Data from before 2027 stays in use in `data/` of the checkout until you [migrate it](#migrate-older-data).** Nexus says so at each start.
+- `AGENTS.md` in the workspace is a place for instructions to Nexus itself. **It is not read yet.**
+- `[workspace] root` in `nexus.toml` sets another folder. It must be on a local disk.
+- Nexus never deletes a workspace, also not if its checkout is gone.
+
+What happens to copied and moved checkouts is in [ADR 0017](adr/0017-workspaces-and-ownership-of-stored-data.md).
+
+### Migrate older data
+
+**This copies, and never moves.** Until the last step has succeeded, Nexus goes on with the originals. After an interruption, repeat it. In the folder of the checkout:
+
+1. **Stop every Nexus of this checkout.** One from before 2027 knows no lock. The command looks at the configured port, and notices files that change while it copies, but not a Nexus on another port that is just idle.
+2. **Start the new Nexus once, and stop it.** This creates the workspace. It still uses the old data, with the usual limits.
+3. [Exclude the new folder from backups](#exclude-the-folder-from-backups-first). The exclusion of the old one does not count for it.
+4. Copy and compare: `uv run nexus workspace --migrate`. **Before the next start,** you can compare by yourself: `diff -r data "${WORKSPACE:?}/data"`, with the variable from step 3, names only `storage.json`, `.gitignore` and files that are no stored data.
+5. Start Nexus, and look at the Activity page.
+6. **Delete the originals:** `uv run nexus workspace --delete-originals`. **Nothing else deletes them, and they may contain what was said.** Files that were changed since the copy are kept and counted. Other files, such as `data/captures/`, are not touched.
+
+To go back **before step 6**, stop Nexus, rename `data/` of the workspace, and create an empty `data/` there. The originals count again, without what was stored since.
 
 ## MCP servers
 
@@ -50,7 +79,7 @@ Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are
 
 **The Live Voice Trace** on the Activity page shows each voice turn while you test: what was heard, understood and answered, how long each stage took, and why a request got no answer. It is off until you start it, stays in memory, and is deleted when you stop it, after 30 minutes at the latest. If you spoke but get no answer, the device plays two falling notes.
 
-**Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics`: for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.
+**Persistent Voice Diagnostics** explain a failure hours later, without an open page. They are an engineering tool and off by default. When on, they store each voice turn **with what was said and answered, by everybody in the room**, as readable text in `data/voice-diagnostics` of the [workspace](#workspaces): for 24 hours (up to about an hour longer, because files are deleted by the hour) and at most 10 MiB. They never store audio, and never reach the log, the request records or LangSmith. Settings turns them on and off and has *Clear history*; Settings and Activity show while they are on. *Voice turns* on the Activity page finds stored turns by time, device, outcome, reason and configuration, shows each one stage by stage, compares configurations, and copies turns to the clipboard as text, JSON, JSONL or CSV; each button says whether that includes what was said.
 
 **Inference diagnostics** store what a model was really sent and what it answered, before Nexus read it. They have their own switch, *Store model calls*, off by default. **The content of some model calls is never stored:**
 
@@ -66,15 +95,17 @@ Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are
 
 ### Exclude the folder from backups first
 
-**Do this before you turn on voice diagnostics or inference diagnostics,** because Nexus can't delete what a backup has copied. For Time Machine on a Mac:
+**Do this before you turn on voice diagnostics or inference diagnostics,** because Nexus can't delete what a backup has copied. Start Nexus once before, which creates the workspace. For Time Machine on a Mac:
 
 ```bash
-mkdir -p -m 700 data/voice-diagnostics
-tmutil addexclusion data/voice-diagnostics
-tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
+WORKSPACE="$(uv run nexus workspace | sed -n 's/^Workspace: *//p')"
+: "${WORKSPACE:?start Nexus once before}"      # never go on with an empty path
+mkdir -p -m 700 "${WORKSPACE:?}/data/voice-diagnostics"
+tmutil addexclusion "${WORKSPACE:?}/data/voice-diagnostics"
+tmutil isexcluded "${WORKSPACE:?}/data/voice-diagnostics"      # must say [Excluded]
 ```
 
-For other backup programs, exclude `data/voice-diagnostics` there. See the [specification](specifications/voice-diagnostics.md).
+For other backup programs, exclude the same folder there. See the [specification](specifications/voice-diagnostics.md).
 
 ## The Settings page
 

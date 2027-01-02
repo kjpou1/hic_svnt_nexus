@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from fixtures.records import TOOL_RUN
 from fixtures.satellite import eventually
+from fixtures.workspace import owning
 from httpx import ASGITransport, AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
@@ -27,19 +28,19 @@ URL = "/api/activity"
 async def running(
     path: Path | None, *, client: str = "127.0.0.1", listen: str = "127.0.0.1"
 ) -> AsyncGenerator[AsyncClient]:
-    jsonl = JsonlConfig(enabled=True, path=path) if path else JsonlConfig()
-    app = create_app(
-        Settings(
-            backend=BackendConfig(host=listen, frontend_dir=Path("none")),
-            observability=ObservabilityConfig(jsonl=jsonl),
-        )
+    jsonl = JsonlConfig(enabled=path is not None)
+    settings = Settings(
+        backend=BackendConfig(host=listen, frontend_dir=Path("none")),
+        observability=ObservabilityConfig(jsonl=jsonl),
     )
-    transport = ASGITransport(app, client=(client, 1234))
-    async with (
-        app.router.lifespan_context(app),
-        AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as http,
-    ):
-        yield http
+    with owning(path.parent if path else Path("data")) as workspace:
+        app = create_app(settings, workspace=workspace)
+        transport = ASGITransport(app, client=(client, 1234))
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as http,
+        ):
+            yield http
 
 
 async def test_requests_appear_without_their_content(tmp_path: Path) -> None:

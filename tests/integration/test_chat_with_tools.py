@@ -45,7 +45,6 @@ base_url = "{model.url}"
 model = "scripted"
 [observability.jsonl]
 enabled = true
-path = "{folder / "requests.jsonl"}"
 {routing}
 """
         async with open_lab(folder, config) as lab:
@@ -115,7 +114,7 @@ async def test_a_question_is_answered_with_a_permitted_tool(
         assert "Today is " in system
         assert "secret page" in second["messages"][-1]["content"]
     # Neither what was asked nor what was found is kept anywhere.
-    stored = (tmp_path / "requests.jsonl").read_text()
+    stored = (tmp_path / "data/requests.jsonl").read_text()
     [record] = [json.loads(line) for line in stored.splitlines()]
     assert record["tool_calls"][0]["name"] == "web__search"
     assert len(record["earlier_model_calls"]) == 1

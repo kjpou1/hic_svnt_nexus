@@ -16,7 +16,7 @@ The Donkey does not answer a question in the morning. In the evening, Kenneth op
 |---|---|---|---|
 | **Question** | How well does it work? | What is happening now? | What happened this morning? |
 | **What was said** | Never | Yes | **Yes** |
-| **Where** | `data/requests.jsonl`, log | Memory | **`data/voice-diagnostics/`** |
+| **Where** | `data/requests.jsonl`, log | Memory | **`data/voice-diagnostics/`**, both in the workspace |
 | **Kept** | Until its size limit | 30 minutes, 20 turns | **24 hours and 10 MiB by default** |
 | **Turned on by** | Configuration | A button in Activity | **A setting, off by default** |
 | **LangSmith** | Runs only, if enabled | Never | **Never** |
@@ -94,7 +94,7 @@ data/voice-diagnostics/2026-12-28T07.jsonl      hours in UTC
 | **Expiry** | A file is deleted when its hour ended more than the retention ago. What is older than the retention is never shown, and is gone from the disk at most one hour and one check later. See [below](#what-24-hours-means) |
 | **Size** | If a new line would exceed the limit, the oldest files go first. If only the current one is left, it is replaced too |
 | **When** | At the start, before each write and every 10 minutes, **also while collection is off** |
-| **Access** | Directory `0700`, files `0600`. The path is fixed, so that no setting can write elsewhere. `data/` is ignored by Git |
+| **Access** | Directory `0700`, files `0600`. The path is fixed, so that no setting can write elsewhere, and only the [owner of the workspace](../adr/0017-workspaces-and-ownership-of-stored-data.md) uses it. `data/` is ignored by Git |
 | **Records** | 64 KiB at most. A text over 4000 characters is cut and marked. **It is cut before keys are looked for,** so [the beginning of a key at that place may stay](../adr/0013-inference-observability-and-diagnostics.md#how-checkpoint-2-does-it). If the record is still too large, its texts are cut to 1000 |
 
 A turn takes 2 to 3 KB [estimate], so 10 MiB hold about 4,000 turns. Within 24 hours, the size should never matter.
@@ -130,12 +130,14 @@ Both end an **epoch**, a number that each record carries from its beginning. The
 
 ### Backups
 
-**Time Machine copies this folder unless it is excluded.** Checked on Kenneth's Mac on 2026-12-28: `data` is included, and one destination is on the network. A copy stays there for as long as the backup exists. Nexus cannot delete it and never changes the configuration of backups, so do this **before turning diagnostics on**, in the project's directory:
+**Time Machine copies this folder unless it is excluded.** Checked on Kenneth's Mac on 2026-12-28: `data` is included, and one destination is on the network. A copy stays there for as long as the backup exists. Nexus cannot delete it and never changes the configuration of backups, so do this **before turning diagnostics on**, in the project's directory. Since 2027-01-01, the folder is in the [workspace](../configuration.md#workspaces), which the first start creates:
 
 ```bash
-mkdir -p -m 700 data/voice-diagnostics
-tmutil addexclusion data/voice-diagnostics
-tmutil isexcluded data/voice-diagnostics      # must say [Excluded]
+WORKSPACE="$(uv run nexus workspace | sed -n 's/^Workspace: *//p')"
+: "${WORKSPACE:?start Nexus once before}"      # never go on with an empty path
+mkdir -p -m 700 "${WORKSPACE:?}/data/voice-diagnostics"
+tmutil addexclusion "${WORKSPACE:?}/data/voice-diagnostics"
+tmutil isexcluded "${WORKSPACE:?}/data/voice-diagnostics"      # must say [Excluded]
 ```
 
 - The exclusion belongs to the folder and moves with it. **If you delete the folder, exclude the new one again.** *Clear history* keeps it.
@@ -253,7 +255,7 @@ Added at Kenneth's request, for analysis in other programs. Buttons copy to the 
 |---|---|---|---|
 | 1 | **Rotate by size or by hour?** | By hour | About 60 lines instead of reusing `_rotate` [estimate]. Without it, "24 hours" would not be true |
 | 2 | **Encrypt the files?** | No | Whoever can use this account can read them. A key beside the files would not change that |
-| 3 | **Backups** | Exclude `data/voice-diagnostics` from Time Machine by hand, see [Backups](#backups) | **Nexus cannot delete what a backup has copied,** so 24 hours hold for the original only. If the backup is on another computer, the text has also left this one. So this comes before turning it on. Deleting is also no secure erasing |
+| 3 | **Backups** | Exclude the folder from Time Machine by hand, see [Backups](#backups) | **Nexus cannot delete what a backup has copied,** so 24 hours hold for the original only. If the backup is on another computer, the text has also left this one. So this comes before turning it on. Deleting is also no secure erasing |
 | 4 | **Everyone in the room** | Off by default, with a clear text beside the switch | The privacy gate was confirmed for *processing* speech, not for *storing* it. Turning it on is a new decision, also for guests, and for a television after a false wake word |
 | 5 | **Expiry while Nexus is off** | At the next start | Old files stay on the disk while Nexus does not run |
 | 6 | **SQLite?** | No | It is in Python and would filter faster, but 24 hours are a few files, and lines can be read by anyone. To reconsider if the history should cover months |

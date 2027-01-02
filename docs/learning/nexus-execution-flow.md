@@ -127,14 +127,14 @@ sequenceDiagram
 
 | Belongs to | Class and function | Caller → callee | Input → output |
 | --- | --- | --- | --- |
-| Runtime | [`main`](../../src/hic_svnt_nexus/__main__.py#L21), [`_serve`](../../src/hic_svnt_nexus/__main__.py#L42) | shell → `create_app()` → `uvicorn.run()` | arguments → a running process |
+| Runtime | [`main`](../../src/hic_svnt_nexus/__main__.py#L38), [`_serve`](../../src/hic_svnt_nexus/__main__.py#L84) | shell → `create_app()` → `uvicorn.run()` | arguments → a running process |
 
 `nexus` is defined in `pyproject.toml` as `hic_svnt_nexus.__main__:main`. The settings are loaded and checked first. An invalid configuration ends the program before a server exists.
 
-[`__main__.py:56-69`](../../src/hic_svnt_nexus/__main__.py#L56-L69)
+[`__main__.py:110-123`](../../src/hic_svnt_nexus/__main__.py#L110-L123)
 
 ```python
-    app = create_app(settings, DEFAULT_ENV_FILE, source)
+    app = create_app(settings, DEFAULT_ENV_FILE, source, workspace)
 except (ConfigurationError, InferenceActivationError, VoiceActivationError) as err:
     parser.error(str(err))
 # One process owns the runtime, so that each device has a single connection.
@@ -158,10 +158,10 @@ uvicorn.run(
 | --- | --- | --- | --- |
 | Runtime, then backend | `create_app()` | `_serve()` → `NexusRuntime()` | `Settings` → `FastAPI` |
 
-[`backend/app.py:53-58`](../../src/hic_svnt_nexus/backend/app.py#L53-L58), [`backend/app.py:71`](../../src/hic_svnt_nexus/backend/app.py#L71)
+[`backend/app.py:58-63`](../../src/hic_svnt_nexus/backend/app.py#L58-L63), [`backend/app.py:76`](../../src/hic_svnt_nexus/backend/app.py#L76)
 
 ```python
-runtime = NexusRuntime(settings, env_file)
+runtime = NexusRuntime(settings, env_file, workspace)
 app = FastAPI(
     title=settings.app_name, version=settings.app_version, lifespan=runtime_lifespan(runtime)
 )
@@ -181,7 +181,7 @@ The runtime is **created before** the application and stored in `app.state.runti
 
 One HTTP client is created for all inference and speech services, then the adapters:
 
-[`core/runtime.py:140-142`](../../src/hic_svnt_nexus/core/runtime.py#L148-L150), [`core/runtime.py:147-154`](../../src/hic_svnt_nexus/core/runtime.py#L155-L162)
+[`core/runtime.py:140-142`](../../src/hic_svnt_nexus/core/runtime.py#L161-L163), [`core/runtime.py:147-154`](../../src/hic_svnt_nexus/core/runtime.py#L168-L175)
 
 ```python
 profile = _check_inference(settings) if settings.inference.enabled else None
@@ -200,7 +200,7 @@ if profile is not None or settings.voice.stt or settings.voice.tts:
 
 Then the parts of the harness:
 
-[`core/runtime.py:138`](../../src/hic_svnt_nexus/core/runtime.py#L139), [`core/runtime.py:158-160`](../../src/hic_svnt_nexus/core/runtime.py#L166-L168)
+[`core/runtime.py:138`](../../src/hic_svnt_nexus/core/runtime.py#L152), [`core/runtime.py:158-160`](../../src/hic_svnt_nexus/core/runtime.py#L179-L181)
 
 ```python
 self.skills = SkillRegistry(
@@ -219,7 +219,7 @@ self.conversations = InMemoryConversationStore(
 
 Then the chain of routers. **The order of this list is the order in which they are asked:**
 
-[`core/runtime.py:118-123`](../../src/hic_svnt_nexus/core/runtime.py#L119-L124)
+[`core/runtime.py:118-123`](../../src/hic_svnt_nexus/core/runtime.py#L121-L126)
 
 ```python
 # In this order. A new way of routing is added here, and nowhere in the harness.
@@ -230,7 +230,7 @@ if settings.routing.llm.enabled:
     routes.append(RouteStep("llm", _create_llm_router(settings, provider, self.skills)))
 ```
 
-`_create_llm_router()` gives the second router the **same provider** as the conversation, and every registered skill that describes its arguments: [`_create_llm_router`](../../src/hic_svnt_nexus/core/runtime.py#L528). It is off by default.
+`_create_llm_router()` gives the second router the **same provider** as the conversation, and every registered skill that describes its arguments: [`_create_llm_router`](../../src/hic_svnt_nexus/core/runtime.py#L574). It is off by default.
 
 ### 1.4 The two engines
 
@@ -240,7 +240,7 @@ if settings.routing.llm.enabled:
 
 This is the most important excerpt of the document. `partial` fixes everything that both engines share, so each call can differ **only** in the policy:
 
-[`core/runtime.py:136-149`](../../src/hic_svnt_nexus/core/runtime.py#L137-L157)
+[`core/runtime.py:136-149`](../../src/hic_svnt_nexus/core/runtime.py#L150-L170)
 
 ```python
 # An engine has no state of its own, so all others share these parts.
@@ -263,7 +263,7 @@ self.text_engine = create_engine(generation=_generation_policy(settings.inferenc
 
 The second engine is created directly in the constructor call of the voice pipeline:
 
-[`core/runtime.py:211-228`](../../src/hic_svnt_nexus/core/runtime.py#L219-L236)
+[`core/runtime.py:211-228`](../../src/hic_svnt_nexus/core/runtime.py#L243-L260)
 
 ```python
 self._voice: VoicePipeline | None = None
@@ -288,7 +288,7 @@ if settings.voice.enabled:
 
 The policies:
 
-[`core/runtime.py:585-616`](../../src/hic_svnt_nexus/core/runtime.py#L593-L627)
+[`core/runtime.py:585-616`](../../src/hic_svnt_nexus/core/runtime.py#L640-L674)
 
 ```python
 def _generation_policy(inference: InferenceConfig) -> GenerationPolicy:
@@ -307,7 +307,7 @@ def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
 
 | Field of `GenerationPolicy` | Text | Voice |
 | --- | --- | --- |
-| `system_prompt` | `inference.system_prompt` from the settings, by default [`CHAT`](../../src/hic_svnt_nexus/core/prompts.py#L21) | Fixed: [`_VOICE_GENERATION`](../../src/hic_svnt_nexus/core/runtime.py#L90), with the text from [`VOICE`](../../src/hic_svnt_nexus/core/prompts.py#L31) |
+| `system_prompt` | `inference.system_prompt` from the settings, by default [`CHAT`](../../src/hic_svnt_nexus/core/prompts.py#L21) | Fixed: [`_VOICE_GENERATION`](../../src/hic_svnt_nexus/core/runtime.py#L92), with the text from [`VOICE`](../../src/hic_svnt_nexus/core/prompts.py#L31) |
 | `max_output_tokens` | From the settings, 1024 by default | 80 |
 | `max_history_characters` | From the settings | The same setting |
 | `language_instructions` | None | English, Italian, Spanish: [`VOICE_LANGUAGES`](../../src/hic_svnt_nexus/core/prompts.py#L34) |
@@ -328,7 +328,7 @@ def _voice_policy(inference: InferenceConfig) -> GenerationPolicy:
 | --- | --- | --- | --- |
 | Runtime, then device adapter | `DeviceManager.__init__()` | runtime → `WyomingSession()` for each device | configurations and `accept` → sessions |
 
-[`core/runtime.py:229-234`](../../src/hic_svnt_nexus/core/runtime.py#L237-L242)
+[`core/runtime.py:229-234`](../../src/hic_svnt_nexus/core/runtime.py#L261-L266)
 
 ```python
 self.devices = DeviceManager(
@@ -358,7 +358,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 The runtime does the rest itself, for the server as for a program:
 
-[`core/runtime.py:272-284`](../../src/hic_svnt_nexus/core/runtime.py#L280-L292)
+[`core/runtime.py:272-284`](../../src/hic_svnt_nexus/core/runtime.py#L306-L318)
 
 ```python
 # Outside the cleanup, which would otherwise stop a runtime that is already in use.
@@ -380,7 +380,7 @@ At the end of the block, `__aexit__()` calls `stop()`. Why the check stands befo
 
 `start()` begins the background work. For voice, that is one supervised worker for each device:
 
-[`core/runtime.py:308-320`](../../src/hic_svnt_nexus/core/runtime.py#L316-L328)
+[`core/runtime.py:308-320`](../../src/hic_svnt_nexus/core/runtime.py#L342-L354)
 
 ```python
 for writer in self._record_writers:
@@ -398,7 +398,7 @@ if self._voice is not None:
 self.devices.start()
 ```
 
-`stop()` goes in the opposite direction, and its order is deliberate ([`core/runtime.py:323-354`](../../src/hic_svnt_nexus/core/runtime.py#L331-L362)): voice turns first, while devices are still connected; then the supervised tasks; then the HTTP client; and storage last, so that the turns that were just ended are stored too.
+`stop()` goes in the opposite direction, and its order is deliberate ([`core/runtime.py:323-354`](../../src/hic_svnt_nexus/core/runtime.py#L357-L392)): voice turns first, while devices are still connected; then the supervised tasks; then the HTTP client; and storage last, so that the turns that were just ended are stored too.
 
 ### 1.8 Shared or separate
 
@@ -1292,7 +1292,7 @@ Nothing waits between storing the turn and the final event, so a cancellation co
 | --- | --- | --- | --- |
 | Harness → observability | `_Recording.finish()`, `AgentEngine._report()`, `NexusRuntime._observe()` | `open_run()` → observer | what was noted during the run → `RunRecord` |
 
-[`core/runtime.py:356-361`](../../src/hic_svnt_nexus/core/runtime.py#L364-L369)
+[`core/runtime.py:356-361`](../../src/hic_svnt_nexus/core/runtime.py#L394-L399)
 
 ```python
 def _observe(self, record: RequestRecord) -> None:
@@ -1340,7 +1340,7 @@ if self._active >= self._max_active:
 self._active += 1
 ```
 
-The exceptions are blocking work with files. It has threads of its own: `BackgroundWriter` for records and diagnostics ([`observability/background.py:65-78`](../../src/hic_svnt_nexus/observability/background.py#L65-L78)), and others for reading Activity and for settings. FastAPI also calls `get_runtime()` in a thread, because it is not a coroutine; it only returns the runtime.
+The exceptions are blocking work with files. It has threads of its own: `BackgroundWriter` for records and diagnostics ([`observability/background.py:69-85`](../../src/hic_svnt_nexus/observability/background.py#L69-L85)), and others for reading Activity and for settings. FastAPI also calls `get_runtime()` in a thread, because it is not a coroutine; it only returns the runtime.
 
 Speech detection and the conversion of audio have no `await`. They run on the event loop in small pieces. This document has not measured how long they take.
 
@@ -1350,9 +1350,9 @@ Speech detection and the conversion of audio have no `await`. They run on the ev
 | --- | --- | --- |
 | One for each HTTP request | Uvicorn | Until the response has ended |
 | One more for sending a streamed response | Starlette | The same |
-| `event-log`, `device-history` | [`core/runtime.py:311-312`](../../src/hic_svnt_nexus/core/runtime.py#L319-L320) | As long as Nexus runs |
-| `speech-capabilities`, if synthesis is configured | [`core/runtime.py:314`](../../src/hic_svnt_nexus/core/runtime.py#L322) | As long as Nexus runs |
-| `voice:<device>`, the worker | [`core/runtime.py:317`](../../src/hic_svnt_nexus/core/runtime.py#L325) | As long as Nexus runs |
+| `event-log`, `device-history` | [`core/runtime.py:311-312`](../../src/hic_svnt_nexus/core/runtime.py#L345-L346) | As long as Nexus runs |
+| `speech-capabilities`, if synthesis is configured | [`core/runtime.py:314`](../../src/hic_svnt_nexus/core/runtime.py#L348) | As long as Nexus runs |
+| `voice:<device>`, the worker | [`core/runtime.py:317`](../../src/hic_svnt_nexus/core/runtime.py#L351) | As long as Nexus runs |
 | `device:<device>`, the session | [`devices/manager.py:30-33`](../../src/hic_svnt_nexus/devices/manager.py#L30-L33) | As long as Nexus runs |
 | `<device>:reader`, `heartbeat`, `voice`, `watch` | [`devices/wyoming/session.py:257-265`](../../src/hic_svnt_nexus/devices/wyoming/session.py#L257-L265) | One connection |
 | `voice-turn:<device>` | [`voice/pipeline.py:394-396`](../../src/hic_svnt_nexus/voice/pipeline.py#L394-L396) | One voice turn |
@@ -1388,7 +1388,7 @@ Each level closes the one below it with `aclosing`, so cleaning up does not depe
 | Two Donkeys need Whisper or Qwen3-TTS at once | The second turn fails with `busy`, and the tone is played | [`inference/speech.py:55-58`](../../src/hic_svnt_nexus/inference/speech.py#L55-L58) |
 | A new wake word during a turn | The old turn is cancelled, and then the new one begins | [`voice/pipeline.py:390-411`](../../src/hic_svnt_nexus/voice/pipeline.py#L390-L411) |
 
-For `model_busy`, the browser shows a failed run. The Donkey says "The language model is busy. Try again in a moment." in the language of the turn. The limit is `max_concurrent_generations`, 1 by default ([`core/config.py:205`](../../src/hic_svnt_nexus/core/config.py#L205)). It is a limit of the **shared** provider, so two engines do not mean two generations. This is a [known limitation](../roadmap/deferred-work.md#d15-shared-access-to-the-model).
+For `model_busy`, the browser shows a failed run. The Donkey says "The language model is busy. Try again in a moment." in the language of the turn. The limit is `max_concurrent_generations`, 1 by default ([`core/config.py:220`](../../src/hic_svnt_nexus/core/config.py#L220)). It is a limit of the **shared** provider, so two engines do not mean two generations. This is a [known limitation](../roadmap/deferred-work.md#d15-shared-access-to-the-model).
 
 **A conversation is claimed, not locked.** `claim()` never waits. It returns a lease or refuses. A lease that is released twice cannot end the claim of a newer run ([`memory/conversations.py:38-41`](../../src/hic_svnt_nexus/memory/conversations.py#L38-L41)).
 

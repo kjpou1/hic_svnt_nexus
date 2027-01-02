@@ -50,7 +50,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | 11 | [Evaluation](#11-evaluation) | Prototype, for routing and translation only | Independent |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
 | 13 | [Prompt construction](#13-prompt-construction) | Validated for chat, voice, routing and one skill | Partly adapted, partly independent |
-| 14 | [Workspaces and isolation](#14-workspaces-and-isolation) | **Pending** | Not started |
+| 14 | [Workspaces and isolation](#14-workspaces-and-isolation) | **Workspaces: implemented. Sandbox: pending** | Independent |
 
 **Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
 
@@ -271,7 +271,15 @@ It connects what we study with what Nexus really does. Details stay where they a
   - **A shell goes around it.** Lesson 4.3 starts each command in the workspace, and its note says that all operations then stay there. **We read that differently:** the current folder is only where a command begins, and `cat /etc/passwd` works from everywhere. Lists of allowed commands help little if `python` is on them.
   - **Sandbox:** chapter 5 moves the shell into a container, with only the workspace mounted ([docker_sandbox.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/sandbox/docker_sandbox.py)). The code sets no limit for network, memory or processes, and no other user. The workspace itself can still be changed or emptied.
 - **Book:** searched on 2026-12-31 in 12 of its 18 chapters (not 3, 4, 11, 13, 14 and 18). Only one passing mention of a sandbox, in chapter 6.
-- **Nexus:** **no workspace and no sandbox.** Configuration, `.env` and `data/` are found relative to the folder in which it was started, so the folder decides about the data, and nobody checks who else uses it.
+- **Nexus, since 2027-01-01:** a [workspace](../specifications/milestone-09-workspaces.md) for each checkout, with one owner at a time. **No sandbox.** Since R1.3, the data is in the workspace too. Older data gets there by a command that copies, and never by itself.
+- **Claude Code, for comparison.** *Seen on this Mac in the names of its folders, and not read in its code:* `~/.claude/projects/` has one folder for each path in which it was started, with `/` replaced by `-`, one file for each session, and a folder `memory`.
+  - **The same idea:** data outside the repository, and something that lasts (project) apart from something that passes (session). Nexus calls them workspace and start.
+  - **Different:** the path *is* the identity there. Two worktrees have two folders, and a folder at the same path continues the old history. For Nexus that would be wrong, because a new worktree must not get the data of a removed one. So it stores a UUID.
+  - **Different:** many sessions may run in one project, each with a file of its own. Nexus has shared files and deletes by age, so it needs one owner.
+- **Learned on 2027-01-01, with R1:**
+  - **A conflict that is noticed later is no protection.** A second server on the same port always failed, and looked harmless. It had deleted files before it failed.
+  - **Safe by default, and not by instruction.** Our example for programs needed a temporary folder *and* a warning. Two of our own experiments did without both. Now the runtime has no storage unless somebody hands it over.
+  - **"Stopped" is not "finished".** The runtime waits two seconds for its threads, and then goes on. A lock that ends with the runtime would be free while a thread can still write. So each thread holds the lock by itself.
 - **Learned on 2026-12-31,** from [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14): an example for programs was meant to be harmless. In a test with invented files, it was started in a folder with older diagnostics and deleted them, although it stored nothing itself. No real data was lost.
   - **Cleaning up is an action with side effects.** It needed no tool, no model and no attacker, only two runtimes with one folder.
   - **"Old" is not "mine".** The store knew the age and the size of the files, and not whose they were.

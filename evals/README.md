@@ -17,7 +17,7 @@ These judge **how the real model behaves**. Software tests in [`tests/`](../test
 - `uv sync`, and a `config/nexus.toml` with an active `ollama_native` profile.
 - Ollama runs on this computer, and has the model. **Hosted models are refused,** also those that a local Ollama passes on.
 - Nobody uses Nexus or Ollama meanwhile. Otherwise the times are wrong, and requests may fail. A running Nexus need not be stopped.
-- `LLMRouter` is turned on for the evaluation only. Devices, voice and LangSmith are off, and the private records in `data/` are not used. **Each result lists these changes,** see [below](#the-configuration-in-a-result).
+- `LLMRouter` is turned on for the evaluation only. Devices, voice and LangSmith are off, and the private records of Nexus are not used. **Each result lists these changes,** see [below](#the-configuration-in-a-result).
 
 ### Run it
 

@@ -224,6 +224,10 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# The workspace of this checkout. It must not be copied to another one
+/.nexus-workspace.json
+/.nexus-*.tmp
+
 # Local Nexus configuration
 /config/nexus.toml
 /config/nexus.toml.bak

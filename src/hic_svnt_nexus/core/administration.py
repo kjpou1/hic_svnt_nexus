@@ -98,6 +98,7 @@ _GROUPS: dict[str, Group] = {
     "routing": "inference",
     "observability": "observability",
     "backend": "advanced",
+    "workspace": "advanced",
 }
 
 # Used only through ``VoiceTuning``, ``prepare_answers`` or ``DiagnosticsPolicy``. They own
@@ -131,7 +132,7 @@ _LANGUAGE_SECTION = re.compile(r"voice\.tts\.language_voices\.[a-z]{2,3}")
 # Those that Nexus can answer in.
 LANGUAGES: tuple[str, ...] = tuple(PREVIEWS)
 # What they contain is described, because a path may say something about its owner.
-_PATHS = {"backend.frontend_dir", "observability.jsonl.path"}
+_PATHS = {"backend.frontend_dir", "observability.jsonl.path", "workspace.root"}
 
 type Json = str | int | float | bool | list[str] | None
 
@@ -655,7 +656,7 @@ def _flatten_defaults() -> dict[str, Json]:
             "",
             {
                 name: Settings.model_fields[name].default.model_dump(mode="json")
-                for name in ("backend", "observability")
+                for name in ("backend", "observability", "workspace")
             },
         )
     )

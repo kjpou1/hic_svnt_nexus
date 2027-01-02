@@ -106,6 +106,21 @@ class BackendConfig(_ConfigModel):
     send_timeout: Seconds = 10.0
 
 
+class WorkspaceConfig(_ConfigModel):
+    """Where workspaces are. Which one is used is not a setting, because this file is copied
+    between checkouts; see ADR 0017."""
+
+    root: Path = Path("~/.nexus/workspaces")
+
+    @field_validator("root")
+    @classmethod
+    def _check_root(cls, root: Path) -> Path:
+        # A relative one would depend on where Nexus is started.
+        if not root.is_absolute() and root.parts[:1] != ("~",):
+            raise _RuleError("root must be an absolute path, or begin with ~/")
+        return root
+
+
 class AssistantConfig(_ConfigModel):
     """Behavior and limits of conversations."""
 
@@ -457,10 +472,21 @@ class JsonlConfig(_ConfigModel):
     """Storage of one record for each request, without text of conversations."""
 
     enabled: bool = False
+    # In the workspace. Elsewhere, two of them could write to the same file.
     path: Path = Path("data/requests.jsonl")
     # For each file, so all of them take at most max_bytes * max_files.
     max_bytes: Annotated[int, Field(ge=10_000)] = 5_000_000
     max_files: Annotated[int, Field(ge=2)] = 4
+
+    @field_validator("path")
+    @classmethod
+    def _check_path(cls, path: Path) -> Path:
+        if len(path.parts) != 2 or path.parts[0] != "data" or path.suffix != ".jsonl":
+            raise _RuleError(
+                "path must be data/NAME.jsonl, which is in the workspace; "
+                "to store on another disk, set workspace.root"
+            )
+        return path
 
 
 class LangSmithConfig(_ConfigModel):
@@ -607,6 +633,7 @@ class Settings(BaseSettings):
     app_name: NonEmptyStr = "Hic Svnt Nexus"
     app_version: NonEmptyStr = Field(default_factory=lambda: version("hic-svnt-nexus"))
     backend: BackendConfig = BackendConfig()
+    workspace: WorkspaceConfig = WorkspaceConfig()
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()

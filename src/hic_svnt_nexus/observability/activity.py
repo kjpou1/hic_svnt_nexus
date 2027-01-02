@@ -27,7 +27,6 @@ from pydantic import (
     model_validator,
 )
 
-from hic_svnt_nexus.core.config import JsonlConfig
 from hic_svnt_nexus.observability.jsonl import MAX_NUMBER
 
 _LOGGER = logging.getLogger(__name__)
@@ -503,8 +502,12 @@ class ActivityLog:
     Its thread is a daemon, so that it cannot keep Nexus from ending.
     """
 
-    def __init__(self, config: JsonlConfig, *, timeout: float = READ_TIMEOUT) -> None:
-        self._config = config
+    def __init__(
+        self, path: Path | None, max_files: int = MAX_FILES, *, timeout: float = READ_TIMEOUT
+    ) -> None:
+        """``path`` is the newest file, or ``None`` if no records are stored."""
+        self._path = path
+        self._max_files = max_files
         self._timeout = timeout
         self._reading: Future[Reading] | None = None
 
@@ -525,10 +528,10 @@ class ActivityLog:
         ``run`` is the identifier of a run, or how it begins. ``since`` and ``until`` narrow
         the period further.
         """
-        if not self._config.enabled:
+        if self._path is None:
             return Activity(storage="disabled")
         try:
-            reading = await self._read()
+            reading = await self._read(self._path)
         except (OSError, RuntimeError, TimeoutError) as error:
             _LOGGER.warning("Request records cannot be read: %s", type(error).__name__)
             return Activity(storage="unavailable")
@@ -546,10 +549,10 @@ class ActivityLog:
             until=until,
         )
 
-    async def _read(self) -> Reading:
+    async def _read(self, path: Path) -> Reading:
         reading = self._reading
         if reading is None or reading.done():
-            reading = self._reading = self._start()
+            reading = self._reading = self._start(path)
         try:
             # Neither a time limit nor a client that leaves can cancel a running future.
             return await asyncio.wait_for(asyncio.wrap_future(reading), self._timeout)
@@ -557,13 +560,13 @@ class ActivityLog:
             if reading.done() and self._reading is reading:
                 self._reading = None  # Do not keep the records in memory.
 
-    def _start(self) -> Future[Reading]:
+    def _start(self, path: Path) -> Future[Reading]:
         future: Future[Reading] = Future()
         future.set_running_or_notify_cancel()
 
         def work() -> None:
             try:
-                future.set_result(read_records(self._config.path, self._config.max_files))
+                future.set_result(read_records(path, self._max_files))
             except BaseException as error:  # noqa: BLE001 -- handed to those who wait
                 future.set_exception(error)
 

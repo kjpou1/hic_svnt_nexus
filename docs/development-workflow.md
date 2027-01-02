@@ -34,8 +34,8 @@ git worktree add ../hic_svnt_nexus-my-topic -b feature/my-topic main
 ```
 
 - Only one Nexus at a time can use the same port and the same device.
-- **Never start two in the same folder:** [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14).
-- `git worktree remove` also deletes ignored files, such as `.env` and `data/`. Save what you need first.
+- **Each worktree gets a [workspace](configuration.md#workspaces) of its own** at its first start, and a second Nexus in the same one is refused. Do not copy `.nexus-workspace.json`. **A Nexus from before 2027-01-01 notices neither.**
+- `git worktree remove` also deletes ignored files, such as `.env` and `data/`. Save what you need first. The workspace stays, and Nexus never deletes it: what it stored does not expire any more if no Nexus uses it.
 
 ## Where things are recorded
 

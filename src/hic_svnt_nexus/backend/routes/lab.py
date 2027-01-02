@@ -22,6 +22,7 @@ from hic_svnt_nexus.backend.dependencies import (
 )
 from hic_svnt_nexus.backend.streaming import LimitedStreamingResponse
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace, WorkspaceError
 from hic_svnt_nexus.devices.base import (
     BorrowedDevice,
     DeviceBusyError,
@@ -313,11 +314,18 @@ class _FixtureConfirmation(_FixtureChoice):
 
 async def _prepare_fixture(request: Request, choice: _FixtureChoice) -> fixtures.Fixture:
     call = request.app.state.last_tool_call.get(choice.call)
+    workspace = request.app.state.runtime.workspace
+    if workspace is None:
+        raise fixtures.FixtureError("not_writable")
     if request.app.state.mcp is not None:
         # Reads .env again, so that a key that was changed meanwhile is known too.
         await request.app.state.mcp.state()
     clean = request.app.state.runtime.secrets.clean
-    return await asyncio.to_thread(fixtures.prepare, call, choice.name, clean)
+    try:
+        folder = workspace.locate(fixtures.FOLDER)
+    except WorkspaceError:
+        raise fixtures.FixtureError("not_writable") from None
+    return await asyncio.to_thread(fixtures.prepare, call, choice.name, clean, folder)
 
 
 def _refuse_fixture(err: fixtures.FixtureError) -> HTTPException:
@@ -335,7 +343,7 @@ async def preview_fixture(request: Request, response: Response) -> dict[str, Any
         raise _refuse_fixture(err) from err
     response.headers["Cache-Control"] = "no-store"
     return {
-        "path": str(fixture.path),
+        "path": _name_fixture(fixture),
         "content": fixture.content,
         "checksum": fixture.checksum,
         "secrets_removed": fixture.secrets_removed,
@@ -350,10 +358,24 @@ async def save_fixture(request: Request) -> dict[str, Any]:
         fixture = await _prepare_fixture(request, choice)
         if fixture.checksum != choice.checksum:
             raise fixtures.FixtureError("fixture_changed")
-        await asyncio.to_thread(fixtures.save, fixture)
+        await asyncio.to_thread(_save_fixture, request.app.state.runtime.workspace, fixture)
     except fixtures.FixtureError as err:
         raise _refuse_fixture(err) from err
-    return {"path": str(fixture.path)}
+    return {"path": _name_fixture(fixture)}
+
+
+def _save_fixture(workspace: OwnedWorkspace, fixture: fixtures.Fixture) -> None:
+    # In the thread, which goes on if the request is cancelled.
+    try:
+        with workspace.hold():
+            fixtures.save(fixture)
+    except WorkspaceError:
+        raise fixtures.FixtureError("not_writable") from None
+
+
+def _name_fixture(fixture: fixtures.Fixture) -> str:
+    """Name the file as it is called in the workspace, without where that is."""
+    return f"data/{fixtures.FOLDER}/{fixture.path.name}"
 
 
 def _stream(

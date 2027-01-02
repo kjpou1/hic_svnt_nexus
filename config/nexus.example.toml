@@ -10,6 +10,11 @@ host = "127.0.0.1"
 port = 8000
 send_timeout = 10.0             # seconds for a client to accept each piece of an answer
 
+# Where Nexus keeps a workspace for each checkout, with an identity of its own. Which one is
+# used is not set here, so this file can be copied. See docs/configuration.md.
+# [workspace]
+# root = "~/.nexus/workspaces"  # absolute, or beginning with ~/
+
 [assistant]
 timezone = "Europe/Luxembourg"  # used for the current time and date
 step_timeout = 30.0             # seconds allowed for choosing or executing a skill
@@ -37,7 +42,7 @@ multiplier = 2.0
 # counts, but no text of conversations. Oldest files are replaced.
 [observability.jsonl]
 enabled = false
-# path = "data/requests.jsonl"  # relative to where Nexus is started; not shared by processes
+# path = "data/requests.jsonl"  # data/NAME.jsonl in the workspace, and no other folder
 # max_bytes = 5000000           # for each file
 # max_files = 4                 # so at most 20 MB in total
 
@@ -52,7 +57,7 @@ enabled = false
 # Stores what models are really sent and what they answer, to explain their decisions later:
 # instructions, messages and earlier turns, of chats in the browser AND of what is said to a
 # device, even if [voice.diagnostics] is off. Only on this computer, as readable text in
-# data/voice-diagnostics, for the time and within the size set in [voice.diagnostics] (24
+# data/voice-diagnostics of the workspace, for the time and within the size set in [voice.diagnostics] (24
 # hours and 10 MiB without it). Exclude that folder from backups first; see
 # docs/configuration.md.
 # "Clear history" on the Settings page deletes both. Never sent to LangSmith.
@@ -81,7 +86,7 @@ enabled = false
 # [voice.diagnostics]           # for explaining failures later; exclude the folder from
 #                               # backups first, see docs/configuration.md
 # enabled = false               # true stores what is said and answered, as readable text in
-#                               # data/voice-diagnostics; never audio
+#                               # data/voice-diagnostics of the workspace; never audio
 # retention_hours = 24          # 1 to 168; deleted by the hour, so up to an hour more
 # max_megabytes = 10            # 1 to 50, for all files; the oldest are deleted first
 # [voice.vad]                   # tells speech from silence; needs `uv sync --extra vad-webrtc`

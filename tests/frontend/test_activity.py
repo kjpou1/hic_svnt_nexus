@@ -30,6 +30,7 @@ from hic_svnt_nexus.core.config import (
     Settings,
 )
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId, RunRequest
 from hic_svnt_nexus.harness.inference import InferenceFinished, InferenceTimings, TokenUsage
 from hic_svnt_nexus.harness.inspection import InspectedCall
@@ -127,7 +128,9 @@ Opener = Callable[..., Any]
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Opener]:
+async def open_activity(
+    browser: Browser, tmp_path: Path, workspace: OwnedWorkspace
+) -> AsyncGenerator[Opener]:
     """Return a function that serves records and opens the page, which must not raise errors."""
     closing: list[Any] = []
     errors: list[str] = []
@@ -139,17 +142,19 @@ async def open_activity(browser: Browser, tmp_path: Path) -> AsyncGenerator[Open
         width: int = 1600,
         ollama: OllamaServer | None = None,
     ) -> ActivityPage:
-        file = tmp_path / "requests.jsonl"
+        file = workspace.storage / "requests.jsonl"
+        file.parent.mkdir(exist_ok=True)
         app = create_app(
             Settings(
                 backend=BackendConfig(frontend_dir=FRONTEND),
                 inference=ollama.settings() if ollama else InferenceConfig(),
                 routing=RoutingConfig(llm=LlmRoutingConfig(enabled=ollama is not None)),
                 observability=ObservabilityConfig(
-                    jsonl=JsonlConfig(enabled=enabled, path=file),
+                    jsonl=JsonlConfig(enabled=enabled),
                     inference_diagnostics=InferenceDiagnosticsConfig(enabled=ollama is not None),
                 ),
-            )
+            ),
+            workspace=workspace,
         )
         server = serving(app)
         url = await server.__aenter__()

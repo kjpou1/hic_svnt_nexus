@@ -240,6 +240,7 @@ def test_command_line_reports_the_reason(
 ) -> None:
     file = tmp_path / "nexus.toml"
     file.write_text('[voice.stt]\nbase_url = "http://127.0.0.1:5001"\n', encoding="utf-8")
+    monkeypatch.setenv("NEXUS_WORKSPACE__ROOT", str(tmp_path / "workspaces"))
     monkeypatch.setattr(cli.uvicorn, "run", lambda *_, **__: pytest.fail("Nexus has started"))
     with pytest.raises(SystemExit) as caught:
         cli.main(["serve", "--config", str(file), "--lan"])

@@ -25,7 +25,7 @@ PREVIEW = "/api/lab/fixtures/preview"
 @pytest.fixture(autouse=True)
 def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
-    return tmp_path / fixtures.FOLDER
+    return tmp_path / "data" / fixtures.FOLDER
 
 
 def saved_in(folder: Path) -> list[str]:
@@ -42,7 +42,7 @@ def clean(text: str) -> tuple[str, int]:
 
 def test_the_file_has_all_that_a_replay_needs(folder: Path) -> None:
     result = ToolResult("Found.", structured={"n": 1}, omitted=("image",), timings={"call": 0.25})
-    fixture = prepare(make_call(result), "web-search", clean)
+    fixture = prepare(make_call(result), "web-search", clean, folder)
     assert not folder.exists()
     save(fixture)
     [file] = folder.iterdir()
@@ -63,52 +63,52 @@ def test_the_file_has_all_that_a_replay_needs(folder: Path) -> None:
     assert (record["format"], record["id"]) == (1, "web-search-v1")
 
 
-def test_an_error_is_worth_keeping_too() -> None:
+def test_an_error_is_worth_keeping_too(folder: Path) -> None:
     error = ToolError("invalid_arguments", (("query", "required"),))
-    record = json.loads(prepare(make_call(error), "refused", clean).content)
+    record = json.loads(prepare(make_call(error), "refused", clean, folder).content)
     assert record["result"] is None
     assert record["error"] == {"code": "invalid_arguments", "problems": [["query", "required"]]}
 
 
-def test_keys_are_removed_and_counted() -> None:
+def test_keys_are_removed_and_counted(folder: Path) -> None:
     call = make_call(ToolResult(f"a {KEY} b", structured={"x": [OTHER_KEY]}), query=f"is {KEY}")
-    fixture = prepare(call, "x", clean)
+    fixture = prepare(call, "x", clean, folder)
     assert KEY not in fixture.content and OTHER_KEY not in fixture.content
     record = json.loads(fixture.content)
     assert record["result"]["text"] == f"a {REMOVED} b"
     assert record["secrets_removed"] == fixture.secrets_removed == 3
     tainted = Call(AT, ToolDefinition("x", OTHER_KEY, SCHEMA), {}, ToolResult(""), 0)
     with pytest.raises(FixtureError, match="secret_in_definition"):
-        prepare(tainted, "x", clean)
+        prepare(tainted, "x", clean, folder)
 
 
-def test_nothing_in_the_file_is_hidden_from_the_reader() -> None:
+def test_nothing_in_the_file_is_hidden_from_the_reader(folder: Path) -> None:
     text = "a\u202eb\u200bc\ud800 perché 🫏"
-    content = prepare(make_call(ToolResult(text)), "x", clean).content
+    content = prepare(make_call(ToolResult(text)), "x", clean, folder).content
     assert "a\\u202eb\\u200bc\\ud800 perché 🫏" in content
     assert json.loads(content)["result"]["text"] == text
 
 
 def test_versions_grow_and_no_file_is_replaced(folder: Path) -> None:
     call = make_call(ToolResult("x"))
-    first, same = prepare(call, "x", clean), prepare(call, "x", clean)
+    first, same = prepare(call, "x", clean, folder), prepare(call, "x", clean, folder)
     save(first)
     with pytest.raises(FixtureError, match="fixture_changed"):
         save(same)
     (folder / "x-v9.json").write_text("mine")
     (folder / "x-y-v20.json").write_text("other")
-    assert prepare(call, "x", clean).path.name == "x-v10.json"
+    assert prepare(call, "x", clean, folder).path.name == "x-v10.json"
     assert {file.name for file in folder.iterdir()} == {"x-v1.json", "x-v9.json", "x-y-v20.json"}
 
 
 @pytest.mark.parametrize("name", ["", "../x", "a/b", "A", "a--b", "-a", ".x", "x.json", "a" * 61])
-def test_a_name_cannot_lead_elsewhere(name: str) -> None:
+def test_a_name_cannot_lead_elsewhere(name: str, folder: Path) -> None:
     with pytest.raises(FixtureError, match="name_form"):
-        prepare(make_call(ToolResult("x")), name, clean)
+        prepare(make_call(ToolResult("x")), name, clean, folder)
 
 
 def test_a_folder_that_cannot_be_used(folder: Path) -> None:
-    fixture = prepare(make_call(ToolResult("x")), "x", clean)
+    fixture = prepare(make_call(ToolResult("x")), "x", clean, folder)
     folder.parent.write_text("a file")
     with pytest.raises(FixtureError, match="not_writable"):
         save(fixture)
