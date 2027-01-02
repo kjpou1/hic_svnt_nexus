@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State: 09.2a to 09.2d are accepted by Kenneth and closed.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d).
+**State: 09.2a to 09.2d are accepted by Kenneth and closed.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d). **Outstanding:** [09.2e](../roadmap.md#outstanding-092e), the export of *Execution* and *Performance*, not started.
 
 ## What Diagnostics shows
 

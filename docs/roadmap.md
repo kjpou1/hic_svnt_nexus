@@ -12,7 +12,7 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
-| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a to 09.2d, its API, views, copies and the time of tool preparation, are accepted. The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
+| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a has begun: 09.2a to 09.2d, its API, views, copies and the time of tool preparation, are accepted. **[09.2e](#outstanding-092e), the export of *Execution* and *Performance*, is outstanding.** The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
 
 ## Milestone 07
 
@@ -94,6 +94,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 | **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
 | **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
 | **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies, and 09.2c, *Execution* and *Performance*: accepted and closed on the same day.** The full regression passed. Unresolved: the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). **09.2d, the time of [tool preparation](specifications/milestone-09-calls-in-activity.md#tool-preparation): accepted and closed on 2027-01-02, after a validation with the Donkey.** Metadata of the execution only |
+| **09.2e — Execution and Performance Export** | **Outstanding requirement, recorded on 2027-01-02. Not started.** It begins after the validation of R1 is complete. [Requirements](#outstanding-092e) |
 | **R1 — Ownership of runtime and data** | **R1.1, R1.2 and R1.4 are accepted. R1.3 is implemented:** [workspaces](specifications/milestone-09-workspaces.md), one owner at a time, no storage without one, and the data in the workspace. R1.4 is [issue #14](specifications/milestone-09-workspaces.md#issue-14-r14) and isolated tests. **Outstanding: the validation of the migration with real data (R1.3), and the full regression (R1.5)** |
 | **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
 
@@ -130,6 +131,23 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 **Result of 09.2b:** *Diagnostics* shows every call in its order and why content is missing, a voice turn has its details and its flowchart in two tabs, the table and the CSV copy have the tokens of all calls, and nothing more is stored. [Details](specifications/milestone-09-calls-in-activity.md). Its own [browser run was incomplete](specifications/milestone-09-calls-in-activity.md#validation-of-092b), with one failure in WebKit that is still not explained. The full regression of 09.2c ran to the end.
 
 **Result of 09.2c:** *Execution* and *Performance* show every model and tool call. [Details and limits](specifications/milestone-09-calls-in-activity.md#execution). The attempts at a busy model are [not recorded](roadmap/deferred-work.md#d34-recording-the-attempts-at-a-busy-model).
+
+### Outstanding: 09.2e
+
+**Execution and Performance Export.** Required by Kenneth on 2027-01-02. **Nothing of it is built.** Implementation is deferred until the validation of [R1](#checkpoints-of-milestone-09) is complete. Milestone 09 is not complete without it.
+
+| Requirement | |
+|---|---|
+| **Formats** | Copy *Execution* and *Performance* as text, as JSON and as an image |
+| **Complete** | The whole diagram or visualization, and not only the part that is visible on the page |
+| **Where** | Requests and voice turns |
+| **Privacy, themes and conventions** | Preserve privacy, the themes, and the existing conventions for [requests](specifications/milestone-09-calls-in-activity.md#copies) and [voice turns](specifications/voice-diagnostics.md#copying-turns) |
+| **Fallback** | The image can be downloaded if it cannot be copied |
+
+**What exists today,** for the design:
+
+- Both views show metadata and nothing that was said. Other copies say on their button whether they contain it.
+- Copies go to the clipboard only, and Nexus writes no file. **The download would be the first exception,** and a file does not expire either.
 
 ### Requirements transferred from Milestone 08
 
