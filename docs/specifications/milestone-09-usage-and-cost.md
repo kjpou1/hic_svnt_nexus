@@ -1,6 +1,6 @@
 # Milestone 09: review of the records (R3), and usage of tokens (R4)
 
-**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** R4.2 and cost are not started. This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
+**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** R4.2 and cost are not started. **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
@@ -144,4 +144,198 @@ Not needed for R4.1 and R4.2. The rules of [extension 1](milestone-08-agentic-ex
 - **Where prices come from, and in which currency.** By hand in a file with a date is the simplest. Loading them from the network was ruled out.
 - **What a record keeps:** the cost, its basis and the version of the prices, at the time of the run. Otherwise a new price would change the past.
 - **Older requests:** they have tokens and no cost. Proposed: they stay *not recorded*.
-- **External tools (R7):** whether a server reports credits is not checked. To find out needs a real call.
+- **External tools:** what they use is the subject of [part 3](#part-3-usage-of-external-tools-r7). What a credit costs depends on the plan, and belongs here.
+
+## Part 3: usage of external tools (R7)
+
+**Decided by Kenneth on 2027-01-02, after the [investigation](#investigation-the-foundation-for-later): a reduced scope.** A person may configure how many credits one call of an MCP tool uses. Nexus records that number with each call, and adds it up. **It is built at the checkpoint of R7, after R4 to R6.**
+
+**Not part of it:** adapters for providers, reading usage from answers, prices, and a subsystem for accounting.
+
+### Configuration
+
+In `config/mcp.toml`, beside the permissions of the tools, and on the Settings page beside each tool:
+
+```toml
+[servers.tavily.tools.credits_per_call]
+tavily_search = 1
+```
+
+| Rule | Why |
+|---|---|
+| **Without an entry, a tool is not configured.** That is not 0 | Nobody has said that it is free |
+| 0 is allowed, if somebody writes it. Otherwise a finite number, not negative, also with decimals | |
+| It permits nothing, and no permission depends on it. Permitting a tool again keeps it | Two different questions |
+| A new address of the server removes it, like the permissions | It was meant for another service |
+| **One number for each tool,** whatever the arguments | Kept simple on purpose. An *advanced* search of Tavily uses 2 credits, and would be recorded with 1 |
+
+### Record
+
+`ToolCallRecord` gets `configured_credits: float | None = None`. The name says what it is, also in the file and in each copy.
+
+- **The number is the one that was valid when the call began.** It is stored with the call, so a later change of the configuration changes no record.
+- **It is not part of the definition of the tool.** That is what a person has permitted, what is compared before each call, and what a model reads.
+- **Each call that began gets it,** also if it failed or its outcome is unknown, because the service may have counted it. **One that was not executed gets none.**
+- **Earlier records stay valid.** They have no number, and the version of the format stays 1. In a record, *not configured* and *older than this* look the same, so the page says *no credits recorded*, which is true for both.
+- LangSmith gets no tool calls, and so none of this.
+
+### Usage & Cost
+
+- **Each tool call shows its credits,** such as *1 credit, configured*. The request shows their sum.
+- **The page and each copy say: configured by you, and not reported by the service.**
+- **A call without a number makes the sum incomplete,** as for tokens: *≥ 2 credits, from 2 of 3 calls*. Calls that were not executed do not count for that.
+- **Credits of different servers are never added to each other,** because a credit of one service is not one of another. Each server has its own sum.
+- *No tokens of its own* and *Cost: Not recorded yet* stay. Credits are no money.
+- Text, JSON, image, and the CSV and JSONL copies of requests have it too, through what exists.
+
+**Not included: sums over a period.** They would belong to the totals of the page, as in R4.2.
+
+### Acceptance criteria of R7
+
+1. Without a configuration, nothing is recorded as 0, and nothing else changes.
+2. After a change of the configuration, earlier calls keep their number and new ones get the new one.
+3. Records from before are shown, and are not taken for 0.
+4. Failed, unclear and not executed calls follow the rules above.
+5. Two servers have two sums.
+6. The Settings page keeps the numbers when a permission changes.
+7. The [rules for settings](../../AGENTS.md#configuration-changes) are followed: example file, `docs/configuration.md` and tests. **An older Nexus refuses a `mcp.toml` with this entry,** because it allows no unknown settings.
+
+### Investigation: the foundation for later
+
+**Kept by decision of Kenneth.** What follows from here to the end describes what was found, and a larger contract that is **not adopted**. It is the starting point if usage is ever read from a service.
+
+### What was examined
+
+On 2027-01-02, without calling a tool and without using a credit:
+
+- The 13 complete answers that the Lab recorded for [EXP-022](../learning/experiments/EXP-022-MCP-Tavily.md), with the definition and the arguments of each call
+- The list of tools that `mcp.tavily.com` advertises now (`tavily-mcp` 4.2.4), asked for without a key
+- The public documentation of Tavily, and the way of an answer through the code at `bf4d841`
+
+### What Tavily reports
+
+| Tool | `include_usage` advertised | Credits, by the [published rules](https://docs.tavily.com/documentation/api-credits) |
+|---|---|---|
+| **`tavily_search`** | **No** | 1, or 2 if `search_depth` is *advanced* |
+| `tavily_extract` | Yes | 1 or 2 for each 5 pages that succeeded |
+| `tavily_crawl` | Yes | Those of map and extract together |
+| `tavily_map` | Yes | 1 or 2 for each 10 pages |
+| `tavily_research` | No | Dynamic, between a minimum and a maximum |
+
+- **The one tool that Nexus uses today cannot be asked for its usage.** The schema of the search forbids other arguments, so Nexus refuses `include_usage` itself, before any contact. *Shown by running the check.* The REST API of Tavily does have it for the search. The MCP server does not pass it on.
+- **The definition of the search has not changed** since it was recorded: the fingerprint is the same.
+- **All 13 answers have `request_id`, `response_time` and `auth_mode`, and none has `usage`.** The `_meta` of the protocol names only the server and its version.
+- **Documented form, where it is supported:** `"usage": {"credits": 1}`. **A reported 0 does not mean free:** extract and map count in steps of 5 and 10 pages, so a later call may carry the credit of earlier ones. Only the sum of several calls is right.
+
+**Not established:** the real form of `usage` in an answer over MCP, and whether the header `DEFAULT_PARAMETERS`, which the documentation has for other arguments, would also turn it on for the search. Both need a [real call](#open-before-the-larger-contract).
+
+### Where the information is lost
+
+| Step | What happens | Usage |
+|---|---|---|
+| [`_convert`](../../src/hic_svnt_nexus/integrations/mcp/client.py) | Removes the key, cuts only the text, keeps `structured` and `raw` whole | **Still there** |
+| `McpServers._call` | Adds the times | Still there, with the arguments and the definition beside it |
+| `AgentLoop._execute` | Turns the result into text for the model | **Lost:** only outcome, reason, text and *cut* go on |
+| `ToolCallRecord`, the file, Activity | | Never had it |
+
+So shortening destroys nothing that could not be read before it. Three cases have no result at all: an answer above 2 MiB, one that is invalid, and a contact that broke off. Their usage is unknown. The Lab shows everything, and HTTP headers are read by nobody.
+
+### Larger contract, not adopted
+
+In [`harness/tools/contract.py`](../../src/hic_svnt_nexus/harness/tools/contract.py), without any word about MCP or Tavily:
+
+```python
+@dataclass(frozen=True, slots=True)
+class UsageMeasurement:
+    unit: str         # "credits", "tokens", "requests", "pages"
+    amount: float     # Finite and not negative.
+    basis: Literal["reported", "calculated", "estimated"]
+    source: str       # The rule with its version, such as "tavily.search/1".
+
+@dataclass(frozen=True, slots=True)
+class ToolUsage:
+    state: Literal["measured", "unknown", "not_applicable"]
+    measurements: tuple[UsageMeasurement, ...] = ()   # Only if measured, and then not empty.
+```
+
+`ToolResult` and `ToolCallRecord` each get `usage: ToolUsage | None = None`.
+
+| Word | Meaning | Example |
+|---|---|---|
+| **Reported** | The service said so, for this call | `usage.credits` of an extract |
+| **Calculated** | A published rule, and everything it needs is known | A search that names its `search_depth` |
+| **Estimated** | The same, but something had to be assumed | A search without `search_depth`: the documented default is assumed |
+| **Unknown** | It may have used something | No rule, an unclear outcome, an unusable answer |
+| **Not applicable** | Nothing is counted. **Declared by the tool, and never concluded from silence.** Also a call that was never executed | The clock |
+| *None* | The record is older than this contract | |
+
+- **No amount of money, no price and no currency.** What a credit costs depends on the plan.
+- **Units are never converted or added to each other,** and reported, calculated and estimated amounts get sums of their own.
+- **Tokens that a tool reports are its own.** They stay with the tool, and never enter the sum of the model calls. What a result adds to the prompt is in the input of the next model call already.
+- **Each tool call counts once.** That it was called is known from the record, so *1 request* is not added as a measurement.
+
+### Where it belongs
+
+**In `McpServers._call`,** right after the answer. There, the result is complete, the key is removed, and the arguments are known. The Lab and the agent both go this way, so the Lab shows the same usage that is recorded.
+
+```text
+server -> _convert -> McpServers._call: read the usage -> ToolResult.usage
+                                                            |-> Lab: shown
+                                                            '-> AgentLoop: ToolCallRecord.usage
+                                                                then shorten the text for the model
+```
+
+- **The loop only copies.** If a call began and there is no usage, it writes *unknown*. So a cancelled, failed or unclear call is unknown too.
+- **Reading the usage can never fail a call.** An unexpected form gives *unknown*, and a line in the log without content.
+
+### Declarative or an adapter
+
+| | Declarative: a path in the configuration | **Small adapter for each provider** |
+|---|---|---|
+| **Example** | `usage.credits` is *credits* | A function: arguments and result in, `ToolUsage` out |
+| **Reported values** | Yes | Yes |
+| **Tavily's search** | **No:** there is nothing to read | Yes, by the published rule |
+| **Steps, defaults, versions of rules** | No, or a small language of its own | Yes, and tested |
+| **New provider** | No code | About 30 lines and a fixture |
+| **Mistakes** | In the private file of a user, unseen | In the repository, reviewed |
+
+**Recommended: adapters,** in a new `integrations/mcp/usage.py`, with a shared function that reads one number at a path. The declarative form can do nothing for the only tool in use. If several providers later need only a path, that function can become configurable.
+
+**An adapter is chosen by the configured origin,** `https://mcp.tavily.com`. The name of a server is free, and what a server says about itself is not to be trusted. Any other server is *unknown*.
+
+### Privacy and storage
+
+- **Only unit, amount, basis and source are stored.** All words come from our adapters and are checked by the writer like every other field. No text of the server gets in.
+- **LangSmith stays unchanged:** it gets no tool calls, and so no usage.
+- **`request_id` is not stored at first.** It is useful for the support of Tavily, but it connects a local record with a query that Tavily may keep. The Lab shows it.
+- **Historical records stay valid.** The field is optional, the version of the format stays 1, and an older Nexus ignores it. Their usage cannot be calculated later, because arguments were never stored.
+
+### What is not recommended
+
+| | Why not |
+|---|---|
+| **The header `DEFAULT_PARAMETERS`** | Not shown to work for this, and own headers would need a change of [ADR 0015](../adr/0015-mcp-server-configuration-and-credential-boundaries.md) |
+| **The address `/usage` of the API** | Another origin, to which the key must not go (ADR 0015). It has only sums of a period, and not what a call used |
+| **Calling the REST API instead of MCP** | A second integration beside the one that exists |
+
+### Questions for the larger contract
+
+**Not decided,** except that nothing of it is built now, and that this work is R7.
+
+| | Question | Recommended |
+|---|---|---|
+| **1** | Adapter or declarative? | **Adapter,** chosen by origin |
+| **2** | Show the credits of a search although Tavily does not report them? | **Yes,** marked as calculated or estimated, and never as reported |
+| **3** | May Nexus add `include_usage` itself where a tool advertises it? | **Yes, but later.** The agent uses only the search today. It changes what is sent, so the Lab has to show it |
+| **4** | Store `request_id`? | **No** |
+
+### Order of the larger contract
+
+1. **Contract, record, file and reader,** with *unknown* for every MCP tool. Nothing visible changes
+2. **The adapter for Tavily's search,** and usage in the Lab
+3. ***Usage & Cost* shows it** beside each tool call, and sums by unit and basis. *Cost: Not recorded yet* stays
+4. *Later:* `include_usage` for extract, crawl and map, sums over a period, and cost
+
+### Open before the larger contract
+
+**One call in the Lab, by Kenneth:** `tavily_extract` with `{"urls": ["https://example.com"], "include_usage": true}`. It uses at most one credit, and shows the real form of `usage`. **The reduced scope does not need it.**
