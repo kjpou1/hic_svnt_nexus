@@ -133,6 +133,7 @@ Tests: `tests/unit/test_storage.py` (interruption at each step, full disk, chang
 | **Validation by Kenneth** | Browser, Donkey, a program, the earlier records in Activity, and all of it after a restart |
 | **Before the deletion** | Nexus stopped. The originals were still those from before the migration. Each migrated file was intact, with new records only after the old ones. Every line was complete, and none of the 21 runs was there twice |
 | **`--delete-originals`** | 7 deleted, none kept because of a change. Only `.gitignore` and an empty folder are left in the checkout. The data in the workspace was not touched |
+| **Verified again,** after Kenneth reported a successful run of the same command, and after the next start of Nexus | No original is left. All records from before the deletion are intact in the workspace, byte for byte. Nexus has only added new ones after them, and nothing to the checkout. `voice-diagnostics` is still excluded from Time Machine |
 
 **A program beside the running Nexus,** with the real model (`qwen3.5:9b`), started in the same checkout, once each:
 
