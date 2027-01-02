@@ -14,7 +14,7 @@ def owning(storage: Path = Path("data")) -> Generator[OwnedWorkspace]:
     with tempfile.TemporaryDirectory() as folder:
         checkout = Path(folder) / "checkout"
         checkout.mkdir()
-        workspace = open_workspace(checkout, Path(folder) / "workspaces")
+        workspace = open_workspace(checkout, Path(folder) / "workspaces", is_temporary=True)
         with claim_workspace(workspace) as owned:
             owned.storage = storage
             yield owned

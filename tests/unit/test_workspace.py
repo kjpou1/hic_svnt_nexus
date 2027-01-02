@@ -1,6 +1,7 @@
 """The identity of a workspace, its association with a checkout, and its one owner."""
 
 import json
+import logging
 import os
 import shutil
 import signal
@@ -12,6 +13,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from fixtures.workspace import owning
 
 from hic_svnt_nexus.core import workspace as module
 from hic_svnt_nexus.core.config import ConfigurationError, load_settings
@@ -27,6 +29,7 @@ from hic_svnt_nexus.core.workspace import (
     find_workspace,
     migrate_data,
     open_workspace,
+    temporary_workspace,
 )
 
 OTHER_ID = "00000000-0000-4000-8000-000000000000"
@@ -71,6 +74,54 @@ def test_the_first_start_creates_a_workspace(checkout: Path, root: Path) -> None
     assert stat.S_IMODE(workspace.path.stat().st_mode) == 0o700
     assert stat.S_IMODE((workspace.path / "workspace.json").stat().st_mode) == 0o600
     assert [file.name for file in checkout.iterdir()] == [MARKER]
+
+
+def notices(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [text for text in caplog.messages if "exclude this folder from your backups" in text]
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux", "win32"])
+def test_only_the_creation_names_the_folder_for_the_backups(
+    tmp_path: Path,
+    checkout: Path,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    platform: str,
+) -> None:
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(sys, "platform", platform)
+    workspace = open_workspace(checkout, root)
+    [notice] = notices(caplog)
+    assert str(workspace.data / "voice-diagnostics") in notice
+    # It asks nobody to believe that the folder was created or excluded.
+    assert not (workspace.data / "voice-diagnostics").exists()
+    for _ in range(2):
+        with claim_workspace(open_workspace(checkout, root)):
+            pass
+    moved = checkout.rename(tmp_path / "moved")
+    attach_workspace(workspace.id, moved, root)
+    open_workspace(moved, root)
+    assert len(notices(caplog)) == 1
+    # Another checkout has a folder of its own.
+    open_workspace(make_checkout(tmp_path, "other"), root)
+    assert len(notices(caplog)) == 2
+
+
+def test_simultaneous_first_starts_give_one_notice(
+    checkout: Path, root: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: open_workspace(checkout, root), range(8)))
+    assert len(notices(caplog)) == 1
+
+
+def test_a_temporary_workspace_needs_no_notice(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    with temporary_workspace(), owning():
+        pass
+    assert notices(caplog) == []
 
 
 def test_a_restart_uses_the_same_workspace_and_changes_nothing(checkout: Path, root: Path) -> None:

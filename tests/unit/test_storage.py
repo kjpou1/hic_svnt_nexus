@@ -11,12 +11,15 @@ import pytest
 
 from hic_svnt_nexus.core import storage as module
 from hic_svnt_nexus.core.storage import (
+    DIAGNOSTICS,
     WorkspaceError,
     choose_storage,
     copy_old_files,
     delete_old_files,
     find_storage,
 )
+from hic_svnt_nexus.lab import fixtures
+from hic_svnt_nexus.observability import diagnostics
 
 FILES = {
     "requests.jsonl": b'{"new": 1}\n',
@@ -220,3 +223,9 @@ def test_nothing_is_deleted_if_nothing_was_migrated(data: Path, tmp_path: Path) 
     with pytest.raises(WorkspaceError, match="nothing was migrated"):
         delete_old_files(data, old)
     assert set(snapshot(old)) == set(FILES)
+
+
+def test_the_folders_are_those_that_the_runtime_uses() -> None:
+    """They are named twice, because only few modules may import the diagnostics."""
+    assert DIAGNOSTICS == diagnostics.FOLDER
+    assert module._FOLDERS == (diagnostics.FOLDER, fixtures.FOLDER)

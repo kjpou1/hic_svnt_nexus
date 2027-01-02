@@ -130,7 +130,7 @@ Both end an **epoch**, a number that each record carries from its beginning. The
 
 ### Backups
 
-**Time Machine copies this folder unless it is excluded.** Checked on Kenneth's Mac on 2026-12-28: `data` is included, and one destination is on the network. A copy stays there for as long as the backup exists. Nexus cannot delete it and never changes the configuration of backups, so do this **before turning diagnostics on**, in the project's directory. Since 2027-01-01, the folder is in the [workspace](../configuration.md#workspaces), which the first start creates:
+**Time Machine copies this folder unless it is excluded.** Checked on Kenneth's Mac on 2026-12-28: `data` is included, and one destination is on the network. A copy stays there for as long as the backup exists. Nexus cannot delete it and never changes the configuration of backups. Since 2027-01-02, Nexus names the folder when it creates a workspace, and on macOS `nexus serve` [warns at the start](../configuration.md#exclude-the-folder-from-backups-first) if it is included. So do this **before turning diagnostics on**, in the project's directory. Since 2027-01-01, the folder is in the [workspace](../configuration.md#workspaces), which the first start creates:
 
 ```bash
 WORKSPACE="$(uv run nexus workspace | sed -n 's/^Workspace: *//p')"

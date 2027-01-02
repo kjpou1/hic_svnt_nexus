@@ -127,11 +127,11 @@ sequenceDiagram
 
 | Belongs to | Class and function | Caller → callee | Input → output |
 | --- | --- | --- | --- |
-| Runtime | [`main`](../../src/hic_svnt_nexus/__main__.py#L38), [`_serve`](../../src/hic_svnt_nexus/__main__.py#L84) | shell → `create_app()` → `uvicorn.run()` | arguments → a running process |
+| Runtime | [`main`](../../src/hic_svnt_nexus/__main__.py#L40), [`_serve`](../../src/hic_svnt_nexus/__main__.py#L86) | shell → `create_app()` → `uvicorn.run()` | arguments → a running process |
 
 `nexus` is defined in `pyproject.toml` as `hic_svnt_nexus.__main__:main`. The settings are loaded and checked first. An invalid configuration ends the program before a server exists.
 
-[`__main__.py:110-123`](../../src/hic_svnt_nexus/__main__.py#L110-L123)
+[`__main__.py:118-131`](../../src/hic_svnt_nexus/__main__.py#L118-L131)
 
 ```python
     app = create_app(settings, DEFAULT_ENV_FILE, source, workspace)

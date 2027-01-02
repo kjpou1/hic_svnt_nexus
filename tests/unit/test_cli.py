@@ -1,6 +1,8 @@
 import logging
 import os
 import socket
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,18 @@ def _private_working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     (tmp_path / EXAMPLE).write_bytes(original.read_bytes())
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("NEXUS_WORKSPACE__ROOT", str(tmp_path / "workspaces"))
+
+
+@pytest.fixture(autouse=True)
+def backup_checks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, bool]]:
+    """Do not ask the Time Machine of a developer. The check has tests of its own."""
+    checks: list[tuple[Path, bool]] = []
+
+    def start(folder: Path, *, is_storing: bool) -> None:
+        checks.append((folder, is_storing))
+
+    monkeypatch.setattr(entry, "start_backup_check", start)
+    return checks
 
 
 def test_without_command_shows_identity(capsys: pytest.CaptureFixture[str]) -> None:
@@ -250,3 +264,43 @@ def test_nothing_is_migrated_while_something_answers_at_the_port(
     assert stop.value.code == 2
     assert "Stop it first" in capsys.readouterr().err
     assert not (tmp_path / "workspaces").exists()
+
+
+def test_backups_are_checked_where_the_diagnostics_really_are(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, backup_checks: list[tuple[Path, bool]]
+) -> None:
+    """In a workspace below a root of one's own, and before in the folder of the checkout."""
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: None)
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        monkeypatch.setenv("NEXUS_BACKEND__PORT", str(free.getsockname()[1]))
+    monkeypatch.setenv("NEXUS_WORKSPACE__ROOT", str(tmp_path / "elsewhere"))
+    old = tmp_path / "data/voice-diagnostics"
+    old.mkdir(parents=True)
+    (old / "2027-01-01T10.jsonl").write_bytes(b"{}\n")
+    main(["serve", "--config", EXAMPLE])
+    main(["workspace", "--config", EXAMPLE, "--migrate"])
+    monkeypatch.setenv("NEXUS_VOICE__DIAGNOSTICS__ENABLED", "true")
+    main(["serve", "--config", EXAMPLE])
+    workspace = find_workspace(tmp_path, tmp_path / "elsewhere")
+    assert workspace
+    assert backup_checks == [(old, False), (workspace.data / "voice-diagnostics", True)]
+
+
+def test_the_command_also_shows_where_backups_matter(tmp_path: Path) -> None:
+    """In a process of its own, because pytest would show the log in any case."""
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = str(free.getsockname()[1])
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/requests.jsonl").write_bytes(b"{}\n")
+    command = [sys.executable, "-m", "hic_svnt_nexus", "workspace", "--config", EXAMPLE]
+    environment = os.environ | {"NEXUS_BACKEND__PORT": port}
+
+    def run(*arguments: str) -> str:
+        return subprocess.run(
+            [*command, *arguments], env=environment, capture_output=True, text=True, check=True
+        ).stderr
+
+    workspace = str(tmp_path / "workspaces")
+    created = run("--migrate")
+    assert "exclude this folder from your backups" in created and workspace in created
+    assert "backups" not in run()

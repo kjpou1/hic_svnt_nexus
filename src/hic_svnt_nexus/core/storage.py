@@ -26,7 +26,9 @@ from hic_svnt_nexus.core.config_files import temporary_copy
 
 FORMAT = 1
 _STATE = "storage.json"
-_FOLDERS = ("voice-diagnostics", "mcp-fixtures")
+# What was said, if it is stored. The name is that of ``observability.diagnostics.FOLDER``.
+DIAGNOSTICS = "voice-diagnostics"
+_FOLDERS = (DIAGNOSTICS, "mcp-fixtures")
 # All that a runtime writes. Nothing else is copied or deleted, such as data/captures.
 _RUNTIME_FILE = re.compile(
     r"[^/]+\.jsonl(\.\d+)?"

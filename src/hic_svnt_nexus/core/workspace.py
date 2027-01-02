@@ -29,6 +29,7 @@ from uuid import UUID, uuid4
 
 from hic_svnt_nexus.core.config_files import temporary_copy
 from hic_svnt_nexus.core.storage import (
+    DIAGNOSTICS,
     FORMAT,
     OldFiles,
     WorkspaceError,
@@ -201,10 +202,11 @@ def find_workspace(checkout: Path, root: Path) -> Workspace | None:
     return workspace
 
 
-def open_workspace(checkout: Path, root: Path) -> Workspace:
+def open_workspace(checkout: Path, root: Path, *, is_temporary: bool = False) -> Workspace:
     """Return the workspace of ``checkout``, and create it the first time.
 
-    Raises ``WorkspaceError``. It is not owned yet; see ``claim_workspace``.
+    Raises ``WorkspaceError``. It is not owned yet; see ``claim_workspace``. Nobody has to
+    think of the backups of one that ``is_temporary``.
     """
     found = find_workspace(checkout, root)
     if found is not None:
@@ -214,8 +216,16 @@ def open_workspace(checkout: Path, root: Path) -> Workspace:
         created = _create(checkout, root)
     if created is None:
         # Another process was faster.
-        return open_workspace(checkout, root)
+        return open_workspace(checkout, root, is_temporary=is_temporary)
     _LOGGER.info("Created the workspace %s", created.path)
+    if not is_temporary:
+        # Once, on every system. What a backup has copied is out of the reach of Nexus.
+        _LOGGER.info(
+            "Voice and inference diagnostics, if they are turned on, are stored in %s and "
+            "expire there. Copies in a backup do not. To keep to the configured retention, "
+            "exclude this folder from your backups; see docs/configuration.md",
+            created.data / DIAGNOSTICS,
+        )
     for workspace in former:
         # Also after the same path was used for another checkout, so nobody may assume it.
         _LOGGER.warning(
@@ -277,7 +287,8 @@ def temporary_workspace() -> Generator[OwnedWorkspace]:
     with tempfile.TemporaryDirectory(prefix="nexus-") as folder:
         checkout = Path(folder) / "temporary"
         checkout.mkdir()
-        with claim_workspace(open_workspace(checkout, Path(folder) / "workspaces")) as owned:
+        root = Path(folder) / "workspaces"
+        with claim_workspace(open_workspace(checkout, root, is_temporary=True)) as owned:
             yield owned
 
 

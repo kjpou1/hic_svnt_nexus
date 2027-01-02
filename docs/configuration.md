@@ -118,7 +118,7 @@ tmutil isexcluded "${WORKSPACE:?}/data/voice-diagnostics"      # must say [Exclu
 
 **Exclude only `voice-diagnostics/`,** and neither the workspace nor the folder of all workspaces. The rest is worth a backup: `workspace.json`, without which Nexus refuses to start, the request records, and your `AGENTS.md`.
 
-**This exclusion is *sticky*:** macOS marks the folder itself, and not its path. Nexus never sets, checks or repairs it. Tested on macOS on 2027-01-02:
+**This exclusion is *sticky*:** macOS marks the folder itself, and not its path. Nexus never sets or repairs it. Tested on macOS on 2027-01-02:
 
 | What happens to the folder | Still excluded? |
 |---|---|
@@ -129,11 +129,21 @@ tmutil isexcluded "${WORKSPACE:?}/data/voice-diagnostics"      # must say [Exclu
 | **Another workspace is created,** such as for a new worktree | **No.** Each one has a folder of its own |
 | **`nexus workspace --migrate`** | It copies files, and not the folder. Exclude the new one before |
 
+- **When Nexus creates a workspace, it names the folder once in the log,** on every system, and asks you to exclude it from your backups. It does not know whether you have any. Restarting, moving or attaching a workspace does not repeat this, and temporary workspaces of tests and evaluations do not have it.
+- **`nexus serve` also looks at each start,** on macOS only, at the folder that is really used: in the workspace, also below a root of your own, or in the checkout while older data has not been migrated. It only asks, in the background, and never keeps Nexus from starting.
+
+  | In the log | Meaning |
+  |---|---|
+  | Warning: *Time Machine copies …* | The folder is included, or will be as soon as Nexus creates it. Exclude it |
+  | Info: *It is not known whether …* | The folder does not exist yet and nothing is stored, or macOS gave no answer. Check it yourself |
+  | Nothing | It is excluded |
+
+  It does not look again while Nexus runs, such as when you turn diagnostics on in Settings. It knows no other backup programs, no synchronized folders, and no older backups.
 - **Check it with `tmutil isexcluded`** after you create a workspace, and after you move one, change `[workspace] root` or restore a backup. If it says `[Included]`, run the commands above again, before Nexus stores anything there.
 - **Do not use `tmutil addexclusion -p`.** It excludes a path, and does not follow a folder that is moved.
 - It concerns future backups only. What an earlier one has copied stays there.
 
-For other backup programs, exclude the same folder there. See the [specification](specifications/voice-diagnostics.md).
+**On other systems, and for other backup programs,** exclude the same folder there. Nexus cannot check it. **Without that, the configured time and size hold only for the original:** a backup keeps what was said for as long as it exists. See the [specification](specifications/voice-diagnostics.md).
 
 ## The Settings page
 

@@ -18,6 +18,7 @@ from hic_svnt_nexus.core.config import (
 )
 from hic_svnt_nexus.core.runtime import InferenceActivationError
 from hic_svnt_nexus.core.speech import VoiceActivationError
+from hic_svnt_nexus.core.storage import DIAGNOSTICS
 from hic_svnt_nexus.core.workspace import (
     OwnedWorkspace,
     Workspace,
@@ -31,6 +32,7 @@ from hic_svnt_nexus.core.workspace import (
     migrate_data,
     open_workspace,
 )
+from hic_svnt_nexus.observability.backups import start_backup_check
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,6 +97,12 @@ def _serve(parser: argparse.ArgumentParser, config: Path, port: int | None, lan:
         with claim_workspace(workspace) as owned:
             for line in _describe_old_data(workspace):
                 _LOGGER.warning("%s", line)
+            # Where the diagnostics really are: in the workspace, or still in the checkout.
+            start_backup_check(
+                owned.storage / DIAGNOSTICS,
+                is_storing=settings.voice.diagnostics.enabled
+                or settings.observability.inference_diagnostics.enabled,
+            )
             _run(parser, settings, source, owned)
     except WorkspaceError as err:
         parser.error(str(err))
@@ -134,6 +142,8 @@ def _load(parser: argparse.ArgumentParser, source: SettingsSource) -> Settings:
 
 def _manage_workspace(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     settings = _load(parser, SettingsSource(args.config, DEFAULT_ENV_FILE))
+    # It may create a workspace, and then has to say the same as ``serve``.
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     checkout, root = Path.cwd(), settings.workspace.root.expanduser()
     try:
         if args.attach is not None:

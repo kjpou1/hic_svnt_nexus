@@ -80,6 +80,7 @@ Tests: `tests/unit/test_workspace.py`, and the part *Issue #14* in `tests/integr
 | **Existing data** | In use in the checkout until it is migrated, with a warning at each start. **Never two histories** |
 | **Which folder counts** | `storage.json` in `data/` of the workspace: nothing or `copying` → the old one, if it has data; `ready` → the workspace. Data in both without `ready` is refused |
 | **Retention** | The same rules in both places |
+| **Backups** | Since 2027-01-02, Nexus names the folder of the diagnostics once, when it creates a workspace. On macOS, `nexus serve` also asks Time Machine at each start, and only reads. [Details](../configuration.md#exclude-the-folder-from-backups-first) |
 
 ### Loopholes that are closed
 

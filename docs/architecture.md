@@ -521,7 +521,7 @@ sequenceDiagram
 
 | Step | Source |
 | --- | --- |
-| Command | [`main`](../src/hic_svnt_nexus/__main__.py#L38), [`_serve`](../src/hic_svnt_nexus/__main__.py#L84) |
+| Command | [`main`](../src/hic_svnt_nexus/__main__.py#L40), [`_serve`](../src/hic_svnt_nexus/__main__.py#L86) |
 | Application | [`create_app`](../src/hic_svnt_nexus/backend/app.py#L46); routes find the runtime with [`get_runtime`](../src/hic_svnt_nexus/backend/dependencies.py#L14) |
 | Construction | [`NexusRuntime.__init__`](../src/hic_svnt_nexus/core/runtime.py#L137) |
 | Start and stop with the server | [`runtime_lifespan`](../src/hic_svnt_nexus/backend/lifespan.py#L11) |
