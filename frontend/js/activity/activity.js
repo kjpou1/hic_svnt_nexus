@@ -1,12 +1,12 @@
 import { getActivity } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
+import { answerCalls, sumTokens } from "./calls.js";
 import { renderDetail } from "./detail.js";
 import {
   UNKNOWN,
   clockTime,
   dateTime,
   duration,
-  firstTextSeconds,
   integer,
   keyOf,
   outcomeOf,
@@ -14,12 +14,13 @@ import {
   plural,
   shortDateTime,
   shortId,
-  verifiedUsage,
+  tokenSum,
 } from "./format.js";
 import { forgetInspections } from "./inspect.js";
 import { createRequestsExport } from "./requests-export.js";
 import { onRunChange, setRun, wantedRun } from "./run-search.js";
 import { createTimeline } from "./timeline.js";
+import { renderUsageTotals } from "./usage-totals.js";
 
 const POLL_INTERVAL_MS = 5000;
 const PERIODS = { "1h": "last hour", "24h": "last 24 hours", "7d": "last 7 days", all: "everything" };
@@ -38,6 +39,7 @@ const from = element("activity-from");
 const to = element("activity-to");
 const model = element("activity-model");
 const client = element("activity-client");
+const origin = element("activity-origin");
 const outcome = element("activity-outcome");
 const rows = element("activity-rows");
 const detail = element("activity-detail");
@@ -68,9 +70,9 @@ const COLUMNS = [
   },
   { id: "outcome", label: "Outcome", value: outcomeOf, text: outcomeOf },
   { id: "duration", label: "Duration", numeric: true, value: (r) => r.measured_by_nexus?.seconds ?? null, text: (r) => duration(r.measured_by_nexus?.seconds) },
-  { id: "first", label: "First text", numeric: true, minor: 3, value: firstTextSeconds, text: (r) => duration(firstTextSeconds(r)) },
-  { id: "input", label: "Tokens in", numeric: true, minor: 4, value: (r) => verifiedUsage(r)?.input_tokens ?? null, text: (r) => integer(verifiedUsage(r)?.input_tokens) },
-  { id: "output", label: "Tokens out", numeric: true, minor: 4, value: (r) => verifiedUsage(r)?.output_tokens ?? null, text: (r) => integer(verifiedUsage(r)?.output_tokens) },
+  { id: "first", label: "First answer text", numeric: true, minor: 3, value: (r) => r.first_answer_text_seconds ?? null, text: (r) => duration(r.first_answer_text_seconds) },
+  { id: "input", label: "Tokens in", numeric: true, minor: 4, value: (r) => sumTokens(answerCalls(r), "input_tokens").tokens, text: (r) => tokenSum(sumTokens(answerCalls(r), "input_tokens")) },
+  { id: "output", label: "Tokens out", numeric: true, minor: 4, value: (r) => sumTokens(answerCalls(r), "output_tokens").tokens, text: (r) => tokenSum(sumTokens(answerCalls(r), "output_tokens")) },
 ];
 
 function markCell(cell, column) {
@@ -214,12 +216,12 @@ const findRun = (id) => activity?.requests.map(({ record }) => record).find((r) 
 /** From a voice turn. A filter may hide the request, so without it, all are listed. */
 async function showRun({ id, onMissing }) {
   if (!findRun(id)) {
-    const before = [period.querySelector(":checked"), model.value, client.value, outcome.value, wantedRun()];
+    const before = [period.querySelector(":checked"), model.value, client.value, origin.value, outcome.value, wantedRun()];
     clearFilters();
     await refresh();
     if (!findRun(id)) {
       before[0].checked = true;
-      [, model.value, client.value, outcome.value] = before;
+      [, model.value, client.value, origin.value, outcome.value] = before;
       setRun(before[4]);
       onMissing();
       refresh();
@@ -292,10 +294,20 @@ function outcomeCounts(summary) {
     .map((name) => ({ outcome: name, text: `${integer(summary[name])} ${name}` }));
 }
 
+/** Says if others than usual requests are in all of these numbers. */
+function describeMixture({ total, by_origin: { experiment = 0, evaluation = 0 } }) {
+  const parts = [
+    experiment ? plural(experiment, "experiment") : "",
+    evaluation ? plural(evaluation, "evaluation request") : "",
+  ].filter(Boolean);
+  if (!parts.length) return "";
+  return `${experiment + evaluation === total ? "Only" : "With"} ${parts.join(" and ")}`;
+}
+
 /** Each count has its own coverage: equal numbers need not mean the same calls. */
-function tokenCoverage({ input, output, model_calls: calls }) {
+function tokenCoverage({ input, output, model_calls: calls, model_calls_never_sent: unsent }) {
   if (!calls) return "No model calls";
-  const all = `of ${plural(calls, "model call")}`;
+  const all = `of ${plural(calls, "model call")}${unsent ? `, ${integer(unsent)} never sent` : ""}`;
   return input.calls === output.calls
     ? `Each from ${integer(input.calls)} ${all}`
     : `Input from ${integer(input.calls)}, output from ${integer(output.calls)} ${all}`;
@@ -304,15 +316,16 @@ function tokenCoverage({ input, output, model_calls: calls }) {
 function renderSummary({ summary }) {
   const { input, output, cached_input: cached } = summary;
   const metrics = [
-    metric("Requests", integer(summary.total), outcomeCounts(summary)),
+    metric("Requests", integer(summary.total), [...outcomeCounts(summary), { text: describeMixture(summary) }]),
     metric("Completion rate", percent(summary.completion_rate), [
       { text: summary.total ? `${integer(summary.completed)} of ${plural(summary.total, "request")}` : "" },
     ]),
     metric("Average duration", duration(summary.duration.seconds), [
-      { text: `First text after ${duration(summary.first_text.seconds)}` },
+      { text: `First answer text after ${duration(summary.first_answer_text.seconds)}` },
     ]),
     metric("Verified tokens", [[integer(input.tokens), "in"], [integer(output.tokens), "out"]], [
       { text: tokenCoverage(summary) },
+      { text: "Without routing" },
     ]),
     metric("Cache hit rate", percent(summary.cache_hit_rate), [
       { text: `${integer(cached.tokens)} tokens cached` },
@@ -482,6 +495,7 @@ function render(answer) {
   rendered = serialized;
 
   renderSummary(answer);
+  renderUsageTotals(answer.summary);
   renderModels(answer);
   renderClients(answer);
   const none = answer.requests.length === 0;
@@ -509,6 +523,7 @@ function filters() {
   }
   if (outcome.value) parameters.outcome = outcome.value;
   if (client.value) parameters.client = client.value;
+  if (origin.value) parameters.origin = origin.value;
   if (model.value === "none") parameters.model = "";
   else if (model.value.startsWith("=")) parameters.model = model.value.slice(1);
   return parameters;
@@ -541,19 +556,20 @@ async function refresh() {
   timer = setTimeout(refresh, POLL_INTERVAL_MS);
 }
 
-for (const control of [period, from, to, model, client, outcome]) control.addEventListener("change", refresh);
+for (const control of [period, from, to, model, client, origin, outcome]) control.addEventListener("change", refresh);
 element("activity-refresh").addEventListener("click", refresh);
 function clearFilters() {
   period.querySelector('[value="all"]').checked = true;
   model.value = ALL_MODELS;
   client.value = "";
+  origin.value = "";
   outcome.value = "";
   setRun("");
 }
 
 onRunChange(() => {
   // They do not apply meanwhile, but are kept.
-  for (const control of [period, from, to, model, client, outcome]) control.disabled = Boolean(wantedRun());
+  for (const control of [period, from, to, model, client, origin, outcome]) control.disabled = Boolean(wantedRun());
   refresh();
 });
 

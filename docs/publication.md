@@ -95,6 +95,12 @@ The corrections changed documents only, so the tests were not repeated.
 
 **Decided by Kenneth on the same day:** the archive is kept as evidence, and the user name, paths and measurements are acceptable. Neither the archive nor the history was changed.
 
+**A second inspection on the same day,** from the branch of Milestone 09 and also automated, came to the same result. It adds:
+
+- Each of the 80 findings is the name of a test, exactly as pytest generates it from the tests in this repository.
+- Long random-looking text is in the repository or in the name of a test, except for ten pieces, which have the shape of ordinary names in code.
+- There are no recorded conversations, environment variables, HTTP headers or names of real devices.
+
 **Limit:** patterns find what looks like a secret. Nobody read every line.
 
 ## Settings on GitHub

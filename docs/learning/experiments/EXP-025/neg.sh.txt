@@ -1,0 +1,8 @@
+# neg.sh COPY LABEL : the 15 tests in three browsers at once
+S=/private/tmp/claude-501/s/238088098370/scratchpad/exp; R=/PROJECTS/hic_svnt_nexus-agent-runtime-observability
+cd $S/mut/$1
+K="lost_result_is_unknown or errors_that_prove_nothing or lost_model_answer or hidden_page_does_not_ask or of_a_program_has_no_voice_turn or older_request_of_unknown or late_answer_does_not_replace or disabling_works_during"
+for b in chromium webkit firefox; do
+ PROBE_OUT=$S/neg-$2-$b.jsonl PROBE_PAGE=1 PYTHONPATH=$S/mut/$1/src:$S PYTHONDONTWRITEBYTECODE=1 $R/.venv/bin/python -m pytest -p no:cacheprovider -p probe -q --basetemp $S/tmpn-$2-$b tests/frontend -k "$b and ($K)" > $S/neg-$2-$b.txt 2>&1 &
+done; wait
+echo "== $2: $(for b in chromium webkit firefox; do tail -1 $S/neg-$2-$b.txt; done | tr '\n' '|') load $(sysctl -n vm.loadavg)"

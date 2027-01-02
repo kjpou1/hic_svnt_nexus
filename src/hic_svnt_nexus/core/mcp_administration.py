@@ -148,6 +148,8 @@ class ServerState:
     # Without it, neither ``enabled`` nor ``permissions`` count.
     confirmed: bool
     permissions: tuple[Permission, ...]
+    # What one call of a tool uses, as configured. A tool without an entry is not 0.
+    credits_per_call: Mapping[str, float]
     # Since the start of Nexus, for the association of now. ``None``: not contacted.
     contact: Contact | None
     found: Found | None
@@ -211,13 +213,13 @@ class _Change:
     # Servers whose tools lose their permissions.
     withdrawn: tuple[str, ...] = ()
     # The whole section ``tools`` of a server.
-    permitted: Mapping[str, Mapping[str, object]] = field(default_factory=dict[str, Any])
+    tools: Mapping[str, Mapping[str, object]] = field(default_factory=dict[str, Any])
 
     @property
     def needs_check(self) -> bool:
         """Whether nexus.toml matters. Disabling and deleting must work in any case."""
         changed = [values for values in self.values.values() if values != {"enabled": False}]
-        return bool(self.added or self.permitted or changed)
+        return bool(self.added or self.tools or changed)
 
 
 class McpAdministration:
@@ -306,6 +308,7 @@ class McpAdministration:
                     enabled=server.enabled,
                     confirmed=server.is_confirmed(name),
                     permissions=_describe_permissions(server, self.servers.discovery(name)),
+                    credits_per_call=dict(server.tools.credits_per_call),
                     contact=self.servers.contact(name),
                     found=_summarize(self.servers.discovery(name)),
                 )
@@ -406,6 +409,11 @@ class McpAdministration:
     def _may_use(self, name: str, tool: str, fingerprint: str, by_voice: bool) -> bool:
         return self.permitted(name, by_voice=by_voice).get(tool) == fingerprint
 
+    def credits(self, name: str, tool: str) -> float | None:
+        """What one call uses, as somebody has configured it. ``None`` if nobody has."""
+        server = self._active.config.servers.get(name)
+        return server.tools.credits_per_call.get(tool) if server else None
+
     def has_tools(self, *, by_voice: bool = False) -> bool:
         servers = self._active.config.servers
         return any(self.permitted(name, by_voice=by_voice) for name in servers)
@@ -429,7 +437,7 @@ class McpAdministration:
                 except ToolError as err:
                     _LOGGER.warning("A tool of %s is not offered to agents: %s", name, err.code)
                     continue
-                tools.append(_AgentTool(found, may_call))
+                tools.append(_AgentTool(found, may_call, partial(self.credits, name, tool)))
         return tools
 
     async def _discover_for_agents(self, name: str) -> None:
@@ -579,11 +587,36 @@ class McpAdministration:
                 "active": [known for known in permitted if known in confirmed],
                 "voice": [known for known in permitted if known in confirmed & spoken],
                 "fingerprints": {known: mark for known, mark in permitted.items() if mark},
+                "credits_per_call": dict(server.tools.credits_per_call),
             }
-            return _Change(permitted={name: tools})
+            return _Change(tools={name: tools})
 
         action = "changed in its permissions"
         return await self._save(action, name, file, change)
+
+    async def set_credits(
+        self, file: str | None, name: str, tool: str, credits: float | None
+    ) -> McpState:
+        """Configure what one call of a tool uses, or remove that with ``None``.
+
+        It permits nothing, and changes no permission and nothing that was recorded.
+        """
+
+        def change(config: McpConfig) -> _Change:
+            server = _find(config, name)
+            discovery = self.servers.discovery(name)
+            known = {*server.tools.include, *server.tools.credits_per_call}
+            if tool not in known and not (discovery and discovery.find(tool)):
+                raise SettingsRefusedError(("tool", "unknown_tool"))
+            tools = server.tools.model_dump(mode="json")
+            tools["credits_per_call"].pop(tool, None)
+            if credits is not None:
+                # As a person would write it.
+                number = int(credits) if float(credits).is_integer() else credits
+                tools["credits_per_call"][tool] = number
+            return _Change(tools={name: tools})
+
+        return await self._save("changed in its credits", name, file, change)
 
     async def activate(self, file: str | None, confirmed: Mapping[str, Association]) -> McpState:
         """Use the file as somebody has written it, completely or not at all.
@@ -827,16 +860,20 @@ def _list_values(server: McpServerConfig) -> dict[str, object]:
     return dict(zip(_FIELDS, values, strict=True))
 
 
+_TOOL_SECTIONS = ("fingerprints", "credits_per_call")
+_SECTIONS = ("auth", "tools", *(f"tools.{name}" for name in _TOOL_SECTIONS))
+
+
 def _edit(original: bytes | None, change: _Change) -> str:
     """Return the file with ``change``, and everything else as it was."""
     try:
         text = _NEW_FILE if original is None else original.decode()
         expected = tomllib.loads(text)
         for name in change.deleted:
-            text = _remove(text, f"servers.{name}", ("auth", "tools", "tools.fingerprints"))
+            text = _remove(text, f"servers.{name}", _SECTIONS)
             set_value(expected, f"servers.{name}", None, dict)
         for name in change.withdrawn:
-            text = _remove(text, f"servers.{name}.tools", ("fingerprints",))
+            text = _remove(text, f"servers.{name}.tools", _TOOL_SECTIONS)
             set_value(expected, f"servers.{name}.tools", None, dict)
         document = tomlkit.parse(text)
         for path in _list_removed(change):
@@ -845,9 +882,11 @@ def _edit(original: bytes | None, change: _Change) -> str:
             for path, value in values.items():
                 set_value(expected, f"servers.{name}.{path}", value, dict)
                 set_value(document, f"servers.{name}.{path}", value, tomlkit.table)
-        for name, tools in change.permitted.items():
+        for name, tools in change.tools.items():
             # Not by paths, because the name of a tool may have dots.
-            expected["servers"][name]["tools"] = tools
+            expected["servers"][name]["tools"] = {
+                key: value for key, value in tools.items() if value or key != "credits_per_call"
+            }
             _set_tools(document["servers"][name], tools)  # type: ignore[index]
         text = tomlkit.dumps(document)
         for name, values in change.added.items():
@@ -876,6 +915,20 @@ def _set_tools(server: Any, tools: Mapping[str, Any]) -> None:
     for tool, mark in tools["fingerprints"].items():
         marks[tool] = mark
     table["fingerprints"] = marks
+    # Only what differs, because somebody may have written why a number is what it is.
+    credits = tools["credits_per_call"]
+    if not credits:
+        if "credits_per_call" in table:
+            del table["credits_per_call"]
+        return
+    if "credits_per_call" not in table:
+        table["credits_per_call"] = tomlkit.table()
+    own = table["credits_per_call"]
+    for tool in [known for known in own if known not in credits]:
+        del own[tool]
+    for tool, number in credits.items():
+        if own.get(tool) != number:
+            own[tool] = number
 
 
 def _list_removed(change: _Change) -> Iterable[str]:
@@ -919,6 +972,11 @@ class _AgentTool:
 
     _tool: Tool
     _may_call: Callable[[], bool]
+    _get_credits: Callable[[], float | None]
+
+    @property
+    def configured_credits(self) -> float | None:
+        return self._get_credits()
 
     @property
     def definition(self) -> ToolDefinition:

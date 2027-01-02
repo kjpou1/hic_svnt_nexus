@@ -9,6 +9,7 @@ from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import Settings
 from hic_svnt_nexus.core.events import DeviceControlEvent
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.observability.diagnostics import DiagnosticsPolicy
 from hic_svnt_nexus.voice.content import TurnProgress
 from hic_svnt_nexus.voice.models import VoiceTurnRecord
@@ -21,9 +22,12 @@ WORDS = "s3cret w0rds"
 
 
 def client(
-    settings: Settings, address: str = "127.0.0.1", host: str = "localhost"
+    settings: Settings,
+    address: str = "127.0.0.1",
+    host: str = "localhost",
+    workspace: OwnedWorkspace | None = None,
 ) -> tuple[AsyncClient, NexusRuntime]:
-    app = create_app(settings)
+    app = create_app(settings, workspace=workspace)
     transport = ASGITransport(app, client=(address, 1234))
     return AsyncClient(transport=transport, base_url=f"http://{host}:8000"), app.state.runtime
 
@@ -95,8 +99,8 @@ async def test_device_events() -> None:
         assert (await session.get("/api/devices/other/events")).status_code == 404
 
 
-async def test_diagnostics_state_and_clearing() -> None:
-    session, runtime = client(Settings())
+async def test_diagnostics_state_and_clearing(workspace: OwnedWorkspace) -> None:
+    session, runtime = client(Settings(), workspace=workspace)
     async with session:
         response = await session.get(DIAGNOSTICS)
         assert response.headers["cache-control"] == "no-store"
@@ -119,8 +123,10 @@ async def test_diagnostics_state_and_clearing() -> None:
         await runtime.diagnostics.stop()
 
 
-async def test_stored_turns_are_for_this_page_only_and_the_list_has_no_text() -> None:
-    session, runtime = client(Settings())
+async def test_stored_turns_are_for_this_page_only_and_the_list_has_no_text(
+    workspace: OwnedWorkspace,
+) -> None:
+    session, runtime = client(Settings(), workspace=workspace)
     turn_id = "a" * 32
     async with session:
         # Without a thread, nothing can be read, and an empty list would be wrong.

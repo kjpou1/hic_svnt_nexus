@@ -22,11 +22,13 @@ from hic_svnt_nexus.backend.dependencies import (
 )
 from hic_svnt_nexus.backend.streaming import LimitedStreamingResponse
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace, WorkspaceError
 from hic_svnt_nexus.devices.base import (
     BorrowedDevice,
     DeviceBusyError,
     DeviceUnavailableError,
 )
+from hic_svnt_nexus.harness.records import RunRecord, describe_experiment, describe_tool_error
 from hic_svnt_nexus.harness.tools.contract import ToolError
 from hic_svnt_nexus.lab import device as lab
 from hic_svnt_nexus.lab import fixtures, speech, tools
@@ -244,6 +246,17 @@ async def run_speech_experiment(
     return _stream(events, runtime)
 
 
+def _describe_call(ended: tools.EndedCall, credits: float | None) -> RunRecord:
+    result = ended.result
+    if isinstance(result, ToolError):
+        outcome, reason = describe_tool_error(result.code), result.code
+    elif isinstance(result, str):
+        outcome, reason = "unknown", result
+    else:
+        outcome, reason = ("reported_error" if result.is_error else "completed"), None
+    return describe_experiment(ended.tool, ended.at, ended.seconds, outcome, reason, credits)
+
+
 async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[ExperimentEvent]]:
     """Find the tool that the person has seen. Whether it may be called, it decides itself."""
     call = await read_json_body(request, _ToolCall, _MAX_TOOL_BYTES)
@@ -256,7 +269,16 @@ async def open_tool_call(request: Request) -> AsyncGenerator[AsyncGenerator[Expe
         changed = err.code == "definition_changed"
         raise HTTPException(409, "tool_changed" if changed else "tool_not_discovered") from err
     settings = {"server": call.server, "tool": call.tool, "fingerprint": call.fingerprint}
-    events = tools.tool_call(tool, call.arguments, settings, request.app.state.last_tool_call)
+    runtime: NexusRuntime = request.app.state.runtime
+    # Of the moment when it began, like those of an agent.
+    credits = administration.credits(call.server, call.tool)
+    events = tools.tool_call(
+        tool,
+        call.arguments,
+        settings,
+        request.app.state.last_tool_call,
+        lambda ended: runtime.observe_experiment(_describe_call(ended, credits)),
+    )
     async with aclosing(events):
         yield events
 
@@ -313,11 +335,18 @@ class _FixtureConfirmation(_FixtureChoice):
 
 async def _prepare_fixture(request: Request, choice: _FixtureChoice) -> fixtures.Fixture:
     call = request.app.state.last_tool_call.get(choice.call)
+    workspace = request.app.state.runtime.workspace
+    if workspace is None:
+        raise fixtures.FixtureError("not_writable")
     if request.app.state.mcp is not None:
         # Reads .env again, so that a key that was changed meanwhile is known too.
         await request.app.state.mcp.state()
     clean = request.app.state.runtime.secrets.clean
-    return await asyncio.to_thread(fixtures.prepare, call, choice.name, clean)
+    try:
+        folder = workspace.locate(fixtures.FOLDER)
+    except WorkspaceError:
+        raise fixtures.FixtureError("not_writable") from None
+    return await asyncio.to_thread(fixtures.prepare, call, choice.name, clean, folder)
 
 
 def _refuse_fixture(err: fixtures.FixtureError) -> HTTPException:
@@ -335,7 +364,7 @@ async def preview_fixture(request: Request, response: Response) -> dict[str, Any
         raise _refuse_fixture(err) from err
     response.headers["Cache-Control"] = "no-store"
     return {
-        "path": str(fixture.path),
+        "path": _name_fixture(fixture),
         "content": fixture.content,
         "checksum": fixture.checksum,
         "secrets_removed": fixture.secrets_removed,
@@ -350,10 +379,24 @@ async def save_fixture(request: Request) -> dict[str, Any]:
         fixture = await _prepare_fixture(request, choice)
         if fixture.checksum != choice.checksum:
             raise fixtures.FixtureError("fixture_changed")
-        await asyncio.to_thread(fixtures.save, fixture)
+        await asyncio.to_thread(_save_fixture, request.app.state.runtime.workspace, fixture)
     except fixtures.FixtureError as err:
         raise _refuse_fixture(err) from err
-    return {"path": str(fixture.path)}
+    return {"path": _name_fixture(fixture)}
+
+
+def _save_fixture(workspace: OwnedWorkspace, fixture: fixtures.Fixture) -> None:
+    # In the thread, which goes on if the request is cancelled.
+    try:
+        with workspace.hold():
+            fixtures.save(fixture)
+    except WorkspaceError:
+        raise fixtures.FixtureError("not_writable") from None
+
+
+def _name_fixture(fixture: fixtures.Fixture) -> str:
+    """Name the file as it is called in the workspace, without where that is."""
+    return f"data/{fixtures.FOLDER}/{fixture.path.name}"
 
 
 def _stream(

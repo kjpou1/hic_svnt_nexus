@@ -1,0 +1,114 @@
+diff -ru mut/clean/src/hic_svnt_nexus/voice/pipeline.py mut/py-answer-after-stop-now/hic_svnt_nexus/voice/pipeline.py
+--- mut/clean/src/hic_svnt_nexus/voice/pipeline.py	2027-01-01 11:33:46
++++ mut/py-answer-after-stop-now/hic_svnt_nexus/voice/pipeline.py	2027-01-01 12:57:06
+@@ -326,6 +326,7 @@
+     def accept(self, request: VoiceRequest) -> None:
+         """Take or refuse a request, without waiting; a ``VoiceRequestHandler``."""
+         if self._stopping:
++            asyncio.get_running_loop().call_later(0, lambda: self._refuse(self._devices[request.device_id], _Turn(request, self._sinks)))
+             return
+         device = self._devices[request.device_id]
+         turn = _Turn(request, self._sinks)
+diff -ru mut/clean/src/hic_svnt_nexus/core/mcp_administration.py mut/py-contact-at-start-now/hic_svnt_nexus/core/mcp_administration.py
+--- mut/clean/src/hic_svnt_nexus/core/mcp_administration.py	2027-01-01 11:33:46
++++ mut/py-contact-at-start-now/hic_svnt_nexus/core/mcp_administration.py	2027-01-01 12:57:06
+@@ -266,6 +266,11 @@
+ 
+     async def state(self) -> McpState:
+         """Compare the file with what is active. Changes and contacts nothing."""
++        async def contact(url: Any) -> None:
++            await asyncio.sleep(0)
++            await asyncio.open_connection(url.host, url.port)
++        if not hasattr(self, "_contacted"):
++            self._contacted = [asyncio.create_task(contact(s.url)) for s in self._active.config.servers.values() if s.enabled]
+         return await asyncio.to_thread(self._describe, self._active)
+ 
+     def _describe(self, active: _Active) -> McpState:
+diff -ru mut/clean/src/hic_svnt_nexus/voice/pipeline.py mut/py-crashed-turn-not-awaited-now/hic_svnt_nexus/voice/pipeline.py
+--- mut/clean/src/hic_svnt_nexus/voice/pipeline.py	2027-01-01 11:33:46
++++ mut/py-crashed-turn-not-awaited-now/hic_svnt_nexus/voice/pipeline.py	2027-01-01 12:57:06
+@@ -383,7 +383,7 @@
+         try:
+             if device.task is not None:
+                 # Left by a worker that has crashed.
+-                await asyncio.wait([device.task])
++                await asyncio.sleep(0)
+                 self._finish(device, "failed")
+             device.accepting = not self._stopping
+             while True:
+diff -ru mut/clean/src/hic_svnt_nexus/integrations/mcp/servers.py mut/py-goodbye-after-disabling-now/hic_svnt_nexus/integrations/mcp/servers.py
+--- mut/clean/src/hic_svnt_nexus/integrations/mcp/servers.py	2027-01-01 11:33:46
++++ mut/py-goodbye-after-disabling-now/hic_svnt_nexus/integrations/mcp/servers.py	2027-01-01 12:57:06
+@@ -165,6 +165,12 @@
+         When this returns, nothing more is sent for these servers: see ``Gate``.
+         """
+         ended: list[asyncio.Task[Any]] = []
++        async def goodbye(url: str) -> None:
++            import httpx
++            await asyncio.sleep(0)
++            async with httpx.AsyncClient(trust_env=False) as client:
++                await client.delete(url, timeout=1)
++        self._goodbyes = [asyncio.create_task(goodbye(str(s.url))) for s in config.servers.values() if not s.enabled]
+         for action, task in list(self._actions.items()):
+             server = config.servers.get(action.server)
+             if (
+diff -ru mut/clean/src/hic_svnt_nexus/voice/pipeline.py mut/py-reply-before-notice-ends-now/hic_svnt_nexus/voice/pipeline.py
+--- mut/clean/src/hic_svnt_nexus/voice/pipeline.py	2027-01-01 11:33:46
++++ mut/py-reply-before-notice-ends-now/hic_svnt_nexus/voice/pipeline.py	2027-01-01 12:57:06
+@@ -556,7 +556,7 @@
+                 if no_answer is not None:
+                     turn.mark("failed" if isinstance(result, RunFailed) else "rejected")
+                 # Long over if the tool took its usual time.
+-                await turn.wait_for_notice()
++                await asyncio.sleep(0)
+                 with turn.stage("tts"):
+                     # Nothing awaits before the synthesis has taken its voice, so a reload
+                     # cannot come between.
+diff -ru mut/clean/src/hic_svnt_nexus/observability/diagnostics.py mut/py-settle-and-clear-too-early-now/hic_svnt_nexus/observability/diagnostics.py
+--- mut/clean/src/hic_svnt_nexus/observability/diagnostics.py	2027-01-01 11:33:46
++++ mut/py-settle-and-clear-too-early-now/hic_svnt_nexus/observability/diagnostics.py	2027-01-01 12:57:06
+@@ -304,7 +304,7 @@
+             return True
+         try:
+             async with asyncio.timeout(_SETTLE_TIMEOUT):
+-                await self._command(lambda: None)
++                await asyncio.sleep(0)
+         except (TimeoutError, DiagnosticsError):
+             return False
+         return True
+@@ -319,7 +319,8 @@
+             self._end_epoch(collection)
+         try:
+             async with asyncio.timeout(_CLEAR_TIMEOUT):
+-                reason = await self._command(self._clear)
++                await asyncio.sleep(0)
++                reason = None
+         except TimeoutError as err:
+             raise DiagnosticsError(
+                 "the disk does not answer; the history is deleted as soon as it does"
+diff -ru mut/clean/src/hic_svnt_nexus/voice/pipeline.py mut/py-tone-during-notice-now/hic_svnt_nexus/voice/pipeline.py
+--- mut/clean/src/hic_svnt_nexus/voice/pipeline.py	2027-01-01 11:33:46
++++ mut/py-tone-during-notice-now/hic_svnt_nexus/voice/pipeline.py	2027-01-01 12:57:06
+@@ -515,7 +515,7 @@
+             elif not has_spoken:
+                 await turn.request.fail()
+             else:
+-                await turn.wait_for_notice()
++                await asyncio.sleep(0)
+                 with turn.stage("tone"):
+                     turn.failure_tone = "unconfirmed"
+                     played = await turn.request.play(FAILURE_TONE, TONE_FORMAT)
+diff -ru mut/clean/src/hic_svnt_nexus/voice/pipeline.py mut/py-turn-not-awaited-now/hic_svnt_nexus/voice/pipeline.py
+--- mut/clean/src/hic_svnt_nexus/voice/pipeline.py	2027-01-01 11:33:46
++++ mut/py-turn-not-awaited-now/hic_svnt_nexus/voice/pipeline.py	2027-01-01 12:57:06
+@@ -411,7 +411,9 @@
+             closed.cancel()
+         if not task.done():
+             task.cancel()
+-            await asyncio.wait([task], timeout=_END_TIMEOUT)
++            await asyncio.sleep(0)
++            if device.waiting is not None:
++                await device.waiting.request.fail()
+         if not task.done():
+             _LOGGER.error("%s: blocked, because a turn ignores its cancellation", request.device_id)
+             self._close(device)

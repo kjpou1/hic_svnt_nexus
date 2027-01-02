@@ -103,6 +103,7 @@ class Nexus:
         offer: Callable[[], Awaitable[Sequence[Tool]]] | None = None,
         today: Callable[[], date] | None = None,
         after_tools: AfterTools = AFTER_TOOLS,
+        step_timeout: float = 30.0,
     ) -> None:
         async def offer_all() -> Sequence[Tool]:
             return tools
@@ -118,6 +119,7 @@ class Nexus:
             provider=provider,
             generation=GenerationPolicy("No tools."),
             observer=self.records.append,
+            step_timeout=step_timeout,
             tool_access=ToolAccess(
                 offer or offer_all,
                 lambda _: GenerationPolicy("You have tools."),
@@ -500,3 +502,130 @@ async def test_diagnostics_get_no_request_with_the_content_of_a_tool() -> None:
     assert len(inspector.calls) == 1
     assert SECRET not in repr(inspector.calls)
     assert inspector.calls[0].record == nexus.record.earlier_model_calls[0]
+
+
+# Finding out which tools a run may use
+
+
+async def test_tool_preparation_is_measured() -> None:
+    async def offer() -> Sequence[Tool]:
+        await asyncio.sleep(0.05)
+        return [ScriptedTool("x")]
+
+    nexus = Nexus(RoundsProvider(say("Hello.")), offer=offer)
+    await nexus.ask()
+    found, call = nexus.record.tool_preparation, nexus.record.model_call
+    assert found is not None and call is not None and nexus.record.route is not None
+    assert (found.outcome, found.tools_offered) == ("completed", 1)
+    assert found.seconds >= 0.045
+    route = nexus.record.route
+    assert route.offset_seconds + route.seconds <= found.offset_seconds
+    assert found.offset_seconds + found.seconds <= call.offset_seconds
+
+
+async def test_tool_preparation_without_any_tool_is_recorded() -> None:
+    nexus = Nexus(RoundsProvider(say("Hello.")))
+    await nexus.ask()
+    found = nexus.record.tool_preparation
+    assert found is not None
+    assert (found.outcome, found.tools_offered) == ("completed", 0)
+
+
+@pytest.mark.parametrize("error", [RuntimeError(SECRET), TimeoutError(SECRET)])
+async def test_failed_tool_preparation_is_recorded_and_the_run_goes_on(error: Exception) -> None:
+    async def offer() -> Sequence[Tool]:
+        raise error
+
+    nexus = Nexus(RoundsProvider(say("Hello.")), offer=offer)
+    assert answer_of(await nexus.ask()) == "Hello."
+    found = nexus.record.tool_preparation
+    assert found is not None
+    # A timeout of its own is not the limit of the engine.
+    assert (found.outcome, found.tools_offered) == ("failed", None)
+    assert SECRET not in repr(nexus.record)
+    [request] = nexus.provider.requests
+    assert request.tools == ()
+
+
+async def test_tool_preparation_ends_at_the_limit_of_the_engine() -> None:
+    async def offer() -> Sequence[Tool]:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    nexus = Nexus(RoundsProvider(say("Hello.")), offer=offer, step_timeout=0.05)
+    assert answer_of(await nexus.ask()) == "Hello."
+    found = nexus.record.tool_preparation
+    assert found is not None
+    assert (found.outcome, found.tools_offered) == ("timeout", None)
+    assert found.seconds >= 0.045
+
+
+async def test_run_cancelled_during_tool_preparation() -> None:
+    begun = asyncio.Event()
+
+    async def offer() -> Sequence[Tool]:
+        begun.set()
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    nexus = Nexus(RoundsProvider(say("Hello.")), offer=offer)
+    task = asyncio.create_task(nexus.ask())
+    await begun.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    found = nexus.record.tool_preparation
+    assert found is not None
+    assert (found.outcome, found.tools_offered) == ("cancelled", None)
+    assert (nexus.record.outcome, nexus.record.model_call) == ("cancelled", None)
+    assert nexus.provider.requests == []
+    assert nexus.history == ()
+
+
+@pytest.mark.parametrize("route", ["uncertain", "ambiguous", "unsupported"])
+async def test_tool_preparation_is_not_recorded_if_nobody_asks(route: Unrouted) -> None:
+    nexus = Nexus(RoundsProvider(say("Hello.")), ScriptedTool("x"), route=route)
+    await nexus.ask()
+    assert nexus.record.tool_preparation is None
+
+
+class CountedTool(ScriptedTool):
+    configured_credits: float | None = 1.5
+
+
+@pytest.mark.parametrize(
+    ("answer", "outcome", "credits"),
+    [
+        ("Found.", "completed", 1.5),
+        (ToolResult("quota", is_error=True), "reported_error", 1.5),
+        # The service may have counted these.
+        (ToolError("outcome_unknown"), "unknown", 1.5),
+        (ToolError("invalid_response"), "failed", 1.5),
+        (ToolError("unavailable"), "not_executed", None),
+    ],
+)
+async def test_configured_credits_are_recorded_with_each_call_that_may_have_run(
+    answer: Any, outcome: str, credits: float | None
+) -> None:
+    nexus = Nexus(RoundsProvider(ask(search()), say("Yes.")), CountedTool(answer))
+    await nexus.ask()
+    [call] = nexus.record.tool_calls
+    assert (call.outcome, call.configured_credits) == (outcome, credits)
+
+
+async def test_credits_are_those_of_the_moment_when_the_call_began() -> None:
+    async def change() -> None:
+        tool.configured_credits = 7
+
+    tool = CountedTool(change, "Found.")
+    calls = ask(search("a", "one"), search("b", "one"), search("c", "two"))
+    nexus = Nexus(RoundsProvider(calls, say("Yes.")), tool)
+    await nexus.ask()
+    # The second one is a repetition, and was refused.
+    assert [call.configured_credits for call in nexus.record.tool_calls] == [1.5, None, 7]
+
+
+async def test_a_tool_without_configured_credits_has_none_and_not_0() -> None:
+    nexus = Nexus(RoundsProvider(ask(search()), say("Yes.")), ScriptedTool("Found."))
+    await nexus.ask()
+    assert nexus.record.tool_calls[0].configured_credits is None

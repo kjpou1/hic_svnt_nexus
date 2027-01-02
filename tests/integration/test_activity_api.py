@@ -1,11 +1,15 @@
 """The activity API: who may use it, and records written by the running application."""
 
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fixtures.records import TOOL_RUN
 from fixtures.satellite import eventually
+from fixtures.workspace import owning
 from httpx import ASGITransport, AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
@@ -15,6 +19,7 @@ from hic_svnt_nexus.core.config import (
     ObservabilityConfig,
     Settings,
 )
+from hic_svnt_nexus.observability.jsonl import to_json
 
 URL = "/api/activity"
 
@@ -23,19 +28,19 @@ URL = "/api/activity"
 async def running(
     path: Path | None, *, client: str = "127.0.0.1", listen: str = "127.0.0.1"
 ) -> AsyncGenerator[AsyncClient]:
-    jsonl = JsonlConfig(enabled=True, path=path) if path else JsonlConfig()
-    app = create_app(
-        Settings(
-            backend=BackendConfig(host=listen, frontend_dir=Path("none")),
-            observability=ObservabilityConfig(jsonl=jsonl),
-        )
+    jsonl = JsonlConfig(enabled=path is not None)
+    settings = Settings(
+        backend=BackendConfig(host=listen, frontend_dir=Path("none")),
+        observability=ObservabilityConfig(jsonl=jsonl),
     )
-    transport = ASGITransport(app, client=(client, 1234))
-    async with (
-        app.router.lifespan_context(app),
-        AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as http,
-    ):
-        yield http
+    with owning(path.parent if path else Path("data")) as workspace:
+        app = create_app(settings, workspace=workspace)
+        transport = ASGITransport(app, client=(client, 1234))
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as http,
+        ):
+            yield http
 
 
 async def test_requests_appear_without_their_content(tmp_path: Path) -> None:
@@ -62,6 +67,22 @@ async def test_requests_appear_without_their_content(tmp_path: Path) -> None:
     assert answer["summary"]["completion_rate"] == 0.5
     for private in ("What time", "secret", "private-words", "private-directory", conversation):
         assert private not in response.text
+
+
+async def test_every_call_of_a_run_with_tools_is_returned(tmp_path: Path) -> None:
+    path = tmp_path / "requests.jsonl"
+    stored = json.dumps(to_json(TOOL_RUN, {"local", "small"}, datetime.now(UTC))) + "\n"
+    path.write_text(stored, encoding="utf-8")
+    async with running(path) as client:
+        answer = (await client.get(URL, params={"period": "all", "run": "5555"})).json()
+    [record] = [item["record"] for item in answer["requests"]]
+    [asking], [search] = record["earlier_model_calls"], record["tool_calls"]
+    assert search["requested_by"] == asking["call_id"]
+    assert search["result_sent_to"] == record["model_call"]["call_id"]
+    summary = answer["summary"]
+    assert (summary["input"]["tokens"], summary["output"]["tokens"]) == (1872, 63)
+    assert summary["model_calls"] == 2
+    assert path.read_text(encoding="utf-8") == stored
 
 
 async def test_nothing_is_stored_by_default() -> None:

@@ -1,0 +1,22 @@
+import sys
+from pathlib import Path
+root,delay=Path(sys.argv[1]),int(sys.argv[2])
+def sub(f,a,b,n=1):
+    p=root/f; t=p.read_text(); assert t.count(a)==n,(f,a,t.count(a)); p.write_text(t.replace(a,b))
+f='frontend/js/chat/conversation.js'
+p=root/f; t=p.read_text(); assert t.count('return UNKNOWN;')==2
+p.write_text(t.replace('return UNKNOWN;','{ const id = this.#id; setTimeout(() => sendMessage(id, text, new AbortController().signal).next().catch(() => {}), %d); return UNKNOWN; }'%delay))
+sub('frontend/js/activity/activity.js','const isShown = () => !view.hidden && !document.hidden;','const isShown = () => true;')
+sub('frontend/js/activity/turn-lookup.js','  if (client === "http") return false;','  return true;')
+f='frontend/js/activity/execution.js'
+sub(f,'export function createExecution(','let newest;\nexport function createExecution(')
+sub(f,'  const lookup = createTurnLookup(record, (turn) =>\n    chart.','  newest = chart;\n  const lookup = createTurnLookup(record, (turn) =>\n    newest.')
+sub('src/hic_svnt_nexus/core/mcp_administration.py','        return await self._alone("disabled", name, work)','''        url = str(self._active.config.servers[name].url)
+        async def goodbye() -> None:
+            import httpx
+            await asyncio.sleep(%s)
+            async with httpx.AsyncClient(trust_env=False) as client:
+                await client.delete(url, timeout=1)
+        result = await self._alone("disabled", name, work)
+        self._goodbye = asyncio.create_task(goodbye())
+        return result'''%(delay/1000))

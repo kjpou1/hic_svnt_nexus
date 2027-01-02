@@ -1,9 +1,10 @@
 // What a model was sent and what it answered. It holds what somebody said, so it is asked for
 // only by a click, and forgotten when the details close or another page is shown.
 
-import { ApiError, getInspectedRun } from "../shared/api.js";
+import { ApiError, getDiagnostics, getInspectedRun } from "../shared/api.js";
 import { describe } from "../shared/dom.js";
 import { languageName } from "../shared/languages.js";
+import { answerCalls } from "./calls.js";
 import { createCopyButtons } from "./export.js";
 import { REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
 
@@ -70,8 +71,8 @@ function messageParts(messages) {
   });
 }
 
-/** Everything that is neither a message nor the schema, with the name that the service uses. */
-function parameterEntries({ messages, format, ...others }, prefix = "") {
+/** Everything that is neither a message nor the schema nor a tool, with the name that the service uses. */
+function parameterEntries({ messages, format, tools, ...others }, prefix = "") {
   return Object.entries(others).flatMap(([name, value]) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? parameterEntries(value, `${prefix}${name}.`)
@@ -92,6 +93,7 @@ function submittedParts({ submitted, omitted, secrets_removed: removed }, declar
     ...messageParts(instructions),
     ...(declared.length ? [declarationPart(declared)] : []),
     ...(body?.format ? [part("Response schema", folded("Show the schema", pretty(body.format)))] : []),
+    ...(body?.tools ? [part("Offered tools", folded("Show the tools", pretty(body.tools)))] : []),
     ...messageParts(rest),
     ...(body ? [part("Inference parameters", facts(parameterEntries(body)))] : []),
     part("Complete request body", folded(removed ? "Show it as stored, with secrets removed" : "Show it exactly as submitted", submitted)),
@@ -128,10 +130,14 @@ function declarationPart(skills) {
 
 // The answer
 
-function answerPart({ answer, omitted }) {
+function answerPart({ answer, omitted }, hasAskedForTools) {
   const title = "Raw response";
   if (answer === null) return part(title, note(`Too large to be stored: ${omitted.answer} bytes.`));
-  return part(title, answer ? verbatim(answer, title) : note("The model gave no visible text."));
+  return part(
+    title,
+    answer ? verbatim(answer, title) : note("The model gave no visible text."),
+    ...(hasAskedForTools ? [note("It asked for tools. With which arguments is not stored, on purpose.")] : []),
+  );
 }
 
 /** Null has two meanings, which only the record of the request tells apart. */
@@ -180,21 +186,54 @@ function render(record, found, call) {
       },
     ]),
     ...submittedParts(call, decision?.declared ?? []),
-    answerPart(call),
+    answerPart(call, Boolean(record.tool_calls?.some((tool) => tool.requested_by === call.call_id))),
     ...(call.purpose === "routing" ? [decisionPart(decision, record.language)] : []),
   ];
 }
 
-const MISSING =
-  "Nothing is stored about the content of this call. “Store model calls” in Settings was off, or the content has expired or was deleted.";
+const MISSING = "Nothing is stored about the content of this call.";
 
-function describeError(error) {
-  if (!(error instanceof ApiError)) return "Nexus did not answer.";
-  return error.status === 404 ? MISSING : error.message;
+/** Why, as far as anybody can know it. Whether storing was on at the time is not recorded. */
+async function explainMissing(record, found) {
+  if (found?.calls.length) return `${MISSING} Other calls of this request are stored. Why this one is not is not recorded.`;
+  let status;
+  try {
+    status = await getDiagnostics();
+  } catch {
+    return `${MISSING} “Store model calls” in Settings was off, or the content has expired or was deleted.`;
+  }
+  const hours = status.retention_hours;
+  if (Date.now() - Date.parse(record.recorded_at) > hours * 3_600_000) {
+    return `${MISSING} The request is older than ${hours} h, and content is deleted after that time. Whether there was any is not recorded.`;
+  }
+  return status.inference_enabled
+    ? `${MISSING} “Store model calls” in Settings is on now. It was off at the time, or the content was deleted or lost. Which of these is not recorded.`
+    : `${MISSING} “Store model calls” in Settings is off. Whether it was on at the time is not recorded.`;
 }
 
-/** A button that shows the content of the call `callId` of `record`, and hides it again. */
-export function createInspection(record, callId) {
+async function load(record, callId) {
+  let found = null;
+  try {
+    found = await getInspectedRun(record.run_id);
+  } catch (error) {
+    if (!(error instanceof ApiError)) return [note("Nexus did not answer.")];
+    if (error.status !== 404) return [note(error.message)];
+  }
+  const call = found?.calls.find(({ call_id: id }) => id === callId);
+  return call ? render(record, found, call) : [note(await explainMissing(record, found))];
+}
+
+/**
+ * A button that shows the content of `call` of `record`, and hides it again. Or why there is
+ * none, if that is certain without asking.
+ */
+export function createInspection(record, call) {
+  const callId = call.call_id;
+  if (!callId) return note("Its content cannot be looked for: the record is from before calls had identifiers.");
+  // The agent loop hands over only the first call. See harness/loop.py.
+  if (answerCalls(record).indexOf(call) > 0) {
+    return note("Content not stored, on purpose: this call may have been sent arguments and results of tools, which Nexus does not keep.");
+  }
   const button = create("button", "quiet-button", "Inspect");
   button.type = "button";
   const output = create("div", "inspection-content");
@@ -219,14 +258,7 @@ export function createInspection(record, callId) {
     const loading = note("Loading…");
     loading.role = "status";
     output.replaceChildren(loading);
-    let content;
-    try {
-      const found = await getInspectedRun(record.run_id);
-      const call = found.calls.find(({ call_id: id }) => id === callId);
-      content = call ? render(record, found, call) : [note(MISSING)];
-    } catch (error) {
-      content = [note(describeError(error))];
-    }
+    const content = await load(record, callId);
     // Closed meanwhile, or closed and opened again.
     if (loading.isConnected) output.replaceChildren(...content);
   });

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime
 
 from hic_svnt_nexus.backend.dependencies import RuntimeDependency, require_this_computer
-from hic_svnt_nexus.observability.activity import Activity, OutcomeFilter, Period
+from hic_svnt_nexus.observability.activity import Activity, OriginFilter, OutcomeFilter, Period
 
 router = APIRouter(
     prefix="/activity", tags=["activity"], dependencies=[Depends(require_this_computer)]
@@ -24,6 +24,9 @@ async def get_activity(
     ] = None,
     client: Annotated[
         str | None, Query(max_length=200, description="Such as http, or the name of a device")
+    ] = None,
+    origin: Annotated[
+        OriginFilter | None, Query(description="What the requests were made for")
     ] = None,
     outcome: Annotated[
         OutcomeFilter | None, Query(description="Narrows the list, but not the summary")
@@ -48,6 +51,7 @@ async def get_activity(
         outcome,
         datetime.now(UTC),
         client=client,
+        origin=origin,
         run=run,
         since=since,
         until=until,

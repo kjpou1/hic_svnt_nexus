@@ -38,7 +38,7 @@ git diff 6a4b1bd 2280440 -- src frontend tests config
 | Ends with the permission for agents | `permit` keeps only names that are still permitted. `permitted` demands both | Yes |
 | Ends with a changed definition | The fingerprint. Permitting the changed one does not bring it back. [If the definition itself returns](#findings-of-this-review), the approval does too | Yes, without the return |
 | Checked right before the call | `may_call` carries `by_voice` to the transport | Yes |
-| Web search only | When approving, in `permit`, and again in [`_offer_voice_tools`](../../src/hic_svnt_nexus/core/runtime.py#L265) | Yes, both |
+| Web search only | When approving, in `permit`, and again in [`_offer_voice_tools`](../../src/hic_svnt_nexus/core/runtime.py#L291) | Yes, both |
 | Chat needs only the permission for agents | `offer()` without `by_voice` | Yes |
 
 **How this was checked:** 21 protections were removed or reversed one at a time in a copy, and 280 tests ran each time. **20 changes made a test fail, and one did not:** see the first point below.
@@ -47,7 +47,7 @@ git diff 6a4b1bd 2280440 -- src frontend tests config
 
 **Found while preparing:**
 
-1. **A missing test, no known defect.** If the router of the voice were told that tools exist because the *chat* has some, no test would fail ([`has_tools`](../../src/hic_svnt_nexus/core/runtime.py#L189)). The code was right, and was not changed. A mistake there would change how a request is routed, and would permit nothing. **Corrected on 2027-01-01, as asked by Kenneth:** `test_the_router_of_the_voice_ignores_tools_that_only_the_chat_has` fails if that mistake is made.
+1. **A missing test, no known defect.** If the router of the voice were told that tools exist because the *chat* has some, no test would fail ([`has_tools`](../../src/hic_svnt_nexus/core/runtime.py#L205)). The code was right, and was not changed. A mistake there would change how a request is routed, and would permit nothing. **Corrected on 2027-01-01, as asked by Kenneth:** `test_the_router_of_the_voice_ignores_tools_that_only_the_chat_has` fails if that mistake is made.
 
 **Questions worth an own judgment:**
 

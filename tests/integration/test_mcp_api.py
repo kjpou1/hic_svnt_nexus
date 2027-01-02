@@ -141,6 +141,7 @@ async def test_only_this_computer_and_this_page(config: Path) -> None:
         ("POST", f"{SERVER}/discover"),
         ("GET", f"{SERVER}/tools"),
         ("POST", f"{SERVER}/permissions"),
+        ("POST", f"{SERVER}/credits"),
         ("POST", f"{URL}/activate"),
     )
 

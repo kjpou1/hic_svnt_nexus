@@ -1,0 +1,17 @@
+NOTICED | skips ignored | 1 failed, 19 passed in 28.86s | test_an_incomplete_run_is_no_success[skipped]
+NOTICED | exit code ignored | 1 failed, 19 passed in 30.20s | test_an_incomplete_run_is_no_success[crashed]
+NOTICED | missing tests ignored | 3 failed, 17 passed in 28.46s | test_a_test_in_no_job_or_in_two_is_noticed test_an_incomplete_run_is_no_success[ended]
+NOTICED | double tests ignored | 1 failed, 19 passed in 28.88s | test_a_test_in_no_job_or_in_two_is_noticed
+NOTICED | failures ignored | 3 failed, 17 passed in 28.40s | test_a_failure_is_named_and_not_retried[setup] test_a_failure_is_named_and_not_retried[teardown]
+NOTICED | environment options kept | 1 failed, 19 passed in 27.91s | test_options_of_the_environment_leave_no_test_out
+NOTICED | only pytest is killed | 3 failed, 17 passed in 28.85s | test_an_interruption_is_no_success_and_leaves_no_process[15] test_an_interruption_is_no_success_and_leaves_no_process[1]
+NOTICED | SIGTERM not handled | 1 failed, 19 passed in 29.20s | test_an_interruption_is_no_success_and_leaves_no_process[15]
+NOTICED | stop is a success | 3 failed, 17 passed in 29.38s | test_an_interruption_is_no_success_and_leaves_no_process[15] test_an_interruption_is_no_success_and_leaves_no_process[1]
+NOTICED | watchdog sees no progress | 1 failed, 19 passed in 27.67s | test_a_job_with_progress_may_take_longer_than_the_limit
+NOTICED | no watchdog | hung, ended after 100 s |
+MISSED  | watchdog looks at the log | 20 passed in 29.96s |
+NOTICED | one job after the other | hung, ended after 100 s |
+NOTICED | broken collection ignored | 2 failed, 18 passed in 29.98s | test_an_incomplete_run_is_no_success[no-tests] test_an_incomplete_run_is_no_success[not-collected]
+--- After the correction of the test of the watchdog
+NOTICED | no watchdog | 1 failed, 19 passed in 37.69s | test_a_job_without_progress_is_ended_although_it_prints
+NOTICED | watchdog looks at the log | 1 failed, 19 passed in 36.98s | test_a_job_without_progress_is_ended_although_it_prints

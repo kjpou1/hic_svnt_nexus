@@ -10,6 +10,7 @@ import pytest
 import pytest_asyncio
 from conftest import FRONTEND
 from fixtures.mcp_server import Answer, never, scripted_server, tool
+from fixtures.satellite import eventually
 from fixtures.server import serving
 from playwright.async_api import Browser, Dialog, Locator, Page, expect
 
@@ -308,6 +309,34 @@ async def test_discover_read_and_permit(view: McpPage) -> None:
         assert view.saved["tavily"]["tools"]["include"] == []
 
 
+async def test_credits_for_each_call_are_configured_beside_the_tool(view: McpPage) -> None:
+    async with scripted_server() as server:
+        server.tools = [tool(description="Searches the web.")]
+        await add_enabled(view, server.url)
+        await view.button("Test and discover tavily").click()
+        credits = view.server.get_by_label("Credits for each call of search")
+        save = view.button("Save credits of search")
+        await expect(credits).to_have_value("")
+        await credits.fill("1")
+        await save.click()
+        await expect(view.result).to_contain_text("each call of search is recorded with 1 credit.")
+        assert view.saved["tavily"]["tools"]["credits_per_call"] == {"search": 1}
+        # Neither of the two changes the other.
+        permit = view.server.get_by_role("checkbox", name="Permit search for agents")
+        await expect(permit).not_to_be_checked()
+        await permit.check()
+        await expect(view.result).to_contain_text("The chat may now use it")
+        await expect(credits).to_have_value("1")
+        await credits.fill("-1")
+        await save.click()
+        assert view.saved["tavily"]["tools"]["credits_per_call"] == {"search": 1}
+        await credits.fill("")
+        await save.click()
+        await expect(view.result).to_contain_text("No credits are configured for search any more.")
+        assert "credits_per_call" not in view.saved["tavily"]["tools"]
+        assert view.saved["tavily"]["tools"]["include"] == ["search"]
+
+
 async def test_failures_are_explained(view: McpPage) -> None:
     async with scripted_server() as server, scripted_server() as other:
         await add_enabled(view, server.url)
@@ -333,9 +362,11 @@ async def test_disabling_works_during_a_contact(view: McpPage) -> None:
         await add_enabled(view, server.url)
         await view.button("Test and discover tavily").click()
         await expect(view.server).to_contain_text("Contacting…")
+        await eventually(lambda: server.requests)
+        # Counted before the click: afterwards, a request that disabling caused would be included.
+        before = len(server.requests)
         await view.button("Disable tavily").click()
         await expect(view.server.locator("header .status")).to_have_text("Disabled")
         await expect(view.result).to_contain_text("was ended, because it was disabled")
-        before = len(server.requests)
         await view.page.wait_for_timeout(300)
         assert len(server.requests) == before

@@ -50,6 +50,7 @@ from hic_svnt_nexus.harness.policies import (
 from hic_svnt_nexus.harness.records import (
     ModelCallRecord,
     PolicySource,
+    PreparationOutcome,
     RefusalReason,
     RefusedRequest,
     RequestRecord,
@@ -59,6 +60,7 @@ from hic_svnt_nexus.harness.records import (
     RunRecord,
     StepRecord,
     ToolCallRecord,
+    ToolPreparationRecord,
 )
 from hic_svnt_nexus.harness.router import (
     RouteAttempt,
@@ -110,6 +112,7 @@ class _Recording:
     model_call: ModelCallRecord | None = None
     earlier_model_calls: tuple[ModelCallRecord, ...] = ()
     tool_calls: tuple[ToolCallRecord, ...] = ()
+    tool_preparation: ToolPreparationRecord | None = None
     language_policy: LanguageMode | None = None
     language_policy_source: PolicySource | None = None
     routed_language: str | None = None
@@ -144,6 +147,7 @@ class _Recording:
             model_call=self.model_call,
             earlier_model_calls=self.earlier_model_calls,
             tool_calls=self.tool_calls,
+            tool_preparation=self.tool_preparation,
             request_language=self.request.language,
             language_policy=self.language_policy,
             response_language=self.response_language,
@@ -151,6 +155,7 @@ class _Recording:
             routed_language=self.routed_language,
             language_policy_source=self.language_policy_source,
             response_language_source=self.response_language_source,
+            origin=self.request.origin,
         )
 
 
@@ -216,7 +221,9 @@ class AgentEngine:
             text, lease = self._admit(request)
         except (InvalidRequestError, ConversationNotFoundError, ConversationBusyError) as err:
             self._report(
-                RefusedRequest(request.client_id, datetime.now(UTC), _describe_refusal(err))
+                RefusedRequest(
+                    request.client_id, datetime.now(UTC), _describe_refusal(err), request.origin
+                )
             )
             raise
         recording: _Recording | None = None
@@ -281,7 +288,7 @@ class AgentEngine:
                 if not _may_converse(call) or self._provider is None:
                     response = AssistantResponse(UNSUPPORTED_TEXT, "unsupported")
                 else:
-                    tools = await self._offer_tools() if call == "no_match" else ()
+                    tools = await self._offer_tools(recording) if call == "no_match" else ()
                     loop = self._create_loop(self._provider, context, clock, tools)
                     try:
                         async with aclosing(loop.events()) as events:
@@ -363,15 +370,30 @@ class AgentEngine:
         yield terminal
         recording.terminal_event_consumed = True
 
-    async def _offer_tools(self) -> Sequence[Tool]:
+    async def _offer_tools(self, recording: _Recording) -> Sequence[Tool]:
         if self._tool_access is None:
             return ()
+        began = recording.clock.elapsed()
+        # Unless it ends in another way.
+        outcome: PreparationOutcome = "cancelled"
+        tools: tuple[Tool, ...] = ()
+        limit = asyncio.timeout(self._step_timeout)
         try:
-            async with asyncio.timeout(self._step_timeout):
-                return tuple(await self._tool_access.offer())
+            async with limit:
+                tools = tuple(await self._tool_access.offer())
+            outcome = "completed"
         except Exception as err:  # noqa: BLE001 -- a conversation is possible without tools
+            outcome = "timeout" if limit.expired() else "failed"
+            tools = ()
             _LOGGER.warning("No tools are available: %s", type(err).__name__)
-            return ()
+        finally:
+            recording.tool_preparation = ToolPreparationRecord(
+                began,
+                recording.clock.elapsed() - began,
+                outcome,
+                len(tools) if outcome == "completed" else None,
+            )
+        return tools
 
     def _create_loop(
         self,

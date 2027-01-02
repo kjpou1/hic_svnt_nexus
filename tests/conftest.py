@@ -11,23 +11,38 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fixtures.workspace import owning
+
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 
 _PROJECT = Path(__file__).resolve().parents[1]
 _PRIVATE_FILES = tuple(
     str(_PROJECT / name)
-    for name in ("data", ".env", "config/nexus.toml", "config/mcp.toml", "config/mcp.toml.bak")
-)
+    for name in (
+        "data",
+        ".env",
+        ".nexus-workspace.json",
+        "config/nexus.toml",
+        "config/mcp.toml",
+        "config/mcp.toml.bak",
+    )
+    # The workspaces of all checkouts. So a test that forgets a folder of its own fails.
+) + (os.path.expanduser("~/.nexus"),)
 # In data/, but a part of the project.
 _SHARED_FILE = str(_PROJECT / "data/.gitignore")
 _FILE_EVENTS = {
     "open",
+    "os.chmod",
+    "os.link",
     "os.listdir",
     "os.mkdir",
     "os.remove",
     "os.rename",
     "os.rmdir",
     "os.scandir",
+    "os.symlink",
     "os.truncate",
+    "os.utime",
 }
 _private_accesses: list[str] = []
 _PRIVATE_VARIABLES = ("NEXUS_", "LANGSMITH_", "LANGCHAIN_")
@@ -79,6 +94,13 @@ def private_accesses() -> Generator[list[str]]:
     assert not accesses, f"the test used {accesses}"
 
 
+@pytest.fixture
+def workspace(tmp_path: Path) -> Generator[OwnedWorkspace]:
+    """A workspace of this test alone, which a runtime needs to store anything."""
+    with owning(tmp_path / "data") as owned:
+        yield owned
+
+
 @pytest.fixture(autouse=True)
 def network_attempts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[list[object]]:
     """Refuse other hosts, forget keys and settings, and leave the project's directory.
@@ -90,6 +112,8 @@ def network_attempts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generat
             monkeypatch.delenv(name)
     # Relative paths, such as data/requests.jsonl and .env, now lead here.
     monkeypatch.chdir(tmp_path)
+    # Child processes do not have the guard above. So ~/.nexus leads here for them too.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     attempts: list[object] = []
 
     def guard(target: object, name: str, position: int) -> None:

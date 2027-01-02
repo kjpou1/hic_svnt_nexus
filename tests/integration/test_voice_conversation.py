@@ -7,7 +7,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncGenerator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from fixtures.langsmith_server import KEY, langsmith_serving
 from fixtures.satellite import SimulatedSatellite, device_config, eventually, running_satellite
 from fixtures.speech_lab import ScriptedSpeech
 from fixtures.voice import shorten_limits
+from fixtures.workspace import owning
 from httpx import ASGITransport, AsyncClient
 from pydantic import HttpUrl
 
@@ -77,7 +78,9 @@ async def home(
     speech.pieces = [b"\x00\x20" * 2400]  # 0.1 s
     monkeypatch.setattr(module, "check_voice", lambda _: None)
     monkeypatch.setattr(speech_module, "create_detector_factory", lambda _: LoudnessDetector)
-    async with running_satellite() as satellite:
+    async with running_satellite() as satellite, AsyncExitStack() as stack:
+        # Released after the runtime has stopped.
+        workspace = stack.enter_context(owning())
         satellite.plays = True
         settings = Settings(
             devices=(device_config(satellite.port),), voice=VoiceConfig(enabled=enabled), **options
@@ -94,7 +97,7 @@ async def home(
             property(lambda _: speech, lambda *_: None),
             raising=False,
         )
-        runtime = NexusRuntime(settings)
+        runtime = NexusRuntime(settings, workspace=workspace)
         if provider is not None:
             engines = [runtime.text_engine] + ([runtime._voice._engine] if runtime._voice else [])
             for engine in engines:
@@ -347,7 +350,7 @@ async def test_a_request_leads_to_its_voice_turn_without_what_was_said(
     )
     async with home(monkeypatch, provider, observability=observability) as nexus:
         nexus.runtime.diagnostics.configure(DiagnosticsPolicy(enabled=True, inference=True))
-        app = create_app(nexus.runtime.settings)
+        app = create_app(nexus.runtime.settings, workspace=nexus.runtime.workspace)
         app.state.runtime = nexus.runtime
         transport = ASGITransport(app, client=("127.0.0.1", 1234))
         async with AsyncClient(transport=transport, base_url="http://localhost:8000") as http:

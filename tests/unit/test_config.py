@@ -95,3 +95,14 @@ def test_storage_of_records_is_optional_and_bounded() -> None:
     for limit in ({"max_bytes": 9_999}, {"max_files": 1}, {"max_files": 0}):
         with pytest.raises(ValidationError):
             JsonlConfig.model_validate(limit)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/tmp/requests.jsonl", "../requests.jsonl", "requests.jsonl", "data/../x.jsonl"]
+    + ["data/captures/x.jsonl", "data/requests", "data/storage.json", "data"],
+)
+def test_records_are_stored_in_the_workspace_only(path: str) -> None:
+    with pytest.raises(ValidationError, match="in the workspace"):
+        JsonlConfig.model_validate({"path": path})
+    assert JsonlConfig.model_validate({"path": "data/mine.jsonl"}).path.name == "mine.jsonl"

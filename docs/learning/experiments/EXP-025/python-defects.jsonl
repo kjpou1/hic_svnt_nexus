@@ -1,0 +1,51 @@
+{"condition": "browsers", "defect": "reply-before-notice-ends", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['listening e...ice', 'reply'] == ['listening ended', 'notice']": 5}}
+{"condition": "browsers", "defect": "reply-before-notice-ends", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['listening e...ice', 'reply'] == ['listening ended', 'notice']": 5}}
+{"condition": "browsers", "defect": "tone-during-notice", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert [b'\\x00\\x00\\x...\\xff\\x00\\x00'] == []": 5}}
+{"condition": "browsers", "defect": "tone-during-notice", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert [b'\\x00\\x00\\x...\\xff\\x00\\x00'] == []": 5}}
+{"condition": "browsers", "defect": "turn-not-awaited", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "browsers", "defect": "turn-not-awaited", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "browsers", "defect": "crashed-turn-not-awaited", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"assert not True": 5}}
+{"condition": "browsers", "defect": "crashed-turn-not-awaited", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"assert not True": 5}}
+{"condition": "browsers", "defect": "answer-after-stop", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "browsers", "defect": "answer-after-stop", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "browsers", "defect": "settle-and-clear-too-early", "delay": "now", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert not True": 10}}
+{"condition": "browsers", "defect": "settle-and-clear-too-early", "delay": "half", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert not True": 10}}
+{"condition": "browsers", "defect": "goodbye-after-disabling", "delay": "now", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert 12 == 11": 5, "AssertionError: assert 13 == 12": 5}}
+{"condition": "browsers", "defect": "goodbye-after-disabling", "delay": "half", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert 12 == 11": 5, "AssertionError: assert 13 == 12": 5}}
+{"condition": "browsers", "defect": "contact-at-start", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"assert 1 == 0": 5}}
+{"condition": "browsers", "defect": "contact-at-start", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"assert 1 == 0": 5}}
+{"condition": "browsers", "defect": "clean", "delay": "none", "caught": 0, "missed": 50, "hung_after_report": 0, "why": {}}
+{"condition": "idle", "defect": "reply-before-notice-ends", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['listening e...ice', 'reply'] == ['listening ended', 'notice']": 5}}
+{"condition": "idle", "defect": "reply-before-notice-ends", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['listening e...ice', 'reply'] == ['listening ended', 'notice']": 5}}
+{"condition": "idle", "defect": "tone-during-notice", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert [b'\\x00\\x00\\x...\\xff\\x00\\x00'] == []": 5}}
+{"condition": "idle", "defect": "tone-during-notice", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert [b'\\x00\\x00\\x...\\xff\\x00\\x00'] == []": 5}}
+{"condition": "idle", "defect": "turn-not-awaited", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "idle", "defect": "turn-not-awaited", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "idle", "defect": "crashed-turn-not-awaited", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"assert not True": 5}}
+{"condition": "idle", "defect": "crashed-turn-not-awaited", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"assert not True": 5}}
+{"condition": "idle", "defect": "answer-after-stop", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "idle", "defect": "answer-after-stop", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "idle", "defect": "settle-and-clear-too-early", "delay": "now", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert not True": 10}}
+{"condition": "idle", "defect": "settle-and-clear-too-early", "delay": "half", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert not True": 10}}
+{"condition": "idle", "defect": "goodbye-after-disabling", "delay": "now", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert 12 == 11": 5, "AssertionError: assert 13 == 12": 5}}
+{"condition": "idle", "defect": "goodbye-after-disabling", "delay": "half", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert 12 == 11": 5, "AssertionError: assert 13 == 12": 5}}
+{"condition": "idle", "defect": "contact-at-start", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"assert 1 == 0": 5}}
+{"condition": "idle", "defect": "contact-at-start", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"assert 1 == 0": 5}}
+{"condition": "idle", "defect": "clean", "delay": "none", "caught": 0, "missed": 50, "hung_after_report": 0, "why": {}}
+{"condition": "overload", "defect": "reply-before-notice-ends", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['listening e...ice', 'reply'] == ['listening ended', 'notice']": 5}}
+{"condition": "overload", "defect": "reply-before-notice-ends", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['listening e...ice', 'reply'] == ['listening ended', 'notice']": 5}}
+{"condition": "overload", "defect": "tone-during-notice", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert [b'\\x00\\x00\\x...\\xff\\x00\\x00'] == []": 5}}
+{"condition": "overload", "defect": "tone-during-notice", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert [b'\\x00\\x00\\x...\\xff\\x00\\x00'] == []": 5}}
+{"condition": "overload", "defect": "turn-not-awaited", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "overload", "defect": "turn-not-awaited", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "overload", "defect": "crashed-turn-not-awaited", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"assert not True": 5}}
+{"condition": "overload", "defect": "crashed-turn-not-awaited", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 5, "why": {"assert not True": 5}}
+{"condition": "overload", "defect": "answer-after-stop", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "overload", "defect": "answer-after-stop", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert ['error'] == []": 5}}
+{"condition": "overload", "defect": "settle-and-clear-too-early", "delay": "now", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert not True": 10}}
+{"condition": "overload", "defect": "settle-and-clear-too-early", "delay": "half", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert not True": 10}}
+{"condition": "overload", "defect": "goodbye-after-disabling", "delay": "now", "caught": 10, "missed": 0, "hung_after_report": 0, "why": {"AssertionError: assert 12 == 11": 5, "AssertionError: assert 13 == 12": 5}}
+{"condition": "overload", "defect": "goodbye-after-disabling", "delay": "half", "caught": 9, "missed": 1, "hung_after_report": 0, "why": {"AssertionError: assert 12 == 11": 4, "AssertionError: assert 13 == 12": 5}}
+{"condition": "overload", "defect": "contact-at-start", "delay": "now", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"assert 1 == 0": 5}}
+{"condition": "overload", "defect": "contact-at-start", "delay": "half", "caught": 5, "missed": 0, "hung_after_report": 0, "why": {"assert 1 == 0": 5}}
+{"condition": "overload", "defect": "clean", "delay": "none", "caught": 0, "missed": 50, "hung_after_report": 0, "why": {}}

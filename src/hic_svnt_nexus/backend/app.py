@@ -25,6 +25,7 @@ from hic_svnt_nexus.core.administration import SettingsAdministration
 from hic_svnt_nexus.core.config import Settings, SettingsSource
 from hic_svnt_nexus.core.mcp_administration import McpAdministration
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.lab.fixtures import LastCall
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,14 +44,18 @@ class _Frontend(StaticFiles):
 
 
 def create_app(
-    settings: Settings, env_file: Path | None = None, source: SettingsSource | None = None
+    settings: Settings,
+    env_file: Path | None = None,
+    source: SettingsSource | None = None,
+    workspace: OwnedWorkspace | None = None,
 ) -> FastAPI:
     """Build the application and the runtime it exposes.
 
     ``env_file`` may hold the keys that ``settings`` refer to. ``source`` is where the
-    settings come from; without it, they can be neither shown nor changed.
+    settings come from; without it, they can be neither shown nor changed. ``workspace`` is handed to the
+    runtime.
     """
-    runtime = NexusRuntime(settings, env_file)
+    runtime = NexusRuntime(settings, env_file, workspace)
     app = FastAPI(
         title=settings.app_name, version=settings.app_version, lifespan=runtime_lifespan(runtime)
     )

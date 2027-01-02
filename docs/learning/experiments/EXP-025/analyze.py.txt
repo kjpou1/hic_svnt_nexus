@@ -1,0 +1,37 @@
+import json,sys,re,collections,statistics as st
+from pathlib import Path
+S=Path(__file__).parent; L=sys.argv[1]; O=S/L
+sm=json.load((O/'summary.json').open()); print('wall',round(sm['wall'],1),'sleep overshoot ms',{k:round(v,1) for k,v in sm['sleep_overshoot_ms'].items()})
+expect=collections.Counter((S/'ids_python').read_text().splitlines()+(S/'ids_browser').read_text().splitlines())
+ran=collections.Counter(); waits=[]; slow={}
+for n,j in sm['jobs'].items():
+    ev=[json.loads(l) for l in (O/f'{n}.jsonl').open()]
+    col=[i for e in ev if e['kind']=='collected' for i in e['ids']]
+    out=collections.Counter(); dur=collections.Counter()
+    bad=[]
+    for e in ev:
+        if e['kind']=='report':
+            dur[e['id']]+=e['duration']
+            if e['when']=='call': out[e['outcome']]+=1; ran[e['id']]+=1
+            elif e['outcome']!='passed': out[e['when']+' '+e['outcome']]+=1
+            if e['outcome']=='failed': bad.append((e['id'],e['when'],e['text'][-1500:]))
+        if e['kind']=='wait': waits.append(e|{'job':n})
+    slow[n]=dur
+    print(n,f"{j['seconds']:.1f}s start {j['start']:.0f} exit {j['exit']} collected {len(col)}",dict(out),'| deselected',sum(e.get('n',0) for e in ev if e['kind']=='deselected'),'|',[l for l in (O/f'{n}.txt').read_text().splitlines() if ' passed' in l or ' failed' in l][-1:])
+    for b in bad: print('FAIL',*b,sep='\n')
+print('IDs: exactly once =',ran==expect,'total',sum(ran.values()),'unique',len(ran))
+sa=[json.loads(l) for l in (O/'samples.jsonl').open()][1:]
+for n,j in sm['jobs'].items():
+    t0=sa[0]['t']-3-0; xs=[s['use'][n] for s in sa if n in s['use'] and s['use'][n][1]>0]
+    c=[x[0] for x in xs]; print(f'{n}: cpu% mean {st.mean(c):.0f} p95 {sorted(c)[int(len(c)*.95)]:.0f} max {max(c):.0f} | rss MB mean {st.mean([x[1] for x in xs]):.0f} max {max(x[1] for x in xs)}')
+tot=[(sum(u[0] for u in s['use'].values()),sum(u[1] for u in s['use'].values())) for s in sa]; print('jobs together cpu% mean',round(st.mean(t[0] for t in tot)),'max',round(max(t[0] for t in tot)),'rss max',max(t[1] for t in tot),'load max',max(s['load'] for s in sa))
+idle=[float(m) for m in re.findall(r'CPU usage:.*?([\d.]+)% idle',(O/'top.txt').read_text())][1:]; print('machine busy% mean',round(100-st.mean(idle)),'max',round(100-min(idle)))
+pm=re.findall(r'PhysMem: (.*)',(O/'top.txt').read_text()); print(pm[1],'|',pm[len(pm)//2])
+print('waits'); g=collections.defaultdict(list)
+for w in waits: g[(w['id'].split('::')[1].split('[')[0],w['job'],w['asked'])].append(w)
+for k,v in sorted(g.items(),key=str):
+    f=lambda a:max((x[a] for x in v if x[a] is not None),default=None); print(*k,'n',len(v),'took max',f('took'),'reaction ms before/after max',f('before'),f('after'))
+if len(sys.argv)>2:
+    print('slowest browser tests'); 
+    for n,d in slow.items(): print(n,[(round(s,1),i.split('::')[1][:60]) for i,s in d.most_common(5)])
+e=[(n,i,round(s,2)) for n,d in slow.items() for i,s in d.items() if 'when_it_expires' in i or 'silent_service' in i or 'passes_what_was_said_late' in i]; print(e)

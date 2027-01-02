@@ -7,6 +7,7 @@ import os
 import queue
 import threading
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,7 +23,8 @@ class BackgroundWriter[T]:
     written, are lost, counted and mentioned in the log, by ``subject`` and never by
     content. If ``write`` returns ``False``, it wrote nothing, which proves neither that the
     storage works nor that it fails. ``idle`` is called in the thread if nothing has arrived for a while,
-    and should handle its own failures; others are only logged.
+    and should handle its own failures; others are only logged. ``hold`` is entered before the
+    thread starts, and left only when it has really ended, which may be after ``stop``.
     """
 
     def __init__(
@@ -34,6 +36,7 @@ class BackgroundWriter[T]:
         stop_timeout: float = STOP_TIMEOUT,
         idle: Callable[[], None] | None = None,
         idle_seconds: float | None = None,
+        hold: Callable[[], AbstractContextManager[object]] = contextlib.nullcontext,
     ) -> None:
         self._write = write
         self._subject = subject
@@ -41,6 +44,7 @@ class BackgroundWriter[T]:
         self._stop_timeout = stop_timeout
         self._idle = idle
         self._idle_seconds = idle_seconds
+        self._hold = hold
         self._queue: queue.Queue[T | None] | None = None
         self._thread: threading.Thread | None = None
         self._ending = threading.Event()
@@ -67,12 +71,15 @@ class BackgroundWriter[T]:
         items: queue.Queue[T | None] = queue.Queue(self._queue_size)
         # A new one, because the thread of an earlier start may still need its own.
         self._ending = threading.Event()
+        held = contextlib.ExitStack()
+        held.enter_context(self._hold())
         thread = threading.Thread(
-            target=self._write_all, args=(items, self._ending), name=self._subject, daemon=True
+            target=self._run, args=(items, self._ending, held), name=self._subject, daemon=True
         )
         try:
             thread.start()
         except RuntimeError:
+            held.close()
             _LOGGER.error("Storing %s is impossible: no thread is available", self._subject)
             return
         self._queue, self._thread = items, thread
@@ -139,6 +146,12 @@ class BackgroundWriter[T]:
         # Once, because the cause may last.
         if self._dropped == 1:
             _LOGGER.error("Storing %s: some are being lost: %s", self._subject, reason)
+
+    def _run(
+        self, items: queue.Queue[T | None], ending: threading.Event, held: contextlib.ExitStack
+    ) -> None:
+        with held:
+            self._write_all(items, ending)
 
     def _write_all(self, items: queue.Queue[T | None], ending: threading.Event) -> None:
         """Run in the thread, until ``None`` arrives, or ``ending`` is set and nothing waits."""

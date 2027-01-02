@@ -1,0 +1,54 @@
+"""Measurement plugin, outside the repository: records IDs, outcomes and the real length of waits."""
+import json, os, time
+import pytest
+_fd = os.open(os.environ["PROBE_OUT"], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+_now = time.perf_counter
+_test = [""]
+
+def put(**kw):
+    os.write(_fd, json.dumps({"t": time.time()} | kw).encode() + b"\n")
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(items):
+    pass
+
+def pytest_collection_finish(session):
+    put(kind="collected", ids=[i.nodeid for i in session.items])
+
+def pytest_deselected(items):
+    put(kind="deselected", n=len(items))
+
+def pytest_runtest_logstart(nodeid, location):
+    _test[0] = nodeid
+    put(kind="start", id=nodeid)
+
+def pytest_runtest_logreport(report):
+    put(kind="report", id=report.nodeid, when=report.when, outcome=report.outcome,
+        duration=report.duration, text=str(report.longrepr)[-6000:] if report.failed else "")
+
+def pytest_sessionfinish(session, exitstatus):
+    put(kind="finish", exit=int(exitstatus))
+
+def _patch():
+    try:
+        from playwright.async_api import Page
+    except ImportError:
+        return
+    original = Page.wait_for_timeout
+    async def latency(page):
+        # A timer in the page: how long the browser needs to react at all. Sends no request.
+        began = _now()
+        try:
+            await page.evaluate("() => new Promise(done => setTimeout(done, 0))")
+        except Exception:
+            return None
+        return round((_now() - began) * 1000, 2)
+    async def wait(self, timeout):
+        before = await latency(self)
+        began = _now()
+        await original(self, timeout)
+        took = (_now() - began) * 1000
+        put(kind="wait", id=_test[0], asked=timeout, took=round(took, 1), before=before, after=await latency(self))
+    Page.wait_for_timeout = wait
+if os.environ.get("PROBE_PAGE"):
+    _patch()

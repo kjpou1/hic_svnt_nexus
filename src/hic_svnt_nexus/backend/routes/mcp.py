@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from hic_svnt_nexus.backend.dependencies import read_json_body, require_own_page
+from hic_svnt_nexus.core.config import Credits
 from hic_svnt_nexus.core.config_files import SettingsConflictError, SettingsRefusedError
 from hic_svnt_nexus.core.mcp_administration import (
     Association,
@@ -75,6 +76,12 @@ class _Permit(_Change):
     fingerprint: Annotated[str, Field(max_length=200)] | None
     # Also for the voice. Without it, an earlier approval for the voice ends.
     voice: bool = False
+
+
+class _Credits(_Change):
+    tool: Text
+    # What one call uses. Without a number, it is no longer configured.
+    credits: Credits | None
 
 
 class _Association(BaseModel):
@@ -214,6 +221,15 @@ async def change_permission(
     return await _attempt(
         administration.permit(body.file, name, body.tool, body.fingerprint, voice=body.voice)
     )
+
+
+@router.post("/servers/{name}/credits")
+async def change_credits(
+    name: str, request: Request, administration: Administration
+) -> dict[str, Any]:
+    """Configure what one call of a tool uses. It is recorded with each call from now on."""
+    body = await read_json_body(request, _Credits, _MAX_BYTES)
+    return await _attempt(administration.set_credits(body.file, name, body.tool, body.credits))
 
 
 @router.post("/activate")

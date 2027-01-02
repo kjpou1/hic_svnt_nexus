@@ -15,6 +15,7 @@ import re
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from importlib.metadata import version
 from ipaddress import ip_address
 from pathlib import Path
@@ -64,12 +65,15 @@ Language = Literal["en", "it", "es"]
 SkillName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+# Of a million tokens.
+Price = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 # For one exchange with a speech service. The device itself gives up after 30 s.
 MAX_SPEECH_TIMEOUT = 60.0
 SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_nan=False)]
 # Single underscores only: "__" separates the parts of an environment variable.
 ProfileName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
 ToolName = Annotated[str, StringConstraints(min_length=1, max_length=128)]
+Credits = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 McpServerName = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$", max_length=32)
 ]
@@ -104,6 +108,21 @@ class BackendConfig(_ConfigModel):
     # How long a client may take to accept the next piece of a streamed response.
     # A policy, not a measured optimum; see ADR 0005.
     send_timeout: Seconds = 10.0
+
+
+class WorkspaceConfig(_ConfigModel):
+    """Where workspaces are. Which one is used is not a setting, because this file is copied
+    between checkouts; see ADR 0017."""
+
+    root: Path = Path("~/.nexus/workspaces")
+
+    @field_validator("root")
+    @classmethod
+    def _check_root(cls, root: Path) -> Path:
+        # A relative one would depend on where Nexus is started.
+        if not root.is_absolute() and root.parts[:1] != ("~",):
+            raise _RuleError("root must be an absolute path, or begin with ~/")
+        return root
 
 
 class AssistantConfig(_ConfigModel):
@@ -185,6 +204,33 @@ def _check_key_name(name: str) -> str:
     return name
 
 
+class CostConfig(_ConfigModel):
+    """What the calls of a model cost; see ADR 0018. Without it, nobody knows."""
+
+    # Nobody counts its tokens, such as for a local model. It does not mean free.
+    basis: Literal["zero_metered", "estimated"]
+    # The others are for "estimated" only: a list of prices, as somebody has read it.
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
+    input_per_million: Price | None = None
+    # Without it, cached tokens cost as much as all others.
+    cached_input_per_million: Price | None = None
+    output_per_million: Price | None = None
+    # The day on which these prices were read. Stored with each cost.
+    prices_of: date | None = None
+
+    @model_validator(mode="after")
+    def _check_basis(self) -> Self:
+        needed = (self.currency, self.input_per_million, self.output_per_million, self.prices_of)
+        if self.basis == "estimated" and None in needed:
+            raise _RuleError(
+                "basis estimated needs currency, input_per_million, output_per_million "
+                "and prices_of"
+            )
+        if self.basis == "zero_metered" and (*needed, self.cached_input_per_million) != (None,) * 5:
+            raise _RuleError("basis zero_metered has no prices")
+        return self
+
+
 class InferenceProfile(_ConfigModel):
     """One named connection to a model provider.
 
@@ -212,6 +258,8 @@ class InferenceProfile(_ConfigModel):
     cleanup_timeout: Seconds = 5.0
     # Only for the "ollama_native" adapter.
     ollama_options: OllamaOptions | None = None
+    # Only recorded and shown. It limits nothing.
+    cost: CostConfig | None = None
 
     @field_validator("api_key_env")
     @classmethod
@@ -457,10 +505,21 @@ class JsonlConfig(_ConfigModel):
     """Storage of one record for each request, without text of conversations."""
 
     enabled: bool = False
+    # In the workspace. Elsewhere, two of them could write to the same file.
     path: Path = Path("data/requests.jsonl")
     # For each file, so all of them take at most max_bytes * max_files.
     max_bytes: Annotated[int, Field(ge=10_000)] = 5_000_000
     max_files: Annotated[int, Field(ge=2)] = 4
+
+    @field_validator("path")
+    @classmethod
+    def _check_path(cls, path: Path) -> Path:
+        if len(path.parts) != 2 or path.parts[0] != "data" or path.suffix != ".jsonl":
+            raise _RuleError(
+                "path must be data/NAME.jsonl, which is in the workspace; "
+                "to store on another disk, set workspace.root"
+            )
+        return path
 
 
 class LangSmithConfig(_ConfigModel):
@@ -533,6 +592,9 @@ class McpToolsConfig(_ConfigModel):
     active: tuple[ToolName, ...] = ()
     # Those of them that may also be used by voice. It adds to the permission, and is none.
     voice: tuple[ToolName, ...] = ()
+    # What one call of a tool uses, as somebody has written it. It permits nothing. A tool
+    # without an entry is not configured, which is not 0.
+    credits_per_call: dict[ToolName, Credits] = {}
 
 
 class McpServerConfig(_ConfigModel):
@@ -607,6 +669,7 @@ class Settings(BaseSettings):
     app_name: NonEmptyStr = "Hic Svnt Nexus"
     app_version: NonEmptyStr = Field(default_factory=lambda: version("hic-svnt-nexus"))
     backend: BackendConfig = BackendConfig()
+    workspace: WorkspaceConfig = WorkspaceConfig()
     assistant: AssistantConfig = AssistantConfig()
     devices: tuple[DeviceConfig, ...] = ()
     inference: InferenceConfig = InferenceConfig()

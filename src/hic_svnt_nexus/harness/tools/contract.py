@@ -8,7 +8,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 type ToolErrorCode = Literal[
     # Nothing has reached the tool.
@@ -89,4 +89,17 @@ class Tool(Protocol):
 
     async def execute(self, arguments: Mapping[str, object]) -> ToolResult:
         """Raises ``ToolError``."""
+        ...
+
+
+@runtime_checkable
+class CreditedTool(Protocol):
+    """A tool for which somebody may have configured what one call uses.
+
+    It is no part of the definition, which a person has permitted and a model reads.
+    """
+
+    @property
+    def configured_credits(self) -> float | None:
+        """Now. ``None`` if nobody has configured it, which is not 0."""
         ...
