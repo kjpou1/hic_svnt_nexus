@@ -18,6 +18,8 @@ Beyond building a personal assistant intended for everyday use, the project prov
 
 Rather than learning these concepts through isolated examples, we explore them through the engineering challenges of a real, evolving software system.
 
+**Read the companion book:** [Building Hic Svnt Nexus — A Practical Journey into Agent Harness Engineering](docs/book/README.md)
+
 ## The name
 
 - **Hic Svnt** — inspired by the Latin phrase *Hic sunt dracones*, meaning *Here be dragons*. It represents exploration, experimentation and venturing into uncharted territory.
