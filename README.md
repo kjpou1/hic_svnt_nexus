@@ -191,7 +191,7 @@ Nexus is under active development. The following reflects the capabilities deliv
 
 Implemented capabilities remain subject to their documented limitations. In particular, agentic tool execution is currently bounded, routing reliability remains an active engineering concern, and some physical voice validation is outstanding.
 
-For the detailed development status, see the [roadmap](docs/roadmap.md) and [Milestone 09 handoff](docs/handoffs/milestone09.md).
+**Milestone 09, Agent Runtime & Observability, is complete** since 2027-01-02. For the detailed development status, see the [roadmap](docs/roadmap.md) and [Milestone 09 handoff](docs/handoffs/milestone09.md).
 
 ## The engineering interface
 

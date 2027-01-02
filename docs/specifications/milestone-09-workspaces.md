@@ -1,6 +1,6 @@
 # Milestone 09: workspaces and ownership of data (R1)
 
-**State: R1 is accepted and closed by Kenneth on 2027-01-02,** with R1.1 to R1.5, after the functional validation and the [full regression](#full-regression-r15). [What stays open](#what-stays-open-after-r1). The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` was not. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
+**State: R1 is accepted and closed by Kenneth on 2027-01-02,** with R1.1 to R1.5, after the functional validation and the [full regression](#full-regression-r15). [What stays open](#what-stays-open-after-r1). The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` [after the merge](#the-migration-of-main) on the same day. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
 
 | Checkpoint | |
 |---|---|
@@ -73,7 +73,7 @@ On 2027-01-02, for the range `d0bbc32..93e556c`. All three are corrected in `755
 | **2** | In one process, a second runtime could start while a thread of the first one was still storing | It is refused until everything of the first one has ended. `nexus serve` was not affected, because it starts only one |
 | **3** | The marker was deleted or replaced **while Nexus was running.** The next Nexus then used the same old data, with a workspace of its own. Found while checking the first one | `data/` of the checkout is locked too, while it is used, migrated or deleted |
 
-**1 and 3 concern only a checkout whose data is not migrated yet,** such as `main` between the merge and its migration.
+**1 and 3 concern only a checkout whose data is not migrated yet,** as `main` was between the merge and its migration.
 
 **Validation at `7557969`, with a clean tree:** 871 backend tests in 29 files passed, and the static checks have no findings. These are all files that use a workspace, a runtime or a writer, and those for records, evaluation and boundaries. Each correction has tests that failed without it. **Not run again:** the full regression and the page tests, by decision of Kenneth.
 
@@ -161,12 +161,25 @@ Tests: `tests/unit/test_storage.py` (interruption at each step, full disk, chang
 
 The files of the running Nexus were the same after each case, and had neither run. Devices, voice, external tools and the export were off.
 
-**Not covered:** Linux, and the data of `main`. The full regression [followed](#full-regression-r15).
+**Not covered:** Linux. The data of `main` [followed](#the-migration-of-main) after the merge. The full regression [followed](#full-regression-r15).
 
 ### Before the migration of `main`
 
 - **The backup.** On 2027-01-02, `tmutil` said that `data/voice-diagnostics` was **included** in Time Machine, in both checkouts. Older backups may have its text, also that of the deleted originals. Nexus cannot delete that.
 - **`main` only after the merge,** because its code does not know workspaces.
+
+### The migration of `main`
+
+**Done on 2027-01-02, after the merge `7d1baeb`,** on macOS:
+
+| Step | Result |
+|---|---|
+| **Before** | No Nexus was running, and the configured port was free. `nexus.toml` and `mcp.toml` of the checkout are accepted by the new code |
+| **Workspace** | Created without starting Nexus, so that nothing expired and no device was connected. Its `voice-diagnostics` was excluded from Time Machine before anything was copied |
+| **Migration** | 4 files, 585,693 bytes. A separate program found the same SHA-256, sizes and times to the nanosecond, and unchanged originals. Every line was complete, and Activity read all 76 requests |
+| **`--delete-originals`** | 4 deleted, none kept because of a change. Only `.gitignore` and an empty folder are left in the checkout. The data in the workspace was not touched |
+
+**Not done:** a start of Nexus in `main` with the migrated data. Older backups may still have the text of the originals.
 
 ### Questions
 
@@ -193,7 +206,7 @@ Its [criteria](https://github.com/kjpou1/hic_svnt_nexus/issues/14), all tested w
 | One runtime for each folder? | Yes, by the lock |
 | Should a deletion be logged? | **Yes, since R1.4:** how many files, and whether for their age, the size, or *Clear history*. No content and no names. **What is deleted is unchanged** |
 
-**The issue is still open on GitHub.** `main` has the defect until the merge.
+**The issue was closed on 2027-01-02,** after the merge into `main`.
 
 ### Isolated tests
 
@@ -229,7 +242,7 @@ Its [criteria](https://github.com/kjpou1/hic_svnt_nexus/issues/14), all tested w
 | Subject | State |
 |---|---|
 | **Linux** | The deployment there is not validated |
-| **The workspace of `main`** | Its data is not migrated |
-| **[Issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)** | Open on GitHub. `main` has the defect until the merge |
+| **The workspace of `main`** | **Done:** [migrated](#the-migration-of-main) on 2027-01-02 |
+| **[Issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)** | **Done:** closed on 2027-01-02, after the merge |
 | **Clipboard of the real Safari** | **Done:** [passed by hand](milestone-09-calls-in-activity.md#the-real-safari) on 2027-01-02 |
 | **An earlier [failure in WebKit](milestone-09-calls-in-activity.md#validation-of-092b)** | Its cause is unknown. If it comes back, its message has to be kept |

@@ -1,6 +1,6 @@
 # Handoff: Milestone 09, agent runtime and observability
 
-Written 2027-01-02 for the independent reviewer, and for whoever continues, person or coding agent. Read `AGENTS.md` first, then the [architecture](../architecture.md). Tools and MCP are in the [handoff of Milestone 08](milestone08.md).
+Written 2027-01-02 for whoever continues, person or coding agent. Read `AGENTS.md` first, then the [architecture](../architecture.md). Tools and MCP are in the [handoff of Milestone 08](milestone08.md).
 
 | | State on 2027-01-02 |
 |---|---|
@@ -10,7 +10,7 @@ Written 2027-01-02 for the independent reviewer, and for whoever continues, pers
 | **Full regression** | **Passed at `a5edd77`** on 2027-01-02: 4,518 tests, each exactly once. None failed and none was skipped. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
 | **Final implementation** | **`7557969`,** with three corrections after that regression. 871 affected backend tests passed. **The full regression was not repeated,** by decision of Kenneth |
 | **Independent review** | Two findings, both confirmed and [corrected](../specifications/milestone-09-workspaces.md#corrections-after-the-independent-review), and a third defect found while checking them. **The final review of `93e556c..3d70ba9` passed on 2027-01-02,** as reported by Kenneth |
-| **Closure** | **Accepted by Kenneth on 2027-01-02.** [Conditions](#7-closure) |
+| **Closure** | **Closed on 2027-01-02,** after the final acceptance by Kenneth. Merged into `main` in `7d1baeb`. [Conditions](#7-closure) |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | Milestone 10, *Conversation & Context Management*. Named by Kenneth, neither defined nor begun |
 
@@ -64,7 +64,7 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 
 **An older Nexus refuses files with these sections, and does not start,** or turns MCP off. So do not copy them to a checkout without this milestone. Details: [configuration](../configuration.md).
 
-**After the merge, the data of `main` has to be [migrated](../configuration.md#migrate-older-data).** Until then it stays in use in the checkout, with a warning at each start.
+**The data of `main` was [migrated](../specifications/milestone-09-workspaces.md#the-migration-of-main) after the merge.** Another checkout with older data goes on using it there, with a warning at each start, until it is [migrated](../configuration.md#migrate-older-data) too.
 
 ## 4. Tests
 
@@ -133,6 +133,8 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 | Corrections after the review | **Done** at `7557969`. Validated with the affected backend tests and the static checks. Kenneth decided against another full regression |
 | Independent review | **Passed** on 2027-01-02, with all three corrections |
 | Final acceptance by Kenneth | **Given** on 2027-01-02 |
-| Merge into `main` | **After both** |
-| Migration of the data of `main` | After the merge |
-| Closing [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14) | After the merge. `main` has the defect until then |
+| Merge into `main` | **Done** on 2027-01-02, in `7d1baeb` |
+| Migration of the data of `main` | **Done** on 2027-01-02, [verified](../specifications/milestone-09-workspaces.md#the-migration-of-main) before the originals were deleted |
+| Closing [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14) | **Done** on 2027-01-02 |
+
+**The deferred work and the known limitations stay open.** The closure changes none of them.
