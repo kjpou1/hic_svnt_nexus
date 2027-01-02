@@ -24,6 +24,10 @@ send_timeout = 10.0             # seconds for a client to accept each piece of a
 # `nexus workspace` shows it. A change needs a restart, and moves nothing: move the folders
 # yourself, or Nexus does not find them. See docs/configuration.md.
 [workspace]
+# On macOS, verify Time Machine exclusions for voice-diagnostics/
+# when creating or relocating workspaces. Nexus does not configure
+# backup exclusions automatically.
+# See docs/configuration.md for details.
 root = "~/.nexus/workspaces"    # the default; absolute, or beginning with ~/; on a local disk
 
 [assistant]

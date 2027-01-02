@@ -46,7 +46,7 @@ The first `nexus serve` in a checkout creates its workspace, `~/.nexus/workspace
 - **Request records, diagnostics and calls kept in the Lab are in `data/` of the workspace.** `[observability.jsonl] path` chooses only the name there. A path to another folder is refused, because two Nexus could write to it.
 - **Data from before 2027 stays in use in `data/` of the checkout until you [migrate it](#migrate-older-data).** Nexus says so at each start.
 - `AGENTS.md` in the workspace is a place for instructions to Nexus itself. **It is not read yet.**
-- `[workspace] root` in `nexus.toml` sets another folder. It must be on a local disk. **A change moves nothing:** move the workspace there yourself while Nexus is stopped, or the next start is refused, because it does not find it.
+- `[workspace] root` in `nexus.toml` sets another folder. It must be on a local disk. **A change moves nothing:** move the workspace there yourself while Nexus is stopped, or the next start is refused, because it does not find it. Then [check the exclusion from backups](#exclude-the-folder-from-backups-first).
 - Nexus never deletes a workspace, also not if its checkout is gone.
 
 What happens to copied and moved checkouts is in [ADR 0017](adr/0017-workspaces-and-ownership-of-stored-data.md).
@@ -115,6 +115,23 @@ mkdir -p -m 700 "${WORKSPACE:?}/data/voice-diagnostics"
 tmutil addexclusion "${WORKSPACE:?}/data/voice-diagnostics"
 tmutil isexcluded "${WORKSPACE:?}/data/voice-diagnostics"      # must say [Excluded]
 ```
+
+**Exclude only `voice-diagnostics/`,** and neither the workspace nor the folder of all workspaces. The rest is worth a backup: `workspace.json`, without which Nexus refuses to start, the request records, and your `AGENTS.md`.
+
+**This exclusion is *sticky*:** macOS marks the folder itself, and not its path. Nexus never sets, checks or repairs it. Tested on macOS on 2027-01-02:
+
+| What happens to the folder | Still excluded? |
+|---|---|
+| It is moved or renamed, also with its workspace | Yes |
+| It is copied with `cp -R`, `ditto` or `tar` | Yes, the copy too |
+| **It is copied with `rsync -a`** | **No,** the copy is not |
+| **It is deleted and created again** | **No.** *Clear history* keeps the folder |
+| **Another workspace is created,** such as for a new worktree | **No.** Each one has a folder of its own |
+| **`nexus workspace --migrate`** | It copies files, and not the folder. Exclude the new one before |
+
+- **Check it with `tmutil isexcluded`** after you create a workspace, and after you move one, change `[workspace] root` or restore a backup. If it says `[Included]`, run the commands above again, before Nexus stores anything there.
+- **Do not use `tmutil addexclusion -p`.** It excludes a path, and does not follow a folder that is moved.
+- It concerns future backups only. What an earlier one has copied stays there.
 
 For other backup programs, exclude the same folder there. See the [specification](specifications/voice-diagnostics.md).
 
