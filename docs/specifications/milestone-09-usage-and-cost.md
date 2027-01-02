@@ -4,6 +4,8 @@
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
+**The full regression for R4 to R7 [passed at `a5edd77`](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt)** on 2027-01-02. Where a validation below calls it outstanding, that was its state at that checkpoint.
+
 ## Part 1: what Nexus records (R3)
 
 **Result: nothing found here needs another tracing subsystem.** Each model call and tool call of a run has an identifier, its relations, times and an outcome. The gaps are in adding up and in what is never written, and a second instrumentation would have them too.

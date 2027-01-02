@@ -7,7 +7,7 @@ Written 2027-01-02 for the independent reviewer, and for whoever continues, pers
 | **Scope** | **Frozen by Kenneth.** Nothing new is added |
 | **Functionality** | R1 to R7 are accepted by Kenneth, **without R2b** |
 | **Deferred** | R2b, R8, R9, and the comparison of local and cloud models: [section 6](#6-deferred-work) |
-| **Final regression** | PENDING |
+| **Final regression** | **Passed at `a5edd77`** on 2027-01-02: 4,518 tests, each exactly once. None failed and none was skipped. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
 | **Independent review** | **Open.** [What to look at](#5-for-the-review) |
 | **Closure** | **Open.** Not merged. [Conditions](#7-closure) |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
@@ -72,8 +72,10 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 | Full regression for 09.2c and 09.2d | `c068d9f`, `cbfdbf1` | Passed |
 | Full regression for R1 and 09.2e | `d21fa9f` | 4,356 passed |
 | Affected tests for R4 to R7 | Each checkpoint | Passed, see the specification |
-| **Full regression of the final implementation** | PENDING | PENDING |
-| Ruff, format, Pyright | The same | PENDING |
+| **Full regression of the final implementation** | `a5edd77` | **4,518 passed** in one run of 503 s: 3,267 Python, and 417 each in Chromium, WebKit and Firefox. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
+| Ruff, format, Pyright | The same | No findings |
+
+**The regression does not show:** Linux, the evaluations with the real model, and the cause of the earlier [failure in WebKit](../specifications/milestone-09-calls-in-activity.md#validation-of-092b). That test passed again.
 
 **By hand, by Kenneth:** each of R1 to R7, with the browser, the Donkey and the Lab. For R7, the totals of the page agreed exactly with the requests. The PNG in the clipboard of the [real Safari](../specifications/milestone-09-calls-in-activity.md#the-real-safari) too.
 
@@ -123,7 +125,7 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 | Scope frozen, every requirement accounted for | **Done** on 2027-01-02, by Kenneth |
 | R1 to R7 accepted, without R2b | **Done** |
 | Documentation and handoff | **Done** |
-| Final regression, once, on the final implementation | PENDING |
+| Final regression, once, on the final implementation | **Done** at `a5edd77`, 2027-01-02. After it, only documents were changed |
 | **Independent review** | **Open** |
 | **Final acceptance by Kenneth** | **Open** |
 | Merge into `main` | **After both** |
