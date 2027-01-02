@@ -9,8 +9,8 @@ Written 2027-01-02 for the independent reviewer, and for whoever continues, pers
 | **Deferred** | R2b, R8, R9, and the comparison of local and cloud models: [section 6](#6-deferred-work) |
 | **Full regression** | **Passed at `a5edd77`** on 2027-01-02: 4,518 tests, each exactly once. None failed and none was skipped. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
 | **Final implementation** | **`7557969`,** with three corrections after that regression. 871 affected backend tests passed. **The full regression was not repeated,** by decision of Kenneth |
-| **Independent review** | Two findings, both confirmed and [corrected](../specifications/milestone-09-workspaces.md#corrections-after-the-independent-review), and a third defect found while checking them. **The final review of the corrections is open** |
-| **Closure** | **Open.** Not merged. [Conditions](#7-closure) |
+| **Independent review** | Two findings, both confirmed and [corrected](../specifications/milestone-09-workspaces.md#corrections-after-the-independent-review), and a third defect found while checking them. **The final review of `93e556c..3d70ba9` passed on 2027-01-02,** as reported by Kenneth |
+| **Closure** | **Accepted by Kenneth on 2027-01-02.** [Conditions](#7-closure) |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | Milestone 10, *Conversation & Context Management*. Named by Kenneth, neither defined nor begun |
 
@@ -87,7 +87,7 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 
 ## 5. For the review
 
-**Range:** `d0bbc32..HEAD` of `feature/agent-runtime-observability`. `main` is at `d0bbc32`, which the branch contains, so there is nothing to reconcile.
+**Reviewed:** `d0bbc32..93e556c`, and then the corrections in `93e556c..3d70ba9`. Both on 2027-01-02. This section stays for later changes.
 
 **Where a mistake would matter most:**
 
@@ -131,8 +131,8 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 | Documentation and handoff | **Done** |
 | Full regression, once | **Done** at `a5edd77`, 2027-01-02 |
 | Corrections after the review | **Done** at `7557969`. Validated with the affected backend tests and the static checks. Kenneth decided against another full regression |
-| **Independent review** | Findings corrected. **The final review is open** |
-| **Final acceptance by Kenneth** | **Open** |
+| Independent review | **Passed** on 2027-01-02, with all three corrections |
+| Final acceptance by Kenneth | **Given** on 2027-01-02 |
 | Merge into `main` | **After both** |
 | Migration of the data of `main` | After the merge |
 | Closing [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14) | After the merge. `main` has the defect until then |
