@@ -1,6 +1,6 @@
 import { getActivity } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
-import { sumTokens } from "./calls.js";
+import { answerCalls, sumTokens } from "./calls.js";
 import { renderDetail } from "./detail.js";
 import {
   UNKNOWN,
@@ -69,8 +69,8 @@ const COLUMNS = [
   { id: "outcome", label: "Outcome", value: outcomeOf, text: outcomeOf },
   { id: "duration", label: "Duration", numeric: true, value: (r) => r.measured_by_nexus?.seconds ?? null, text: (r) => duration(r.measured_by_nexus?.seconds) },
   { id: "first", label: "First answer text", numeric: true, minor: 3, value: (r) => r.first_answer_text_seconds ?? null, text: (r) => duration(r.first_answer_text_seconds) },
-  { id: "input", label: "Tokens in", numeric: true, minor: 4, value: (r) => sumTokens(r, "input_tokens").tokens, text: (r) => tokenSum(sumTokens(r, "input_tokens")) },
-  { id: "output", label: "Tokens out", numeric: true, minor: 4, value: (r) => sumTokens(r, "output_tokens").tokens, text: (r) => tokenSum(sumTokens(r, "output_tokens")) },
+  { id: "input", label: "Tokens in", numeric: true, minor: 4, value: (r) => sumTokens(answerCalls(r), "input_tokens").tokens, text: (r) => tokenSum(sumTokens(answerCalls(r), "input_tokens")) },
+  { id: "output", label: "Tokens out", numeric: true, minor: 4, value: (r) => sumTokens(answerCalls(r), "output_tokens").tokens, text: (r) => tokenSum(sumTokens(answerCalls(r), "output_tokens")) },
 ];
 
 function markCell(cell, column) {

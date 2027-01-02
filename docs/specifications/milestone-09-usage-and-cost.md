@@ -1,6 +1,6 @@
 # Milestone 09: review of the records (R3), and usage of tokens (R4)
 
-**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended, and R4.1 is authorized. This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
+**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** R4.2 and cost are not started. This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
@@ -59,12 +59,12 @@ The only thing with tokens is a model call. Everything above it is a sum.
 | State | When | In a sum |
 |---|---|---|
 | **Reported** | The service counted, and the answer ended as it should. This includes one that was cut at the limit | Added |
-| **Not sent** | No provider in the record, and the outcome is one that is raised before contact, such as *busy* | Adds nothing, and the sum stays complete |
+| **Not sent** | The record names no provider, which Nexus does just before it asks the service, and the outcome is *busy*, *invalid request*, *cancelled* or *timeout*. **Any other outcome proves nothing** | Adds 0, and the sum stays complete |
 | **Not reported** | Sent, but no count arrived: failed, cancelled, or left out by the service | Unknown: **≥** |
 | **Not verified** | There is a count, but the answer did not end as it should | Shown beside the sum, and not added: **≥** |
-| **Not recorded** | The record is too old to have all calls | Unknown: **≥** |
+| **Not recorded** | The record is too old to have all calls, or routing was interrupted and has no call | Unknown: **≥**, with the reason |
 
-A sum says from how many calls it comes. If none is known, it is *Not known*, and never 0. Input, cached input and output are judged separately, because a service may report only one of them.
+A sum says from how many calls it comes. If none is known, it is not known (—), and never 0. **0 means that it was reported, or that nothing was sent.** Input, cached input and output are judged separately, because a service may report only one of them.
 
 ### Tools
 
@@ -90,7 +90,7 @@ Answer      Model call 1 · <model>       input 1,120 (cached 700)   output  38
 Cost        Not recorded yet
 ```
 
-The numbers are invented. **The line about cost stays until there is one,** so that its absence does not look like *free*. Speech recognition and speech output have no tokens, and the tab of a voice turn says so.
+The numbers are invented, and the page has them in a table. If a request used several models, a second table divides the sum by provider and model. The copy as JSON always has that division. **The line about cost stays until there is one,** so that its absence does not look like *free*. Speech recognition and speech output have no tokens, and the tab of a voice turn says so.
 
 **Reused:** `createJoinedView` for both sides and the search for the other record, `listSteps` for the order, the three copies of 09.2e with their rules for privacy, and the styles. **New:** one module that adds up, one that draws.
 
@@ -98,8 +98,8 @@ The numbers are invented. **The line about cost stays until there is one,** so t
 
 | | Content | Changes |
 |---|---|---|
-| **R4.1** | The tab for one request, with its copies. *Not sent* no longer makes a sum incomplete, in the table, *Diagnostics*, the CSV copy and the totals of the page | Frontend, and `_summary`. Nothing in the harness |
-| **R4.2** | The totals of the page get routing beside the answers, and a division by model. The present numbers keep their meaning | New fields in `GET /api/activity`. None is removed |
+| **R4.1** | **Built.** The tab for one request, with its copies. *Not sent* no longer makes a sum incomplete, in the table, *Diagnostics* and the CSV copy | Frontend only. Nothing in Python |
+| **R4.2** | *Not sent* in the totals of the page, which still say *from 1 of 2 model calls* for it. These totals get routing beside the answers, and a division by model. The present numbers keep their meaning | New fields in `GET /api/activity`. None is removed |
 | **Then** | Cost. First the [requirements](#to-be-agreed-before-cost), then an ADR | Configuration and records |
 
 Each ends with a manual review. R4.2 also has to decide what the filter for a model means, because it selects requests by the model of the answer and not by that of a router. Today that is always the same one: routing and answers share the active profile.
@@ -113,6 +113,17 @@ Each ends with a manual review. R4.2 also has to decide what the filter for a mo
 5. A request and its voice turn show the same numbers.
 6. Nothing that was said is shown or copied, and nothing more is stored.
 7. Tests in Chromium, WebKit and Firefox.
+
+### How it is built
+
+- [`usage.js`](../../frontend/js/activity/usage.js) puts each call into its group and adds up. The page and the three copies are made from its result, so they cannot differ.
+- **One definition of a sum for all views:** `sumTokens` in [`calls.js`](../../frontend/js/activity/calls.js).
+- **A group follows from the place of a call in the record,** and not from its purpose, which earlier records do not have. The copies have the recorded purpose too.
+- **Moved from the plan:** the totals of the page belong completely to R4.2, because Kenneth assigned everything about the whole page to it.
+
+### Validation of R4.1
+
+On 2027-01-02. **Automated,** affected tests only: 744 passed in Chromium, WebKit and Firefox, and the static checks had no findings. The records in them are made up, and their clipboard is simulated. Kenneth accepted it on the same day. **Outstanding:** the full regression. It was not run for R4.1, by decision of Kenneth, and the last one is that of [`d21fa9f`](milestone-09-workspaces.md#full-regression-r15).
 
 ## Decisions of Kenneth
 

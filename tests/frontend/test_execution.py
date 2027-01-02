@@ -956,7 +956,7 @@ async def test_views_are_tabs_and_begin_with_diagnostics(view: ExecutionPage) ->
     row = view.page.locator('#activity-rows tr[data-key^="cccccccc"]')
     await row.click()
     tabs = view.detail.get_by_role("tab")
-    await expect(tabs).to_have_text(["Diagnostics", "Execution", "Performance"])
+    await expect(tabs).to_have_text(["Diagnostics", "Execution", "Performance", "Usage & Cost"])
     diagnostics = view.detail.get_by_role("tab", name="Diagnostics")
     await expect(diagnostics).to_have_attribute("aria-selected", "true")
     panel = view.detail.get_by_role("tabpanel")
@@ -969,12 +969,14 @@ async def test_views_are_tabs_and_begin_with_diagnostics(view: ExecutionPage) ->
     await view.page.keyboard.press("ArrowRight")
     await expect(panel).to_contain_text("Distribution of measured time")
     await view.page.keyboard.press("ArrowRight")
+    await expect(panel).to_contain_text("Input tokens")
+    await view.page.keyboard.press("ArrowRight")
     await expect(diagnostics).to_be_focused()
     # A view that was left is still there, and not made or asked for again.
     await view.show("Execution")
     await expect(view.flow).to_have_count(1)
     # Once for each view that shows it.
-    assert len([url for url in view.asked if "run=" in url]) == 2
+    assert len([url for url in view.asked if "run=" in url]) == 3
     # Each request begins with Diagnostics, whatever was open for the last one.
     await view.page.locator('#activity-rows tr[data-key^="bbbbbbbb"]').click()
     await expect(diagnostics).to_have_attribute("aria-selected", "true")

@@ -17,6 +17,7 @@ import {
   settingName,
   settingValue,
 } from "./turn.js";
+import { createTurnUsage } from "./usage-view.js";
 import { createViews } from "./views.js";
 
 const INTERVAL_MS = 5000;
@@ -157,6 +158,7 @@ function createDetail(detail) {
     diagnostics: () => diagnostics,
     execution: () => [createTurnExecution(turn.record)],
     performance: () => [createTurnPerformance(turn.record)],
+    usage: () => [createTurnUsage(turn.record)],
   });
   // The copies are above the views, and so is what has to be known about them.
   const parts = [createTurnExport(detail), ...views.elements];

@@ -1,4 +1,4 @@
-// What Execution and Performance have in common: each shows a request together with its voice
+// What Execution, Performance and Usage & Cost have in common: each shows a request together with its voice
 // turn, from whichever of the two somebody has opened, and can be copied as it is shown.
 
 import { createRequestLookup, createTurnLookup } from "./turn-lookup.js";
@@ -18,7 +18,7 @@ function unfold(elements) {
 }
 
 /**
- * `name` is "execution" or "performance". `known` has the `request` or the `turn`, and the other
+ * `name` is "execution", "performance" or "usage". `known` has the `request` or the `turn`, and the other
  * one is looked for. `draw` returns the elements for both, and with `isImage`, without buttons.
  */
 export function createJoinedView(name, known, draw) {

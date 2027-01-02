@@ -1,18 +1,31 @@
-// Copies of Execution and Performance: text, JSON and an image. They are made from the same steps
+// Copies of Execution, Performance and Usage & Cost: text, JSON and an image. They are made from the same steps
 // and times as the page, and only when somebody presses a button. Each field is named here, so
 // that nothing gets into a copy only because a record has it. None of them was said by anybody.
 
-import { explainNotStarted, describeStep, hasNotBegun } from "./calls.js";
+import { TOOL_OUTCOMES, describeStep, explainNotStarted, hasNotBegun } from "./calls.js";
 import { createCopyButtons } from "./export.js";
-import { dateTime, duration, outcomeOf, shortId } from "./format.js";
+import { dateTime, duration, integer, outcomeOf, shortId, tokenSum } from "./format.js";
 import { FAILURES, words } from "./routes.js";
 import { BASIS, PARTS, REFUSED, describeMark, describeShare, explainMissingCharts, listCalls, measure } from "./timing.js";
 import { traceBoth } from "./trace.js";
 import { describeOutcome, describeReason } from "./turn.js";
+import {
+  COST,
+  COUNTS,
+  STATES,
+  compareServices,
+  countTools,
+  describeCoverage,
+  describeTool,
+  describeTools,
+  explainCounts,
+  explainNoUsage,
+  measureUsage,
+} from "./usage.js";
 import { createImage } from "./view-image.js";
 
 const FORMAT_VERSION = 1;
-const TITLES = { execution: "Execution", performance: "Performance" };
+const TITLES = { execution: "Execution", performance: "Performance", usage: "Usage & Cost" };
 const NOT_RECORDED = "not recorded";
 
 /** Unknown is null, and never left out. */
@@ -131,6 +144,59 @@ function measurementsAsData({ request, turn }) {
   };
 }
 
+const sumAsData = ({ calls, neverSent, counts }) => ({
+  model_calls: calls,
+  model_calls_never_sent: neverSent,
+  // Each count has its own coverage. Null is not known, and 0 is none.
+  ...Object.fromEntries(
+    COUNTS.map((name) => [name, { tokens: counts[name].tokens, reported_by_calls: counts[name].calls, complete: counts[name].isComplete }]),
+  ),
+});
+
+const usageCallAsData = ({ label, call, state, counts, unverified }) => ({
+  label,
+  ...pick(call, CALL_FIELDS.model),
+  usage: state,
+  ...(state === "not_sent" ? Object.fromEntries(COUNTS.map((name) => [name, 0])) : counts),
+  // In no sum.
+  unverified,
+});
+
+function usageAsData(shown) {
+  const why = explainNoUsage(shown);
+  const cost = { state: "not_recorded" };
+  if (why) return { usage: null, no_usage_because: why, cost };
+  const { groups, missing, total, services, tools } = measureUsage(shown.request);
+  return {
+    usage: {
+      total: sumAsData(total),
+      calls_may_be_missing_because: missing,
+      by_purpose: groups.map((group) => ({
+        purpose: group.purpose,
+        label: group.label,
+        ...sumAsData(group.total),
+        calls_may_be_missing_because: group.missing,
+        calls: group.entries.map(usageCallAsData),
+      })),
+      by_provider_and_model: services.map(({ provider, model, total: own }) => ({ provider, model, ...sumAsData(own) })),
+      // Tools have no tokens of their own.
+      tool_calls: tools && {
+        count: tools.length,
+        by_outcome: countTools(tools),
+        calls: tools.map(({ label, call }) => ({ label, ...pick(call, ["call_id", "name", "outcome", "reason", "requested_by", "result_sent_to"]) })),
+      },
+    },
+    no_usage_because: null,
+    cost,
+  };
+}
+
+const AS_DATA = {
+  execution: ({ request, turn }) => ({ steps: traceBoth(request, turn).map(stepAsData) }),
+  performance: measurementsAsData,
+  usage: usageAsData,
+};
+
 function viewAsJson(name, shown) {
   const { request, turn, missing } = shown;
   const data = {
@@ -147,7 +213,7 @@ function viewAsJson(name, shown) {
       failure: orNull(request.failure ?? request.reason),
     },
     voice_turn: turn && pick(turn, ["turn_id", "device_id", "outcome", "playback", "failed_stage", "failure"]),
-    ...(name === "execution" ? { steps: traceBoth(request, turn).map(stepAsData) } : measurementsAsData(shown)),
+    ...AS_DATA[name](shown),
   };
   return `${JSON.stringify(data, null, 2)}\n`;
 }
@@ -233,12 +299,59 @@ function measurementsAsSections({ request, turn }) {
   return sections;
 }
 
+const describeCounts = (write) =>
+  `input ${write("input_tokens")} (cached ${write("cached_input_tokens")}), output ${write("output_tokens")}`;
+const describeSum = ({ counts }) => describeCounts((name) => (counts[name].tokens === null ? "not known" : tokenSum(counts[name])));
+const describeOwn = (counts) => describeCounts((name) => (counts[name] === null ? "not known" : integer(counts[name])));
+
+function usageCallAsLine({ label, call: { provider, model, outcome }, state, counts, unverified }) {
+  const parts = [
+    label,
+    ...[provider, model].filter(Boolean),
+    state === "reported" || state === "incomplete" ? describeOwn(counts) : STATES[state],
+    ...(unverified ? [describeOwn(unverified)] : []),
+    ...(outcome === "completed" ? [] : [words({}, outcome)]),
+  ];
+  return `${indent(1)}${parts.join(" · ")}`;
+}
+
+function usageAsSections(shown) {
+  const cost = [`Cost: ${COST}`];
+  const why = explainNoUsage(shown);
+  if (why) return [[why], cost];
+  const usage = measureUsage(shown.request);
+  const { groups, total, tools } = usage;
+  const compared = compareServices(usage);
+  return [
+    [
+      "Tokens of the request",
+      `Input: ${describeCoverage(total, total.counts.input_tokens).toLowerCase()}`,
+      `Cached input: ${describeCoverage(total, total.counts.cached_input_tokens).toLowerCase()}`,
+      `Output: ${describeCoverage(total, total.counts.output_tokens).toLowerCase()}`,
+      `Total: ${describeSum(total)}`,
+    ],
+    ...groups.map(({ label, rows, missing, total: own }) => [
+      `${label}: ${describeSum(own)}`,
+      ...missing.map((text) => `${indent(1)}${text}`),
+      ...rows.map(({ entry, tool }) => (entry ? usageCallAsLine(entry) : `${indent(2)}${tool.label} · ${words(TOOL_OUTCOMES, tool.call.outcome)} · no tokens of its own. ${describeTool(tool)}`)),
+    ]),
+    ...(groups.length ? [] : [["No model was called."]]),
+    ...(compared.length ? [["By provider and model", ...compared.map(({ provider, model, total: own }) => `${provider ?? "Provider not known"} · ${model ?? "model not known"}: ${describeSum(own)}`)]] : []),
+    [`Tool calls: ${describeTools(tools)}`, ...cost],
+    explainCounts(usage, shown.turn),
+  ];
+}
+
+const AS_SECTIONS = {
+  execution: ({ request, turn }) => [["Steps, in their order", ...traceBoth(request, turn).flatMap((step, index) => stepAsLines(step, `${index + 1}.`, 0))]],
+  performance: measurementsAsSections,
+  usage: usageAsSections,
+};
+
 function viewAsText(name, shown) {
   const sections = [
     [describeTitle(name, shown), "This text contains nothing that was said.", "", ...describeOrigin(shown).map(([label, value]) => `${label}: ${value}`)],
-    ...(name === "execution"
-      ? [["Steps, in their order", ...traceBoth(shown.request, shown.turn).flatMap((step, index) => stepAsLines(step, `${index + 1}.`, 0))]]
-      : measurementsAsSections(shown)),
+    ...AS_SECTIONS[name](shown),
   ];
   return `${sections.map((lines) => lines.join("\n")).join("\n\n")}\n`;
 }

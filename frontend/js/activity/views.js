@@ -1,6 +1,6 @@
 // Tabs for the views of one request or voice turn. Only one view is shown at a time.
 
-const VIEWS = { diagnostics: "Diagnostics", execution: "Execution", performance: "Performance" };
+const VIEWS = { diagnostics: "Diagnostics", execution: "Execution", performance: "Performance", usage: "Usage & Cost" };
 
 function create(tag, className, text = "") {
   const element = document.createElement(tag);

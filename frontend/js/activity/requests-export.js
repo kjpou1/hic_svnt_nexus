@@ -76,8 +76,8 @@ function flattenAttempt({ router, model_call: call, offered, ...rest }) {
  */
 function aggregate(record) {
   if (!hasCallLists(record)) return [];
-  const input = sumTokens(record, "input_tokens");
-  const output = sumTokens(record, "output_tokens");
+  const input = sumTokens(answerCalls(record), "input_tokens");
+  const output = sumTokens(answerCalls(record), "output_tokens");
   return [
     ["conversation_model_call_count", answerCalls(record).length],
     ["conversation_input_tokens", input.tokens],

@@ -6,17 +6,20 @@
   z-index: 1;
   /* The padding of the scrolling element around it. */
   top: -0.875rem;
+  /* Four names have to fit into the narrow details as well as on a phone. */
+  container-type: inline-size;
   display: flex;
-  gap: 0.25rem;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
 .detail-tabs button {
   margin-bottom: -1px;
-  padding: 0.5rem clamp(0.3rem, 2.4vw, 0.75rem);
+  padding: 0.5rem clamp(0.2rem, 1.2cqi, 0.75rem);
   border-bottom: 2px solid #0000;
-  font-size: 0.875rem;
+  font-size: clamp(0.75rem, 3.75cqi, 0.875rem);
+  white-space: nowrap;
   font-weight: 600;
   color: var(--muted);
 }

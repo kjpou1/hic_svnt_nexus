@@ -33,16 +33,29 @@ export function listSteps(record) {
   return steps.map((step) => ({ ...step, number: (count[step.kind] += 1) }));
 }
 
-/** The verified tokens of all these calls: `tokens` is null if no call reported them. */
-export function sumTokens(record, name) {
-  const calls = answerCalls(record);
+// How a call can have ended although the service was never asked. Nexus names the provider just
+// before it asks. Other outcomes may also come from a defective provider, and prove nothing.
+const BEFORE_CONTACT = ["busy", "invalid_request", "cancelled", "timeout"];
+
+/** Whether the record proves that the service was not asked, so that no tokens were used. */
+export const isNeverSent = ({ provider, model, outcome, reported_by_service: report }) =>
+  !provider && !model && !report && BEFORE_CONTACT.includes(outcome);
+
+/**
+ * The verified tokens of `calls`. `calls` in the result says how many reported them. `tokens` is
+ * null if they are not known, and 0 only if that was reported or nothing was sent.
+ */
+export function sumTokens(calls, name) {
   const known = calls
     .map(({ reported_by_service: report }) => (report?.verified ? report.verified_usage?.[name] : null))
     .filter(isKnown);
+  const neverSent = calls.filter(isNeverSent).length;
+  const isComplete = known.length + neverSent === calls.length;
   return {
-    tokens: known.length ? known.reduce((total, value) => total + value, 0) : null,
+    tokens: known.length || (calls.length && isComplete) ? known.reduce((total, value) => total + value, 0) : null,
     calls: known.length,
-    isComplete: known.length === calls.length,
+    neverSent,
+    isComplete,
   };
 }
 

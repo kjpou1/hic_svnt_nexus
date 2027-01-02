@@ -9,6 +9,7 @@ import {
   hasCallLists,
   hasNotBegun,
   hasSeveralCalls,
+  isNeverSent,
   listSteps,
   sumTokens,
   toolName,
@@ -27,6 +28,7 @@ import { createInspection, forgetInspections } from "./inspect.js";
 import { createPerformance } from "./performance.js";
 import { createRequestExport } from "./requests-export.js";
 import { FAILURES, REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
+import { createUsage } from "./usage-view.js";
 import { createViews } from "./views.js";
 import { describe } from "../shared/dom.js";
 import { languageName } from "../shared/languages.js";
@@ -186,7 +188,9 @@ function describeUsage(call) {
   const usage = report?.verified ? report.verified_usage : null;
   const tokens = usage
     ? `${integer(usage.input_tokens)} input and ${integer(usage.output_tokens)} output tokens`
-    : "tokens not known";
+    : isNeverSent(call)
+      ? "never sent, so no tokens"
+      : "tokens not known";
   const failure = call.outcome === "completed" ? "" : ` · ${words({}, call.outcome)}`;
   return `${tokens}${failure}`;
 }
@@ -396,8 +400,10 @@ function callsSection(record) {
     ),
   );
   const sum = (name) => {
-    const { tokens, calls } = sumTokens(record, name);
-    return tokens === null ? "Not known" : `${integer(tokens)}, from ${integer(calls)} of ${plural(models.length, "model call")}`;
+    const { tokens, calls, neverSent } = sumTokens(answerCalls(record), name);
+    if (tokens === null) return "Not known";
+    const unsent = neverSent ? `. ${integer(neverSent)} never sent` : "";
+    return `${integer(tokens)}, from ${integer(calls)} of ${plural(models.length, "model call")}${unsent}`;
   };
   return section(
     "Calls for the answer",
@@ -499,6 +505,7 @@ export function renderDetail(body, record) {
     diagnostics: () => diagnostics(record),
     execution: () => [createExecution(record, showCall)],
     performance: () => [createPerformance(record)],
+    usage: () => [createUsage(record)],
   }, onShow);
   body.replaceChildren(
     status,
