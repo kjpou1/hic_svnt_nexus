@@ -1,13 +1,13 @@
 # Configuration
 
-Where Nexus gets its settings, and what to know before you turn something on. To install it, see [Installation](installation.md). All settings with their defaults are in [`config/nexus.example.toml`](../config/nexus.example.toml).
+Where Nexus gets its settings, and what to know before you turn something on. To install it, see [Installation](installation.md). **[`config/nexus.example.toml`](../config/nexus.example.toml) has all settings,** with their defaults, limits and permitted values. A test compares it with the schema in [`core/config.py`](../src/hic_svnt_nexus/core/config.py). Nexus refuses a name that it does not know, so an obsolete entry is noticed at the start. An entry that is missing in your file means its default.
 
 | Private file, ignored by Git | Content |
 |---|---|
 | `config/nexus.toml` | All settings but those of MCP servers |
 | `config/mcp.toml` | MCP servers and the permissions of their tools |
 | `.env` | Keys. Not encrypted, so run `chmod 600 .env` |
-| `data/` | Request records and diagnostics, if they are turned on |
+| `data/` | Request records and diagnostics from before there were [workspaces](#workspaces), until they are migrated. Also captures of experiments |
 | `.nexus-workspace.json` | Names the [workspace](#workspaces) of this checkout. **Do not copy it to another one** |
 | `assets/` | Voices of your own |
 
@@ -25,6 +25,17 @@ Nexus combines these sources; the first one that sets a value wins, field by fie
 
 Nested settings use `__`, as in `NEXUS_BACKEND__PORT=9000`. Values in `.env` are literal: `${NAME}` is not expanded, and nothing is copied into the process environment. A key that is set but empty in the process environment counts as missing, even if `.env` has one.
 
+## Paths
+
+| Setting | Relative to | |
+|---|---|---|
+| `[workspace] root` | Never relative | Absolute, or beginning with `~/` |
+| `[observability.jsonl] path` | **The workspace** | Only `data/NAME.jsonl`. Anything else is refused |
+| Diagnostics, kept calls | **The workspace** | `data/voice-diagnostics/` and `data/mcp-fixtures/`. No setting changes them |
+| `[backend] frontend_dir`, `reference_audio`, `reference_text` | The folder in which Nexus is started | An absolute path is accepted too |
+
+**While older data has not been migrated,** "the workspace" still means the checkout for these files. `nexus workspace` shows the folder that counts, as *Data*.
+
 ## Workspaces
 
 The first `nexus serve` in a checkout creates its workspace, `~/.nexus/workspaces/<checkout>-<id>/`, with an identity that stays. **Only one Nexus at a time can use it,** and a second one in the same checkout is refused. Each worktree gets its own.
@@ -35,7 +46,7 @@ The first `nexus serve` in a checkout creates its workspace, `~/.nexus/workspace
 - **Request records, diagnostics and calls kept in the Lab are in `data/` of the workspace.** `[observability.jsonl] path` chooses only the name there. A path to another folder is refused, because two Nexus could write to it.
 - **Data from before 2027 stays in use in `data/` of the checkout until you [migrate it](#migrate-older-data).** Nexus says so at each start.
 - `AGENTS.md` in the workspace is a place for instructions to Nexus itself. **It is not read yet.**
-- `[workspace] root` in `nexus.toml` sets another folder. It must be on a local disk.
+- `[workspace] root` in `nexus.toml` sets another folder. It must be on a local disk. **A change moves nothing:** move the workspace there yourself while Nexus is stopped, or the next start is refused, because it does not find it.
 - Nexus never deletes a workspace, also not if its checkout is gone.
 
 What happens to copied and moved checkouts is in [ADR 0017](adr/0017-workspaces-and-ownership-of-stored-data.md).

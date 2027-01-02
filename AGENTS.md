@@ -114,6 +114,26 @@ Consult `docs/architecture.md` before significant structural changes.
 - Keep configuration separate from implementation.
 - Avoid hardcoded credentials, service addresses and device identities.
 
+## Configuration changes
+
+Whenever a setting is added, removed, renamed or changed, also in its
+default, limits or meaning, synchronize in the same change:
+
+- `config/nexus.example.toml`, or `config/mcp.example.toml`: every setting,
+  with its default, permitted values and what a path is relative to. Mark
+  values that are no defaults as examples. No personal paths, no secrets.
+- `docs/configuration.md`, and `.env.example` if a variable is concerned.
+- The tests. `tests/unit/test_example_config.py` compares
+  `nexus.example.toml` with the schema. Fix the file, not the test.
+- The private `config/nexus.toml` and `config/mcp.toml` of the present
+  checkout, if they exist: **ask first.** Keep every configured value,
+  add or rename only what the change needs, and never print or commit
+  values. Say which other checkouts need the same.
+
+Validate `nexus.toml` files with `load_settings`, and `mcp.toml` files
+against `McpConfig`. Report a setting whose old name or value is refused
+now, because such a file keeps Nexus from starting.
+
 ## Frontend standards
 
 - Use vanilla HTML, CSS and JavaScript.
