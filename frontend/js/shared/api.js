@@ -32,7 +32,7 @@ export const getDevices = () => getJson("/api/devices");
 
 /** Recent requests; `filters` are the parameters of the API. */
 export const getActivity = (filters, signal) =>
-  getJson(`/api/activity?${new URLSearchParams(filters)}`, [signal]);
+  getJson(`/api/activity?${new URLSearchParams(filters)}`, signal ? [signal] : []);
 
 /** What a device just did, latest first. Nothing that was said. */
 export const getDeviceEvents = (id) => getJson(`/api/devices/${encodeURIComponent(id)}/events`);
@@ -125,6 +125,10 @@ export const getMcpTools = (name) => getJson(`${mcpServer(name)}/tools`, [], TIM
 /** Permit a tool for an agent, by the fingerprint of what was read. `null` withdraws it, also for the voice. */
 export const permitMcpTool = (file, name, tool, fingerprint, voice = false) =>
   sendSettings(`${mcpServer(name)}/permissions`, "POST", { file, tool, fingerprint, voice });
+
+/** What one call of a tool uses. `null`: no longer configured, which is not 0. */
+export const setMcpCredits = (file, name, tool, credits) =>
+  sendSettings(`${mcpServer(name)}/credits`, "POST", { file, tool, credits });
 
 /** Use the file as an editor has written it. `confirmed` has the associations by server. */
 export const activateMcpFile = (file, confirmed) =>

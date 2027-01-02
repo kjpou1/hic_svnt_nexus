@@ -175,6 +175,17 @@
   overflow-y: auto;
 }
 
+/* The list scrolls, and has no padding. */
+#history-turns .detail-tabs {
+  top: 0;
+  margin-bottom: 0.5rem;
+}
+
+/* Its parts have margins of their own. */
+#history-turns .detail-view {
+  gap: 0;
+}
+
 .voice-filters {
   display: flex;
   flex-wrap: wrap;

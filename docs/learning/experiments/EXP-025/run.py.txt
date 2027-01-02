@@ -1,0 +1,75 @@
+"""Experimental orchestration of regression jobs. Usage: run.py LABEL phase [phase...]; a phase is jobs joined by +."""
+import json, os, re, subprocess, sys, threading, time
+from pathlib import Path
+S = Path(__file__).parent; ROOT = Path("/PROJECTS/hic_svnt_nexus-agent-runtime-observability")
+label, phases = sys.argv[1], [p.split("+") for p in sys.argv[2:]]
+OUT = S / label; OUT.mkdir()
+SIZE = {"python": 3012, "chromium": 310, "webkit": 310, "firefox": 310}
+began = time.time(); jobs = {}; stop = threading.Event()
+samples = (OUT / "samples.jsonl").open("w"); lag = []
+
+def start(name):
+    args = [str(ROOT / ".venv/bin/python"), "-m", "pytest", "-p", "no:cacheprovider", "-p", "probe", "-q", "--basetemp", str(OUT / f"tmp-{name}")]
+    env = os.environ | {"PROBE_OUT": str(OUT / f"{name}.jsonl"), "PYTHONPATH": str(S), "PYTHONDONTWRITEBYTECODE": "1"}
+    if name != "python":
+        args += ["tests/frontend", "-k", name]; env["PROBE_PAGE"] = "1"
+    proc = subprocess.Popen(args, cwd=ROOT, env=env, stdout=(OUT / f"{name}.txt").open("w"), stderr=subprocess.STDOUT)
+    jobs[name] = {"proc": proc, "start": time.time(), "end": None, "exit": None}
+
+def seconds(text):
+    days, _, rest = text.rpartition("-"); total = 0.0
+    for part in rest.split(":"): total = total * 60 + float(part)
+    return total + 86400 * int(days or 0)
+
+def sample():
+    last = {}; then = time.time()
+    while not stop.wait(3):
+        table = {}
+        for line in subprocess.run(["ps", "-Ao", "pid=,ppid=,rss=,time=,command="], capture_output=True, text=True, errors="replace").stdout.splitlines():
+            f = line.split(None, 4)
+            if len(f) == 5: table[int(f[0])] = (int(f[1]), int(f[2]), seconds(f[3]), f[4])
+        now = time.time(); use = {n: [0.0, 0.0] for n in jobs}
+        roots = {j["proc"].pid: n for n, j in jobs.items() if j["end"] is None}
+        cur = {}
+        for pid, (ppid, rss, cpu, cmd) in table.items():
+            m = re.search(r"ms-playwright/(chromium|webkit|firefox)", cmd); owner = m and m[1]
+            at = pid
+            while not owner and at in table and at > 1:
+                owner = roots.get(at); at = table[at][0]
+            if owner in use:
+                cur[pid] = cpu; use[owner][0] += max(0, cpu - last.get(pid, 0 if last else cpu)); use[owner][1] += rss / 1024
+        samples.write(json.dumps({"t": now, "use": {n: [round(u[0] / (now - then) * 100, 1), round(u[1])] for n, u in use.items()}, "load": os.getloadavg()[0]}) + "\n"); samples.flush()
+        last, then = cur, now
+
+def latency():
+    while not stop.is_set():
+        a = time.perf_counter(); time.sleep(0.02); lag.append((time.time(), (time.perf_counter() - a - 0.02) * 1000))
+
+def state(name):
+    done = bad = 0
+    p = OUT / f"{name}.jsonl"
+    if p.exists():
+        for l in p.read_bytes().splitlines():
+            if b'"when": "teardown"' in l: done += 1
+            if b'"outcome": "failed"' in l: bad += 1
+    return f"{name} {done}/{SIZE[name]}" + (f" FAILED {bad}" if bad else "") + (" done" if jobs[name]["end"] else "")
+
+top = subprocess.Popen(["top", "-l", "0", "-s", "5", "-n", "0"], stdout=(OUT / "top.txt").open("w"))
+threading.Thread(target=sample, daemon=True).start(); threading.Thread(target=latency, daemon=True).start()
+tick = 60
+print(f"{label}: started", flush=True)
+for phase in phases:
+    for name in phase: start(name)
+    while any(jobs[n]["end"] is None for n in phase):
+        time.sleep(0.25)
+        for n in phase:
+            j = jobs[n]
+            if j["end"] is None and j["proc"].poll() is not None:
+                j["end"], j["exit"] = time.time(), j["proc"].returncode
+        if time.time() - began >= tick:
+            print(f"{label} {tick // 60:02d}:00 | " + " | ".join(map(state, jobs)) + f" | load {os.getloadavg()[0]:.1f}", flush=True); tick += 60
+wall = time.time() - began; stop.set(); top.terminate(); time.sleep(0.2)
+xs = sorted(v for _, v in lag)
+json.dump({"wall": wall, "jobs": {n: {"start": j["start"] - began, "seconds": j["end"] - j["start"], "exit": j["exit"]} for n, j in jobs.items()},
+  "sleep_overshoot_ms": {"p50": xs[len(xs)//2], "p99": xs[len(xs)*99//100], "max": xs[-1]}}, (OUT / "summary.json").open("w"), indent=1)
+print(f"{label} FINISHED in {wall:.0f} s: " + ", ".join(f"{n} {j['end']-j['start']:.0f} s exit {j['exit']}" for n, j in jobs.items()), flush=True)

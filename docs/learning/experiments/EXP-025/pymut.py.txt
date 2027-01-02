@@ -1,0 +1,29 @@
+"""Creates one copy of src/ for each Python defect and delay. Usage: pymut.py"""
+import shutil
+from pathlib import Path
+S = Path(__file__).parent; CLEAN = S / "mut/clean/src"
+P, D = "hic_svnt_nexus/voice/pipeline.py", "hic_svnt_nexus/observability/diagnostics.py"
+M, A = "hic_svnt_nexus/integrations/mcp/servers.py", "hic_svnt_nexus/core/mcp_administration.py"
+V, I = "tests/unit/test_voice_pipeline.py", "tests/integration/test_mcp_servers.py"
+# name: (file, old, new, window in seconds, test). {d} is the delay of the unwanted action.
+DEFECTS = {
+ "reply-before-notice-ends": (P, "                await turn.wait_for_notice()\n                with turn.stage(\"tts\"):", "                await asyncio.sleep({d})\n                with turn.stage(\"tts\"):", .05, V + "::test_the_answer_waits_for_the_end_of_the_notice"),
+ "tone-during-notice": (P, "                await turn.wait_for_notice()\n                with turn.stage(\"tone\"):", "                await asyncio.sleep({d})\n                with turn.stage(\"tone\"):", .2, V + "::test_a_tool_that_takes_too_long_ends_with_the_tone"),
+ "turn-not-awaited": (P, "            await asyncio.wait([task], timeout=_END_TIMEOUT)\n        if not task.done():", "            await asyncio.sleep({d})\n            if device.waiting is not None:\n                await device.waiting.request.fail()\n        if not task.done():", .05, V + "::test_request_waits_for_a_turn_that_ends_in_time"),
+ "crashed-turn-not-awaited": (P, "                await asyncio.wait([device.task])\n", "                await asyncio.sleep({d})\n", .05, V + "::test_worker_waits_for_the_turn_of_a_crashed_one"),
+ "answer-after-stop": (P, "        if self._stopping:\n            return\n        device =", "        if self._stopping:\n            asyncio.get_running_loop().call_later({d}, lambda: self._refuse(self._devices[request.device_id], _Turn(request, self._sinks)))\n            return\n        device =", .02, V + "::test_stop_ends_a_reply_and_accepts_no_more"),
+ "settle-and-clear-too-early": (D, [("                await self._command(lambda: None)", "                await asyncio.sleep({d})"), ("                reason = await self._command(self._clear)", "                await asyncio.sleep({d})\n                reason = None")], None, .05, "tests/unit/test_voice_diagnostics.py::test_nothing_waiting_or_running_is_stored_afterwards"),
+ "goodbye-after-disabling": (M, "        ended: list[asyncio.Task[Any]] = []\n", "        ended: list[asyncio.Task[Any]] = []\n        async def goodbye(url: str) -> None:\n            import httpx\n            await asyncio.sleep({d})\n            async with httpx.AsyncClient(trust_env=False) as client:\n                await client.delete(url, timeout=1)\n        self._goodbyes = [asyncio.create_task(goodbye(str(s.url))) for s in config.servers.values() if not s.enabled]\n", .1, I + "::test_disabling_ends_a_call_that_was_not_sent " + I + "::test_disabling_ends_a_call_whose_effect_is_unknown"),
+ "contact-at-start": (A, "        return await asyncio.to_thread(self._describe, self._active)\n", "        async def contact(url: Any) -> None:\n            await asyncio.sleep({d})\n            await asyncio.open_connection(url.host, url.port)\n        if not hasattr(self, \"_contacted\"):\n            self._contacted = [asyncio.create_task(contact(s.url)) for s in self._active.config.servers.values() if s.enabled]\n        return await asyncio.to_thread(self._describe, self._active)\n", .05, "tests/integration/test_mcp_api.py::test_nothing_contacts_a_server"),
+}
+if __name__ == "__main__":
+    lines = []
+    for name, (file, old, new, window, test) in DEFECTS.items():
+        for kind, delay in (("now", 0), ("half", window / 2)):
+            to = S / f"mut/py-{name}-{kind}"; shutil.rmtree(to, ignore_errors=True); shutil.copytree(CLEAN, to)
+            text = (to / file).read_text()
+            for a, b in old if isinstance(old, list) else [(old, new)]:
+                assert text.count(a) == 1, (name, text.count(a)); text = text.replace(a, b.replace("{d}", str(delay)))
+            (to / file).write_text(text); lines.append(f"{name}|{kind}|{to}|{test}")
+    tests = " ".join(d[4] for d in DEFECTS.values()); lines.append(f"clean|none|{CLEAN}|{tests}")
+    (S / "pymut.list").write_text("\n".join(lines) + "\n")

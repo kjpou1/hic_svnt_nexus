@@ -45,6 +45,7 @@ from hic_svnt_nexus.core.config import (
     load_settings,
 )
 from hic_svnt_nexus.core.speech import VoiceActivationError
+from hic_svnt_nexus.core.workspace import find_workspace
 from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.voice.speech import (
     Speech,
@@ -512,6 +513,9 @@ async def check(settings: Settings) -> bool:
     own_log = io.StringIO()
     logging.basicConfig(level=logging.DEBUG, stream=own_log)
     folders = [Path("/tmp"), Path("data")]
+    workspace = find_workspace(Path.cwd(), settings.workspace.root.expanduser())
+    if workspace is not None:
+        folders.append(workspace.data)
     folders += [process.temporary for process in services if process.temporary]
     outputs = {path for process in services for path in process.outputs}
     places = Places(outputs, folders)

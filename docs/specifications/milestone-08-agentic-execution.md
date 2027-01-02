@@ -232,12 +232,12 @@ Without inference, the three outcomes in the middle get the fixed sentence too. 
 | **One model call** | `ModelCall` is one invocation with its own record. It accepts only a start, text and an end | [generation.py](../../src/hic_svnt_nexus/harness/generation.py#L119), [`_accept`](../../src/hic_svnt_nexus/harness/generation.py#L228) |
 | **Provider contract** | Roles are system, user and assistant. The last message must come from the user. No tools, and **no choice of thinking for each request** | [inference.py](../../src/hic_svnt_nexus/harness/inference.py#L100), [options](../../src/hic_svnt_nexus/harness/inference.py#L78) |
 | **Ollama adapter** | The only adapter. Refused `tool_calls` as `unsupported_response`, and since 08.8 (a) only if no tools were offered, drops thinking, takes `think` from the profile | [`_read_message`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L257), [`_build_payload`](../../src/hic_svnt_nexus/inference/llm/ollama.py#L336) |
-| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L197), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L481) |
+| **Other adapters** | `openai_compatible` and `anthropic_native` are names that the configuration accepts. There is no code behind them, and the runtime refuses them | [config.py](../../src/hic_svnt_nexus/core/config.py#L212), [`_check_inference`](../../src/hic_svnt_nexus/core/runtime.py#L527) |
 | **Admission** | A second call is refused at once as `busy`. The place is held for one invocation, and not for a run | [ollama.py](../../src/hic_svnt_nexus/inference/llm/ollama.py#L105) |
 | **Skills** | A skill returns the final text. Only a `DescribedSkill` is shown to a router with a model | [skill.py](../../src/hic_svnt_nexus/harness/skill.py#L25), [`DescribedSkill`](../../src/hic_svnt_nexus/harness/skill.py#L85) |
 | **History** | `Turn` holds the words of the user and the answer, nothing else | [context.py](../../src/hic_svnt_nexus/harness/context.py#L59) |
 | **Limits** | `step_timeout` for routing and skills, `overall_timeout` for one invocation, 25 s for a voice turn. **Nothing limits a run as a whole** | [`_limit`](../../src/hic_svnt_nexus/harness/engine.py#L410), [pipeline.py](../../src/hic_svnt_nexus/voice/pipeline.py#L68) |
-| **Voice** | At most 80 tokens for an answer. A fixed reply for each failure code, found by the code | [runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L90), [`_reply`](../../src/hic_svnt_nexus/voice/pipeline.py#L648) |
+| **Voice** | At most 80 tokens for an answer. A fixed reply for each failure code, found by the code | [runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L92), [`_reply`](../../src/hic_svnt_nexus/voice/pipeline.py#L648) |
 | **Records** | One `model_call` for each run, besides those of routers. No content | [`RunRecord`](../../src/hic_svnt_nexus/harness/records.py#L147) |
 | **Content** | Only in the optional local diagnostics | [inspection.py](../../src/hic_svnt_nexus/harness/inspection.py#L59), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) |
 | **Prompt** | Chat and voice share the sentence *You have no tools and no access to the internet ...* | [abilities.md](../../src/hic_svnt_nexus/prompts/conversation/abilities.md) |
@@ -251,17 +251,17 @@ New in this version, because phase 1 builds on them:
 
 | Subject | Verified | Consequence for MCP |
 |---|---|---|
-| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L148)) | Phase 1 needs no model |
-| **Saving settings** | Compares a hash, checks a temporary copy as the next start would, keeps a backup, replaces the file at once ([`_save`](../../src/hic_svnt_nexus/core/administration.py#L525)) | Reuse it. There should be one place for settings |
-| **What the page can change** | A fixed list of single settings ([`EDITABLE`](../../src/hic_svnt_nexus/core/administration.py#L119)). Sections can be added and removed only for voices of languages | **Adding a server is a new ability** |
+| **Runtime without a model** | Inference is optional, and `provider` may be `None` ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L161)) | Phase 1 needs no model |
+| **Saving settings** | Compares a hash, checks a temporary copy as the next start would, keeps a backup, replaces the file at once ([`_save`](../../src/hic_svnt_nexus/core/administration.py#L526)) | Reuse it. There should be one place for settings |
+| **What the page can change** | A fixed list of single settings ([`EDITABLE`](../../src/hic_svnt_nexus/core/administration.py#L120)). Sections can be added and removed only for voices of languages | **Adding a server is a new ability** |
 | **Rule for addresses** | *No address outside loopback can be saved* ([settings page](settings-page.md#9-protection-and-records)) | **Forbids a remote server today** |
 | **Access without login** | A limited exception for voice, speech services, skills and routing, on this computer only ([decision 1](settings-page.md#12-decisions)). The [register](../roadmap/deferred-work.md#blockers-that-are-not-deferred) otherwise demands authentication before settings in a browser | **Needs an extension of the exception, or a login** |
 | **Protection of routes** | Loopback client, loopback `Host`, own `Origin`, `application/json` ([dependencies.py](../../src/hic_svnt_nexus/backend/dependencies.py#L34)) | Reuse for all MCP routes. It holds without inference and with `--lan` |
 | **Keys** | Settings name a variable, never the key. The page only learns *available* or *missing*. The variable is read when it is needed | Same rule. A new key needs no restart to be found |
-| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L189), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L745)) | A server added later would have a key that this filter does not know |
-| **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L242)) | A key in the address, as Tavily offers it, is already impossible with this check |
+| **Removing keys from diagnostics** | The list of secrets is made **once, when the runtime is created** ([runtime.py](../../src/hic_svnt_nexus/core/runtime.py#L205), [`find_secrets`](../../src/hic_svnt_nexus/core/config.py#L772)) | A server added later would have a key that this filter does not know |
+| **Checks of addresses** | No credentials, query or fragment in an address; HTTPS with a key ([config.py](../../src/hic_svnt_nexus/core/config.py#L257)) | A key in the address, as Tavily offers it, is already impossible with this check |
 | **Reload** | Works by replacing an unchangeable snapshot, for settings that own no connection and *do not decide where data is sent* | With one connection for each action, MCP fits the mechanism, but not that rule |
-| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L168)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
+| **Lab** | An experiment is a stream owned by its request. Speech experiments already need no device ([lab.py](../../src/hic_svnt_nexus/backend/routes/lab.py#L169)). Nothing is stored, and the words of a person are left out of a saved result | The pattern fits |
 | **Imports of the Lab** | It may import a short list of contracts. [ADR 0007](../adr/0007-lending-devices-to-experiments.md#4-experiments-use-the-normal-device-code-and-nothing-depends-on-them) excludes the harness ([test](../../tests/unit/test_boundaries.py#L259)) | Where the tool contract lives is a decision |
 | **Evaluation** | Copies the settings and replaces the parts that must be off ([script](../../scripts/translation_evaluation.py#L254)) | **It would keep a new MCP section.** It has to be turned off there |
 
@@ -309,7 +309,7 @@ New in this version, because phase 1 builds on them:
 | **M8** | No way to say *saved*, *reachable* and *permitted* separately | High, honesty |
 | **M9** | Two runtimes in one folder have the same servers and permissions, and the second one does not notice a withdrawal | Medium, see [part E](#e-ownership-and-isolation) |
 | **M10** | **Saving on the Settings page is one form with drafts, tied to the [identity of the file](../../frontend/js/settings/settings.js#L56).** If the MCP section wrote the same file meanwhile, the next *Save* would report a conflict that nobody caused | Medium. **Avoided by a file of its own** |
-| **M11** | **A reload activates [everything that is saved](../../src/hic_svnt_nexus/core/administration.py#L315),** also voice and diagnostics. Enabling a server must not turn on something else by the way | High, honesty and privacy. **Avoided by a file of its own** |
+| **M11** | **A reload activates [everything that is saved](../../src/hic_svnt_nexus/core/administration.py#L316),** also voice and diagnostics. Enabling a server must not turn on something else by the way | High, honesty and privacy. **Avoided by a file of its own** |
 | **M12** | The Lab page knows two kinds of experiments, [with a device or with speech](../../frontend/js/lab/lab.js#L81), and only fixed settings. There are no controls made from a schema | Work, no obstacle |
 | **M13** | **A schema is foreign input that our own code executes.** The usual Python library [loads references from the network by default](https://github.com/python-jsonschema/jsonschema/blob/v4.26.0/jsonschema/validators.py), and a `pattern` can keep a processor busy without end, which would block the event loop | **High, security** |
 | **M14** | **Git does not ignore `config/mcp.toml` today,** and [the guard of the tests](../../tests/conftest.py#L16) does not protect it. Both name `nexus.toml` only | Easy, but it has to come first |
@@ -506,9 +506,9 @@ tavily_search = "sha256:..."
 | Present part | Reuse | What changes |
 |---|---|---|
 | Reading, hash, copy, backup and replacing in [`administration.py`](../../src/hic_svnt_nexus/core/config_files.py#L39) | **Yes, moved to one small module** that both files use | It copies the rights of the file that is there. For the first save it has to set them |
-| [`_edit`](../../src/hic_svnt_nexus/core/administration.py#L765): change with comments kept, then compare the values | The principle, and its library | It knows paths of single settings. Servers are whole tables |
+| [`_edit`](../../src/hic_svnt_nexus/core/administration.py#L766): change with comments kept, then compare the values | The principle, and its library | It knows paths of single settings. Servers are whole tables |
 | Models that refuse unknown entries, and [errors without values](../../src/hic_svnt_nexus/core/config.py#L94) | **Completely** | |
-| [`EnvVarName`](../../src/hic_svnt_nexus/core/config.py#L76), refusal of `NEXUS_...`, and [reading of `.env`](../../src/hic_svnt_nexus/core/config.py#L823) | **Yes** | The present function for keys asks the process first, so MCP needs one that does not. And the rules of A3 |
+| [`EnvVarName`](../../src/hic_svnt_nexus/core/config.py#L76), refusal of `NEXUS_...`, and [reading of `.env`](../../src/hic_svnt_nexus/core/config.py#L850) | **Yes** | The present function for keys asks the process first, so MCP needs one that does not. And the rules of A3 |
 | Checks for our own page and for this computer | **Completely** | |
 | `SettingsAdministration` | **No.** It would get a second file, a second snapshot and different rules | A small class of its own, with its own lock. A test of a server does not hold it |
 | Loading with Pydantic's settings sources | **No,** because there are no variables or options to combine | `tomllib` and a model |
@@ -1355,7 +1355,7 @@ The SDK is imported only at the first contact, which takes about 0.3 s once. The
 
 **It continues [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs),** and keeps its decision: the request records are the only source, without a second instrumentation.
 
-**Calls in the Lab appear in Activity, as an origin of their own and without private content.** Decided by Kenneth. Until now, experiments left no record there, because no request was answered. **Each record names its origin: `production`, `experiment` or `evaluation`,** so that their costs can be told apart, and sums are never mixed unnoticed. Evaluations write to files of their own today, and get the origin when they are counted.
+**Calls in the Lab appear in Activity, as an origin of their own and without private content.** Decided by Kenneth. Until now, experiments left no record there, because no request was answered. **Each record names its origin: `production`, `experiment` or `evaluation`,** so that their costs can be told apart, and sums are never mixed unnoticed. Evaluations write to files of their own. **Built as [R5 of Milestone 09](milestone-09-usage-and-cost.md#r5-the-origin-of-a-request).**
 
 **Not proposed:** budgets, alerts, prices loaded from the network, and an account with a service.
 

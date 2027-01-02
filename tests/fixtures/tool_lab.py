@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fastapi import FastAPI
 from fixtures.mcp_server import ScriptedMcpServer, scripted_server
 from fixtures.server import serving
+from fixtures.workspace import owning
 from httpx import AsyncClient, Response
 
 from hic_svnt_nexus.backend.app import create_app
@@ -44,7 +46,14 @@ async def open_lab(folder: Path, config_text: str = "") -> AsyncGenerator[Lab]:
     config.write_text(config_text)
     env.write_text(f"WEB_KEY={KEY}\n")
     source = SettingsSource(config, env)
-    app = create_app(source.load(), env, source)
+    with owning() as workspace:
+        app = create_app(source.load(), env, source, workspace)
+        async with _serve_lab(app, folder) as lab:
+            yield lab
+
+
+@asynccontextmanager
+async def _serve_lab(app: FastAPI, folder: Path) -> AsyncGenerator[Lab]:
     async with (
         scripted_server() as server,
         serving(app) as url,

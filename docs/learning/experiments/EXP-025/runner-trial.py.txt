@@ -1,0 +1,29 @@
+"""Tries the drafted runner with small invented suites. Usage: trial.py"""
+import importlib, os, signal, subprocess, sys, threading, time
+from pathlib import Path
+T = Path(__file__).parent; sys.path.insert(0, str(T / "scripts"))
+import regression as r
+OK = "def test_a(): pass\ndef test_b(): pass\n"
+CASES = {
+ "all pass": (OK, {}, 0),
+ "one fails": ("def test_a(): assert False\ndef test_b(): pass\n", {}, 1),
+ "fixture error": ("import pytest\n@pytest.fixture\ndef f(): raise OSError\ndef test_a(f): pass\ndef test_b(): pass\n", {}, 1),
+ "crash": ("import os\ndef test_a(): os._exit(0)\ndef test_b(): pass\n", {}, 2),
+ "hang after failure": ("import time\ndef test_a(): assert False\ndef test_b(): time.sleep(99)\n", {}, 2),
+ "a test in no job": (OK, {"two": ("two", "-k", "test_a")}, 2),
+ "a test in two jobs": (OK, {"three": ("two",)}, 2),
+ "collection error": ("import nothing_like_this\n", {}, 2),
+}
+bad = 0
+for name, (code, jobs, want) in CASES.items():
+    root = T / "suite"; subprocess.run(["rm", "-rf", root]); (root / "one").mkdir(parents=True); (root / "two").mkdir()
+    (root / "one/test_one.py").write_text("def test_x(): pass\n"); (root / "two/test_two.py").write_text(code)
+    r.ROOT, r.SUITES, r.IDLE_LIMIT = root, (("one",), ("two",)), 4.0
+    r.JOBS = {"one": ("one",), "two": ("two",)} | jobs
+    print("==", name, flush=True); got = r.main(); ok = got == want; bad += not ok
+    print("  -> exit", got, "wanted", want, "OK" if ok else "WRONG", flush=True)
+print("== interrupted"); (root / "two/test_two.py").write_text("import time\ndef test_a(): time.sleep(99)\n")
+r.JOBS = {"one": ("one",), "two": ("two",)}; r.IDLE_LIMIT = 60
+threading.Timer(4, lambda: os.kill(os.getpid(), signal.SIGINT)).start(); got = r.main(); bad += got != 2
+time.sleep(0.5); left = subprocess.run("ps -Ao args | grep 'pytest -q -p regression' | grep -v grep | wc -l", shell=True, capture_output=True, text=True).stdout.strip()
+print("  -> exit", got, "wanted 2 | processes left:", left); print("WRONG RESULTS:", bad)

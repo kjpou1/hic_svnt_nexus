@@ -13,6 +13,23 @@ Two questions, which are kept apart:
 
 Run everything from the root of the repository.
 
+**The full regression** is one command, to be run before each push, after the static checks. It runs the Python tests and the browser tests in Chromium, WebKit and Firefox at the same time, and takes about 6.5 minutes:
+
+```bash
+uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
+uv run --frozen --group browser python scripts/regression.py
+```
+
+It reports its progress every minute, and retries nothing. [EXP-025](learning/experiments/EXP-025-Parallel-Regression.md) explains why it is built like this.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every test ran exactly once, and none failed. **Only this is a success** |
+| 1 | A test failed |
+| 2 | The run is not complete |
+
+**While working, run only the tests that a change affects.** They are below.
+
 **Static checks:**
 
 ```bash
@@ -25,16 +42,15 @@ uv run --group browser pyright -p tests/frontend
 **Python tests,** without a browser:
 
 ```bash
-uv run pytest                              # all of them
+uv run pytest                              # all of them. This is no full regression
 uv run pytest tests/unit/test_loop.py      # only what a change affects
 ```
 
 **Browser tests.** They need Playwright and its browsers. They use a simulated device and simulated faults, and no configuration, hardware or external service:
 
 ```bash
-uv run --group browser playwright install chromium firefox webkit   # once per Playwright version
-uv run --group browser pytest tests/frontend -k chromium            # enough while working on a page
-uv run --group browser pytest tests/frontend                        # all three browsers
+uv run --group browser pytest tests/frontend/test_chat.py -k chromium   # only what a change affects
+uv run --group browser pytest tests/frontend -k chromium                # enough while working on a page
 ```
 
 On Linux, add `--with-deps` to the install command to include system libraries. Playwright's version is pinned in `pyproject.toml`, and each version requires its own browser builds.

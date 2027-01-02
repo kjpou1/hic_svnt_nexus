@@ -1,0 +1,13 @@
+"""Does a SIGINT, which pytest ignores, stop the server of the running browser test? Usage: sigint.py signal|control"""
+import json, os, signal, subprocess, sys, time
+from pathlib import Path
+S = Path(__file__).parent; mode = sys.argv[1]; PY = "/PROJECTS/hic_svnt_nexus-agent-runtime-observability/.venv/bin/python"
+o = S / f"sigint-{mode}.jsonl"; o.unlink(missing_ok=True)
+env = os.environ | {"PROBE_OUT": str(o), "PYTHONPATH": f"{S}/mut/clean/src:{S}", "PYTHONDONTWRITEBYTECODE": "1"}
+p = subprocess.Popen([PY, "-m", "pytest", "-p", "no:cacheprovider", "-p", "probe", "-q", "tests/frontend/test_mcp.py", "-k", "webkit and change_by_an_editor"],
+    cwd=S / "mut/clean", env=env, stdout=(S / f"sigint-{mode}.txt").open("w"), stderr=subprocess.STDOUT, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))
+while not (o.exists() and '"when": "setup"' in o.read_text()): time.sleep(0.02)
+time.sleep(float(sys.argv[2]))
+if mode == "signal": p.send_signal(signal.SIGINT)
+p.wait(); t = (S / f"sigint-{mode}.txt").read_text()
+print(mode, "|", t.strip().splitlines()[-1], "| backend unavailable:", "status: Backend Unavailable" in t)

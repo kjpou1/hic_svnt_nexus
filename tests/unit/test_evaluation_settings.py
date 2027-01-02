@@ -79,7 +79,7 @@ voice_mode = "fixed"
 voices = ["secret-voice"]
 [observability.jsonl]
 enabled = false
-path = "/secret/requests.jsonl"
+path = "data/secret.jsonl"
 max_bytes = 12345
 max_files = 9
 [observability.langsmith]
@@ -202,6 +202,8 @@ def test_every_setting_was_considered(tmp_path: Path) -> None:
         "app_name",
         "app_version",
         "assistant.timezone",
+        # A private path, and not used: an evaluation has a temporary workspace.
+        "workspace.root",
     }
     named = [name.replace("*", "datetime") for name in (*evaluation.REASONS, *evaluation.EFFECTIVE)]
     forgotten = {
@@ -245,9 +247,9 @@ async def test_a_result_has_the_configuration_and_nothing_private(
     used: list[Settings] = []
     create = NexusRuntime.__init__
 
-    def note(runtime: NexusRuntime, settings: Settings, *args: Any) -> None:
+    def note(runtime: NexusRuntime, settings: Settings, *args: Any, **options: Any) -> None:
         used.append(settings)
-        create(runtime, settings, *args)
+        create(runtime, settings, *args, **options)
 
     async def check_model(profile: object) -> dict[str, Any]:
         return {"name": "scripted", "digest": "1" * 64, "ollama": "0"}

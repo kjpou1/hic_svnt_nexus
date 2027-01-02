@@ -23,11 +23,11 @@ uv run nexus serve
 
 Open <http://127.0.0.1:8000>, and ask *What time is it?* uv installs all packages into `.venv`, and downloads Python 3.12 into its own folder if it is missing. The Python of the system is not changed.
 
-- **Run every command from the root of the repository.** Configuration, `.env`, `data/` and `assets/` are found relative to the folder in which Nexus was started.
+- **Run every command from the root of the repository.** Configuration, `.env` and `assets/` are found relative to the folder in which Nexus was started, and so is its workspace with the stored data.
 - **No voice terminal?** Delete the section `[[devices]]` with `[devices.reconnect]` from `config/nexus.toml`. Otherwise, Nexus keeps trying to reach the example device `donkey-01`. That does no harm, and the page shows it as not connected.
 - Set `timezone` under `[assistant]`.
 - Another port: `uv run nexus serve --port 9000`.
-- **One folder for each running Nexus.** A second one in the same folder can delete stored diagnostics of the first ([issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)).
+- **One checkout for each running Nexus.** A second one in the same folder is refused. See [workspaces](configuration.md#workspaces).
 
 The pages are *Chat*, *Overview* for the backend and devices, *Activity* for recent requests, *Lab* for [experiments](../src/hic_svnt_nexus/lab/README.md), and *Settings*. Chats are kept only until the page is reloaded.
 

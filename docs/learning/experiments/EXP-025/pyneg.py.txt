@@ -1,0 +1,32 @@
+"""Runs all Python defects under one condition. Usage: pyneg.py CONDITION
+Tests with a service that ignores cancellation can hang pytest AFTER their failure was reported,
+so each repetition of them has a process of its own, which is ended after a limit."""
+import collections, json, os, subprocess, sys, time
+from pathlib import Path
+S = Path(__file__).parent; PY = "/PROJECTS/hic_svnt_nexus-agent-runtime-observability/.venv/bin/python"
+cond = sys.argv[1]; out = S / "pyneg"; out.mkdir(exist_ok=True)
+ALONE = {"turn-not-awaited", "crashed-turn-not-awaited"}
+def run(name, kind, src, tests, rep=None, limit=120):
+    o = out / f"{cond}-{name}-{kind}{'' if rep is None else f'-{rep}'}"
+    Path(f"{o}.jsonl").unlink(missing_ok=True)
+    env = os.environ | {"PROBE_OUT": f"{o}.jsonl", "PYTHONPATH": f"{src}:{S}", "PYTHONDONTWRITEBYTECODE": "1"}
+    args = [PY, "-m", "pytest", "-p", "no:cacheprovider", "-p", "probe", "-q", "--basetemp", str(S / f"tmp-pyneg-{cond}")]
+    args += [] if rep is not None else ["-p", "reps"]
+    p = subprocess.Popen(args + tests.split(), cwd=S / "mut/clean", env=env, stdout=open(f"{o}.txt", "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    hung = False
+    began, seen = time.monotonic(), None
+    while p.poll() is None:
+        time.sleep(0.1)
+        f = Path(f"{o}.jsonl")
+        if rep is not None and seen is None and f.exists() and '"when": "call", "outcome": "failed"' in f.read_text(): seen = time.monotonic()
+        # Its failure is recorded; 3 s are far more than a normal end needs.
+        if (seen and time.monotonic() - seen > 3) or time.monotonic() - began > limit: hung = True; p.kill(); p.wait()
+    res = [e["outcome"] for e in map(json.loads, open(f"{o}.jsonl")) if e["kind"] == "report" and e["when"] == "call"]
+    why = [next((l[4:].strip() for l in e["text"].splitlines() if l.startswith("E  ")), "")[:110] for e in map(json.loads, open(f"{o}.jsonl")) if e["kind"] == "report" and e["when"] == "call" and e["outcome"] == "failed"]
+    return res, hung, why
+for line in (S / "pymut.list").read_text().splitlines():
+    name, kind, src, tests = line.split("|"); res, hung, why = [], 0, []
+    for rep in range(5) if name in ALONE else [None]:
+        r, h, w = run(name, kind, src, tests, rep, 20 if name in ALONE else 120); res += r; hung += h; why += w
+    c = collections.Counter(res)
+    print(json.dumps({"condition": cond, "defect": name, "delay": kind, "caught": c["failed"], "missed": c["passed"], "hung_after_report": hung, "why": dict(collections.Counter(why))}), flush=True)

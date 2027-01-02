@@ -10,13 +10,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fixtures.records import CALL, NOW, RUN
+from fixtures.records import ASKING_CALL, CALL, NOW, ROUTING_CALL, RUN, SEARCH, TOOL_RUN
 
-from hic_svnt_nexus.core.config import JsonlConfig
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.prompts import PromptIdentity
-from hic_svnt_nexus.harness.records import RefusedRequest, RequestRecord, RunRecord, StepRecord
+from hic_svnt_nexus.harness.records import (
+    RefusedRequest,
+    RequestRecord,
+    RunRecord,
+    StepRecord,
+    ToolCallRecord,
+    ToolPreparationRecord,
+)
 from hic_svnt_nexus.harness.router import OfferedSkill, RouteAttempt
 from hic_svnt_nexus.observability import activity
 from hic_svnt_nexus.observability.activity import (
@@ -269,7 +275,9 @@ def test_totals_without_measurements_are_unknown_and_not_zero(path: Path) -> Non
     result = evaluate(path, refusal(0)).summary
     assert result is not None
     assert result.input.tokens is result.output.tokens is result.cached_input.tokens is None
-    assert result.duration.seconds is result.first_text.seconds is result.cache_hit_rate is None
+    assert (
+        result.duration.seconds is result.first_answer_text.seconds is result.cache_hit_rate is None
+    )
     assert (result.total, result.refused, result.completion_rate) == (1, 1, 0)
 
 
@@ -287,7 +295,9 @@ def test_completion_rate_counts_all_requests(path: Path) -> None:
     assert result.completion_rate == 0.4
     assert (result.duration.seconds, result.duration.requests) == (3, 4)
     # From the start of the request, not of the model call.
-    assert result.first_text.seconds == pytest.approx(0.6)
+    assert result.first_answer_text.seconds == pytest.approx(0.6)
+    # The failed and the cancelled one have a text too, but no answer.
+    assert result.first_answer_text.requests == 2
 
 
 def test_outcome_narrows_the_list_but_not_the_summary(path: Path) -> None:
@@ -544,7 +554,7 @@ def test_text_of_a_skill_is_not_visible_before_its_end(path: Path) -> None:
     result = evaluate(path, run(1, skill=StepRecord("datetime", 0.1, 2.1)))
     assert result.summary is not None
     assert (result.summary.model_calls, result.summary.input.tokens) == (1, 30)
-    assert result.summary.first_text.requests == 0
+    assert result.summary.first_answer_text.requests == 0
 
 
 def test_attempts_from_before_routers_asked_models_are_read(path: Path) -> None:
@@ -568,6 +578,229 @@ def test_nothing_else_in_an_attempt_is_passed_on(path: Path) -> None:
     result = summarize(read_records(path, 4), "all", None, None, NOW)
     assert route_of(result)["attempts"][0]["router"] == "phrases"
     assert "private" not in result.model_dump_json()
+
+
+# Several model calls, and tools
+
+
+def only_record(result: Activity) -> dict[str, Any]:
+    [request] = result.model_dump(mode="json")["requests"]
+    return request["record"]
+
+
+def test_every_call_of_a_run_is_passed_on_as_it_was_stored(path: Path) -> None:
+    stored = json.loads(line(TOOL_RUN))
+    record = only_record(evaluate(path, TOOL_RUN))
+    assert record["tool_calls"] == stored["tool_calls"]
+    [asking], answering = record["earlier_model_calls"], record["model_call"]
+    for found, written in (
+        (asking, stored["earlier_model_calls"][0]),
+        (answering, stored["model_call"]),
+    ):
+        # The only thing that the view does without.
+        del written["measured_by_nexus"]["text_deltas"]
+        # Was not recorded in the made-up line, as in earlier ones.
+        assert found.pop("cost") is None
+        assert found == written
+    [search] = record["tool_calls"]
+    assert search["requested_by"] == asking["call_id"]
+    assert search["result_sent_to"] == answering["call_id"]
+    begins = [
+        asking["measured_by_nexus"]["offset_seconds"],
+        search["offset_seconds"],
+        answering["measured_by_nexus"]["offset_seconds"],
+    ]
+    assert begins == sorted(begins)
+    [attempt] = record["measured_by_nexus"]["route"]["attempts"]
+    assert attempt["model_call"]["purpose"] == "routing"
+
+
+def test_totals_have_every_call_of_the_conversation_and_none_of_routers(path: Path) -> None:
+    result = evaluate(path, TOOL_RUN)
+    assert result.summary is not None
+    assert (result.summary.input.tokens, result.summary.input.calls) == (1872, 2)
+    assert (result.summary.output.tokens, result.summary.output.calls) == (63, 2)
+    assert result.summary.model_calls == 2
+    assert result.summary.cache_hit_rate == 586 / 1872
+    # One request, however many calls it needed.
+    assert (result.summary.total, result.summary.duration.requests) == (1, 1)
+    [attempt] = route_of(result)["attempts"]
+    usage = attempt["model_call"]["reported_by_service"]["verified_usage"]
+    assert (usage["input_tokens"], usage["output_tokens"]) == (740, 29)
+
+
+@pytest.mark.parametrize(
+    ("asking", "tokens", "calls"),
+    [
+        (with_usage(TokenUsage(None, 40)), (1172, 63), (1, 2)),
+        (with_usage(TokenUsage(700, 40), verified=False), (1172, 23), (1, 1)),
+        (replace(CALL, reported=None, report_verified=False), (1172, 23), (1, 1)),
+        # Zero is a measurement.
+        (with_usage(TokenUsage(0, 0)), (1172, 23), (2, 2)),
+    ],
+    ids=["partial", "unverified", "missing", "zero"],
+)
+def test_totals_say_from_how_many_calls_they_are(
+    path: Path, asking: Any, tokens: tuple[int, int], calls: tuple[int, int]
+) -> None:
+    result = evaluate(path, replace(TOOL_RUN, earlier_model_calls=(asking,))).summary
+    assert result is not None
+    assert (result.input.tokens, result.output.tokens) == tokens
+    assert (result.input.calls, result.output.calls) == calls
+    assert result.model_calls == 2
+
+
+def test_calls_that_were_not_recorded_are_not_an_empty_list(path: Path) -> None:
+    stored = json.loads(line(run(1)))
+    del stored["earlier_model_calls"], stored["tool_calls"]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    result = summarize(reading, "all", None, None, NOW)
+    record = only_record(result)
+    # Present and null, so that a client can say that it is not recorded.
+    assert (record["earlier_model_calls"], record["tool_calls"]) == (None, None)
+    assert result.summary is not None
+    assert (result.summary.model_calls, result.summary.input.tokens) == (1, 30)
+
+    record = only_record(evaluate(path, run(1)))
+    assert (record["earlier_model_calls"], record["tool_calls"]) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason", "began", "sent"),
+    [
+        ("reported_error", None, True, True),
+        ("failed", "timeout", True, True),
+        ("not_executed", "limit_reached", False, True),
+        ("not_executed", "not_authorized", True, True),
+        ("not_executed", "cancelled", False, False),
+        ("unknown", "cancelled", True, False),
+    ],
+)
+def test_tools_without_a_result_say_why(
+    path: Path, outcome: Any, reason: Any, began: bool, sent: bool
+) -> None:
+    call = ToolCallRecord(
+        "a" * 32,
+        "2" * 32,
+        "web__search",
+        outcome,
+        reason,
+        1.5 if began else None,
+        0.2 if began else None,
+        result_sent_to="4" * 32 if sent else None,
+    )
+    changes: dict[str, Any] = {} if sent else {"outcome": "cancelled", "response": None}
+    record = only_record(evaluate(path, replace(TOOL_RUN, tool_calls=(SEARCH, call), **changes)))
+    # In the order in which they were asked for.
+    first, second = record["tool_calls"]
+    assert first["call_id"] == SEARCH.call_id
+    assert (second["outcome"], second["reason"]) == (outcome, reason)
+    assert second["result_sent_to"] == ("4" * 32 if sent else None)
+    # Never begun is not the same as done in no time.
+    assert (second["offset_seconds"], second["seconds"]) == ((1.5, 0.2) if began else (None, None))
+
+
+def test_run_that_ended_in_its_tool_has_the_tokens_of_the_call_before(path: Path) -> None:
+    search = replace(SEARCH, outcome="unknown", reason="cancelled", result_sent_to=None)
+    stopped = replace(
+        TOOL_RUN,
+        outcome="cancelled",
+        response=None,
+        earlier_model_calls=(),
+        model_call=ASKING_CALL,
+        tool_calls=(search,),
+    )
+    result = evaluate(path, stopped)
+    [kept] = only_record(result)["tool_calls"]
+    assert (kept["requested_by"], kept["result_sent_to"]) == (ASKING_CALL.call_id, None)
+    assert result.summary is not None
+    assert (result.summary.input.tokens, result.summary.model_calls) == (700, 1)
+
+
+def test_filters_find_a_run_whose_last_call_was_refused_at_once(path: Path) -> None:
+    busy = replace(
+        CALL, outcome="busy", provider=None, model=None, reported=None, report_verified=False
+    )
+    failed = replace(TOOL_RUN, outcome="failed", failure="model_busy", model_call=busy)
+    records = [failed, run(1, model_call=None), run(2, model_call=busy)]
+    result = evaluate(path, *records, model="small")
+    assert result.summary is not None
+    assert (result.matching, result.summary.input.tokens) == (1, 700)
+    assert (result.models, only_record(result)["model_call"]["outcome"]) == (["small"], "busy")
+    # Only those that name no model at all.
+    assert evaluate(path, *records, model="").matching == 2
+    assert evaluate(path, *records, outcome="failed").matching == 1
+
+
+def test_a_run_with_tools_is_found_by_its_identifier_and_not_by_that_of_a_call(path: Path) -> None:
+    assert evaluate(path, TOOL_RUN, run(1), run="5555").matching == 1
+    assert evaluate(path, TOOL_RUN, run(1), run=SEARCH.call_id).matching == 0
+
+
+def test_nothing_else_in_a_call_is_passed_on(path: Path) -> None:
+    invented = replace(SEARCH, name="private words", outcome="not_executed", reason="unknown_tool")
+    stored: Any = to_json(replace(TOOL_RUN, tool_calls=(invented,)), NAMES, NOW)
+    for call in (*stored["tool_calls"], *stored["earlier_model_calls"]):
+        call["arguments"] = call["result"] = call["text"] = "private words"
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    result = summarize(read_records(path, 4), "all", None, None, NOW)
+    assert only_record(result)["tool_calls"][0]["name"] == "unrecognized"
+    assert "private" not in result.model_dump_json()
+
+
+def test_first_answer_text_is_that_of_the_last_call_of_an_answered_run(path: Path) -> None:
+    # What the first call wrote before it asked for a tool was discarded.
+    talking = replace(ASKING_CALL, first_text_seconds=0.2)
+    spoken = replace(TOOL_RUN, earlier_model_calls=(talking,))
+    result = evaluate(path, spoken)
+    record = only_record(result)
+    assert record["first_answer_text_seconds"] == pytest.approx(2.4 + 0.6)
+    assert result.summary is not None
+    assert result.summary.first_answer_text.seconds == pytest.approx(3.0)
+    # Of each call, whatever became of it.
+    [asking], answering = record["earlier_model_calls"], record["model_call"]
+    firsts = [call["measured_by_nexus"]["first_text_seconds"] for call in (asking, answering)]
+    assert firsts == [0.2, 0.6]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"outcome": "failed", "failure": "answer_truncated", "response": None},
+        {"outcome": "cancelled", "response": None},
+        {"response": "unsupported"},
+        # As in a record that does not say whether it was an answer.
+        {"response": None},
+        {"skill": StepRecord("datetime", 0.1, 2.1)},
+        {"model_call": None},
+        {"model_call": replace(CALL, first_text_seconds=None)},
+        {"model_call": replace(CALL, offset_seconds=-1.0)},
+    ],
+    ids=["failed", "cancelled", "unsupported", "old", "skill", "no call", "no text", "no offset"],
+)
+def test_first_answer_text_that_is_not_available_is_not_zero(
+    path: Path, changes: dict[str, Any]
+) -> None:
+    result = evaluate(path, run(1, **changes), run(2))
+    records = [item.record for item in result.requests]
+    values = [each.first_answer_text_seconds for each in records if isinstance(each, StoredRun)]
+    assert sorted(values, key=str) == [pytest.approx(0.6), None]
+    assert result.summary is not None
+    assert result.summary.first_answer_text.seconds == pytest.approx(0.6)
+    assert result.summary.first_answer_text.requests == 1
+
+
+def test_damaged_call_makes_its_record_unreadable(path: Path) -> None:
+    stored: Any = to_json(TOOL_RUN, NAMES, NOW)
+    tool, model = json.loads(json.dumps(stored)), json.loads(json.dumps(stored))
+    tool["tool_calls"][0]["outcome"] = "Private words"
+    model["earlier_model_calls"][0]["measured_by_nexus"]["seconds"] = -1
+    path.write_text(f"{json.dumps(tool)}\n{json.dumps(model)}\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    # As with the last call: counted as unreadable, and never with totals that lack something.
+    assert (len(reading.records), reading.skipped_lines) == (0, 2)
 
 
 # Coverage: what was asked for, and what the answer is based on
@@ -688,7 +921,7 @@ async def test_blocked_disk_never_occupies_more_than_one_thread(
         return read_records(*args)
 
     monkeypatch.setattr(activity, "read_records", blocked)
-    log = ActivityLog(JsonlConfig(enabled=True, path=path), timeout=0.05)
+    log = ActivityLog(path, timeout=0.05)
     try:
         for _ in range(3):
             answers = await asyncio.gather(*(query(log) for _ in range(5)))
@@ -716,7 +949,7 @@ async def test_cancelled_request_does_not_disturb_others(
         return read_records(*args)
 
     monkeypatch.setattr(activity, "read_records", slow)
-    log = ActivityLog(JsonlConfig(enabled=True, path=path), timeout=5)
+    log = ActivityLog(path, timeout=5)
     async with asyncio.TaskGroup() as group:
         leaving, staying = group.create_task(query(log)), group.create_task(query(log))
         await asyncio.sleep(0.01)
@@ -728,10 +961,10 @@ async def test_cancelled_request_does_not_disturb_others(
 
 async def test_states_of_the_storage(path: Path) -> None:
     write(path, [run(1)])
-    assert await query(ActivityLog(JsonlConfig(path=path))) == Activity(storage="disabled")
-    missing = JsonlConfig(enabled=True, path=path.with_name("missing"))
+    assert await query(ActivityLog(None)) == Activity(storage="disabled")
+    missing = path.with_name("missing")
     assert (await query(ActivityLog(missing))).storage == "empty"
-    unusable = JsonlConfig(enabled=True, path=path / "below-a-file")
+    unusable = path / "below-a-file"
     assert (await query(ActivityLog(unusable))).storage == "unavailable"
 
 
@@ -739,8 +972,292 @@ async def test_failing_thread_is_reported(path: Path, monkeypatch: pytest.Monkey
     def fail(self: threading.Thread) -> None:
         raise RuntimeError("can't start new thread")
 
-    log = ActivityLog(JsonlConfig(enabled=True, path=path))
+    log = ActivityLog(path)
     with monkeypatch.context() as patch:
         patch.setattr(threading.Thread, "start", fail)
         assert (await query(log)).storage == "unavailable"
     assert (await query(log)).storage == "empty"
+
+
+def test_tool_preparation_is_unknown_in_earlier_records(path: Path) -> None:
+    found = ToolPreparationRecord(0.1, 0.02, "completed", 0)
+    record = only_record(evaluate(path, run(1, tool_preparation=found)))
+    assert record["measured_by_nexus"]["tool_preparation"] == {
+        "offset_seconds": 0.1,
+        "seconds": 0.02,
+        "outcome": "completed",
+        "tools_offered": 0,
+    }
+    stored = json.loads(line(run(1)))
+    del stored["measured_by_nexus"]["tool_preparation"]
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+    record = only_record(summarize(reading, "all", None, None, NOW))
+    assert record["measured_by_nexus"]["tool_preparation"] is None
+
+
+# Usage of all calls, with those of routers
+
+
+NEVER_SENT: dict[str, Any] = {
+    "outcome": "busy",
+    "provider": None,
+    "model": None,
+    "reported": None,
+    "report_verified": False,
+}
+
+
+def routed(number: int, **changes: Any) -> RunRecord:
+    """Routing that says how it ended. Otherwise, a router may have asked a model."""
+    return run(number, route_outcome="no_match", **changes)
+
+
+def usage_of(path: Path, *records: RequestRecord, **filters: Any) -> Any:
+    summary = evaluate(path, *records, **filters).summary
+    assert summary is not None
+    return summary.usage
+
+
+def tokens_of(usage: Any) -> tuple[int | None, int | None, int | None]:
+    return usage.input.tokens, usage.cached_input.tokens, usage.output.tokens
+
+
+def test_usage_has_every_call_once_by_purpose_and_by_service(path: Path) -> None:
+    router = replace(ROUTING_CALL, provider="other", model="other")
+    [attempt] = TOOL_RUN.route_attempts
+    records = [
+        replace(TOOL_RUN, route_attempts=(replace(attempt, model_call=router),)),
+        routed(1, skill=StepRecord("other", 0.1, 2.0), model_call=with_usage(TokenUsage(50, 5, 0))),
+        refusal(0),
+    ]
+    usage = usage_of(path, *records)
+    assert tokens_of(usage) == (740 + 700 + 1172 + 50, 586, 29 + 40 + 23 + 5)
+    assert (usage.model_calls, usage.never_sent, usage.requests_lacking_calls) == (4, 0, 0)
+    assert usage.input.complete and usage.cached_input.complete and usage.output.complete
+    assert {each.purpose: tokens_of(each) for each in usage.by_purpose} == {
+        "routing": (740, 0, 29),
+        "conversation": (1872, 586, 63),
+        "skill": (50, 0, 5),
+    }
+    assert [(each.provider, each.model, tokens_of(each)) for each in usage.by_service] == [
+        ("local", "small", (1922, 586, 68)),
+        ("other", "other", (740, 0, 29)),
+    ]
+
+
+def test_the_model_filter_keeps_the_calls_of_routers_with_another_model(path: Path) -> None:
+    router = replace(ROUTING_CALL, model="other")
+    [attempt] = TOOL_RUN.route_attempts
+    record = replace(TOOL_RUN, route_attempts=(replace(attempt, model_call=router),))
+    assert usage_of(path, record, model="small").input.tokens == 740 + 1872
+    assert usage_of(path, record, model="other").model_calls == 0
+
+
+def test_a_call_that_was_never_sent_used_nothing(path: Path) -> None:
+    busy = replace(CALL, **NEVER_SENT)
+    result = evaluate(
+        path, routed(1, model_call=with_usage(TokenUsage(30, 9, 0))), routed(2, model_call=busy)
+    )
+    assert result.summary is not None
+    assert (result.summary.model_calls, result.summary.model_calls_never_sent) == (2, 1)
+    usage = result.summary.usage
+    assert (usage.input.tokens, usage.input.calls, usage.input.complete) == (30, 1, True)
+    assert [(each.model, each.input.tokens) for each in usage.by_service] == [
+        ("small", 30),
+        (None, 0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        replace(CALL, reported=None, report_verified=False, outcome="failed"),
+        with_usage(TokenUsage(9000, 9000, 9000), verified=False),
+        # Names no service, but this outcome does not prove that none was asked.
+        replace(CALL, **(NEVER_SENT | {"outcome": "failed"})),
+    ],
+    ids=["missing", "unverified", "unproven"],
+)
+def test_unknown_usage_is_neither_zero_nor_complete(path: Path, call: Any) -> None:
+    alone = usage_of(path, routed(1, model_call=call))
+    assert tokens_of(alone) == (None, None, None)
+    usage = usage_of(
+        path, routed(1, model_call=call), routed(2, model_call=with_usage(TokenUsage(30, 9)))
+    )
+    assert (usage.input.tokens, usage.input.calls, usage.input.complete) == (30, 1, False)
+    # No call said how much was cached.
+    assert (usage.cached_input.tokens, usage.cached_input.complete) == (None, False)
+
+
+def test_requests_that_may_lack_calls_make_the_usage_incomplete(path: Path) -> None:
+    early = json.loads(line(run(1)))
+    del early["earlier_model_calls"], early["tool_calls"]
+    del early["measured_by_nexus"]["route"]["attempts"]
+    path.write_bytes(json.dumps(early).encode() + b"\n" + line(TOOL_RUN))
+    summary = summarize(read_records(path, 4), "all", None, None, NOW).summary
+    assert summary is not None
+    usage = summary.usage
+    assert usage.requests_lacking_calls == 1
+    assert (usage.input.tokens, usage.input.complete) == (30 + 740 + 1872, False)
+    lacking = {each.purpose: each.requests_lacking_calls for each in usage.by_purpose}
+    assert lacking == {"routing": 1, "conversation": 1}
+    # What is not recorded belongs to no model.
+    assert [each.input.complete for each in usage.by_service] == [True]
+
+
+def test_requests_without_a_model_used_no_tokens(path: Path) -> None:
+    usage = usage_of(path, refusal(0))
+    assert (tokens_of(usage), usage.input.complete) == ((0, 0, 0), True)
+    assert usage.by_purpose == usage.by_service == []
+
+
+# What a request was made for
+
+
+def without_origin(record: RequestRecord) -> bytes:
+    stored = json.loads(line(record))
+    del stored["origin"]
+    return json.dumps(stored).encode() + b"\n"
+
+
+def test_requests_are_told_apart_by_their_origin(path: Path) -> None:
+    tried = replace(refusal(4), origin="experiment")
+    path.write_bytes(
+        line(run(1, model_call=with_usage(TokenUsage(30, 9))))
+        + line(run(2, origin="evaluation", model_call=with_usage(TokenUsage(500, 50))))
+        + line(tried)
+        + without_origin(run(3, model_call=with_usage(TokenUsage(7, 1))))
+        + without_origin(refusal(5))
+    )
+    reading = read_records(path, 4)
+    assert reading.skipped_lines == 0
+
+    def select(origin: Any) -> Activity:
+        return summarize(reading, "all", None, None, NOW, origin=origin)
+
+    everything = select(None).summary
+    assert everything is not None
+    assert everything.by_origin == {
+        "production": 1,
+        "evaluation": 1,
+        "experiment": 1,
+        "not_recorded": 2,
+    }
+    found = {
+        origin: (result.matching, result.summary and result.summary.usage.input.tokens)
+        for origin in ("production", "evaluation", "experiment", "not_recorded")
+        if (result := select(origin))
+    }
+    # Earlier requests are not taken for any of the others.
+    assert found == {
+        "production": (1, 30),
+        "evaluation": (1, 500),
+        "experiment": (1, 0),
+        "not_recorded": (2, 7),
+    }
+
+
+def test_an_earlier_request_says_that_its_origin_is_not_known(path: Path) -> None:
+    path.write_bytes(without_origin(run(1)))
+    assert only_record(summarize(read_records(path, 4), "all", None, None, NOW))["origin"] is None
+
+
+# What calls cost
+
+
+def stored_cost(basis: str, amount: float | None = None, currency: str | None = None) -> Any:
+    prices_of = "2027-01-02" if amount is not None else None
+    return {"basis": basis, "amount": amount, "currency": currency, "prices_of": prices_of}
+
+
+def with_cost(number: int, cost: Any, record: RunRecord | None = None) -> bytes:
+    stored = json.loads(line(record or routed(number)))
+    stored["model_call"]["cost"] = cost
+    return json.dumps(stored).encode() + b"\n"
+
+
+def test_costs_are_added_by_basis_and_currency(path: Path) -> None:
+    costs = [
+        stored_cost("estimated", 0.25, "USD"),
+        stored_cost("estimated", 0.5, "USD"),
+        stored_cost("estimated", 2, "EUR"),
+        stored_cost("zero_metered"),
+        stored_cost("unknown"),
+        # An earlier request.
+        None,
+    ]
+    lines = [with_cost(number, cost) for number, cost in enumerate(costs, 1)]
+    lines.append(line(routed(9, model_call=replace(CALL, **NEVER_SENT))))
+    path.write_bytes(b"".join(lines))
+    result = summarize(read_records(path, 4), "all", None, None, NOW).summary
+    assert result is not None
+    cost = result.usage.cost
+    assert [(each.currency, each.amount, each.model_calls) for each in cost.estimated] == [
+        ("EUR", 2, 1),
+        ("USD", 0.75, 2),
+    ]
+    assert (cost.zero_metered_model_calls, cost.unknown_model_calls) == (1, 1)
+    # The one that was never sent cost nothing, and is not missing.
+    assert cost.not_recorded_model_calls == 1
+    assert not cost.complete
+
+
+def test_a_cost_is_complete_only_if_everything_is_known(path: Path) -> None:
+    def read_cost(*lines: bytes) -> Any:
+        path.write_bytes(b"".join(lines))
+        summary = summarize(read_records(path, 4), "all", None, None, NOW).summary
+        assert summary is not None
+        return summary.usage.cost
+
+    local = with_cost(1, stored_cost("zero_metered"))
+    assert read_cost(local).complete
+    called = replace(SEARCH, requested_by=None)
+    refused = replace(called, outcome="not_executed", reason="invalid_arguments")
+    nothing = routed(2, model_call=None, tool_calls=(refused,))
+    assert read_cost(local, line(nothing)).complete
+    searched = read_cost(local, line(replace(nothing, tool_calls=(called,))))
+    assert (searched.unknown_tool_calls, searched.complete) == (1, False)
+
+
+def test_a_damaged_cost_spoils_only_its_line(path: Path) -> None:
+    path.write_bytes(with_cost(1, stored_cost("estimated", -1, "USD")) + line(routed(2)))
+    reading = read_records(path, 4)
+    assert (numbers(reading), reading.skipped_lines) == ([2], 1)
+
+
+def called(name: str, credits: float | None, outcome: Any = "completed") -> ToolCallRecord:
+    return replace(SEARCH, name=name, outcome=outcome, configured_credits=credits)
+
+
+def test_credits_are_added_for_each_server_and_never_across_them(path: Path) -> None:
+    calls = (
+        called("web__search", 1),
+        called("web__search", 0.5, "failed"),
+        called("web__search", None, "not_executed"),
+        called("maps__find__place", 3, "unknown"),
+        called("maps__find__place", None),
+        called("free__look", 0),
+        called("none__look", None),
+    )
+    more = replace(TOOL_RUN, run_id=RunId("7" * 32), tool_calls=(called("web__search", 2),))
+    usage = usage_of(path, replace(TOOL_RUN, tool_calls=calls), more)
+    assert [tuple(each.model_dump().values()) for each in usage.credits_by_server] == [
+        ("free", 0, 1, 1, True),
+        ("maps", 3, 1, 2, False),
+        ("none", None, 0, 1, False),
+        ("web", 3.5, 3, 3, True),
+    ]
+    # Credits are no money.
+    assert usage.cost.unknown_tool_calls == 7
+
+
+def test_calls_from_before_credits_are_read_and_are_not_0(path: Path) -> None:
+    stored: Any = to_json(TOOL_RUN, NAMES, NOW)
+    del stored["tool_calls"][0]["configured_credits"]
+    path.write_text(json.dumps(stored) + "\n")
+    summary = summarize(read_records(path, 4), "all", None, None, NOW).summary
+    assert summary is not None
+    [web] = summary.usage.credits_by_server
+    assert (web.server, web.credits, web.tool_calls) == ("web", None, 1)

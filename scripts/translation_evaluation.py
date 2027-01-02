@@ -16,7 +16,6 @@ import contextlib
 import hashlib
 import json
 import sys
-import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
@@ -51,6 +50,7 @@ from hic_svnt_nexus.core.runtime import (
     NexusRuntime,
     check_activation,
 )
+from hic_svnt_nexus.core.workspace import temporary_workspace
 from hic_svnt_nexus.harness.context import ClientId, RunRequest
 from hic_svnt_nexus.harness.events import RunCompleted, RunFailed, RunStarted
 from hic_svnt_nexus.skills.translation.prompt import LANGUAGES
@@ -273,9 +273,9 @@ def prepare_settings(settings: Settings, requests: int) -> Settings:
                 name: skill.model_copy(update={"voice_mode": "default", "voices": ()})
                 for name, skill in settings.skills.items()
             },
-            # Relative, so in the temporary folder. No export to LangSmith.
+            # In the temporary workspace. No export to LangSmith.
             "observability": ObservabilityConfig(
-                jsonl=JsonlConfig(enabled=True, path=Path("requests.jsonl"), max_bytes=50_000_000),
+                jsonl=JsonlConfig(enabled=True, max_bytes=50_000_000),
                 inference_diagnostics=InferenceDiagnosticsConfig(enabled=True),
             ),
         }
@@ -288,9 +288,9 @@ async def execute(
     """Send each case through the runtime of Nexus, one after another, and save each result."""
     settings = prepare_settings(settings, count_requests(cases, runs))
     results: list[Row] = []
-    # Otherwise, the runtime would use, and even expire, the private records in data/.
-    with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
-        async with NexusRuntime(settings) as runtime:
+    # Private records stay where they are.
+    with temporary_workspace() as workspace:
+        async with NexusRuntime(settings, workspace=workspace) as runtime:
             # Loads the model, so that this does not count as time of the first case.
             warm_up = await ask(runtime, WARM_UP)
             if warm_up["failure"] is not None:
@@ -313,7 +313,9 @@ async def execute(
 async def ask(runtime: NexusRuntime, text: str) -> Row:
     """Ask like the written chat, in a new conversation, and collect all that is known."""
     # Nobody says which language the request has, so the router has to find out.
-    request = RunRequest(runtime.conversations.create(), ClientId("evaluation"), text)
+    request = RunRequest(
+        runtime.conversations.create(), ClientId("evaluation"), text, origin="evaluation"
+    )
     run_id, answer, failure = "", None, None
     async with runtime.text_engine.open_run(request) as events:
         async for event in events:
@@ -323,7 +325,9 @@ async def ask(runtime: NexusRuntime, text: str) -> Row:
                 answer = event.response.text
             elif isinstance(event, RunFailed):
                 failure = event.code
-    record = await _find_record(Path("requests.jsonl"), run_id)
+    assert runtime.workspace is not None  # Of ``execute``.
+    file = runtime.workspace.storage / runtime.settings.observability.jsonl.path.name
+    record = await _find_record(file, run_id)
     await runtime.diagnostics.settle()
     detail = await runtime.diagnostics.find_run(run_id)
     calls = {call.purpose: call for call in detail.calls} if detail else {}

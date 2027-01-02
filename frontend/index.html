@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="css/voice.css">
     <link rel="stylesheet" href="css/execution.css">
     <link rel="stylesheet" href="css/performance.css">
+    <link rel="stylesheet" href="css/usage.css">
     <link rel="stylesheet" href="css/lab.css">
     <link rel="stylesheet" href="css/settings.css">
     <link rel="stylesheet" href="css/mcp.css">
@@ -40,6 +41,7 @@
       <symbol id="icon-text" viewBox="0 0 24 24"><path d="M5 6h14M5 10h14M5 14h14M5 18h8"/></symbol>
       <symbol id="icon-json" viewBox="0 0 24 24"><path d="M9 4H8a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1"/></symbol>
       <symbol id="icon-csv" viewBox="0 0 24 24"><path d="M4 5h16v14H4ZM4 10h16M4 14.5h16M10 5v14"/></symbol>
+      <symbol id="icon-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 2-2 5 5"/><circle cx="15.5" cy="9" r="1.25"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
@@ -238,6 +240,11 @@
         <div id="activity-content" class="console-content" hidden>
           <dl id="activity-summary" class="metrics" aria-label="Summary"></dl>
 
+          <details id="activity-usage" class="panel usage-totals" hidden>
+            <summary>Tokens and cost by purpose and model <span class="note" data-field="line"></span></summary>
+            <div data-field="content"></div>
+          </details>
+
           <div class="toolbar">
             <fieldset id="activity-period" class="segmented">
               <legend class="visually-hidden">Time range</legend>
@@ -260,6 +267,16 @@
             <div class="choice">
               <label for="activity-client">Client</label>
               <select id="activity-client"><option value="">All</option></select>
+            </div>
+            <div class="choice">
+              <label for="activity-origin">Origin</label>
+              <select id="activity-origin">
+                <option value="">All</option>
+                <option value="production">Production</option>
+                <option value="experiment">Experiment</option>
+                <option value="evaluation">Evaluation</option>
+                <option value="not_recorded">Not recorded</option>
+              </select>
             </div>
             <div class="choice" title="Narrows the timeline and the table, but not the summary">
               <label for="activity-outcome">Outcome</label>
@@ -564,6 +581,10 @@
         <details><summary>Schema of the arguments</summary><pre data-field="schema" tabindex="0"></pre></details>
         <label><input type="checkbox" data-field="permit"> <span data-field="permit-label"></span></label>
         <label class="mcp-voice" data-field="voice-row" hidden><input type="checkbox" data-field="voice"> <span>Also for the voice. Speech can be misheard, and nobody sees what is searched for.</span></label>
+        <form class="mcp-credits" data-field="credits-form" novalidate>
+          <label>Credits for each call <input name="credits" type="number" min="0" max="1000000" step="any" placeholder="Not configured"></label>
+          <button type="submit" class="quiet-button">Save credits</button>
+        </form>
       </li>
     </template>
     <template id="exchange-template">

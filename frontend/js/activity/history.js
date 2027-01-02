@@ -4,8 +4,9 @@
 import { ApiError, getDiagnostics, getStoredTurn, getStoredTurns } from "../shared/api.js";
 import { describe, setText } from "../shared/dom.js";
 import { clockTime, duration, plural, shortDateTime, shortId } from "./format.js";
-import { createTurnFlow } from "./execution.js";
+import { createTurnExecution } from "./execution.js";
 import { createListExport, createTurnExport, describeRemoved } from "./export.js";
+import { createTurnPerformance } from "./performance.js";
 import { onRunChange, wantedRun } from "./run-search.js";
 import {
   OUTCOMES,
@@ -16,6 +17,8 @@ import {
   settingName,
   settingValue,
 } from "./turn.js";
+import { createTurnUsage } from "./usage-view.js";
+import { createViews } from "./views.js";
 
 const INTERVAL_MS = 5000;
 
@@ -145,12 +148,20 @@ function createDetail(detail) {
       return item;
     }),
   );
-  const parts = [createTurnExport(detail), createTurnFlow(turn.record), stages, facts, values, moments];
+  const diagnostics = [stages, facts, values, moments];
   if (turn.shortened.length) {
     const cut = document.createElement("p");
     cut.textContent = `Cut because of its length: ${turn.shortened.join(", ")}`;
-    parts.splice(2, 0, cut);
+    diagnostics.unshift(cut);
   }
+  const views = createViews(`turn-${turn.record.turn_id}`, "Views of the voice turn", {
+    diagnostics: () => diagnostics,
+    execution: () => [createTurnExecution(turn.record)],
+    performance: () => [createTurnPerformance(turn.record)],
+    usage: () => [createTurnUsage(turn.record)],
+  });
+  // The copies are above the views, and so is what has to be known about them.
+  const parts = [createTurnExport(detail), ...views.elements];
   if (turn.secrets_removed) {
     const removed = document.createElement("p");
     removed.className = "error";

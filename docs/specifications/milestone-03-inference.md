@@ -1314,7 +1314,7 @@ Implemented on 2026-12-28 after Kenneth approved the design. Kenneth approved th
 - **Since checkpoint 07.4 of Milestone 07,** a request also has `response`, `conversation_held_seconds`, `delivery_seconds` and `delivery_before_first_text_seconds`. They were stored before, and not passed on. See [what they mean](milestone-07-execution-architecture.md#c3-data-for-the-page-g6-g7-g8).
 - **Tokens** come only from verified usage. The page shows for each count how many calls it is based on, because these need not be the same calls. The cache hit rate uses only calls that reported both input and cached input.
 - **Completion rate:** completed requests among all, including cancelled and refused ones. Decided by Kenneth.
-- **First text** in the summary and the table counts from the start of the request, so it includes routing. The record counts from the start of the model call.
+- **First answer text** in the summary and the table counts from the start of the request, so it includes routing, and only for answered runs: [definition](milestone-09-calls-in-activity.md#first-text). The record counts from the start of the model call.
 - **Groups:** a group ends when nothing has been running for 30 s. What counts is the end of the longest request so far, not the distance between two starts. Refused requests never ran, so they are shown in a group but do not keep it open; during inactivity, they form groups of their own. Groups are formed before filtering, so a filter does not divide them.
 
 ### Reading

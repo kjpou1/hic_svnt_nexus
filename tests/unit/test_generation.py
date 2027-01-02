@@ -403,6 +403,7 @@ async def test_record_of_an_answer() -> None:
     assert run.route is not None
     assert 0 <= run.route.offset_seconds
     assert run.route.offset_seconds + run.route.seconds <= call.offset_seconds
+    assert run.conversation_held_seconds is not None
     assert call.offset_seconds + call.seconds <= run.conversation_held_seconds <= run.seconds
     assert call.first_text_seconds is not None
     assert call.delivery_before_first_text_seconds is not None

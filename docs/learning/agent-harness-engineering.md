@@ -50,7 +50,7 @@ It connects what we study with what Nexus really does. Details stay where they a
 | 11 | [Evaluation](#11-evaluation) | Prototype, for routing and translation only | Independent |
 | 12 | [Subagents and coordination](#12-subagents-and-coordination) | **Pending** | Not started |
 | 13 | [Prompt construction](#13-prompt-construction) | Validated for chat, voice, routing and one skill | Partly adapted, partly independent |
-| 14 | [Workspaces and isolation](#14-workspaces-and-isolation) | **Pending** | Not started |
+| 14 | [Workspaces and isolation](#14-workspaces-and-isolation) | **Workspaces: implemented. Sandbox: pending** | Independent |
 
 **Application infrastructure** is needed for a useful assistant, but teaches something else; see [below](#application-infrastructure).
 
@@ -194,7 +194,7 @@ It connects what we study with what Nexus really does. Details stay where they a
   - **A slow reader looks like a slow model,** unless the time that it held the answer is measured separately.
   - **Completed is not answered, and the layers can disagree.** A request can be complete in the harness while the voice pipeline refuses its answer as too long. A view has to say who decided what. Ours mixed them up at first, and [our first correction](../specifications/milestone-07-code-review.md#3-the-voice-pipeline-is-blamed-for-the-harness) did so again.
   - **"Not recorded" is a result.** Each guess in a trace would later be read as a fact.
-- **Since Milestone 08, incomplete for runs with tools:** the records have every model call and tool call, without arguments and results. **Activity and LangSmith show only the last model call,** so their totals are too low. This is the first subject of [Milestone 09](../roadmap.md#milestone-09).
+- **Since Milestone 09, Activity shows every model call and tool call of a run,** with tokens, cost and credits, and without arguments and results. **LangSmith gets only the last model call,** on purpose, so its totals are too low for a run with tools.
 - **Limits:** [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs) and [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - **To study:** course chapter 9, about what a trace has to show once there is a loop.
 
@@ -209,6 +209,7 @@ It connects what we study with what Nexus really does. Details stay where they a
   - 126 of 126 checks were right, and 7 answers still had a language that the dataset forbids. The router had rightly chosen no skill, and the conversation translated by itself.
   - A baseline records what happened, with its failures. It certifies nothing.
 - **A tool that succeeds can still be wrong.** In [EXP-022](experiments/EXP-022-MCP-Tavily.md#3-observed), a search for the time in Tokyo passed, and returned a page with a time five days old. `is_error` says only that the tool ran. An evaluation has to judge three things separately: was the right tool chosen, did it run, and is the answer true? For the present time, the right tool is a clock.
+- **A green test can be blind.** In [EXP-025](experiments/EXP-025-Parallel-Regression.md), one test could not fail, and only a deliberate defect in the application showed it. Tests that something does **not** happen need that check most.
 - **Since 2027-01-01:** [how we test prompts, tools and context](prompt-experiment-method.md), from the experiments for Milestone 08. An experiment finds a change, and the evaluation guards it. **For tools, that guard is missing** and [planned](../roadmap/deferred-work.md#d30-evaluation-of-tools-and-search).
 - **Limits:** the result is accepted as a [historical snapshot](../../evals/benchmarks/translation/README.md) with named exceptions. There is no approved baseline, and the translations are not judged. The scoring does not look at answers of the conversation. Conversations with several turns are not covered. Since Milestone 07, a result also says [what the runner has changed](../../evals/README.md#the-configuration-in-a-result), because a result without its configuration cannot be repeated.
 - **To study:** lesson 9.4 completely. The repeatable set that is **mandatory for Milestone 03** ([D3](../roadmap/deferred-work.md#d3-evaluation-harness)) also needs conversations and context, and should exist before the loop, so that its effect can be seen.
@@ -270,7 +271,15 @@ It connects what we study with what Nexus really does. Details stay where they a
   - **A shell goes around it.** Lesson 4.3 starts each command in the workspace, and its note says that all operations then stay there. **We read that differently:** the current folder is only where a command begins, and `cat /etc/passwd` works from everywhere. Lists of allowed commands help little if `python` is on them.
   - **Sandbox:** chapter 5 moves the shell into a container, with only the workspace mounted ([docker_sandbox.py](https://github.com/coderonfleek/harness-course-build/blob/0a71804/harness/sandbox/docker_sandbox.py)). The code sets no limit for network, memory or processes, and no other user. The workspace itself can still be changed or emptied.
 - **Book:** searched on 2026-12-31 in 12 of its 18 chapters (not 3, 4, 11, 13, 14 and 18). Only one passing mention of a sandbox, in chapter 6.
-- **Nexus:** **no workspace and no sandbox.** Configuration, `.env` and `data/` are found relative to the folder in which it was started, so the folder decides about the data, and nobody checks who else uses it.
+- **Nexus, since 2027-01-01:** a [workspace](../specifications/milestone-09-workspaces.md) for each checkout, with one owner at a time. **No sandbox.** Since R1.3, the data is in the workspace too. Older data gets there by a command that copies, and never by itself.
+- **Claude Code, for comparison.** *Seen on this Mac in the names of its folders, and not read in its code:* `~/.claude/projects/` has one folder for each path in which it was started, with `/` replaced by `-`, one file for each session, and a folder `memory`.
+  - **The same idea:** data outside the repository, and something that lasts (project) apart from something that passes (session). Nexus calls them workspace and start.
+  - **Different:** the path *is* the identity there. Two worktrees have two folders, and a folder at the same path continues the old history. For Nexus that would be wrong, because a new worktree must not get the data of a removed one. So it stores a UUID.
+  - **Different:** many sessions may run in one project, each with a file of its own. Nexus has shared files and deletes by age, so it needs one owner.
+- **Learned on 2027-01-01, with R1:**
+  - **A conflict that is noticed later is no protection.** A second server on the same port always failed, and looked harmless. It had deleted files before it failed.
+  - **Safe by default, and not by instruction.** Our example for programs needed a temporary folder *and* a warning. Two of our own experiments did without both. Now the runtime has no storage unless somebody hands it over.
+  - **"Stopped" is not "finished".** The runtime waits two seconds for its threads, and then goes on. A lock that ends with the runtime would be free while a thread can still write. So each thread holds the lock by itself.
 - **Learned on 2026-12-31,** from [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14): an example for programs was meant to be harmless. In a test with invented files, it was started in a folder with older diagnostics and deleted them, although it stored nothing itself. No real data was lost.
   - **Cleaning up is an action with side effects.** It needed no tool, no model and no attacker, only two runtimes with one folder.
   - **"Old" is not "mine".** The store knew the age and the size of the files, and not whose they were.
@@ -305,7 +314,7 @@ Some concepts have a foot on both sides. Observability is one: the *record* belo
 In this order, as a proposal:
 
 1. ~~Prompt construction (13), with a small evaluation (11)~~: done with Milestone 06.
-2. ~~Tools with arguments (4) and the loop (2), including its relation to the router (3)~~: a first version came with Milestone 08. **Next: observing and evaluating it (10, 11),** in [Milestone 09](../roadmap.md#milestone-09).
+2. ~~Tools with arguments (4) and the loop (2), including its relation to the router (3)~~: a first version came with Milestone 08. **Observing it (10) came with Milestone 09. Evaluating it (11) is [deferred](../roadmap/deferred-work.md#d30-evaluation-of-tools-and-search).** See [Milestone 09](../roadmap.md#milestone-09).
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
 4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
 5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. Read on 2026-12-31 for the specification of Milestone 08, and [first used](#4-skills-and-tools) with a real server on the same day.

@@ -18,6 +18,7 @@ from playwright.async_api import Browser, Locator, Page, Route, expect
 from hic_svnt_nexus.backend.app import create_app
 from hic_svnt_nexus.core.config import SettingsSource
 from hic_svnt_nexus.core.runtime import NexusRuntime
+from hic_svnt_nexus.core.workspace import OwnedWorkspace
 from hic_svnt_nexus.harness.context import RunContext
 from hic_svnt_nexus.harness.skill import SkillResult
 
@@ -98,7 +99,7 @@ class SettingsPage:
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def view(
-    browser: Browser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    workspace: OwnedWorkspace, browser: Browser, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncGenerator[SettingsPage]:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "assets").mkdir()
@@ -108,7 +109,7 @@ async def view(
     config = tmp_path / "nexus.toml"
     config.write_text(CONFIG)
     source = SettingsSource(config)
-    app = create_app(source.load(), source=source)
+    app = create_app(source.load(), source=source, workspace=workspace)
     async with serving(app) as url:
         context = await browser.new_context(viewport={"width": 1280, "height": 900})
         page = await context.new_page()

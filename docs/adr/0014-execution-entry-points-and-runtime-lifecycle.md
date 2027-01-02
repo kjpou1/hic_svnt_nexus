@@ -63,7 +63,7 @@ The head of a result has three more fields: the entry point, every setting that 
 
 - A program needs no knowledge of the lifecycle, and cannot forget the cleanup.
 - **If `start()` gets a new component, `stop()` must cope with it being absent or half started.** That was true for the server before, and now matters for every caller.
-- **A runtime still uses files relative to the current folder,** and deletes old diagnostics there, also if it stores none: [issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14). So a program needs a [folder of its own](../components/execution.md#using-it-from-a-program). The context manager does not change that.
+- **Changed by [ADR 0017](0017-workspaces-and-ownership-of-stored-data.md) on 2027-01-01:** a runtime used files relative to the current folder, and deleted old diagnostics there, also if it stored none ([issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)). Now it has no storage unless the caller gives it a workspace that it owns.
 
 - **The views *Execution* and *Performance* confirm decision 3.** They are drawn from the records that exist, without a new measurement. Only fields that were stored already are passed on.
 

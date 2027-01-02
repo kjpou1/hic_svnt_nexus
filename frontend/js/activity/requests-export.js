@@ -3,16 +3,18 @@
 // the same place as in the details, and is not kept here.
 
 import { ApiError, getInspectedRun } from "../shared/api.js";
+import { answerCalls, hasCallLists, sumTokens } from "./calls.js";
+import { sumCredits } from "./credits.js";
 import { createCopyButtons, rowsAsCsv } from "./export.js";
 import { plural } from "./format.js";
 
 const asLines = (values) => values.map((value) => `${JSON.stringify(value)}\n`).join("");
 
 /** All model calls of a request that its record names, in any part of it. */
-function callsOf({ measured_by_nexus: measured, model_call: answer }) {
-  const route = measured?.route;
+function callsOf(record) {
+  const route = record.measured_by_nexus?.route;
   const routing = (route?.attempts ?? []).map(({ model_call: call }) => call);
-  return [...routing, ...(route?.interrupted_model_calls ?? []), answer].filter(Boolean);
+  return [...routing, ...(route?.interrupted_model_calls ?? []), ...answerCalls(record)].filter(Boolean);
 }
 
 /** What is stored about the content of a request, or `null` if there is nothing (any more). */
@@ -48,7 +50,7 @@ const prefixed = (prefix, values) =>
 
 function flattenCall(prefix, call) {
   if (!call) return [];
-  const { prompt, measured_by_nexus: measured, reported_by_service: report, ...rest } = call;
+  const { prompt, measured_by_nexus: measured, reported_by_service: report, cost, ...rest } = call;
   return prefixed(prefix, {
     ...rest,
     prompt: prompt?.name,
@@ -58,6 +60,7 @@ function flattenCall(prefix, call) {
     // Unverified numbers would look like all others in a table.
     ...report?.verified_usage,
     ...Object.fromEntries(prefixed("service", report?.timings ?? {})),
+    ...Object.fromEntries(prefixed("cost", cost ?? {})),
   });
 }
 
@@ -69,8 +72,34 @@ function flattenAttempt({ router, model_call: call, offered, ...rest }) {
   ];
 }
 
-function flatten({ measured_by_nexus: measured, language, model_call: call, ...rest }) {
-  const { route, skill } = measured ?? {};
+/**
+ * Counts and sums of the calls for the answer, without those of routers. Nothing if the record
+ * cannot say how many there were. Sums have verified tokens only, and say from how many calls.
+ */
+function aggregate(record) {
+  if (!hasCallLists(record)) return [];
+  const input = sumTokens(answerCalls(record), "input_tokens");
+  const output = sumTokens(answerCalls(record), "output_tokens");
+  return [
+    ["conversation_model_call_count", answerCalls(record).length],
+    ["conversation_input_tokens", input.tokens],
+    ["conversation_input_tokens_call_count", input.calls],
+    ["conversation_output_tokens", output.tokens],
+    ["conversation_output_tokens_call_count", output.calls],
+    ["tool_call_count", record.tool_calls.length],
+    ["tool_call_completed_count", record.tool_calls.filter(({ outcome }) => outcome === "completed").length],
+    // As configured, and not reported. Each server for itself, like the routers.
+    ...sumCredits(record.tool_calls).flatMap(({ server, credits, credited_calls: credited, tool_calls: calls }) =>
+      prefixed(`configured_credits_${server ?? "other"}`, { sum: credits, credited_call_count: credited, call_count: calls }),
+    ),
+  ];
+}
+
+function flatten(record) {
+  // One row for each request, so it has the last model call and numbers about all. JSONL has each.
+  const { earlier_model_calls: _earlier, tool_calls: _tools, ...single } = record;
+  const { measured_by_nexus: measured, language, model_call: call, ...rest } = single;
+  const { route, skill, tool_preparation: preparation } = measured ?? {};
   return Object.fromEntries([
     ["contains_conversation_text", false],
     ...Object.entries(rest),
@@ -81,9 +110,12 @@ function flatten({ measured_by_nexus: measured, language, model_call: call, ...r
     ["skill", skill?.name],
     ["skill_offset_seconds", skill?.offset_seconds],
     ["skill_seconds", skill?.seconds],
+    ["tool_preparation_seconds", preparation?.seconds],
+    ["tool_preparation_outcome", preparation?.outcome],
     ...prefixed("language", language ?? {}),
     ...(route?.attempts ?? []).flatMap(flattenAttempt),
     ["interrupted_call_ids", (route?.interrupted_model_calls ?? []).map(({ call_id: id }) => id).join(" ")],
+    ...aggregate(record),
     ...flattenCall("model_call", call),
   ]);
 }

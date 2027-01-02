@@ -45,11 +45,11 @@ const SETTINGS = {
   ],
   "voice.diagnostics.enabled": [
     "Store voice turns",
-    "Stores what Whisper understood and what Nexus answered, as readable text in data/voice-diagnostics on this computer, to explain failures later. This includes everybody in the room. Exclude that folder from backups first, because Nexus cannot delete copies; see the README. Never stores audio.",
+    "Stores what Whisper understood and what Nexus answered, as readable text in the workspace on this computer (data/voice-diagnostics), to explain failures later. This includes everybody in the room. Exclude that folder from backups first, because Nexus cannot delete copies; see docs/configuration.md. Never stores audio.",
   ],
   "observability.inference_diagnostics.enabled": [
     "Store model calls",
-    "Stores exactly what models are sent and what they answer, as readable text in data/voice-diagnostics on this computer, to explain their decisions later. This is private: it includes chats in the browser with their earlier messages, and what is said to the Donkey, even if “Store voice turns” is off. Exclude that folder from backups first; see the README. Keys that Nexus recognizes are removed. Never sent to LangSmith.",
+    "Stores exactly what models are sent and what they answer, as readable text in the workspace on this computer (data/voice-diagnostics), to explain their decisions later. This is private: it includes chats in the browser with their earlier messages, and what is said to the Donkey, even if “Store voice turns” is off. Exclude that folder from backups first; see docs/configuration.md. Keys that Nexus recognizes are removed. Never sent to LangSmith.",
   ],
   "voice.diagnostics.retention_hours": [
     "Keep for",

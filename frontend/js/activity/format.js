@@ -58,15 +58,13 @@ export const keyOf = (record) => record.run_id ?? `refused ${record.recorded_at}
 export const outcomeOf = (record) =>
   record.kind === "refused_request" ? "refused" : (record.outcome ?? "unrecognized");
 
-/** Since the beginning of the request, which is what somebody waits for. A skill shows only its result. */
-export function firstTextSeconds(record) {
-  if (record.measured_by_nexus?.skill) return null;
-  const measured = record.model_call?.measured_by_nexus;
-  if (!isKnown(measured?.offset_seconds) || !isKnown(measured.first_text_seconds)) return null;
-  return measured.offset_seconds + measured.first_text_seconds;
-}
+const ORIGINS = { production: "Production", experiment: "Experiment", evaluation: "Evaluation" };
 
-export function verifiedUsage(record) {
-  const report = record.model_call?.reported_by_service;
-  return report?.verified ? report.verified_usage : null;
-}
+export const isExperiment = ({ origin }) => origin === "experiment";
+
+/** What a request was made for. Earlier records do not say. */
+export const describeOrigin = ({ origin }) => ORIGINS[origin] ?? "Not recorded";
+
+/** Tokens of several calls. If some did not report any, there were at least these. */
+export const tokenSum = ({ tokens, isComplete }) =>
+  `${isKnown(tokens) && !isComplete ? "≥ " : ""}${integer(tokens)}`;

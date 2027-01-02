@@ -7,14 +7,16 @@ moment. Nothing here changes them, and what is read is limited.
 import asyncio
 import contextlib
 import logging
+import math
 import os
 import threading
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated, BinaryIO, Literal, Self
+from typing import Annotated, Any, BinaryIO, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -23,10 +25,11 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationError,
+    computed_field,
     model_validator,
 )
 
-from hic_svnt_nexus.core.config import JsonlConfig
+from hic_svnt_nexus.harness.records import BEFORE_ASKING
 from hic_svnt_nexus.observability.jsonl import MAX_NUMBER
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,13 +51,18 @@ PERIODS: dict[Period, timedelta | None] = {
     "all": None,
 }
 OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
+NOT_RECORDED = "not_recorded"
+"""The origin of records from before requests had one."""
+OriginFilter = Literal["production", "experiment", "evaluation", "not_recorded"]
 
 Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
 PromptName = Annotated[str, Field(pattern=r"^[a-z0-9_.]{1,64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
+Purpose = Literal["routing", "conversation", "skill"]
 # The bounds of the writer: whatever lies outside was not written by it.
 Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
 Seconds = Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)]
+Credits = Seconds
 
 
 # Stored records, as far as the view needs them. Fields that are not named here, such as
@@ -124,6 +132,18 @@ class Prompt(_Stored):
     fingerprint: Word | None
 
 
+class Cost(_Stored):
+    """What a model call cost, as it was known then. Nothing is calculated afterwards."""
+
+    basis: Word
+    """``zero_metered``, ``estimated`` from configured prices, or ``unknown``."""
+    amount: Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)] | None
+    """Only if it was estimated, like the others."""
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None
+    prices_of: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None
+    """The date of the prices."""
+
+
 class ModelCall(_Stored):
     call_id: Word | None = None
     """This, the purpose, the prompt and the schema are null in earlier records."""
@@ -136,6 +156,52 @@ class ModelCall(_Stored):
     model: Name | None
     measured_by_nexus: ModelMeasurements
     reported_by_service: ServiceReport | None
+    cost: Cost | None = None
+    """Null in earlier records, and for a call that was never sent."""
+
+    @property
+    def verified_usage(self) -> Usage | None:
+        report = self.reported_by_service
+        return report.verified_usage if report and report.verified else None
+
+    @property
+    def is_never_sent(self) -> bool:
+        """Whether the record proves that no tokens were used. As in ``calls.js``.
+
+        Nexus names the provider just before it asks. Other outcomes may also come from a
+        defective provider, and prove nothing.
+        """
+        is_unnamed = self.provider is None and self.model is None
+        return is_unnamed and self.reported_by_service is None and self.outcome in BEFORE_ASKING
+
+
+class ToolCall(_Stored):
+    """A tool that a model asked for, or a person in the Lab. Arguments and results are not in the records."""
+
+    call_id: Word
+    requested_by: Word | None
+    """The ``call_id`` of the model call that asked for it. Null for a person."""
+    result_sent_to: Word | None
+    """That of the model call that was first given its result. Null if there was none."""
+    name: Name | None
+    """``unrecognized`` if the model invented it."""
+    outcome: Word | None
+    reason: Word | None
+    """Why the tool gave no answer. Null if it gave one, also if that was an error."""
+    offset_seconds: Seconds | None
+    """This and the duration are null, not zero, if it did not begin."""
+    seconds: Seconds | None
+    truncated: bool
+    """Whether the model got only the beginning of the result."""
+    configured_credits: Credits | None = None
+    """As somebody has configured them, and not reported by the service. Null, not 0, if nobody
+    had, if the tool was not executed, and in earlier records."""
+
+    @property
+    def server(self) -> str | None:
+        """Of an MCP tool. Its name begins with the one of the server, which never has "__"."""
+        server, mark, _ = (self.name or "").partition("__")
+        return server if server and mark else None
 
 
 class OfferedSkill(_Stored):
@@ -157,7 +223,8 @@ class RouteAttempt(_Stored):
     seconds: Seconds | None
     then: Word | None
     model_call: ModelCall | None = None
-    """Of the router, whose offset counts from the start of the attempt. In no total."""
+    """Of the router, whose offset counts from the start of the attempt. Only in ``usage`` of
+    the summary."""
     offered: list[OfferedSkill] = []
     """What a model could choose from. Empty in earlier records."""
     reason: Word | None = None
@@ -178,6 +245,15 @@ class SkillStep(Step):
     name: Name | None
 
 
+class ToolPreparation(Step):
+    """Finding out which tools the run may use, before the model is asked."""
+
+    outcome: Word | None
+    """``completed`` does not say that every source of tools was reached."""
+    tools_offered: Count | None
+    """Null unless it completed."""
+
+
 class RunMeasurements(_Stored):
     """Measured by Nexus."""
 
@@ -187,6 +263,8 @@ class RunMeasurements(_Stored):
     recorded."""
     route: RouteStep | None
     skill: SkillStep | None
+    tool_preparation: ToolPreparation | None = None
+    """Null if it did not happen, such as for a skill, and in earlier records."""
 
 
 class LanguageResolution(_Stored):
@@ -208,6 +286,8 @@ class StoredRun(_Stored):
     started_at: AwareDatetime
     run_id: Word
     client_id: Word
+    origin: Word | None = None
+    """``production``, ``experiment`` or ``evaluation``. Null in earlier records."""
     outcome: Word | None
     failure: Word | None
     response: Word | None = None
@@ -216,16 +296,70 @@ class StoredRun(_Stored):
     language: LanguageResolution | None = None
     """Null in earlier records."""
     measured_by_nexus: RunMeasurements
+    earlier_model_calls: list[ModelCall] | None = None
+    """Those before ``model_call``, in the order in which they began. Empty if there were none.
+    Null in records from before runs could use tools, which do not have it."""
     model_call: ModelCall | None
+    """The last one. Null if no model was asked for the answer. Calls of routers are in
+    ``measured_by_nexus.route``."""
+    tool_calls: list[ToolCall] | None = None
+    """In the order in which the models asked for them. Empty and null as above."""
+
+    @property
+    def conversation_calls(self) -> list[ModelCall]:
+        """All recorded model calls for the answer or of the skill, without those of routers."""
+        last = [self.model_call] if self.model_call else []
+        return [*(self.earlier_model_calls or []), *last]
+
+    @property
+    def routing_calls(self) -> list[ModelCall]:
+        """All recorded model calls of routers, also if routing was interrupted."""
+        route = self.measured_by_nexus.route
+        if route is None:
+            return []
+        asked = [attempt.model_call for attempt in route.attempts or [] if attempt.model_call]
+        return [*asked, *route.interrupted_model_calls]
+
+    @property
+    def may_lack_routing_calls(self) -> bool:
+        """Whether routers may have asked a model without a record of it. As in ``usage.js``."""
+        route = self.measured_by_nexus.route
+        if route is None:
+            return False
+        if route.attempts is None:
+            return True
+        # Only a router that asks a model offers it skills.
+        is_lacking = any(each.offered and not each.model_call for each in route.attempts)
+        return is_lacking or (route.outcome is None and not self.routing_calls)
+
+    @property
+    def may_lack_conversation_calls(self) -> bool:
+        # Without a last call, there was no earlier one either.
+        return self.model_call is not None and self.earlier_model_calls is None
 
     @property
     def model(self) -> str | None:
-        return self.model_call.model if self.model_call else None
+        """The latest one that is known: a call that was refused at once does not name any."""
+        calls = reversed(self.conversation_calls)
+        return next((call.model for call in calls if call.model), None)
 
+    @computed_field
     @property
-    def verified_usage(self) -> Usage | None:
-        report = self.model_call.reported_by_service if self.model_call else None
-        return report.verified_usage if report and report.verified else None
+    def first_answer_text_seconds(self) -> float | None:
+        """From the start of the run until the first text of the final answer arrived in Nexus,
+        and not until it was seen or heard. Calculated from the last model call, so text that an
+        earlier one wrote before it asked for a tool does not count.
+
+        Null unless the run was answered and the time is known. Null for a skill, whose text
+        appears only at its end.
+        """
+        is_answered = self.outcome == "completed" and self.response == "answered"
+        if not is_answered or self.measured_by_nexus.skill or self.model_call is None:
+            return None
+        measured = self.model_call.measured_by_nexus
+        if measured.offset_seconds is None or measured.first_text_seconds is None:
+            return None
+        return measured.offset_seconds + measured.first_text_seconds
 
     @property
     def ended_at(self) -> datetime:
@@ -242,6 +376,7 @@ class StoredRefusal(_Stored):
     # Has no duration, so one name for the time of both kinds is enough here.
     started_at: AwareDatetime = Field(validation_alias="refused_at")
     client_id: Word
+    origin: Word | None = None
     reason: Word | None
 
     @property
@@ -276,6 +411,86 @@ class TokenTotal(BaseModel):
         return cls(tokens=sum(known) if known else None, calls=len(known))
 
 
+class TokenSum(TokenTotal):
+    """``tokens`` is 0 only if that was reported, or if it is known that nothing was sent."""
+
+    complete: bool
+    """Otherwise there were at least these."""
+
+
+class EstimatedCost(BaseModel):
+    currency: str
+    amount: float
+    model_calls: int
+
+
+class CostTotal(BaseModel):
+    """What some calls cost. Each call is in exactly one of these, except those never sent."""
+
+    estimated: list[EstimatedCost]
+    """One for each currency. They are never added to each other."""
+    zero_metered_model_calls: int
+    unknown_model_calls: int
+    not_recorded_model_calls: int
+    """Of requests from before costs were recorded."""
+    unknown_tool_calls: int
+    """Those that may have been executed. Nothing says what they cost."""
+    complete: bool
+    """Whether the cost of everything is known."""
+
+
+class ServerCredits(BaseModel):
+    """The configured credits of the tools of one MCP server, for calls that may have run.
+
+    Those of several servers are never added, because each service has credits of its own.
+    """
+
+    server: str | None
+    """Null for tools that belong to none."""
+    credits: float | None
+    """Null, not 0, if no call has any recorded."""
+    credited_calls: int
+    tool_calls: int
+    complete: bool
+    """Whether each call has its credits. Otherwise there were at least these."""
+
+
+class CallUsage(BaseModel):
+    """What some model calls used. Cached input is a part of the input."""
+
+    model_calls: int
+    never_sent: int
+    """Those of them that never reached a service. They used nothing."""
+    input: TokenSum
+    cached_input: TokenSum
+    output: TokenSum
+    cost: CostTotal
+
+
+class PurposeUsage(CallUsage):
+    purpose: Purpose
+    requests_lacking_calls: int
+    """Requests that may have had more calls than were recorded."""
+
+
+class ServiceUsage(CallUsage):
+    """Calls that may be lacking belong to no service, and so are not considered."""
+
+    provider: str | None
+    model: str | None
+    """Both are null for calls that name no service, such as those that were never sent."""
+
+
+class UsageTotals(CallUsage):
+    """Every model call of the requests, each once, also those of routers."""
+
+    requests_lacking_calls: int
+    by_purpose: list[PurposeUsage]
+    by_service: list[ServiceUsage]
+    """The one with the most tokens comes first."""
+    credits_by_server: list[ServerCredits]
+
+
 class Average(BaseModel):
     seconds: float | None
     requests: int
@@ -295,17 +510,24 @@ class Summary(BaseModel):
     cancelled: int
     refused: int
     unrecognized: int
+    by_origin: dict[str, int]
+    """How many of them have which origin, with ``not_recorded``. Only those that occur."""
     completion_rate: float | None
     """Completed requests among all, including cancelled and refused ones."""
     duration: Average
-    first_text: Average
+    first_answer_text: Average
+    """Of the runs that have ``first_answer_text_seconds``, and ``requests`` says how many."""
     model_calls: int
-    """Including those whose usage is unknown or not verified."""
+    """All for answers and of skills, including those whose usage is unknown or not verified.
+    Calls of routers are only in ``usage``. So are they in none of the totals here."""
+    model_calls_never_sent: int
+    """Those of them that used nothing. A total from fewer than the others is incomplete."""
     input: TokenTotal
     output: TokenTotal
     cached_input: TokenTotal
     cache_hit_rate: float | None
     """Among the calls that reported both input and cached input."""
+    usage: UsageTotals
 
 
 class Coverage(BaseModel):
@@ -436,8 +658,12 @@ class ActivityLog:
     Its thread is a daemon, so that it cannot keep Nexus from ending.
     """
 
-    def __init__(self, config: JsonlConfig, *, timeout: float = READ_TIMEOUT) -> None:
-        self._config = config
+    def __init__(
+        self, path: Path | None, max_files: int = MAX_FILES, *, timeout: float = READ_TIMEOUT
+    ) -> None:
+        """``path`` is the newest file, or ``None`` if no records are stored."""
+        self._path = path
+        self._max_files = max_files
         self._timeout = timeout
         self._reading: Future[Reading] | None = None
 
@@ -449,6 +675,7 @@ class ActivityLog:
         now: datetime,
         *,
         client: str | None = None,
+        origin: OriginFilter | None = None,
         run: str | None = None,
         since: datetime | None = None,
         until: datetime | None = None,
@@ -458,10 +685,10 @@ class ActivityLog:
         ``run`` is the identifier of a run, or how it begins. ``since`` and ``until`` narrow
         the period further.
         """
-        if not self._config.enabled:
+        if self._path is None:
             return Activity(storage="disabled")
         try:
-            reading = await self._read()
+            reading = await self._read(self._path)
         except (OSError, RuntimeError, TimeoutError) as error:
             _LOGGER.warning("Request records cannot be read: %s", type(error).__name__)
             return Activity(storage="unavailable")
@@ -474,15 +701,16 @@ class ActivityLog:
             outcome,
             now,
             client=client,
+            origin=origin,
             run=run,
             since=since,
             until=until,
         )
 
-    async def _read(self) -> Reading:
+    async def _read(self, path: Path) -> Reading:
         reading = self._reading
         if reading is None or reading.done():
-            reading = self._reading = self._start()
+            reading = self._reading = self._start(path)
         try:
             # Neither a time limit nor a client that leaves can cancel a running future.
             return await asyncio.wait_for(asyncio.wrap_future(reading), self._timeout)
@@ -490,13 +718,13 @@ class ActivityLog:
             if reading.done() and self._reading is reading:
                 self._reading = None  # Do not keep the records in memory.
 
-    def _start(self) -> Future[Reading]:
+    def _start(self, path: Path) -> Future[Reading]:
         future: Future[Reading] = Future()
         future.set_running_or_notify_cancel()
 
         def work() -> None:
             try:
-                future.set_result(read_records(self._config.path, self._config.max_files))
+                future.set_result(read_records(path, self._max_files))
             except BaseException as error:  # noqa: BLE001 -- handed to those who wait
                 future.set_exception(error)
 
@@ -515,6 +743,7 @@ def summarize(
     now: datetime,
     *,
     client: str | None = None,
+    origin: OriginFilter | None = None,
     run: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
@@ -531,6 +760,7 @@ def summarize(
         and (until is None or record.started_at <= until)
         and (model is None or (record.model or "") == model)
         and (client is None or record.client_id == client)
+        and (origin is None or (record.origin or NOT_RECORDED) == origin)
     ]
     listed = [
         (group, record)
@@ -597,8 +827,8 @@ def _groups(records: Sequence[StoredRun | StoredRefusal]) -> list[datetime]:
 
 def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
     runs = [record for record in records if isinstance(record, StoredRun)]
-    calls = [run.model_call for run in runs if run.model_call]
-    usages = [run.verified_usage for run in runs if run.verified_usage]
+    calls = [call for run in runs for call in run.conversation_calls]
+    usages = [call.verified_usage for call in calls if call.verified_usage]
     outcomes = [record.outcome for record in records]
     counts = {
         name: outcomes.count(name) for name in ("completed", "failed", "cancelled", "refused")
@@ -613,25 +843,129 @@ def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
         total=len(records),
         **counts,
         unrecognized=len(records) - sum(counts.values()),
+        by_origin=dict(Counter(record.origin or NOT_RECORDED for record in records)),
         completion_rate=counts["completed"] / len(records) if records else None,
         duration=Average.of(run.measured_by_nexus.seconds for run in runs),
-        # What a skill gets from the model is not shown as it arrives.
-        first_text=Average.of(
-            _first_text(run.model_call)
-            for run in runs
-            if run.model_call and not run.measured_by_nexus.skill
-        ),
+        first_answer_text=Average.of(run.first_answer_text_seconds for run in runs),
         model_calls=len(calls),
+        model_calls_never_sent=sum(call.is_never_sent for call in calls),
         input=TokenTotal.of(usage.input_tokens for usage in usages),
         output=TokenTotal.of(usage.output_tokens for usage in usages),
         cached_input=TokenTotal.of(usage.cached_input_tokens for usage in usages),
         cache_hit_rate=sum(hit for hit, _ in cached) / cacheable if cacheable else None,
+        usage=_usage(runs),
     )
 
 
-def _first_text(call: ModelCall) -> float | None:
-    """Return the time from the start of the request, which is what somebody waits for."""
-    measured = call.measured_by_nexus
-    if measured.offset_seconds is None or measured.first_text_seconds is None:
-        return None
-    return measured.offset_seconds + measured.first_text_seconds
+def _usage(runs: Sequence[StoredRun]) -> UsageTotals:
+    calls: dict[Purpose, list[ModelCall]] = {"routing": [], "conversation": [], "skill": []}
+    lacking: dict[Purpose, int] = dict.fromkeys(calls, 0)
+    services: dict[tuple[str | None, str | None], list[ModelCall]] = {}
+    for run in runs:
+        answering: Purpose = "skill" if run.measured_by_nexus.skill else "conversation"
+        calls["routing"] += run.routing_calls
+        calls[answering] += run.conversation_calls
+        lacking["routing"] += run.may_lack_routing_calls
+        lacking[answering] += run.may_lack_conversation_calls
+        for call in (*run.routing_calls, *run.conversation_calls):
+            services.setdefault((call.provider, call.model), []).append(call)
+    lacking_any = sum(run.may_lack_routing_calls or run.may_lack_conversation_calls for run in runs)
+    by_service = [
+        ServiceUsage(provider=provider, model=model, **_add_up(own, is_lacking=False))
+        for (provider, model), own in services.items()
+    ]
+    by_service.sort(
+        key=lambda each: (
+            -((each.input.tokens or 0) + (each.output.tokens or 0)),
+            each.provider or "",
+            each.model or "",
+        )
+    )
+    return UsageTotals(
+        **_add_up(
+            [call for own in calls.values() for call in own],
+            is_lacking=lacking_any > 0,
+            tool_calls=sum(
+                tool.outcome != "not_executed" for run in runs for tool in run.tool_calls or []
+            ),
+        ),
+        requests_lacking_calls=lacking_any,
+        by_purpose=[
+            PurposeUsage(
+                purpose=purpose,
+                requests_lacking_calls=lacking[purpose],
+                **_add_up(own, is_lacking=lacking[purpose] > 0),
+            )
+            for purpose, own in calls.items()
+            if own or lacking[purpose]
+        ],
+        by_service=by_service,
+        credits_by_server=_add_credits(runs),
+    )
+
+
+def _add_credits(runs: Sequence[StoredRun]) -> list[ServerCredits]:
+    servers: dict[str | None, list[float | None]] = {}
+    for run in runs:
+        for call in run.tool_calls or []:
+            if call.outcome != "not_executed":
+                servers.setdefault(call.server, []).append(call.configured_credits)
+    result: list[ServerCredits] = []
+    for server, credits in sorted(servers.items(), key=lambda each: each[0] or ""):
+        known = [value for value in credits if value is not None]
+        result.append(
+            ServerCredits(
+                server=server,
+                credits=math.fsum(known) if known else None,
+                credited_calls=len(known),
+                tool_calls=len(credits),
+                complete=len(known) == len(credits),
+            )
+        )
+    return result
+
+
+def _add_costs(calls: Sequence[ModelCall], *, is_lacking: bool, tool_calls: int) -> CostTotal:
+    sent = [call.cost for call in calls if not call.is_never_sent]
+    estimates: dict[str, list[float]] = {}
+    for cost in sent:
+        if cost and cost.basis == "estimated" and cost.currency and cost.amount is not None:
+            estimates.setdefault(cost.currency, []).append(cost.amount)
+    zero_metered = sum(cost is not None and cost.basis == "zero_metered" for cost in sent)
+    known = zero_metered + sum(map(len, estimates.values()))
+    not_recorded = sent.count(None)
+    return CostTotal(
+        estimated=[
+            EstimatedCost(currency=currency, amount=math.fsum(own), model_calls=len(own))
+            for currency, own in sorted(estimates.items())
+        ],
+        zero_metered_model_calls=zero_metered,
+        unknown_model_calls=len(sent) - known - not_recorded,
+        not_recorded_model_calls=not_recorded,
+        unknown_tool_calls=tool_calls,
+        complete=known == len(sent) and not tool_calls and not is_lacking,
+    )
+
+
+def _add_up(calls: Sequence[ModelCall], *, is_lacking: bool, tool_calls: int = 0) -> dict[str, Any]:
+    """Return the fields of ``CallUsage``. ``is_lacking``: there may have been more calls.
+
+    ``tool_calls`` have no tokens, and only matter for the cost.
+    """
+    usages = [call.verified_usage for call in calls if call.verified_usage]
+    never_sent = sum(call.is_never_sent for call in calls)
+
+    def add(values: Iterable[int | None]) -> TokenSum:
+        known = [value for value in values if value is not None]
+        complete = not is_lacking and len(known) + never_sent == len(calls)
+        tokens = sum(known) if known or complete else None
+        return TokenSum(tokens=tokens, calls=len(known), complete=complete)
+
+    return {
+        "model_calls": len(calls),
+        "never_sent": never_sent,
+        "input": add(usage.input_tokens for usage in usages),
+        "cached_input": add(usage.cached_input_tokens for usage in usages),
+        "output": add(usage.output_tokens for usage in usages),
+        "cost": _add_costs(calls, is_lacking=is_lacking, tool_calls=tool_calls),
+    }

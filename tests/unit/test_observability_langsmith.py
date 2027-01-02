@@ -402,3 +402,11 @@ async def test_tests_cannot_reach_langsmith(
 
 def test_plugin_of_the_sdk_is_not_loaded(request: pytest.FixtureRequest) -> None:
     assert not request.config.pluginmanager.has_plugin("langsmith_plugin")
+
+
+def test_the_origin_stays_on_this_computer(service: LangSmithServer) -> None:
+    send(replace(RECORD, origin="evaluation"))
+    send(RefusedRequest(ClientId("test"), NOW, "conversation_busy", "evaluation"))
+    for run in (*service.named("request"), *service.named("refused request")):
+        assert "origin" not in metadata(run)
+        assert "evaluation" not in json.dumps(run, default=str)

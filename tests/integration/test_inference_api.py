@@ -22,6 +22,7 @@ from fixtures.ollama_server import OllamaServer, ollama_serving
 from fixtures.satellite import device_config, eventually, running_satellite
 from fixtures.server import serving
 from fixtures.tasks import running
+from fixtures.workspace import owning
 from httpx import AsyncClient
 
 from hic_svnt_nexus.backend.app import create_app
@@ -124,14 +125,15 @@ async def running_nexus(
             inference=ollama.settings(**limits),
             routing=RoutingConfig(llm=LlmRoutingConfig(enabled=routing)),
             observability=ObservabilityConfig(
-                jsonl=JsonlConfig(enabled=True, path=records) if records else JsonlConfig(),
+                jsonl=JsonlConfig(enabled=records is not None),
                 langsmith=LangSmithConfig(enabled=export),
                 inference_diagnostics=InferenceDiagnosticsConfig(enabled=inspection),
             ),
         )
-        app = create_app(settings)
-        async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
-            yield Nexus(client, app.state.runtime, ollama)
+        with owning(records.parent if records else Path("data")) as workspace:
+            app = create_app(settings, workspace=workspace)
+            async with serving(app) as url, AsyncClient(base_url=url, trust_env=False) as client:
+                yield Nexus(client, app.state.runtime, ollama)
 
 
 def types(events: list[dict[str, Any]]) -> list[str]:
@@ -276,6 +278,7 @@ async def test_records_of_clients_that_stop_reading() -> None:
     assert (before.outcome, before.model_call.outcome) == ("cancelled", "cancelled")
     assert before.model_call.delivery_seconds >= 0.4
     assert (after.outcome, after.terminal_event_consumed) == ("completed", False)
+    assert after.conversation_held_seconds is not None
     assert after.conversation_held_seconds < after.seconds
     assert (read.outcome, read.terminal_event_consumed) == ("completed", True)
 
@@ -563,3 +566,24 @@ async def test_nothing_is_stored_by_default(
     async with running_nexus(OllamaServer("Hello")) as nexus:
         await nexus.ask(await nexus.create())
     assert os.listdir() == []
+
+
+async def test_cost_of_the_profile_is_stored_and_stays_on_this_computer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    path = tmp_path / "requests.jsonl"
+    with langsmith_serving(monkeypatch) as service:
+        for cost in ({"basis": "zero_metered"}, None):
+            async with running_nexus(
+                OllamaServer("Hello"), records=path, export=True, cost=cost
+            ) as nexus:
+                await nexus.ask(await nexus.create())
+                answer = (await nexus.client.get("/api/activity")).json()
+        [*models] = service.named("scripted")
+    # A change of the configuration does not change what was recorded before.
+    stored = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [run["model_call"]["cost"]["basis"] for run in stored] == ["zero_metered", "unknown"]
+    assert answer["summary"]["usage"]["cost"]["zero_metered_model_calls"] == 1
+    assert len(models) == 2
+    assert "zero_metered" not in json.dumps(models, default=str)

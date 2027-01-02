@@ -5,6 +5,8 @@
   --stage-route: light-dark(#007f9e, #1f9fbd);
   --stage-skill: light-dark(#c0468a, #e06aa6);
   --stage-model: light-dark(#6a4ce2, #9179e6);
+  /* A request with a skill has no tools. */
+  --stage-tool: var(--stage-skill);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -660,7 +662,8 @@
   text-align: start;
 }
 
-.call-details {
+.call-details,
+.stages .facts {
   grid-column: 1 / -1;
 }
 
@@ -676,6 +679,14 @@
 
 .call-details > :not(summary) {
   margin-top: 0.75rem;
+}
+
+.call-details > .note {
+  text-align: start;
+}
+
+.calls {
+  gap: 1rem;
 }
 
 .stages .verification .note {
@@ -791,8 +802,21 @@
   --stage: var(--stage-route);
 }
 
+/* Hatched, so that it is not taken for the calls of tools. */
+[data-stage="preparation"] {
+  --stage: var(--stage-tool);
+}
+
+[data-stage="preparation"] .bar {
+  background: repeating-linear-gradient(135deg, var(--stage) 0 3px, var(--surface) 3px 6px);
+}
+
 [data-stage="skill"] {
   --stage: var(--stage-skill);
+}
+
+[data-stage="tool"] {
+  --stage: var(--stage-tool);
 }
 
 [data-stage="model"] {

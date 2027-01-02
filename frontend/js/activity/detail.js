@@ -1,10 +1,27 @@
 import {
+  PREPARATION,
+  TOOL_OUTCOMES,
+  TOOL_REASONS,
+  answerCalls,
+  describePreparation,
+  describeStep,
+  firstTextOf,
+  hasCallLists,
+  hasNotBegun,
+  hasSeveralCalls,
+  isNeverSent,
+  listSteps,
+  sumTokens,
+  toolName,
+} from "./calls.js";
+import {
   dateTime,
+  describeOrigin,
   duration,
-  firstTextSeconds,
   integer,
   outcomeOf,
   percent,
+  plural,
   rate,
 } from "./format.js";
 import { createExecution } from "./execution.js";
@@ -12,6 +29,8 @@ import { createInspection, forgetInspections } from "./inspect.js";
 import { createPerformance } from "./performance.js";
 import { createRequestExport } from "./requests-export.js";
 import { FAILURES, REASONS, ROUTES, describeRequestLanguage, words } from "./routes.js";
+import { createUsage } from "./usage-view.js";
+import { createViews } from "./views.js";
 import { describe } from "../shared/dom.js";
 import { languageName } from "../shared/languages.js";
 
@@ -27,20 +46,29 @@ const CHAIN = {
 
 const PURPOSES = { routing: "Routing", conversation: "Conversation", skill: "Skill" };
 
-// The stages of a request, in order. Each has an offset and a duration measured by Nexus.
-const STAGES = [
-  { id: "route", label: () => "Routing", of: (record) => record.measured_by_nexus.route },
-  {
-    id: "skill",
-    label: (step) => `Skill ${step.name ?? ""}`,
-    of: (record) => record.measured_by_nexus.skill,
-  },
-  {
-    id: "model",
-    label: (_, record) => (record.measured_by_nexus.skill ? "Model call, within the skill" : "Model call"),
-    of: (record) => record.model_call?.measured_by_nexus,
-  },
-];
+/** The stages of a request, in order. Each has an offset and a duration measured by Nexus. */
+function listStages(record) {
+  const { route, skill, tool_preparation: preparation } = record.measured_by_nexus;
+  const stages = [];
+  if (route) stages.push({ id: "route", label: "Routing", step: route });
+  if (skill) stages.push({ id: "skill", label: `Skill ${skill.name ?? ""}`, step: skill });
+  if (preparation) stages.push({ id: "preparation", label: PREPARATION, step: preparation });
+  if (hasSeveralCalls(record)) {
+    for (const each of listSteps(record)) {
+      const { kind, call } = each;
+      const label = describeStep(each);
+      stages.push(
+        kind === "model"
+          ? { id: kind, label, step: call.measured_by_nexus, first: firstTextOf(call) }
+          : { id: kind, label, step: call, time: hasNotBegun(call) ? "Not started" : undefined },
+      );
+    }
+  } else if (record.model_call) {
+    const label = skill ? "Model call, within the skill" : "Model call";
+    stages.push({ id: "model", label, step: record.model_call.measured_by_nexus, first: firstTextOf(record.model_call) });
+  }
+  return stages;
+}
 
 function create(tag, className, text) {
   const element = document.createElement(tag);
@@ -51,6 +79,7 @@ function create(tag, className, text) {
 
 function section(title, ...content) {
   const root = create("section");
+  root.setAttribute("aria-label", title);
   root.append(create("h3", "", title), ...content);
   return root;
 }
@@ -91,24 +120,21 @@ function identifier(id) {
 function stages(record) {
   const total = record.measured_by_nexus.seconds;
   const list = create("ul", "stages");
-  for (const { id, label, of } of STAGES) {
-    const step = of(record);
-    if (!step) continue;
+  for (const { id, label, step, first = null, time } of listStages(record)) {
     const row = create("li");
     const track = create("span", "track");
     row.dataset.stage = id;
-    row.append(create("span", "", label(step, record)), create("span", "value", duration(step.seconds)), track);
+    row.append(create("span", "", label), create("span", "value", time ?? duration(step.seconds)), track);
     if (total && step.offset_seconds !== null && step.seconds !== null) {
       const share = (seconds) => `${Math.min(100, (seconds / total) * 100)}%`;
       const bar = create("span", "bar");
       bar.style.left = share(step.offset_seconds);
       bar.style.width = share(step.seconds);
       track.append(bar);
-      const first = id === "model" ? firstTextSeconds(record) : null;
       if (first !== null) {
         const marker = create("span", "marker");
         marker.style.left = share(first);
-        marker.title = `First visible text after ${duration(first)}`;
+        marker.title = `First text of this call, ${duration(first)} after the request began`;
         track.append(marker);
       }
     }
@@ -128,20 +154,16 @@ function callEntries({ purpose, provider, model, prompt, answer_schema: schema, 
     ["Purpose", words(PURPOSES, purpose)],
     ...known,
     ["Prompt", prompt ? `${prompt.name} · ${prompt.fingerprint}` : "Not named"],
-    // Nexus gives models no tools, so nothing here is a tool call.
     ["Answer format", schema ? `JSON schema · ${schema}` : "Free text"],
   ];
 }
 
-/** Where each model call of the shown request is in Diagnostics. */
+/** Where each model and tool call of the shown request is in Diagnostics. */
 const places = new Map();
 
 /** A skill as it was offered to a model, with the arguments that the model could fill in. */
 const describeSkill = ({ name, arguments: names }) =>
   `${name ?? "Not known"}${names.length ? ` (${names.map((n) => n ?? "not known").join(", ")})` : ""}`;
-
-/** What was sent and answered, on demand. Calls from before they had names cannot be found. */
-const inspection = (call, record) => (call.call_id ? [createInspection(record, call.call_id)] : []);
 
 /** The measurements of a router's call, for whoever opens them. */
 function routerCallDetails(call, offered, record) {
@@ -155,22 +177,28 @@ function routerCallDetails(call, offered, record) {
       ...callEntries(call),
       ["Duration, measured by Nexus", duration(call.measured_by_nexus.seconds)],
     ]),
-    ...inspection(call, record),
+    createInspection(record, call),
     providerSection(call),
   );
   return root;
 }
 
-/** The model call of a router, which is in no total of the page. */
-function routerCall(call) {
+/** The tokens of one call, and how it ended unless it completed. */
+function describeUsage(call) {
   const report = call.reported_by_service;
   const usage = report?.verified ? report.verified_usage : null;
   const tokens = usage
     ? `${integer(usage.input_tokens)} input and ${integer(usage.output_tokens)} output tokens`
-    : "tokens not known";
+    : isNeverSent(call)
+      ? "never sent, so no tokens"
+      : "tokens not known";
   const failure = call.outcome === "completed" ? "" : ` · ${words({}, call.outcome)}`;
-  return create("span", "note router-call", `Asked ${call.model ?? "a model"} · ${tokens}${failure}`);
+  return `${tokens}${failure}`;
 }
+
+/** The model call of a router, which is in no total of the page. */
+const routerCall = (call) =>
+  create("span", "note router-call", `Asked ${call.model ?? "a model"} · ${describeUsage(call)}`);
 
 function attempts(route, record) {
   const list = create("ol", "stages");
@@ -279,6 +307,120 @@ function historySection({ measured_by_nexus: measured }) {
   );
 }
 
+// Several calls for the answer
+
+const beginning = (offset) => (offset === null ? "Not recorded" : `After ${duration(offset)}`);
+
+/** Of one call, whatever became of its text. Without a duration, nobody knows whether any arrived. */
+function callFirstText({ measured_by_nexus: { first_text_seconds: first, seconds } }) {
+  const isSilent = first === null && seconds !== null;
+  return ["First text of the call, since it began", isSilent ? "No text arrived" : duration(first)];
+}
+
+function modelCallRow(step, record) {
+  const { call, tools } = step;
+  const measured = call.measured_by_nexus;
+  const row = create("li");
+  const details = create("details", "call-details");
+  places.set(call, details);
+  details.append(
+    create("summary", "", `Details of model call ${step.number}`),
+    facts([
+      ...callEntries(call),
+      ["Began, since the request began", beginning(measured.offset_seconds)],
+      ["Duration, measured by Nexus", duration(measured.seconds)],
+      callFirstText(call),
+    ]),
+    createInspection(record, call),
+    providerSection(call),
+    historySection(call),
+  );
+  row.append(
+    create("span", "", describeStep(step)),
+    create("span", "value", duration(measured.seconds)),
+    create("span", "note router-call", `${call.model ?? "Model not known"} · ${describeUsage(call)}`),
+  );
+  if (tools.length) {
+    const names = tools.map((tool) => toolName(tool) ?? "an unknown tool").join(", ");
+    row.append(create("span", "note router-call", `Asked for ${names}`));
+  }
+  row.append(details);
+  return row;
+}
+
+/** A tool call. `nameOf` returns the name of a model call in this list. */
+function toolCallRow(step, nameOf) {
+  const { call } = step;
+  const { outcome, reason, seconds, offset_seconds: offset } = call;
+  const row = create("li");
+  places.set(call, row);
+  const found = create("span", "outcome", words(TOOL_OUTCOMES, outcome));
+  found.dataset.outcome = { completed: "completed", failed: "failed", reported_error: "failed", not_executed: "refused" }[outcome] ?? "";
+  const isStarted = !hasNotBegun(call);
+  const isAnswered = outcome === "completed" || outcome === "reported_error";
+  row.append(
+    create("span", "", describeStep(step)),
+    create("span", "value", isStarted ? duration(seconds) : "Not started"),
+    found,
+    facts([
+      ...(reason ? [["Reason", words(TOOL_REASONS, reason)]] : []),
+      ["Asked for by", call.requested_by ? (nameOf(call.requested_by) ?? "Not known") : "A person, in the Lab"],
+      ["Result sent to", call.result_sent_to ? (nameOf(call.result_sent_to) ?? "Not known") : "No model call"],
+      ...(isStarted ? [["Began, since the request began", beginning(offset)]] : []),
+      ...(isAnswered ? [["Length of the result", call.truncated ? "Cut: the model got only its beginning" : "Complete"]] : []),
+      ["Arguments and result", "Not stored, on purpose"],
+    ]),
+  );
+  return row;
+}
+
+/** Between routing and the first model call. Nothing if it did not happen or is not recorded. */
+function preparationSection({ measured_by_nexus: { tool_preparation: preparation } }) {
+  if (!preparation) return [];
+  const root = section(
+    PREPARATION,
+    facts([
+      ["Result", describePreparation(preparation)],
+      ["Began, since the request began", beginning(preparation.offset_seconds)],
+      ["Duration, measured by Nexus", duration(preparation.seconds)],
+    ]),
+    create("p", "note", "Nexus found out which tools this request may use. A source of tools that could not be reached may only have led to fewer tools."),
+  );
+  places.set(preparation, root);
+  return [root];
+}
+
+function callsSection(record) {
+  const steps = listSteps(record);
+  const models = steps.filter(({ kind }) => kind === "model");
+  const names = new Map(models.map((step) => [step.call.call_id, describeStep(step)]));
+  const list = create("ol", "stages calls");
+  list.append(
+    ...steps.map((step) =>
+      step.kind === "model" ? modelCallRow(step, record) : toolCallRow(step, (id) => names.get(id)),
+    ),
+  );
+  const sum = (name) => {
+    const { tokens, calls, neverSent } = sumTokens(answerCalls(record), name);
+    if (tokens === null) return "Not known";
+    const unsent = neverSent ? `. ${integer(neverSent)} never sent` : "";
+    return `${integer(tokens)}, from ${integer(calls)} of ${plural(models.length, "model call")}${unsent}`;
+  };
+  return section(
+    "Calls for the answer",
+    facts([["Input tokens", sum("input_tokens")], ["Output tokens", sum("output_tokens")]]),
+    list,
+  );
+}
+
+/** How many calls there were. None is not the same as not recorded. */
+function countCalls(record) {
+  const models = plural(answerCalls(record).length, "model call");
+  if (!hasCallLists(record)) return `${models}. Others, and tools, were not recorded then`;
+  const tools = record.tool_calls.length;
+  return `${models}, ${tools ? plural(tools, "tool call") : "no tool calls"}`;
+}
+
 const POLICIES = {
   automatic: "Automatic: like the request",
   fixed: "Fixed",
@@ -329,64 +471,12 @@ function languageSection({ language, measured_by_nexus: { skill } }) {
   return [section(title, facts(entries), ...explainLanguage(language, name))];
 }
 
-// The three views. Diagnostics alone can show what was said, and only after a click there.
-
-const VIEWS = { diagnostics: "Diagnostics", execution: "Execution", performance: "Performance" };
-
-/** `contents` has a function for each view, which is called when the view is first shown. */
-
-function createViews(contents) {
-  const tabs = create("div", "detail-tabs");
-  tabs.role = "tablist";
-  tabs.setAttribute("aria-label", "Views of the request");
-  const names = Object.keys(VIEWS);
-  const buttons = {};
-  const panels = {};
-  let chosen;
-
-  function show(name) {
-    if (name !== "diagnostics") forgetInspections();
-    chosen = name;
-    if (!panels[name].hasChildNodes()) panels[name].append(...contents[name]());
-    for (const each of names) {
-      const isShown = each === name;
-      buttons[each].setAttribute("aria-selected", String(isShown));
-      buttons[each].tabIndex = isShown ? 0 : -1;
-      panels[each].hidden = !isShown;
-    }
-  }
-
-  for (const name of names) {
-    const button = (buttons[name] = create("button", "", VIEWS[name]));
-    button.type = "button";
-    button.role = "tab";
-    button.id = `detail-tab-${name}`;
-    button.setAttribute("aria-controls", `detail-panel-${name}`);
-    button.addEventListener("click", () => show(name));
-    const panel = (panels[name] = create("div", "detail-view"));
-    panel.role = "tabpanel";
-    panel.id = `detail-panel-${name}`;
-    panel.setAttribute("aria-labelledby", button.id);
-    tabs.append(button);
-  }
-  tabs.addEventListener("keydown", (event) => {
-    const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    if (!move) return;
-    event.preventDefault();
-    const next = names[(names.indexOf(chosen) + move + names.length) % names.length];
-    show(next);
-    buttons[next].focus();
-  });
-  show("diagnostics");
-  return { elements: [tabs, ...names.map((name) => panels[name])], show };
-}
-
 /** Lead from the flowchart to the measurements of a call. Its content still needs a click. */
 function showPlace(place) {
   if (!place) return;
   if (place.tagName === "DETAILS") place.open = true;
-  const target = place.querySelector("summary, h3");
-  if (target.tagName === "H3") target.tabIndex = -1;
+  const target = place.querySelector("summary, h3") ?? place;
+  if (target.tagName !== "SUMMARY") target.tabIndex = -1;
   place.scrollIntoView({ block: "start" });
   target.focus({ preventScroll: true });
   place.dataset.found = "";
@@ -410,11 +500,14 @@ export function renderDetail(body, record) {
     views.show("diagnostics");
     showPlace(places.get(call));
   };
-  views = createViews({
+  // Diagnostics alone can show what was said, and only after a click there.
+  const onShow = (name) => name !== "diagnostics" && forgetInspections();
+  views = createViews("detail", "Views of the request", {
     diagnostics: () => diagnostics(record),
     execution: () => [createExecution(record, showCall)],
     performance: () => [createPerformance(record)],
-  });
+    usage: () => [createUsage(record)],
+  }, onShow);
   body.replaceChildren(
     status,
     ...(record.run_id ? [identifier(record.run_id)] : []),
@@ -428,7 +521,7 @@ function diagnostics(record) {
   if (record.kind === "refused_request") {
     const note = "It was refused before it became a run, so there is no run ID and nothing was measured.";
     return [
-      facts([["Refused", dateTime(record.started_at)], ["Client", record.client_id]]),
+      facts([["Refused", dateTime(record.started_at)], ["Client", record.client_id], ["Origin", describeOrigin(record)]]),
       create("p", "note", note),
     ];
   }
@@ -436,23 +529,35 @@ function diagnostics(record) {
   const route = record.measured_by_nexus.route;
   const routed =
     route?.interrupted_model_calls?.length || route?.attempts?.some((attempt) => attempt.model_call);
+  const isSeveral = hasSeveralCalls(record);
   const measured = [
     ["Total duration", duration(record.measured_by_nexus.seconds)],
-    ...(call && !record.measured_by_nexus.skill ? [["First visible text", duration(firstTextSeconds(record))]] : []),
+    ...(call && !record.measured_by_nexus.skill ? [["First answer text, since the request began", duration(record.first_answer_text_seconds)]] : []),
+    ...(call && !isSeveral ? [callFirstText(call)] : []),
   ];
-  const answer = call ? providerSection(call) : null;
-  if (call) places.set(call, answer);
+  const answer = call && !isSeveral ? providerSection(call) : null;
+  if (answer) places.set(call, answer);
   return [
     facts([
       ["Started", dateTime(record.started_at)],
       ["Client", record.client_id],
-      ...(call ? callEntries(call) : []),
+      ["Origin", describeOrigin(record)],
+      ...(call ? [["Calls for the answer", countCalls(record)]] : []),
+      ...(answer ? callEntries(call) : []),
     ]),
-    section("Measured by Nexus", stages(record), facts(measured)),
+    section(
+      "Measured by Nexus",
+      stages(record),
+      facts(measured),
+      ...(call ? [create("p", "note", "First text is when it arrived in Nexus, not when it was seen or heard.")] : []),
+    ),
     ...routingSection(record),
+    ...preparationSection(record),
     ...languageSection(record),
-    ...(call
-      ? [answer, historySection(call), ...inspection(call, record)]
+    ...(isSeveral ? [callsSection(record)] : []),
+    ...(answer ? [answer, historySection(call), createInspection(record, call)] : []),
+    ...(call || isSeveral
+      ? []
       : [create("p", "note", routed ? "No model was called for the answer." : "No model was called.")]),
   ];
 }

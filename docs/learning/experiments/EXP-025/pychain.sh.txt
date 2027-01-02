@@ -1,0 +1,10 @@
+S=/private/tmp/claude-501/s/238088098370/scratchpad/exp; R=/PROJECTS/hic_svnt_nexus-agent-runtime-observability; PY=$R/.venv/bin/python
+cd $S; rm -f pyneg-*.jsonl pyneg/*; export PYTHONDONTWRITEBYTECODE=1
+$PY pyneg.py idle > pyneg-idle.jsonl
+# As in strategy C: the three browsers at once
+L=(); for b in chromium webkit firefox; do (cd mut/clean && PYTHONPATH=$S/mut/clean/src exec $PY -m pytest -p no:cacheprovider -q --basetemp $S/tmp-load-$b tests/frontend -k $b > $S/pyload-$b.txt 2>&1) & L+=($!); done
+sleep 8; $PY pyneg.py browsers > pyneg-browsers.jsonl
+for p in "${L[@]}"; do kill -0 $p 2>/dev/null && echo "load still active at the end"; kill -INT $p 2>/dev/null; done > pyload-state.txt; wait
+B=(); for i in {1..24}; do yes > /dev/null & B+=($!); done; sleep 15
+$PY pyneg.py overload > pyneg-overload.jsonl; sysctl -n vm.loadavg > pyload-overload.txt
+kill "${B[@]}"; wait 2>/dev/null; echo done > pychain.done

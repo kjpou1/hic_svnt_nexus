@@ -18,8 +18,8 @@ from pathlib import Path
 
 from hic_svnt_nexus.harness.tools.contract import ToolDefinition, ToolError, ToolResult
 
-# Fixed, so that no setting can write elsewhere. Relative to where Nexus is started.
-FOLDER = Path("data/mcp-fixtures")
+# In the storage of the runtime. Fixed, so that no setting can write elsewhere.
+FOLDER = "mcp-fixtures"
 FORMAT = 1
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _MAX_NAME = 60
@@ -87,11 +87,11 @@ class Fixture:
         return hashlib.sha256(self.content.encode()).hexdigest()
 
 
-def prepare(call: Call, name: str, clean: Clean) -> Fixture:
-    """Return the next version of the file ``name`` for ``call``. Writes nothing. Blocks."""
+def prepare(call: Call, name: str, clean: Clean, folder: Path) -> Fixture:
+    """Return the next version of ``name`` in ``folder`` for ``call``. Writes nothing. Blocks."""
     if len(name) > _MAX_NAME or not _NAME.fullmatch(name):
         raise FixtureError("name_form")
-    identifier = f"{name}-v{_find_last_version(name) + 1}"
+    identifier = f"{name}-v{_find_last_version(folder, name) + 1}"
     definition = asdict(call.definition) | {"fingerprint": call.definition.fingerprint}
     record: dict[str, object] = {
         "format": FORMAT,
@@ -119,16 +119,17 @@ def prepare(call: Call, name: str, clean: Clean) -> Fixture:
         raise FixtureError("secret_in_definition")
     cleaned["secrets_removed"] = removed
     content = _HIDDEN.sub(lambda sign: f"\\u{ord(sign[0]):04x}", _write(cleaned)) + "\n"
-    return Fixture(FOLDER / f"{identifier}.json", content, removed)
+    return Fixture(folder / f"{identifier}.json", content, removed)
 
 
 def save(fixture: Fixture) -> None:
     """Write the complete file, or nothing. Never replaces one. Blocks."""
     try:
-        FOLDER.parent.mkdir(parents=True, exist_ok=True)
-        FOLDER.mkdir(mode=0o700, exist_ok=True)
+        folder = fixture.path.parent
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(mode=0o700, exist_ok=True)
         # Only its owner may read it.
-        descriptor, copy = tempfile.mkstemp(dir=FOLDER, prefix=".", suffix=".tmp")
+        descriptor, copy = tempfile.mkstemp(dir=folder, prefix=".", suffix=".tmp")
         try:
             with os.fdopen(descriptor, "wb") as file:
                 file.write(fixture.content.encode())
@@ -149,10 +150,10 @@ def _write(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2)
 
 
-def _find_last_version(name: str) -> int:
+def _find_last_version(folder: Path, name: str) -> int:
     pattern = re.compile(rf"{re.escape(name)}-v(\d{{1,9}})\.json")
     try:
-        found = [pattern.fullmatch(file.name) for file in FOLDER.iterdir()]
+        found = [pattern.fullmatch(file.name) for file in folder.iterdir()]
     except FileNotFoundError:
         return 0
     except OSError as err:
