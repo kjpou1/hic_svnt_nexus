@@ -63,6 +63,22 @@ The fourth file is the one that the owner writes itself. **Validation of R1.2, b
 
 Tests: `tests/unit/test_workspace.py`, and the part *Issue #14* in `tests/integration/test_runtime_lifecycle.py`, for age and size.
 
+## Corrections after the independent review
+
+On 2027-01-02, for the range `d0bbc32..93e556c`. All three are corrected in `7557969`. [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md) has the decisions.
+
+| | Defect | Correction |
+|---|---|---|
+| **1** | A stale reference to a workspace could be claimed after its checkout had got another one. Both used the old data of the checkout | Under the lock, the marker of the checkout is compared again |
+| **2** | In one process, a second runtime could start while a thread of the first one was still storing | It is refused until everything of the first one has ended. `nexus serve` was not affected, because it starts only one |
+| **3** | The marker was deleted or replaced **while Nexus was running.** The next Nexus then used the same old data, with a workspace of its own. Found while checking the first one | `data/` of the checkout is locked too, while it is used, migrated or deleted |
+
+**1 and 3 concern only a checkout whose data is not migrated yet,** such as `main` between the merge and its migration.
+
+**Validation at `7557969`, with a clean tree:** 871 backend tests in 29 files passed, and the static checks have no findings. These are all files that use a workspace, a runtime or a writer, and those for records, evaluation and boundaries. Each correction has tests that failed without it. **Not run again:** the full regression and the page tests, by decision of Kenneth.
+
+Tests: the parts *Ownership*, *The old data of a checkout* and *Until everything that stores has ended* in `tests/unit/test_workspace.py`, and `test_the_next_runtime_waits_for_a_disk_that_answers_late` in `tests/integration/test_runtime_lifecycle.py`.
+
 ## Known limits
 
 - **A Nexus from before R1.2 knows no lock.** It can write to `data/` of its checkout at any time. The migration looks at the configured port, and notices files that change. **One that is idle on another port is not noticed.**

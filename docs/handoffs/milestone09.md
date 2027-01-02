@@ -7,8 +7,9 @@ Written 2027-01-02 for the independent reviewer, and for whoever continues, pers
 | **Scope** | **Frozen by Kenneth.** Nothing new is added |
 | **Functionality** | R1 to R7 are accepted by Kenneth, **without R2b** |
 | **Deferred** | R2b, R8, R9, and the comparison of local and cloud models: [section 6](#6-deferred-work) |
-| **Final regression** | **Passed at `a5edd77`** on 2027-01-02: 4,518 tests, each exactly once. None failed and none was skipped. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
-| **Independent review** | **Open.** [What to look at](#5-for-the-review) |
+| **Full regression** | **Passed at `a5edd77`** on 2027-01-02: 4,518 tests, each exactly once. None failed and none was skipped. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
+| **Final implementation** | **`7557969`,** with three corrections after that regression. 871 affected backend tests passed. **The full regression was not repeated,** by decision of Kenneth |
+| **Independent review** | Two findings, both confirmed and [corrected](../specifications/milestone-09-workspaces.md#corrections-after-the-independent-review), and a third defect found while checking them. **The final review of the corrections is open** |
 | **Closure** | **Open.** Not merged. [Conditions](#7-closure) |
 | **Milestone 03** | Stays open. D2 and D3 are mandatory for it |
 | **Next** | Milestone 10, *Conversation & Context Management*. Named by Kenneth, neither defined nor begun |
@@ -39,7 +40,7 @@ Written 2027-01-02 for the independent reviewer, and for whoever continues, pers
 - **Sums are never mixed:** not across currencies, not across MCP servers, and not credits with money.
 - **Each model call is in exactly one group.** Cached input is a part of the input, and is never added to it.
 - **A call that was never sent used nothing.** A tool call that may have run counts, also if it failed.
-- **One process owns a workspace.** Whoever does not own it stores and deletes nothing.
+- **One process owns a workspace,** and the old data of a checkout, which has a lock of its own. Whoever does not own it stores and deletes nothing.
 - **The Lab never imports the harness,** but for the contract of tools. A test holds it. R5 broke it, and R7 corrected it.
 - **LangSmith is unchanged,** and gets no tool calls, costs, credits, origin or experiments.
 
@@ -72,8 +73,11 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 | Full regression for 09.2c and 09.2d | `c068d9f`, `cbfdbf1` | Passed |
 | Full regression for R1 and 09.2e | `d21fa9f` | 4,356 passed |
 | Affected tests for R4 to R7 | Each checkpoint | Passed, see the specification |
-| **Full regression of the final implementation** | `a5edd77` | **4,518 passed** in one run of 503 s: 3,267 Python, and 417 each in Chromium, WebKit and Firefox. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
-| Ruff, format, Pyright | The same | No findings |
+| **Full regression,** before the corrections | `a5edd77` | **4,518 passed** in one run of 503 s: 3,267 Python, and 417 each in Chromium, WebKit and Firefox. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-a5edd77.txt) |
+| **Affected backend tests, after the [corrections](../specifications/milestone-09-workspaces.md#corrections-after-the-independent-review)** | `7557969` | **871 passed** in 29 files, none failed or skipped. No browser |
+| Ruff, format, Pyright, also for the page tests | Both | No findings |
+
+**Not repeated after the corrections:** the other Python tests, and the three browsers. Besides tests and documents, only `core/workspace.py` has changed since `a5edd77`.
 
 **The regression does not show:** Linux, the evaluations with the real model, and the cause of the earlier [failure in WebKit](../specifications/milestone-09-calls-in-activity.md#validation-of-092b). That test passed again.
 
@@ -125,8 +129,9 @@ As in the [README](../../README.md). New in the configuration, and all optional:
 | Scope frozen, every requirement accounted for | **Done** on 2027-01-02, by Kenneth |
 | R1 to R7 accepted, without R2b | **Done** |
 | Documentation and handoff | **Done** |
-| Final regression, once, on the final implementation | **Done** at `a5edd77`, 2027-01-02. After it, only documents were changed |
-| **Independent review** | **Open** |
+| Full regression, once | **Done** at `a5edd77`, 2027-01-02 |
+| Corrections after the review | **Done** at `7557969`. Validated with the affected backend tests and the static checks. Kenneth decided against another full regression |
+| **Independent review** | Findings corrected. **The final review is open** |
 | **Final acceptance by Kenneth** | **Open** |
 | Merge into `main` | **After both** |
 | Migration of the data of `main` | After the merge |
