@@ -6,7 +6,7 @@
 
 ## Introduction
 
-Hic Svnt Nexus is an open-source, local-first personal intelligence platform and a real-world project for learning agent harness engineering, developed using **vibe engineering**.
+Hic Svnt Nexus is an open-source, local-first personal intelligence platform and a real-world project for learning agent harness engineering, developed using **agentic engineering**.
 
 The project started with a simple idea: **what if we gave our Amazon Echo Dots a lobotomy, removed their dependency on Alexa, and gave them a brain of our own?**
 
@@ -61,13 +61,13 @@ The project draws inspiration from [Claude Code From Source](https://claude-code
 
 We study existing approaches, consider their applicability to Nexus, adapt them to our requirements and develop independent solutions where appropriate.
 
-### Vibe engineering
+### Agentic engineering
 
-Nexus is developed using vibe engineering, a human-led, AI-assisted approach that combines conversational collaboration with disciplined software engineering practices.
+Nexus is developed using agentic engineering, a human-led approach in which AI agents carry out engineering work under disciplined software engineering practices. This is how we develop Nexus, while agent harness engineering is the discipline we study and apply.
 
-AI assistants participate throughout the engineering lifecycle, including research, architecture, design, implementation, testing, code reviews and documentation.
+AI agents participate throughout the engineering lifecycle, including research, architecture, design, implementation, testing, code reviews and documentation.
 
-The human retains ownership of the project's direction, requirements, priorities, architectural decisions and final acceptance.
+The human retains ownership of the project's direction, requirements, priorities, architectural decisions, engineering standards, validation and final acceptance.
 
 The objective is not merely to accelerate software development with AI, but to explore how human judgment and artificial intelligence can work together to engineer complex, reliable software systems.
 

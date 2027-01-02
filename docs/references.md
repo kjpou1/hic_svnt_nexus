@@ -127,6 +127,15 @@ Read on 2026-12-30 for [Milestone 06](specifications/milestone-06-prompt-archite
 
 Further research on routing belongs to the separate project `decision-routing-lab`.
 
+## Development methodology
+
+For the term *agentic engineering*, which Kenneth chose on 2027-01-02 in place of *vibe engineering*. Both were named by Kenneth and read on the same day. They describe how software is developed with AI agents, and did not inform the harness. No licenses were checked, and nothing was copied.
+
+| Source | Read | Used for |
+|---|---|---|
+| [Simon Willison: Vibe engineering](https://simonwillison.net/2025/Oct/7/vibe-engineering/), 2025-10-07 | The article | The origin of our earlier term. Its update of 2026-02-23 says that *agentic engineering* seems to prevail |
+| [IBM: What is agentic engineering?](https://www.ibm.com/think/topics/agentic-engineering), 2026-02-27 | The definition, the comparison with vibe coding and the workflow, not the whole page | The meaning: agents do much of the work, and people direct, review and validate it |
+
 ## Background reading
 
 Documentation for the mechanisms the harness and API rely on. These links are for study; they are not a record of what was read during implementation.

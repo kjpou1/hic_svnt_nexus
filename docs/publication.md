@@ -115,6 +115,8 @@ The corrections changed documents only, so the tests were not repeated.
 | Evidence-driven engineering | `llm-evaluation` |
 | Technology | `python`, `fastapi`, `wyoming` |
 
+**Changed afterwards:** on 2027-01-02, Kenneth replaced the term *vibe engineering* with *agentic engineering*. The description and topics above are kept as they were applied for the publication. **Proposed, and not applied yet:** in the description only the term itself is replaced, and the topic `vibe-engineering` becomes `agentic-engineering`.
+
 | Setting | State |
 |---|---|
 | Description and topics | Applied |
