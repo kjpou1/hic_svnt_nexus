@@ -1,6 +1,6 @@
 # Milestone 09: workspaces and ownership of data (R1)
 
-**State: R1.1 to R1.4 are accepted, and the functional validation of R1 was completed by Kenneth on 2027-01-02. Outstanding: the final full regression (R1.5).** The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` was not. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
+**State: R1.1 to R1.4 are accepted, the functional validation was completed by Kenneth on 2027-01-02, and the [full regression passed](#full-regression-r15) on the same day. R1.5 is ready to be closed, and waits for the approval by Kenneth.** The data of the development worktree was [migrated on 2027-01-02](#acceptance-of-r13), and that of `main` was not. The reasons are in [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md).
 
 | Checkpoint | |
 |---|---|
@@ -8,7 +8,7 @@
 | **R1.2** Identity and ownership | Accepted on 2027-01-01. **Extended by Kenneth on 2027-01-01 to all entry points** |
 | **R1.3** Storage in the workspace, and migration | **Accepted by Kenneth on 2027-01-02,** after the [migration of real data](#acceptance-of-r13). [Below](#storage-in-the-workspace-r13) |
 | **R1.4** Issue #14 and isolated tests | Accepted by Kenneth on 2027-01-02, [below](#issue-14-r14) |
-| **R1.5** Full regression, documentation | **Functional validation: completed on 2027-01-02,** as reported by Kenneth. **Outstanding: the final full regression.** It was not run for any part of R1 |
+| **R1.5** Full regression, documentation | **Functional validation: completed on 2027-01-02,** as reported by Kenneth. **Full regression: [passed](#full-regression-r15) on 2027-01-02.** To be closed by Kenneth |
 
 ## Audit
 
@@ -145,7 +145,7 @@ Tests: `tests/unit/test_storage.py` (interruption at each step, full disk, chang
 
 The files of the running Nexus were the same after each case, and had neither run. Devices, voice, external tools and the export were off.
 
-**Not covered:** the full regression (R1.5), Linux, and the data of `main`.
+**Not covered:** Linux, and the data of `main`. The full regression [followed](#full-regression-r15).
 
 ### Before the migration of `main`
 
@@ -186,3 +186,24 @@ Its [criteria](https://github.com/kjpou1/hic_svnt_nexus/issues/14), all tested w
 - The guard also refuses links to these files, and changes of their times and permissions.
 
 **Validation of R1.4:** static checks without findings; 3,181 Python tests passed; Settings and voice history in Chromium, WebKit and Firefox: 132 passed. **Not run:** the full regression, which Kenneth has put off until R1 has caught up; the evaluation with the real model; Linux.
+
+## Full regression (R1.5)
+
+**Passed on 2027-01-02, with `d21fa9f`.** One run for all of R1 and for [09.2e](milestone-09-calls-in-activity.md#validation-of-092e), without a repetition. Each of the collected tests ran exactly once. None failed and none was skipped:
+
+| Job | Tests | Time |
+|---|---:|---:|
+| Python | 3210 | 192 s |
+| Chromium | 382 | 373 s |
+| WebKit | 382 | 423 s |
+| Firefox | 382 | 463 s |
+| **All, at the same time** | **4356** | **465 s** |
+
+**This is the validated baseline of the branch.** Before, it was `cbfdbf1` with 4118 tests. [Evidence](../learning/experiments/EXP-025/regression-2027-01-02-d21fa9f.txt), with the records of every test.
+
+**What it does not show:**
+
+- **Linux,** because it ran on one Mac. Nor the evaluation with the real model, which is no part of it.
+- **The cause of the earlier [failure in WebKit](milestone-09-calls-in-activity.md#validation-of-092b).** The test passed again, and the failure stays unexplained.
+- **The clipboard of the real Safari,** which still has to be [checked by hand](milestone-09-calls-in-activity.md#validation-of-092e).
+- The data of `main` is not migrated, and issue #14 stays open on GitHub until the merge.

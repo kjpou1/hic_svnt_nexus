@@ -1,0 +1,34 @@
+Full regression of R1 and 09.2e, 2027-01-02
+
+Commit:    d21fa9f4ed8fa7a8d4f838c6b6280dda3ee0dcb1, with a clean working tree before and after
+Command:   uv run --frozen --group browser python scripts/regression.py
+Began:     2027-01-02T04:37:27Z
+Ended:     2027-01-02T04:45:12Z
+Exit code: 0, in one run without a repetition
+System:    macOS 26.6.2
+
+What the runner printed, without the path of its logs:
+
+4356 tests in 4 jobs.
+1 min | python 2708 | chromium 91 | webkit 77 | firefox 70
+2 min | python 2949 | chromium 215 | webkit 167 | firefox 150
+3 min | python 3075 | chromium 271 | webkit 235 | firefox 225
+4 min | python 3210 (ended) | chromium 297 | webkit 275 | firefox 270
+5 min | python 3210 (ended) | chromium 357 | webkit 309 | firefox 292
+6 min | python 3210 (ended) | chromium 376 | webkit 358 | firefox 334
+7 min | python 3210 (ended) | chromium 382 (ended) | webkit 379 | firefox 367
+python     192 s   3210 ended  0 failed  0 skipped
+chromium   373 s    382 ended  0 failed  0 skipped
+webkit     423 s    382 ended  0 failed  0 skipped
+firefox    463 s    382 ended  0 failed  0 skipped
+PASSED after 465 s.
+
+Checked again from the records of each job, apart from the runner:
+
+  collected            4356, all different (3210 Python, 1146 browser)
+  started, ended       4356, each exactly once, and the same tests as collected
+  failed, skipped      0, 0
+
+Records: regression-2027-01-02-d21fa9f.tar.xz, one file for each job and each collection
+SHA-256: 083c74d796ae6a0d7fe001faca86d0eca47988f13183343a6a5b6e36b868c043
+The console output of the jobs is not kept here, because it contains private paths.

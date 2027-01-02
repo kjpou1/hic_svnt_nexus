@@ -1,6 +1,6 @@
 # Milestone 09: several calls in Activity (R2a)
 
-**State: 09.2a to 09.2e are accepted by Kenneth.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d). 09.2e, the [export of *Execution* and *Performance*](#copies-of-execution-and-performance), on 2027-01-02. **Outstanding for 09.2e:** the full regression, and the [clipboard of the real Safari](#validation-of-092e).
+**State: 09.2a to 09.2e are accepted by Kenneth.** 09.2a to 09.2c on 2027-01-01, with the two tabs of a voice turn. The [full regression](#validation-of-092c) passed. **Unresolved:** a [failure in WebKit](#validation-of-092b), whose cause is unknown. 09.2d, [tool preparation](#tool-preparation), on 2027-01-02, after [three requests with the Donkey](#validation-of-092d). 09.2e, the [export of *Execution* and *Performance*](#copies-of-execution-and-performance), on 2027-01-02. Its [full regression](milestone-09-workspaces.md#full-regression-r15) passed. **Outstanding for 09.2e:** the [clipboard of the real Safari](#validation-of-092e).
 
 ## What Diagnostics shows
 
@@ -216,9 +216,10 @@ On 2027-01-02. **Automated,** affected tests only: 696 passed in Chromium, WebKi
 | The frame around *Harness* in the image, which was missing during the development | Confirmed |
 | **Copying in the real Safari** | **Not tested.** Skipped on purpose |
 
+**The full regression passed** on 2027-01-02, with `d21fa9f`, [together with R1](milestone-09-workspaces.md#full-regression-r15). The test that had [failed once in WebKit](#validation-of-092b) passed again. **The cause of that failure is still unknown.**
+
 **Outstanding:**
 
 - **A manual check of the clipboard in the real Safari.** This is no passed test. If Safari refuses the image, *Download image* should appear, and that was not seen there either.
-- **The full regression,** together with [R1.5](milestone-09-workspaces.md). It was not run for 09.2e.
 
 **Accepted** by Kenneth on 2027-01-02.
