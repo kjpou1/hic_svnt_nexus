@@ -2,7 +2,7 @@
 
 **A Practical Journey into Agent Harness Engineering** (working title)
 
-**Version 0.1, adopted by Kenneth on 2027-01-02.** The contents are a living table of contents, and no fixed commitment. No chapter is written. The structure below is based on `main` at `d0bbc32`.
+**Version 0.1, adopted by Kenneth on 2027-01-02.** The contents are a living table of contents, and no fixed commitment. No chapter is written. The structure below is based on `main` at `b1542e1`, after Milestone 09.
 
 This folder is the home of the companion engineering book. It tells how Nexus was built, what we studied for it, what we measured and what went wrong. It is a living book: a chapter is published when its evidence is ready, and is corrected when Nexus changes.
 
@@ -80,17 +80,17 @@ If the book and one of these documents disagree, the document applies and the bo
 
 | # | Chapter | Main sources | State |
 |---|---|---|---|
-| 19 | **What happened?** Records, traces, time and privacy | [TM 07](../learning/Nexus-Teachable-Moment-07-Observability.md), [ADR 0006](../adr/0006-optional-export-to-langsmith.md), [ADR 0008](../adr/0008-local-diagnostic-content.md), Milestone 09 | Partial |
+| 19 | **What happened?** Records, traces, time, cost and privacy | [TM 07](../learning/Nexus-Teachable-Moment-07-Observability.md), [ADR 0006](../adr/0006-optional-export-to-langsmith.md), [ADR 0008](../adr/0008-local-diagnostic-content.md), [ADR 0018](../adr/0018-cost-of-model-calls.md), Milestone 09: [calls](../specifications/milestone-09-calls-in-activity.md), [usage and cost](../specifications/milestone-09-usage-and-cost.md) | Ready |
 | 20 | **Why did the model decide so?** | [TM 15](../learning/Nexus-Teachable-Moment-15-Seeing-What-the-Model-Saw.md), [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) | Ready |
 | 21 | **126 of 126, and still wrong.** Evaluating the harness | [TM 16](../learning/Nexus-Teachable-Moment-16-Evaluating-the-Agent-Harness.md), [evaluation guide](../../evals/README.md), TM 13 (not written) | Partial |
-| 22 | **Who tests the tests?** Reviews, deliberate defects, and tests that cannot fail | Reviews of Milestones 06 to 08, EXP-025 (branch of Milestone 09) | Waits |
+| 22 | **Who tests the tests?** Reviews, deliberate defects, and tests that cannot fail | [EXP-025](../learning/experiments/EXP-025-Parallel-Regression.md), reviews of Milestones [06](../specifications/milestone-06-code-review.md), [07](../specifications/milestone-07-code-review.md) and [08](../specifications/milestone-08-code-review.md) | Ready |
 
 ### Part VII — Here Be Dragons (Hic Svnt Dracones)
 
-| # | Chapter | What it waits for | State |
+| # | Chapter | Main sources, and what it waits for | State |
 |---|---|---|---|
-| 23 | **Whose files are these?** Workspaces and sandboxes | The merge of Milestone 09 for workspaces. Sandboxing is [D31](../roadmap/deferred-work.md#d31-execution-sandboxing) | Waits |
-| 24 | **What to forget, and what to keep.** Context and memory | [D2](../roadmap/deferred-work.md#d2-advanced-context-management), and a decision about people and privacy | Waits |
+| 23 | **Whose files are these?** Workspaces and sandboxes | [ADR 0017](../adr/0017-workspaces-and-ownership-of-stored-data.md), [workspaces](../specifications/milestone-09-workspaces.md). Waits for sandboxing, [D31](../roadmap/deferred-work.md#d31-execution-sandboxing) | Partial |
+| 24 | **What to forget, and what to keep.** Context and memory | Milestone 10, which is named and not defined, [D2](../roadmap/deferred-work.md#d2-advanced-context-management), and a decision about people and privacy | Waits |
 | 25 | **More than one agent** | A real need | Waits |
 | 26 | **What we would tell ourselves at the start** | The other chapters | Waits |
 
