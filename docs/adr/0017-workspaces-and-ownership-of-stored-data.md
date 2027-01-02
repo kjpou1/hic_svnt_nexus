@@ -35,7 +35,15 @@ A *workspace* is a folder below `[workspace] root`, by default `~/.nexus/workspa
 - **The system releases it however the process ends,** also with SIGKILL or a power failure. Nothing has to be cleaned up.
 - **The folder, and no lock file:** somebody could delete a file while it is in use, and the next Nexus would lock a new one.
 - **`runtime.json` has the process and its `start_id`, for messages only.** It may be left behind, and proves nothing.
+- **After the lock is taken, both files of decision 1 are compared again.** Meanwhile, the workspace may have got another checkout, or the checkout another workspace. *The second case was added after the independent review of Milestone 09.*
 - **Reading needs no lock.** `nexus workspace` shows the state, and changes nothing.
+
+**The old data of a checkout has a lock too.** *Added after the independent review of Milestone 09.* Until it is migrated, `data/` in the checkout belongs to whichever workspace the marker names. If the marker is deleted while Nexus runs, such as by `git clean -x`, the next Nexus creates a second workspace, and both would use this folder.
+
+- **The same `flock`, on that folder itself.** It is held while a runtime uses the old data, until its last writer has ended, and while the data is migrated or the originals are deleted.
+- **Always after the lock of the workspace,** and nobody waits for longer than half a second. So two processes cannot block each other.
+- **After the lock is taken, it is checked again** whether this folder still counts.
+- **Who has migrated, or never had old data, does not need it.** Different checkouts have different folders, and run at the same time as before.
 
 | Alternative | Why not |
 |---|---|
@@ -63,7 +71,7 @@ The `start_id` of the diagnostics stays the only identifier of a start. It is no
 The runtime waits two seconds for a thread that writes. A disk that hangs can take longer. So **each thread that writes or deletes holds the workspace by itself,** from before it starts until it has really ended, and so does the runtime. The lock is released when the block of `claim_workspace` has ended **and** nobody holds it any more.
 
 - Whoever comes later is refused, and not overwritten. The log says why the lock stays.
-- **One runtime at a time uses an owned workspace.** The lock alone would not stop a second one in the same process.
+- **One runtime at a time uses an owned workspace.** The lock alone would not stop a second one in the same process. **The next one is refused until every thread of the earlier one has ended,** and can be started again then. *Added after the independent review of Milestone 09.*
 
 *Alternative:* wait without a limit at the end. Then a broken disk would keep Nexus from ending.
 

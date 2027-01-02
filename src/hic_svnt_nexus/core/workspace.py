@@ -19,8 +19,8 @@ import shutil
 import tempfile
 import threading
 import time
-from collections.abc import Generator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Generator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -133,11 +133,20 @@ class OwnedWorkspace:
 
     @contextmanager
     def use_for_runtime(self) -> Generator[None]:
-        """Like ``hold``, for the one runtime that may use the workspace at a time."""
+        """Like ``hold``, for the one runtime that may use the workspace at a time.
+
+        Whatever an earlier one has left behind, such as a thread that waits for a disk, has to
+        end first. It would write to the same files, and delete by its own limits.
+        """
         with self.hold():
             with self._guard:
                 if self._has_runtime:
                     raise WorkspaceError("another runtime of this process uses the workspace")
+                # Besides the block of ``claim_workspace`` and this one.
+                if self._holders > 2:
+                    raise WorkspaceError(
+                        "an earlier runtime of this process is still storing; try again later"
+                    )
                 self._has_runtime = True
             try:
                 yield
@@ -243,6 +252,11 @@ def claim_workspace(workspace: Workspace) -> Generator[OwnedWorkspace]:
     with contextlib.ExitStack() as stack:
         stack.enter_context(_lock_unchanged(workspace))
         storage = choose_storage(workspace.data, workspace.old_data)
+        if storage == workspace.old_data:
+            stack.enter_context(_lock_old_data(workspace))
+            # Before we had the lock, somebody may have deleted it.
+            if find_storage(workspace.data, workspace.old_data) != storage:
+                raise WorkspaceError("the stored data has just been changed; start again")
         start_id = uuid4().hex
         owner = {
             "pid": os.getpid(),
@@ -262,13 +276,13 @@ def claim_workspace(workspace: Workspace) -> Generator[OwnedWorkspace]:
 
 def migrate_data(workspace: Workspace) -> OldFiles:
     """Copy the data of the checkout into ``workspace``. See ``copy_old_files``."""
-    with _lock_unchanged(workspace):
+    with _lock_unchanged(workspace), _lock_old_data(workspace):
         return copy_old_files(workspace.data, workspace.old_data)
 
 
 def delete_originals(workspace: Workspace) -> OldFiles:
     """Delete what ``migrate_data`` has copied. See ``delete_old_files``."""
-    with _lock_unchanged(workspace):
+    with _lock_unchanged(workspace), _lock_old_data(workspace):
         return delete_old_files(workspace.data, workspace.old_data)
 
 
@@ -301,7 +315,7 @@ def find_owner(workspace: Workspace) -> Owner | None:
     except BlockingIOError:
         return _read_owner(workspace)
     except OSError as err:
-        raise _cannot_lock(workspace, err) from err
+        raise _cannot_lock(workspace.path, err) from err
 
 
 def attach_workspace(identifier: str, checkout: Path, root: Path) -> Workspace:
@@ -364,9 +378,31 @@ def _create(checkout: Path, root: Path) -> Workspace | None:
 @contextmanager
 def _lock_unchanged(workspace: Workspace) -> Generator[None]:
     with _lock(workspace):
-        # It may have been attached to another checkout before we had the lock.
-        if _load(workspace.path, workspace.id) != workspace:
+        # Before we had the lock, it may have been attached to another checkout, or its checkout
+        # may have got another workspace. Both of those would use the old data of the checkout.
+        if (
+            _load(workspace.path, workspace.id) != workspace
+            or _read_marker(workspace.checkout) != workspace.id
+        ):
             raise WorkspaceError("the workspace has just been changed; start again")
+        yield
+
+
+@contextmanager
+def _lock_old_data(workspace: Workspace) -> Generator[None]:
+    """Lock the data in the checkout, which two workspaces may use if the marker was replaced.
+
+    Always after the lock of the workspace.
+    """
+    folder = workspace.old_data
+    if not folder.is_dir():
+        yield
+        return
+    in_use = (
+        f"{folder} cannot be used: its data is in use by another Nexus, with another workspace "
+        "of this checkout. Stop that Nexus first. Nothing was changed"
+    )
+    with _lock_folder(folder, lambda: in_use):
         yield
 
 
@@ -375,23 +411,30 @@ def _remove(file: Path) -> None:
         file.unlink()
 
 
+def _lock(workspace: Workspace) -> AbstractContextManager[None]:
+    return _lock_folder(
+        workspace.path,
+        lambda: (
+            f"the workspace {workspace.path} is in use by {_read_owner(workspace)}. "
+            "Stop that Nexus first. To run two at the same time, give each a "
+            "checkout of its own, such as a Git worktree. Nothing was changed"
+        ),
+    )
+
+
 @contextmanager
-def _lock(workspace: Workspace) -> Generator[None]:
+def _lock_folder(folder: Path, explain_use: Callable[[], str]) -> Generator[None]:
     deadline = time.monotonic() + _LOCK_SECONDS
     with contextlib.ExitStack() as stack:
         while True:
             try:
-                stack.enter_context(_open_lock(workspace.path, fcntl.LOCK_EX))
+                stack.enter_context(_open_lock(folder, fcntl.LOCK_EX))
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise WorkspaceError(
-                        f"the workspace {workspace.path} is in use by {_read_owner(workspace)}. "
-                        "Stop that Nexus first. To run two at the same time, give each a "
-                        "checkout of its own, such as a Git worktree. Nothing was changed"
-                    ) from None
+                    raise WorkspaceError(explain_use()) from None
             except OSError as err:
-                raise _cannot_lock(workspace, err) from err
+                raise _cannot_lock(folder, err) from err
             time.sleep(0.05)
         yield
 
@@ -410,10 +453,9 @@ def _open_lock(folder: Path, kind: int) -> Generator[None]:
         os.close(descriptor)
 
 
-def _cannot_lock(workspace: Workspace, error: OSError) -> WorkspaceError:
+def _cannot_lock(folder: Path, error: OSError) -> WorkspaceError:
     return WorkspaceError(
-        f"the workspace {workspace.path} cannot be locked: {name_failure(error)}. "
-        "It must be on a local disk"
+        f"the folder {folder} cannot be locked: {name_failure(error)}. It must be on a local disk"
     )
 
 

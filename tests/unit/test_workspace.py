@@ -424,16 +424,19 @@ def test_a_workspace_in_use_cannot_be_attached(tmp_path: Path, checkout: Path, r
     workspace = open_workspace(checkout, root)
     other = make_checkout(tmp_path, "other")
     used = open_workspace(other, root)
-    moved = checkout.rename(tmp_path / "moved")
-    for workspace_before in (workspace, used):
-        with claim_workspace(workspace_before):
-            pass
-    before = snapshot(tmp_path)
-    # Neither that one, nor another one while the folder itself is in use.
-    for busy, folder in ((workspace, moved), (used, other)):
-        with claim_workspace(busy), pytest.raises(WorkspaceError, match="in use"):
-            attach_workspace(workspace.id, folder, root)
-    assert snapshot(tmp_path) == before
+    with claim_workspace(workspace):
+        # While it runs. Afterwards, nobody could own it by its old place.
+        moved = checkout.rename(tmp_path / "moved")
+        before = snapshot(tmp_path)
+        with pytest.raises(WorkspaceError, match="in use"):
+            attach_workspace(workspace.id, moved, root)
+        assert snapshot(tmp_path) == before
+    # Nor another one while the folder itself is in use.
+    with claim_workspace(used):
+        before = snapshot(tmp_path)
+        with pytest.raises(WorkspaceError, match="in use"):
+            attach_workspace(workspace.id, other, root)
+        assert snapshot(tmp_path) == before
 
 
 def test_a_workspace_that_was_just_attached_elsewhere_is_not_owned(
@@ -447,6 +450,34 @@ def test_a_workspace_that_was_just_attached_elsewhere_is_not_owned(
     assert find_owner(workspace) is None
 
 
+@pytest.mark.parametrize("how", ["new", "attached"])
+def test_a_workspace_whose_checkout_has_another_one_is_not_owned(
+    tmp_path: Path, checkout: Path, root: Path, how: str
+) -> None:
+    """Both would use the data of the checkout, each with a lock of its own."""
+    (checkout / "data").mkdir()
+    (checkout / "data/requests.jsonl").write_bytes(b"{}\n")
+    stale = open_workspace(checkout, root)
+    (checkout / MARKER).unlink()
+    if how == "new":
+        present = open_workspace(checkout, root)
+    else:
+        other = make_checkout(tmp_path, "other")
+        identifier = open_workspace(other, root).id
+        shutil.rmtree(other)
+        present = attach_workspace(identifier, checkout, root)
+    before = snapshot(tmp_path)
+    with claim_workspace(present) as owned:
+        assert owned.storage == stale.old_data
+        with pytest.raises(WorkspaceError, match="just been changed"), claim_workspace(stale):
+            pass
+    for change in (migrate_data, delete_originals):
+        with pytest.raises(WorkspaceError, match="just been changed"):
+            change(stale)
+    assert find_owner(stale) is None
+    assert snapshot(tmp_path) == before
+
+
 def test_a_disk_that_cannot_lock_is_refused(
     checkout: Path, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -458,6 +489,138 @@ def test_a_disk_that_cannot_lock_is_refused(
     monkeypatch.setattr(module.fcntl, "flock", fail)
     with pytest.raises(WorkspaceError, match="must be on a local disk"), claim_workspace(workspace):
         pass
+
+
+# The old data of a checkout
+
+
+def keep_old_data(checkout: Path) -> Path:
+    """Data from before there were workspaces."""
+    file = checkout / "data/requests.jsonl"
+    file.parent.mkdir()
+    file.write_bytes(b"{}\n")
+    return file
+
+
+def replace_marker(tmp_path: Path, checkout: Path, root: Path, how: str) -> Workspace:
+    """Give ``checkout`` another workspace, although the present one may be in use."""
+    (checkout / MARKER).unlink()
+    if how == "new":
+        return open_workspace(checkout, root)
+    other = make_checkout(tmp_path, "other")
+    identifier = open_workspace(other, root).id
+    shutil.rmtree(other)
+    return attach_workspace(identifier, checkout, root)
+
+
+def assert_old_data_is_in_use(workspace: Workspace) -> None:
+    with pytest.raises(WorkspaceError, match="data is in use"), claim_workspace(workspace):
+        pass
+    for change in (migrate_data, delete_originals):
+        with pytest.raises(WorkspaceError, match="data is in use"):
+            change(workspace)
+    # Nothing of the attempt is left.
+    assert find_owner(workspace) is None
+
+
+@pytest.mark.parametrize("how", ["new", "attached"])
+def test_old_data_has_one_owner_although_the_marker_was_replaced(
+    tmp_path: Path, checkout: Path, root: Path, how: str
+) -> None:
+    file = keep_old_data(checkout)
+    with claim_workspace(open_workspace(checkout, root)) as owned:
+        late = owned.hold()
+        late.__enter__()
+        present = replace_marker(tmp_path, checkout, root, how)
+        assert_old_data_is_in_use(present)
+    # Like the workspace itself, until everything that stores has ended.
+    assert_old_data_is_in_use(present)
+    assert file.read_bytes() == b"{}\n"
+    late.__exit__(None, None, None)
+    with claim_workspace(present) as owned:
+        assert owned.storage == file.parent
+    assert migrate_data(present).files == ("requests.jsonl",)
+
+
+@pytest.mark.parametrize("step", ["copy_old_files", "delete_old_files"])
+def test_nobody_uses_old_data_while_it_is_migrated_or_deleted(
+    tmp_path: Path,
+    checkout: Path,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+) -> None:
+    keep_old_data(checkout)
+    workspace = open_workspace(checkout, root)
+    if step == "delete_old_files":
+        migrate_data(workspace)
+    work = getattr(module, step)
+    present: list[Workspace] = []
+
+    def interfere(data: Path, old: Path) -> object:
+        monkeypatch.undo()
+        present.append(replace_marker(tmp_path, checkout, root, "new"))
+        assert_old_data_is_in_use(present[0])
+        return work(data, old)
+
+    monkeypatch.setattr(module, step, interfere)
+    change = migrate_data if step == "copy_old_files" else delete_originals
+    assert change(workspace).files == (("requests.jsonl",) if change is migrate_data else ())
+    with claim_workspace(present[0]):
+        pass
+
+
+def test_originals_are_not_deleted_while_another_workspace_uses_them(
+    checkout: Path, root: Path
+) -> None:
+    file = keep_old_data(checkout)
+    migrated = open_workspace(checkout, root)
+    migrate_data(migrated)
+    (checkout / MARKER).unlink()
+    with claim_workspace(open_workspace(checkout, root)) as owned:
+        assert owned.storage == file.parent
+        (checkout / MARKER).unlink()
+        attach_workspace(migrated.id, checkout, root)
+        with pytest.raises(WorkspaceError, match="data is in use"):
+            delete_originals(migrated)
+        assert file.exists()
+        # It has its own copy, and needs the old data no more.
+        with claim_workspace(migrated) as other:
+            assert other.storage == migrated.data
+    assert delete_originals(migrated).files == ()
+    assert not file.exists()
+
+
+def test_old_data_that_was_just_deleted_is_not_used(
+    checkout: Path, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = keep_old_data(checkout)
+    workspace = open_workspace(checkout, root)
+    choose = module.choose_storage
+
+    def choose_and_lose(data: Path, old: Path) -> Path:
+        storage = choose(data, old)
+        file.unlink()
+        return storage
+
+    monkeypatch.setattr(module, "choose_storage", choose_and_lose)
+    with pytest.raises(WorkspaceError, match="just been changed"), claim_workspace(workspace):
+        pass
+    monkeypatch.undo()
+    with claim_workspace(workspace) as owned:
+        assert owned.storage == workspace.data
+
+
+def test_old_data_of_different_checkouts_is_used_at_the_same_time(
+    tmp_path: Path, root: Path
+) -> None:
+    checkouts = [make_checkout(tmp_path, name) for name in ("one", "two")]
+    files = [keep_old_data(checkout) for checkout in checkouts]
+    one, two = (open_workspace(checkout, root) for checkout in checkouts)
+    with claim_workspace(one) as first, claim_workspace(two) as second:
+        assert [first.storage, second.storage] == [file.parent for file in files]
+    with claim_workspace(one):
+        assert migrate_data(two).files == ("requests.jsonl",)
 
 
 # Until everything that stores has ended
@@ -494,6 +657,20 @@ def test_one_runtime_at_a_time_uses_an_owned_workspace(checkout: Path, root: Pat
             owned.use_for_runtime(),
         ):
             pass
+        with owned.use_for_runtime():
+            pass
+
+
+def test_the_next_runtime_waits_for_everything_that_still_stores(
+    checkout: Path, root: Path
+) -> None:
+    with claim_workspace(open_workspace(checkout, root)) as owned:
+        with owned.use_for_runtime():
+            late = owned.hold()
+            late.__enter__()
+        with pytest.raises(WorkspaceError, match="still storing"), owned.use_for_runtime():
+            pass
+        late.__exit__(None, None, None)
         with owned.use_for_runtime():
             pass
 

@@ -349,6 +349,35 @@ async def test_a_disk_that_answers_late_keeps_the_workspace_locked(
     await eventually(lambda: find_owner(workspace) is None)
 
 
+async def test_the_next_runtime_waits_for_a_disk_that_answers_late(
+    workspace: OwnedWorkspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In the same process, where the lock of the workspace stops nobody."""
+    writing, answer = threading.Event(), threading.Event()
+
+    def block(*_: object) -> None:
+        writing.set()
+        answer.wait(10)
+
+    monkeypatch.setattr(BoundedFile, "append", block)
+    before = threads()
+    try:
+        first = NexusRuntime(storing(), workspace=workspace)
+        for writer in first._record_writers:
+            monkeypatch.setattr(writer, "_stop_timeout", 0.05)
+        async with first:
+            await ask(first)
+            await eventually(writing.is_set)
+        assert threads() > before
+        with pytest.raises(WorkspaceError, match="still storing"):
+            await NexusRuntime(storing(), workspace=workspace).__aenter__()
+    finally:
+        answer.set()
+    await eventually(lambda: threads() <= before)
+    async with NexusRuntime(storing(), workspace=workspace):
+        pass
+
+
 async def test_two_runtimes_do_not_share_a_workspace(workspace: OwnedWorkspace) -> None:
     async with NexusRuntime(storing(), workspace=workspace):
         second = NexusRuntime(Settings(), workspace=workspace)
