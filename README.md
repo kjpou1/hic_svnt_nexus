@@ -246,7 +246,7 @@ Our learning process follows an iterative cycle:
 
 The project maintains a growing collection of Teachable Moments, controlled experiments, architectural decision records and engineering findings.
 
-Our intention is to consolidate this material into a companion engineering book that connects theory with the practical experience of building Nexus.
+Our intention is to consolidate this material into a [companion engineering book](docs/book/README.md) that connects theory with the practical experience of building Nexus.
 
 The [Agent Harness Engineering study record](docs/learning/agent-harness-engineering.md) documents how our implementation relates to the material we study.
 
@@ -349,6 +349,7 @@ The documentation records both the resulting system and the engineering journey 
 | [Configuration](docs/configuration.md) | Settings, keys, MCP servers, diagnostics and network access |
 | [Vision](docs/vision.md) | What Nexus is meant to become |
 | [Architecture](docs/architecture.md) | Components, execution paths and ownership |
+| [Companion book](docs/book/README.md) | *Building Hic Svnt Nexus*, a living engineering book. It begins with the [introduction](docs/book/00-introduction.md) |
 | [Agent Harness Engineering](docs/learning/agent-harness-engineering.md) | Connecting theory and study material with Nexus |
 | [Teachable Moments](docs/learning/) | Focused engineering lessons |
 | [Experiments](docs/learning/experiments/) | Experimental methods, evidence and findings |

@@ -2,7 +2,7 @@
 
 **A Practical Journey into Agent Harness Engineering** (working title)
 
-**Version 0.1, adopted by Kenneth on 2027-01-02.** The contents are a living table of contents, and no fixed commitment. No chapter is written. The structure below is based on `main` at `b1542e1`, after Milestone 09.
+**Version 0.1, adopted by Kenneth on 2027-01-02.** The contents are a living table of contents, and no fixed commitment. The introduction is written, and no chapter yet. The structure below is based on `main` at `b1542e1`, after Milestone 09.
 
 This folder is the home of the companion engineering book. It tells how Nexus was built, what we studied for it, what we measured and what went wrong. It is a living book: a chapter is published when its evidence is ready, and is corrected when Nexus changes.
 
@@ -23,6 +23,7 @@ If the book and one of these documents disagree, the document applies and the bo
 
 | State | Meaning |
 |---|---|
+| **Written** | The approved text is in this folder |
 | **Ready** | The material on `main` is enough to write the chapter |
 | **Partial** | It can be written, but an important part is missing or open |
 | **Waits** | The subject is not built, or its evidence is not on `main` |
@@ -31,7 +32,7 @@ If the book and one of these documents disagree, the document applies and the bo
 
 | | State |
 |---|---|
-| Introduction: the idea, the four pillars, how we develop Nexus with agentic engineering, how to read the book | Written later, when Kenneth asks for it |
+| [**Introduction — Looking for a Problem to Fit a Solution.**](00-introduction.md) How the project began, its purpose, the four pillars, and how we develop Nexus with agentic engineering | Written |
 
 ### Part I — A Real Problem and a Way of Working
 
@@ -152,7 +153,7 @@ Each chapter begins with this block:
 **Language**
 
 - Plain English, short sentences, and concrete examples. Explain a term when it is first used.
-- *We* means the project: Kenneth and the AI assistants. Say who did something only where it explains a result, such as who wrote the questions of an experiment.
+- The introduction is Kenneth's own account, and says *I*. In the chapters, *we* means the project: Kenneth and the AI assistants. Say who did something only where it explains a result, such as who wrote the questions of an experiment.
 - Keep these terms apart:
   - **Agentic engineering** is how we develop Nexus: AI agents do engineering work, and a person owns the architectural decisions, standards, validation and acceptance.
   - **Agent harness engineering** is the discipline that we study and apply, and the subject of this book.
@@ -169,7 +170,7 @@ Each chapter begins with this block:
 
 **Files**
 
-- One file for each chapter, named by subject and without a number, such as `every-wait-needs-a-limit.md`. The order is only in this document, so that a new chapter breaks no links.
+- One file for each chapter, named by subject and without a number, such as `every-wait-needs-a-limit.md`. The order is only in this document, so that a new chapter breaks no links. Only the introduction has one, `00-introduction.md`, because it always comes first.
 - A file is created when its chapter is begun, and not before.
 - Images of the book go to `docs/book/images/`, once there are any. Diagrams use Mermaid.
 
