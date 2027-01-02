@@ -20,6 +20,7 @@ import { forgetInspections } from "./inspect.js";
 import { createRequestsExport } from "./requests-export.js";
 import { onRunChange, setRun, wantedRun } from "./run-search.js";
 import { createTimeline } from "./timeline.js";
+import { renderUsageTotals } from "./usage-totals.js";
 
 const POLL_INTERVAL_MS = 5000;
 const PERIODS = { "1h": "last hour", "24h": "last 24 hours", "7d": "last 7 days", all: "everything" };
@@ -293,9 +294,9 @@ function outcomeCounts(summary) {
 }
 
 /** Each count has its own coverage: equal numbers need not mean the same calls. */
-function tokenCoverage({ input, output, model_calls: calls }) {
+function tokenCoverage({ input, output, model_calls: calls, model_calls_never_sent: unsent }) {
   if (!calls) return "No model calls";
-  const all = `of ${plural(calls, "model call")}`;
+  const all = `of ${plural(calls, "model call")}${unsent ? `, ${integer(unsent)} never sent` : ""}`;
   return input.calls === output.calls
     ? `Each from ${integer(input.calls)} ${all}`
     : `Input from ${integer(input.calls)}, output from ${integer(output.calls)} ${all}`;
@@ -313,6 +314,7 @@ function renderSummary({ summary }) {
     ]),
     metric("Verified tokens", [[integer(input.tokens), "in"], [integer(output.tokens), "out"]], [
       { text: tokenCoverage(summary) },
+      { text: "Without routing" },
     ]),
     metric("Cache hit rate", percent(summary.cache_hit_rate), [
       { text: `${integer(cached.tokens)} tokens cached` },
@@ -482,6 +484,7 @@ function render(answer) {
   rendered = serialized;
 
   renderSummary(answer);
+  renderUsageTotals(answer.summary);
   renderModels(answer);
   renderClients(answer);
   const none = answer.requests.length === 0;

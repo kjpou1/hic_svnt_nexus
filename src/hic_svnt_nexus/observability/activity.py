@@ -14,7 +14,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated, BinaryIO, Literal, Self
+from typing import Annotated, Any, BinaryIO, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -52,6 +52,9 @@ OutcomeFilter = Literal["completed", "failed", "cancelled", "refused"]
 Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
 PromptName = Annotated[str, Field(pattern=r"^[a-z0-9_.]{1,64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
+Purpose = Literal["routing", "conversation", "skill"]
+# How a call can have ended although the service was never asked; see ``ModelCall.is_never_sent``.
+_BEFORE_CONTACT = {"busy", "invalid_request", "cancelled", "timeout"}
 # The bounds of the writer: whatever lies outside was not written by it.
 Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
 Seconds = Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)]
@@ -142,6 +145,16 @@ class ModelCall(_Stored):
         report = self.reported_by_service
         return report.verified_usage if report and report.verified else None
 
+    @property
+    def is_never_sent(self) -> bool:
+        """Whether the record proves that no tokens were used. As in ``calls.js``.
+
+        Nexus names the provider just before it asks. Other outcomes may also come from a
+        defective provider, and prove nothing.
+        """
+        is_unnamed = self.provider is None and self.model is None
+        return is_unnamed and self.reported_by_service is None and self.outcome in _BEFORE_CONTACT
+
 
 class ToolCall(_Stored):
     """A tool that a model asked for. Arguments and results are not in the records."""
@@ -182,7 +195,8 @@ class RouteAttempt(_Stored):
     seconds: Seconds | None
     then: Word | None
     model_call: ModelCall | None = None
-    """Of the router, whose offset counts from the start of the attempt. In no total."""
+    """Of the router, whose offset counts from the start of the attempt. Only in ``usage`` of
+    the summary."""
     offered: list[OfferedSkill] = []
     """What a model could choose from. Empty in earlier records."""
     reason: Word | None = None
@@ -268,6 +282,32 @@ class StoredRun(_Stored):
         return [*(self.earlier_model_calls or []), *last]
 
     @property
+    def routing_calls(self) -> list[ModelCall]:
+        """All recorded model calls of routers, also if routing was interrupted."""
+        route = self.measured_by_nexus.route
+        if route is None:
+            return []
+        asked = [attempt.model_call for attempt in route.attempts or [] if attempt.model_call]
+        return [*asked, *route.interrupted_model_calls]
+
+    @property
+    def may_lack_routing_calls(self) -> bool:
+        """Whether routers may have asked a model without a record of it. As in ``usage.js``."""
+        route = self.measured_by_nexus.route
+        if route is None:
+            return False
+        if route.attempts is None:
+            return True
+        # Only a router that asks a model offers it skills.
+        is_lacking = any(each.offered and not each.model_call for each in route.attempts)
+        return is_lacking or (route.outcome is None and not self.routing_calls)
+
+    @property
+    def may_lack_conversation_calls(self) -> bool:
+        # Without a last call, there was no earlier one either.
+        return self.model_call is not None and self.earlier_model_calls is None
+
+    @property
     def model(self) -> str | None:
         """The latest one that is known: a call that was refused at once does not name any."""
         calls = reversed(self.conversation_calls)
@@ -340,6 +380,47 @@ class TokenTotal(BaseModel):
         return cls(tokens=sum(known) if known else None, calls=len(known))
 
 
+class TokenSum(TokenTotal):
+    """``tokens`` is 0 only if that was reported, or if it is known that nothing was sent."""
+
+    complete: bool
+    """Otherwise there were at least these."""
+
+
+class CallUsage(BaseModel):
+    """What some model calls used. Cached input is a part of the input."""
+
+    model_calls: int
+    never_sent: int
+    """Those of them that never reached a service. They used nothing."""
+    input: TokenSum
+    cached_input: TokenSum
+    output: TokenSum
+
+
+class PurposeUsage(CallUsage):
+    purpose: Purpose
+    requests_lacking_calls: int
+    """Requests that may have had more calls than were recorded."""
+
+
+class ServiceUsage(CallUsage):
+    """Calls that may be lacking belong to no service, and so are not considered."""
+
+    provider: str | None
+    model: str | None
+    """Both are null for calls that name no service, such as those that were never sent."""
+
+
+class UsageTotals(CallUsage):
+    """Every model call of the requests, each once, also those of routers."""
+
+    requests_lacking_calls: int
+    by_purpose: list[PurposeUsage]
+    by_service: list[ServiceUsage]
+    """The one with the most tokens comes first."""
+
+
 class Average(BaseModel):
     seconds: float | None
     requests: int
@@ -366,12 +447,15 @@ class Summary(BaseModel):
     """Of the runs that have ``first_answer_text_seconds``, and ``requests`` says how many."""
     model_calls: int
     """All for answers and of skills, including those whose usage is unknown or not verified.
-    Calls of routers are in no total. A total of tokens from fewer calls is incomplete."""
+    Calls of routers are only in ``usage``. So are they in none of the totals here."""
+    model_calls_never_sent: int
+    """Those of them that used nothing. A total from fewer than the others is incomplete."""
     input: TokenTotal
     output: TokenTotal
     cached_input: TokenTotal
     cache_hit_rate: float | None
     """Among the calls that reported both input and cached input."""
+    usage: UsageTotals
 
 
 class Coverage(BaseModel):
@@ -687,8 +771,70 @@ def _summary(records: Sequence[StoredRun | StoredRefusal]) -> Summary:
         duration=Average.of(run.measured_by_nexus.seconds for run in runs),
         first_answer_text=Average.of(run.first_answer_text_seconds for run in runs),
         model_calls=len(calls),
+        model_calls_never_sent=sum(call.is_never_sent for call in calls),
         input=TokenTotal.of(usage.input_tokens for usage in usages),
         output=TokenTotal.of(usage.output_tokens for usage in usages),
         cached_input=TokenTotal.of(usage.cached_input_tokens for usage in usages),
         cache_hit_rate=sum(hit for hit, _ in cached) / cacheable if cacheable else None,
+        usage=_usage(runs),
     )
+
+
+def _usage(runs: Sequence[StoredRun]) -> UsageTotals:
+    calls: dict[Purpose, list[ModelCall]] = {"routing": [], "conversation": [], "skill": []}
+    lacking: dict[Purpose, int] = dict.fromkeys(calls, 0)
+    services: dict[tuple[str | None, str | None], list[ModelCall]] = {}
+    for run in runs:
+        answering: Purpose = "skill" if run.measured_by_nexus.skill else "conversation"
+        calls["routing"] += run.routing_calls
+        calls[answering] += run.conversation_calls
+        lacking["routing"] += run.may_lack_routing_calls
+        lacking[answering] += run.may_lack_conversation_calls
+        for call in (*run.routing_calls, *run.conversation_calls):
+            services.setdefault((call.provider, call.model), []).append(call)
+    lacking_any = sum(run.may_lack_routing_calls or run.may_lack_conversation_calls for run in runs)
+    by_service = [
+        ServiceUsage(provider=provider, model=model, **_add_up(own, is_lacking=False))
+        for (provider, model), own in services.items()
+    ]
+    by_service.sort(
+        key=lambda each: (
+            -((each.input.tokens or 0) + (each.output.tokens or 0)),
+            each.provider or "",
+            each.model or "",
+        )
+    )
+    return UsageTotals(
+        **_add_up([call for own in calls.values() for call in own], is_lacking=lacking_any > 0),
+        requests_lacking_calls=lacking_any,
+        by_purpose=[
+            PurposeUsage(
+                purpose=purpose,
+                requests_lacking_calls=lacking[purpose],
+                **_add_up(own, is_lacking=lacking[purpose] > 0),
+            )
+            for purpose, own in calls.items()
+            if own or lacking[purpose]
+        ],
+        by_service=by_service,
+    )
+
+
+def _add_up(calls: Sequence[ModelCall], *, is_lacking: bool) -> dict[str, Any]:
+    """Return the fields of ``CallUsage``. ``is_lacking``: there may have been more calls."""
+    usages = [call.verified_usage for call in calls if call.verified_usage]
+    never_sent = sum(call.is_never_sent for call in calls)
+
+    def add(values: Iterable[int | None]) -> TokenSum:
+        known = [value for value in values if value is not None]
+        complete = not is_lacking and len(known) + never_sent == len(calls)
+        tokens = sum(known) if known or complete else None
+        return TokenSum(tokens=tokens, calls=len(known), complete=complete)
+
+    return {
+        "model_calls": len(calls),
+        "never_sent": never_sent,
+        "input": add(usage.input_tokens for usage in usages),
+        "cached_input": add(usage.cached_input_tokens for usage in usages),
+        "output": add(usage.output_tokens for usage in usages),
+    }

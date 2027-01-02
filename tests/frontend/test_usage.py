@@ -86,11 +86,12 @@ def states(data: Any) -> list[str]:
     return [each["usage"] for group in data["by_purpose"] for each in group["calls"]]
 
 
-async def rows(root: Locator) -> dict[str, list[str]]:
-    """The name of each row of the first table, and its numbers."""
+async def rows(root: Locator, table: int = 0) -> dict[str, list[str]]:
+    """The name of each row of a table, and its numbers."""
     found: list[list[str]] = (
         await root.locator(".usage-table")
-        .first.locator("tbody tr")
+        .nth(table)
+        .locator("tbody tr")
         .evaluate_all(
             "rows => rows.map(row => [row.querySelector('th span').textContent, "
             "...[...row.querySelectorAll('td')].map(cell => cell.textContent)])"
@@ -447,3 +448,60 @@ async def test_usage_fits_its_place(view: ExecutionPage) -> None:
         ".map(x => `${x.tagName} ${x.className} ${x.scrollWidth} ${x.clientWidth}`)"
     )
     assert wide == []
+
+
+# All requests of the page
+
+
+async def totals(view: ExecutionPage) -> tuple[Locator, dict[str, Any], dict[str, Any]]:
+    """The section, its numbers by purpose, and those by model."""
+    section = view.page.locator("#activity-usage")
+    await section.locator("summary").click()
+    await expect(section.locator(".usage-table")).to_have_count(2)
+    return section, await rows(section, 0), await rows(section, 1)
+
+
+async def test_totals_of_the_page_are_those_of_its_requests(view: ExecutionPage) -> None:
+    await view.store(counted("3"))
+    root = await open_request(view, "3", NAME)
+    own = await rows(root.get_by_role("tabpanel", name=NAME))
+    section, purposes, models = await totals(view)
+    assert purposes == {
+        "Routing": own["Routing"],
+        "Answer": own["Answer"],
+        "All": ["2,700", "1,050", "120"],
+    }
+    assert models == {MODEL: ["2,700", "1,050", "120"]}
+    await expect(section.locator("summary")).to_contain_text("2,700 in · 120 out, with routing")
+    await expect(view.page.locator("#activity-summary")).to_contain_text("1,800 in")
+    await expect(view.page.locator("#activity-summary")).to_contain_text("Without routing")
+
+    # It stays open, and follows new requests.
+    await view.store(counted("5"))
+    await expect(section.locator("summary")).to_contain_text("5,400 in")
+    await expect(section).to_have_attribute("open", "")
+
+
+async def test_totals_of_the_page_keep_unknown_and_never_sent_apart(view: ExecutionPage) -> None:
+    refused = counted("4", earlier_model_calls=(), tool_calls=(), model_call=busy("b"))
+    await view.store(counted("3"), refused)
+    section, purposes, models = await totals(view)
+    assert purposes["Answer"] == ["1,800", "250", "100"]
+    assert models["No model named"] == ["0", "0", "0"]
+    await expect(section).to_contain_text("3 model calls · 1 never sent")
+    await expect(section).not_to_contain_text("≥")
+    await expect(view.page.locator("#activity-summary")).to_contain_text(
+        "of 3 model calls, 1 never sent"
+    )
+
+    await view.store(failed_conversation("5"))
+    await expect(section.locator("summary")).to_contain_text("≥")
+    await expect(section).to_contain_text("at least these")
+
+
+@pytest.mark.parametrize("width", [1600, 390])
+async def test_totals_of_the_page_fit(view: ExecutionPage, width: int) -> None:
+    await view.page.set_viewport_size({"width": width, "height": 1000})
+    await view.store(counted("3"))
+    section, _, _ = await totals(view)
+    assert await section.evaluate("box => box.scrollWidth <= box.clientWidth")

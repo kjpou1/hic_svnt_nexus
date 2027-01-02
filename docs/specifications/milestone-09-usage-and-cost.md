@@ -1,6 +1,6 @@
 # Milestone 09: review of the records (R3), and usage of tokens (R4)
 
-**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** R4.2 and cost are not started. **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
+**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** Cost is not started. **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
@@ -99,10 +99,10 @@ The numbers are invented, and the page has them in a table. If a request used se
 | | Content | Changes |
 |---|---|---|
 | **R4.1** | **Built.** The tab for one request, with its copies. *Not sent* no longer makes a sum incomplete, in the table, *Diagnostics* and the CSV copy | Frontend only. Nothing in Python |
-| **R4.2** | *Not sent* in the totals of the page, which still say *from 1 of 2 model calls* for it. These totals get routing beside the answers, and a division by model. The present numbers keep their meaning | New fields in `GET /api/activity`. None is removed |
+| **R4.2** | **Built, accepted.** *Not sent* in the totals of the page, which still say *from 1 of 2 model calls* for it. These totals get routing beside the answers, and a division by model. The present numbers keep their meaning | New fields in `GET /api/activity`. None is removed |
 | **Then** | Cost. First the [requirements](#to-be-agreed-before-cost), then an ADR | Configuration and records |
 
-Each ends with a manual review. R4.2 also has to decide what the filter for a model means, because it selects requests by the model of the answer and not by that of a router. Today that is always the same one: routing and answers share the active profile.
+Each ends with a manual review. **The filter for a model keeps its meaning in R4.2:** it selects requests by the model of the answer, and the totals have all calls of those requests, also those of a router with another model. The page says so. Today that is always the same one: routing and answers share the active profile.
 
 ### Acceptance criteria of R4.1
 
@@ -124,6 +124,16 @@ Each ends with a manual review. R4.2 also has to decide what the filter for a mo
 ### Validation of R4.1
 
 On 2027-01-02. **Automated,** affected tests only: 744 passed in Chromium, WebKit and Firefox, and the static checks had no findings. The records in them are made up, and their clipboard is simulated. Kenneth accepted it on the same day. **Outstanding:** the full regression. It was not run for R4.1, by decision of Kenneth, and the last one is that of [`d21fa9f`](milestone-09-workspaces.md#full-regression-r15).
+
+### R4.2: totals of the page
+
+- **`summary.usage` of `GET /api/activity`** has every model call of the selected requests, each once: in total, `by_purpose` and `by_service` (provider and model). Each sum says from how many calls it comes, and whether it is complete. `summary.model_calls_never_sent` is new too. No field was removed or has changed.
+- **The page shows it below the summary,** closed at first, in *Tokens by purpose and model*. *Verified tokens* above it stays without routing, and says so.
+- **The backend adds up,** because the page has at most 200 requests, and the totals have all that were read. The rules are those of R4.1, so they exist twice: in [`activity.py`](../../src/hic_svnt_nexus/observability/activity.py) and `usage.js`. A test in the browser compares both for the same request.
+- Like the summary, the totals follow the filters for time, model and client, and not the one for the outcome or the search for a run.
+- **Copies have no totals of the page.**
+- **Validated on 2027-01-02 with affected tests only:** 125 of the backend, and 312 in Chromium, WebKit and Firefox. The full regression is outstanding, as for R4.1.
+- **Accepted by Kenneth on 2027-01-02, by using it:** the totals by purpose and by model agree with the sum, and requests that the deterministic `DateTimeSkill` answers add no tokens.
 
 ## Decisions of Kenneth
 
@@ -188,7 +198,7 @@ tavily_search = 1
 - *No tokens of its own* and *Cost: Not recorded yet* stay. Credits are no money.
 - Text, JSON, image, and the CSV and JSONL copies of requests have it too, through what exists.
 
-**Not included: sums over a period.** They would belong to the totals of the page, as in R4.2.
+**The totals of the page have the credits by server too,** beside the tokens by purpose and model of [R4.2](#r42-totals-of-the-page), for the same selected requests and by the same rules: from how many calls, ≥ if some have no number, and no sum over several servers. Added by Kenneth on 2027-01-02. **Nothing else is added:** the number still comes only from *credits per call*.
 
 ### Acceptance criteria of R7
 
@@ -196,7 +206,7 @@ tavily_search = 1
 2. After a change of the configuration, earlier calls keep their number and new ones get the new one.
 3. Records from before are shown, and are not taken for 0.
 4. Failed, unclear and not executed calls follow the rules above.
-5. Two servers have two sums.
+5. Two servers have two sums, for a request and in the totals of the page. The totals agree with the sum of the requests.
 6. The Settings page keeps the numbers when a permission changes.
 7. The [rules for settings](../../AGENTS.md#configuration-changes) are followed: example file, `docs/configuration.md` and tests. **An older Nexus refuses a `mcp.toml` with this entry,** because it allows no unknown settings.
 
@@ -247,15 +257,16 @@ In [`harness/tools/contract.py`](../../src/hic_svnt_nexus/harness/tools/contract
 ```python
 @dataclass(frozen=True, slots=True)
 class UsageMeasurement:
-    unit: str         # "credits", "tokens", "requests", "pages"
-    amount: float     # Finite and not negative.
+    unit: str  # "credits", "tokens", "requests", "pages"
+    amount: float  # Finite and not negative.
     basis: Literal["reported", "calculated", "estimated"]
-    source: str       # The rule with its version, such as "tavily.search/1".
+    source: str  # The rule with its version, such as "tavily.search/1".
+
 
 @dataclass(frozen=True, slots=True)
 class ToolUsage:
     state: Literal["measured", "unknown", "not_applicable"]
-    measurements: tuple[UsageMeasurement, ...] = ()   # Only if measured, and then not empty.
+    measurements: tuple[UsageMeasurement, ...] = ()  # Only if measured, and then not empty.
 ```
 
 `ToolResult` and `ToolCallRecord` each get `usage: ToolUsage | None = None`.

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fixtures.records import ASKING_CALL, CALL, NOW, RUN, SEARCH, TOOL_RUN
+from fixtures.records import ASKING_CALL, CALL, NOW, ROUTING_CALL, RUN, SEARCH, TOOL_RUN
 
 from hic_svnt_nexus.harness.context import ClientId, ConversationId, RunId
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
@@ -993,3 +993,119 @@ def test_tool_preparation_is_unknown_in_earlier_records(path: Path) -> None:
     assert reading.skipped_lines == 0
     record = only_record(summarize(reading, "all", None, None, NOW))
     assert record["measured_by_nexus"]["tool_preparation"] is None
+
+
+# Usage of all calls, with those of routers
+
+
+NEVER_SENT: dict[str, Any] = {
+    "outcome": "busy",
+    "provider": None,
+    "model": None,
+    "reported": None,
+    "report_verified": False,
+}
+
+
+def routed(number: int, **changes: Any) -> RunRecord:
+    """Routing that says how it ended. Otherwise, a router may have asked a model."""
+    return run(number, route_outcome="no_match", **changes)
+
+
+def usage_of(path: Path, *records: RequestRecord, **filters: Any) -> Any:
+    summary = evaluate(path, *records, **filters).summary
+    assert summary is not None
+    return summary.usage
+
+
+def tokens_of(usage: Any) -> tuple[int | None, int | None, int | None]:
+    return usage.input.tokens, usage.cached_input.tokens, usage.output.tokens
+
+
+def test_usage_has_every_call_once_by_purpose_and_by_service(path: Path) -> None:
+    router = replace(ROUTING_CALL, provider="other", model="other")
+    [attempt] = TOOL_RUN.route_attempts
+    records = [
+        replace(TOOL_RUN, route_attempts=(replace(attempt, model_call=router),)),
+        routed(1, skill=StepRecord("other", 0.1, 2.0), model_call=with_usage(TokenUsage(50, 5, 0))),
+        refusal(0),
+    ]
+    usage = usage_of(path, *records)
+    assert tokens_of(usage) == (740 + 700 + 1172 + 50, 586, 29 + 40 + 23 + 5)
+    assert (usage.model_calls, usage.never_sent, usage.requests_lacking_calls) == (4, 0, 0)
+    assert usage.input.complete and usage.cached_input.complete and usage.output.complete
+    assert {each.purpose: tokens_of(each) for each in usage.by_purpose} == {
+        "routing": (740, 0, 29),
+        "conversation": (1872, 586, 63),
+        "skill": (50, 0, 5),
+    }
+    assert [(each.provider, each.model, tokens_of(each)) for each in usage.by_service] == [
+        ("local", "small", (1922, 586, 68)),
+        ("other", "other", (740, 0, 29)),
+    ]
+
+
+def test_the_model_filter_keeps_the_calls_of_routers_with_another_model(path: Path) -> None:
+    router = replace(ROUTING_CALL, model="other")
+    [attempt] = TOOL_RUN.route_attempts
+    record = replace(TOOL_RUN, route_attempts=(replace(attempt, model_call=router),))
+    assert usage_of(path, record, model="small").input.tokens == 740 + 1872
+    assert usage_of(path, record, model="other").model_calls == 0
+
+
+def test_a_call_that_was_never_sent_used_nothing(path: Path) -> None:
+    busy = replace(CALL, **NEVER_SENT)
+    result = evaluate(
+        path, routed(1, model_call=with_usage(TokenUsage(30, 9, 0))), routed(2, model_call=busy)
+    )
+    assert result.summary is not None
+    assert (result.summary.model_calls, result.summary.model_calls_never_sent) == (2, 1)
+    usage = result.summary.usage
+    assert (usage.input.tokens, usage.input.calls, usage.input.complete) == (30, 1, True)
+    assert [(each.model, each.input.tokens) for each in usage.by_service] == [
+        ("small", 30),
+        (None, 0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        replace(CALL, reported=None, report_verified=False, outcome="failed"),
+        with_usage(TokenUsage(9000, 9000, 9000), verified=False),
+        # Names no service, but this outcome does not prove that none was asked.
+        replace(CALL, **(NEVER_SENT | {"outcome": "failed"})),
+    ],
+    ids=["missing", "unverified", "unproven"],
+)
+def test_unknown_usage_is_neither_zero_nor_complete(path: Path, call: Any) -> None:
+    alone = usage_of(path, routed(1, model_call=call))
+    assert tokens_of(alone) == (None, None, None)
+    usage = usage_of(
+        path, routed(1, model_call=call), routed(2, model_call=with_usage(TokenUsage(30, 9)))
+    )
+    assert (usage.input.tokens, usage.input.calls, usage.input.complete) == (30, 1, False)
+    # No call said how much was cached.
+    assert (usage.cached_input.tokens, usage.cached_input.complete) == (None, False)
+
+
+def test_requests_that_may_lack_calls_make_the_usage_incomplete(path: Path) -> None:
+    early = json.loads(line(run(1)))
+    del early["earlier_model_calls"], early["tool_calls"]
+    del early["measured_by_nexus"]["route"]["attempts"]
+    path.write_bytes(json.dumps(early).encode() + b"\n" + line(TOOL_RUN))
+    summary = summarize(read_records(path, 4), "all", None, None, NOW).summary
+    assert summary is not None
+    usage = summary.usage
+    assert usage.requests_lacking_calls == 1
+    assert (usage.input.tokens, usage.input.complete) == (30 + 740 + 1872, False)
+    lacking = {each.purpose: each.requests_lacking_calls for each in usage.by_purpose}
+    assert lacking == {"routing": 1, "conversation": 1}
+    # What is not recorded belongs to no model.
+    assert [each.input.complete for each in usage.by_service] == [True]
+
+
+def test_requests_without_a_model_used_no_tokens(path: Path) -> None:
+    usage = usage_of(path, refusal(0))
+    assert (tokens_of(usage), usage.input.complete) == ((0, 0, 0), True)
+    assert usage.by_purpose == usage.by_service == []

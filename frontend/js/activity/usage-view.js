@@ -50,7 +50,7 @@ function createTotal({ total }) {
   return list;
 }
 
-function createHead(scope, label, ...notes) {
+export function createHead(scope, label, ...notes) {
   const head = create("th", "", create("span", "", label), ...notes.filter(Boolean).map((text) => create("span", "note", text)));
   head.scope = scope;
   return head;
@@ -80,7 +80,7 @@ function createToolRow(tool) {
   return row;
 }
 
-function createTable(label, ...bodies) {
+export function createTable(label, ...bodies) {
   const columns = Object.values(COLUMNS).map((name) => createHead("col", name));
   const table = create("table", "usage-table", create("thead", "", create("tr", "", createHead("col", label), ...columns)), ...bodies);
   table.setAttribute("aria-label", label);
