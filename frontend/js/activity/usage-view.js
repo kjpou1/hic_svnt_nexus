@@ -3,15 +3,16 @@
 
 import { describe } from "../shared/dom.js";
 import { TOOL_OUTCOMES } from "./calls.js";
-import { integer, tokenSum } from "./format.js";
+import { describeCallCost, describeCost, explainCost } from "./costs.js";
+import { duration, integer, tokenSum } from "./format.js";
 import { createJoinedView } from "./joined.js";
 import { words } from "./routes.js";
 import {
-  COST,
   COUNTS,
   STATES,
   compareServices,
   describeCoverage,
+  describeNoCost,
   describeTool,
   describeTools,
   explainCounts,
@@ -66,6 +67,7 @@ function createCallRow({ label, call, state, counts, unverified }) {
     // How it ended explains why something is not known.
     [state === "reported" ? "" : STATES[state], outcome === "completed" ? "" : words({}, outcome)].filter(Boolean).join(" · "),
     unverified ? COUNTS.map((name) => `${COLUMNS[name].toLowerCase()} ${integer(unverified[name])}`).join(", ") : "",
+    describeCallCost(call),
   ];
   const row = create("tr", "", createHead("row", label, ...notes), ...createCounts((name) => integer(state === "not_sent" ? 0 : counts[name])));
   row.dataset.state = state;
@@ -102,16 +104,19 @@ function createServices(usage) {
 }
 
 function draw(shown) {
-  const cost = createFacts([["Cost", COST]]);
   const why = explainNoUsage(shown);
-  if (why) return [note(why), cost];
+  if (why) return [note(why), createFacts([["Cost", describeNoCost(shown)]])];
   const usage = measureUsage(shown.request);
   return [
     createTotal(usage),
-    createFacts([["Tool calls", describeTools(usage.tools)], ["Cost", COST]]),
+    createFacts([
+      ["Cost", describeCost(usage.cost)],
+      ["Duration of the request", duration(usage.seconds)],
+      ["Tool calls", describeTools(usage.tools)],
+    ]),
     usage.groups.length ? section("By purpose", createTable("Model call", ...usage.groups.map(createGroup))) : note("No model was called."),
     ...createServices(usage),
-    ...explainCounts(usage, shown.turn).map(note),
+    ...[...explainCounts(usage, shown.turn), ...explainCost(usage.cost)].map(note),
   ];
 }
 

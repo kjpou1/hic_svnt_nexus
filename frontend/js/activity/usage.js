@@ -2,6 +2,7 @@
 // exactly one group. Nothing here touches the page.
 
 import { describeStep, isNeverSent, listSteps, sumTokens } from "./calls.js";
+import { sumCosts } from "./costs.js";
 import { plural } from "./format.js";
 import { ROUTERS } from "./trace.js";
 
@@ -18,8 +19,6 @@ export const STATES = {
   not_verified: "Not verified, and in no sum",
   not_reported: "Not reported, so not known",
 };
-
-export const COST = "Not recorded yet";
 
 const isKnown = (value) => value !== null && value !== undefined;
 const pickCounts = (usage) => Object.fromEntries(COUNTS.map((name) => [name, usage?.[name] ?? null]));
@@ -116,6 +115,8 @@ export function measureUsage(record) {
     total: sum(entries, missing),
     // Calls that may be lacking belong to none of them.
     services: [...services.values()].map(({ entries: own, ...service }) => ({ ...service, total: sum(own, []) })),
+    cost: sumCosts(entries.map(({ call }) => call), record.tool_calls ?? [], missing.length > 0),
+    seconds: record.measured_by_nexus.seconds ?? null,
     // Null if the record is too old to say.
     tools: Array.isArray(record.tool_calls) ? items.flatMap(({ tool }) => (tool ? [tool] : [])) : null,
   };
@@ -130,6 +131,10 @@ export function explainNoUsage({ request, turn }) {
   if (!turn.run_id) return "This voice turn never reached the harness, so no language model was called.";
   return "The tokens are in the record of the request. Without it, they are not known.";
 }
+
+/** The cost if `explainNoUsage` has a reason. */
+export const describeNoCost = ({ request, turn }) =>
+  request || !turn.run_id ? "None of a model or a tool" : "Not known without the record of the request";
 
 /** Providers and models to show apart. Nothing for a single one, which would repeat the total. */
 export function compareServices({ services }) {

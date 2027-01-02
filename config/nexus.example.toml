@@ -174,11 +174,26 @@ base_url = "http://localhost:11434"
 # think = false                 # an example; some models think unless this is false
 # num_ctx = 4096                # an example; context window in tokens: prompt and answer
 
+# Optional, for any profile: what its calls cost. It is recorded with each call and shown in
+# Activity, and limits nothing. Without it, the cost is "not known". A change needs a restart, and
+# never changes requests that are recorded already.
+# [inference.profiles.ollama.cost]
+# basis = "zero_metered"        # an example: nobody counts the tokens. It does not mean free
+
 [inference.profiles.openrouter]
 provider = "openrouter"
 adapter = "openai_compatible"
 base_url = "https://openrouter.ai/api/v1"
 api_key_env = "OPENROUTER_API_KEY"  # variable that holds the key; not NEXUS_*
+
+# All are examples. Nexus loads no prices: enter those of your model, and when you read them.
+# [inference.profiles.openrouter.cost]
+# basis = "estimated"           # needs all others, except the one for cached input
+# currency = "USD"              # three capital letters; nothing is ever converted
+# input_per_million = 0.5       # for a million tokens
+# cached_input_per_million = 0.1  # left out: the same as input_per_million
+# output_per_million = 1.5
+# prices_of = 2027-01-02
 
 # Other providers follow the same pattern:
 # OpenAI:    "openai_compatible", https://api.openai.com/v1, OPENAI_API_KEY

@@ -15,6 +15,7 @@ import re
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from importlib.metadata import version
 from ipaddress import ip_address
 from pathlib import Path
@@ -64,6 +65,8 @@ Language = Literal["en", "it", "es"]
 SkillName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+# Of a million tokens.
+Price = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 # For one exchange with a speech service. The device itself gives up after 30 s.
 MAX_SPEECH_TIMEOUT = 60.0
 SpeechTimeout = Annotated[float, Field(gt=0, le=MAX_SPEECH_TIMEOUT, allow_inf_nan=False)]
@@ -200,6 +203,33 @@ def _check_key_name(name: str) -> str:
     return name
 
 
+class CostConfig(_ConfigModel):
+    """What the calls of a model cost; see ADR 0018. Without it, nobody knows."""
+
+    # Nobody counts its tokens, such as for a local model. It does not mean free.
+    basis: Literal["zero_metered", "estimated"]
+    # The others are for "estimated" only: a list of prices, as somebody has read it.
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
+    input_per_million: Price | None = None
+    # Without it, cached tokens cost as much as all others.
+    cached_input_per_million: Price | None = None
+    output_per_million: Price | None = None
+    # The day on which these prices were read. Stored with each cost.
+    prices_of: date | None = None
+
+    @model_validator(mode="after")
+    def _check_basis(self) -> Self:
+        needed = (self.currency, self.input_per_million, self.output_per_million, self.prices_of)
+        if self.basis == "estimated" and None in needed:
+            raise _RuleError(
+                "basis estimated needs currency, input_per_million, output_per_million "
+                "and prices_of"
+            )
+        if self.basis == "zero_metered" and (*needed, self.cached_input_per_million) != (None,) * 5:
+            raise _RuleError("basis zero_metered has no prices")
+        return self
+
+
 class InferenceProfile(_ConfigModel):
     """One named connection to a model provider.
 
@@ -227,6 +257,8 @@ class InferenceProfile(_ConfigModel):
     cleanup_timeout: Seconds = 5.0
     # Only for the "ollama_native" adapter.
     ollama_options: OllamaOptions | None = None
+    # Only recorded and shown. It limits nothing.
+    cost: CostConfig | None = None
 
     @field_validator("api_key_env")
     @classmethod

@@ -49,7 +49,7 @@ const prefixed = (prefix, values) =>
 
 function flattenCall(prefix, call) {
   if (!call) return [];
-  const { prompt, measured_by_nexus: measured, reported_by_service: report, ...rest } = call;
+  const { prompt, measured_by_nexus: measured, reported_by_service: report, cost, ...rest } = call;
   return prefixed(prefix, {
     ...rest,
     prompt: prompt?.name,
@@ -59,6 +59,7 @@ function flattenCall(prefix, call) {
     // Unverified numbers would look like all others in a table.
     ...report?.verified_usage,
     ...Object.fromEntries(prefixed("service", report?.timings ?? {})),
+    ...Object.fromEntries(prefixed("cost", cost ?? {})),
   });
 }
 

@@ -599,6 +599,8 @@ def test_every_call_of_a_run_is_passed_on_as_it_was_stored(path: Path) -> None:
     ):
         # The only thing that the view does without.
         del written["measured_by_nexus"]["text_deltas"]
+        # Was not recorded in the made-up line, as in earlier ones.
+        assert found.pop("cost") is None
         assert found == written
     [search] = record["tool_calls"]
     assert search["requested_by"] == asking["call_id"]
@@ -1160,3 +1162,66 @@ def test_requests_are_told_apart_by_their_origin(path: Path) -> None:
 def test_an_earlier_request_says_that_its_origin_is_not_known(path: Path) -> None:
     path.write_bytes(without_origin(run(1)))
     assert only_record(summarize(read_records(path, 4), "all", None, None, NOW))["origin"] is None
+
+
+# What calls cost
+
+
+def stored_cost(basis: str, amount: float | None = None, currency: str | None = None) -> Any:
+    prices_of = "2027-01-02" if amount is not None else None
+    return {"basis": basis, "amount": amount, "currency": currency, "prices_of": prices_of}
+
+
+def with_cost(number: int, cost: Any, record: RunRecord | None = None) -> bytes:
+    stored = json.loads(line(record or routed(number)))
+    stored["model_call"]["cost"] = cost
+    return json.dumps(stored).encode() + b"\n"
+
+
+def test_costs_are_added_by_basis_and_currency(path: Path) -> None:
+    costs = [
+        stored_cost("estimated", 0.25, "USD"),
+        stored_cost("estimated", 0.5, "USD"),
+        stored_cost("estimated", 2, "EUR"),
+        stored_cost("zero_metered"),
+        stored_cost("unknown"),
+        # An earlier request.
+        None,
+    ]
+    lines = [with_cost(number, cost) for number, cost in enumerate(costs, 1)]
+    lines.append(line(routed(9, model_call=replace(CALL, **NEVER_SENT))))
+    path.write_bytes(b"".join(lines))
+    result = summarize(read_records(path, 4), "all", None, None, NOW).summary
+    assert result is not None
+    cost = result.usage.cost
+    assert [(each.currency, each.amount, each.model_calls) for each in cost.estimated] == [
+        ("EUR", 2, 1),
+        ("USD", 0.75, 2),
+    ]
+    assert (cost.zero_metered_model_calls, cost.unknown_model_calls) == (1, 1)
+    # The one that was never sent cost nothing, and is not missing.
+    assert cost.not_recorded_model_calls == 1
+    assert not cost.complete
+
+
+def test_a_cost_is_complete_only_if_everything_is_known(path: Path) -> None:
+    def read_cost(*lines: bytes) -> Any:
+        path.write_bytes(b"".join(lines))
+        summary = summarize(read_records(path, 4), "all", None, None, NOW).summary
+        assert summary is not None
+        return summary.usage.cost
+
+    local = with_cost(1, stored_cost("zero_metered"))
+    assert read_cost(local).complete
+    called = replace(SEARCH, requested_by=None)
+    refused = replace(called, outcome="not_executed", reason="invalid_arguments")
+    nothing = routed(2, model_call=None, tool_calls=(refused,))
+    assert read_cost(local, line(nothing)).complete
+    searched = read_cost(local, line(replace(nothing, tool_calls=(called,))))
+    assert (searched.unknown_tool_calls, searched.complete) == (1, False)
+
+
+def test_a_damaged_cost_spoils_only_its_line(path: Path) -> None:
+    path.write_bytes(with_cost(1, stored_cost("estimated", -1, "USD")) + line(routed(2)))
+    reading = read_records(path, 4)
+    assert (numbers(reading), reading.skipped_lines) == ([2], 1)

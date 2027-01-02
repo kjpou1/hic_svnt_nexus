@@ -29,6 +29,8 @@ RunOutcome = Literal["completed", "failed", "cancelled"]
 ModelOutcome = (
     InferenceErrorCode | Literal["completed", "cancelled", "internal_cancellation", "defect"]
 )
+BEFORE_ASKING = frozenset({"busy", "invalid_request", "cancelled", "timeout"})
+"""How a model call can have ended although the service was never asked."""
 CallPurpose = Literal["routing", "conversation", "skill"]
 ToolOutcome = Literal[
     "completed",
@@ -147,6 +149,16 @@ class ModelCallRecord:
     purpose: CallPurpose | None = None
     # Fingerprint of the JSON schema that the answer had to follow; None without one.
     answer_schema: str | None = None
+
+    @property
+    def is_never_sent(self) -> bool:
+        """Whether this proves that the service was not asked, so that nothing was used.
+
+        The provider is named just before that. Other outcomes may also come from a defective
+        provider, and prove nothing. Readers of stored records decide by the same rule.
+        """
+        is_unnamed = self.provider is None and self.model is None and self.reported is None
+        return is_unnamed and self.outcome in BEFORE_ASKING
 
     @property
     def verified_usage(self) -> TokenUsage | None:

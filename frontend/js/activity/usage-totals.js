@@ -1,6 +1,7 @@
 // The tokens of all requests that are selected, by purpose and by model. The backend adds them up,
 // by the same rules as usage.js does for one request.
 
+import { describeCost, explainCost } from "./costs.js";
 import { integer, plural, tokenSum } from "./format.js";
 import { createHead, createTable } from "./usage-view.js";
 import { GROUPS } from "./usage.js";
@@ -31,7 +32,7 @@ function createRow(label, usage, ...notes) {
     cell.textContent = write(usage[name]);
     return cell;
   });
-  row.append(createHead("row", label, ...notes, describeCalls(usage)), ...cells);
+  row.append(createHead("row", label, ...notes, describeCalls(usage), `Cost: ${describeCost(usage.cost)}`), ...cells);
   return row;
 }
 
@@ -58,7 +59,7 @@ function createNamedTable(name, label, ...rows) {
 export function renderUsageTotals({ usage }) {
   section.hidden = !usage.model_calls && !usage.requests_lacking_calls;
   if (section.hidden) return;
-  line.textContent = `${write(usage.input)} in · ${write(usage.output)} out, with routing`;
+  line.textContent = `${write(usage.input)} in · ${write(usage.output)} out, with routing · Cost: ${describeCost(usage.cost)}`;
   const total = createRow("All", usage);
   total.className = "usage-sum";
   const purposes = usage.by_purpose.map((each) => createRow(GROUPS[each.purpose], each));
@@ -79,5 +80,6 @@ export function renderUsageTotals({ usage }) {
         "Cached input is a part of the input." +
         (isComplete ? "" : " ≥ means that some tokens are not known, so there were at least these."),
     ),
+    ...explainCost(usage.cost).map(createNote),
   );
 }

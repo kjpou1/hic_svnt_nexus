@@ -38,6 +38,7 @@ from test_view_export import (
     searched_turn,
 )
 
+from hic_svnt_nexus.core.config import CostConfig
 from hic_svnt_nexus.harness.inference import InferenceFinished, TokenUsage
 from hic_svnt_nexus.harness.records import ModelCallRecord, RunRecord
 from hic_svnt_nexus.observability.jsonl import to_json
@@ -84,6 +85,12 @@ def complete(data: Any) -> list[bool]:
 
 def states(data: Any) -> list[str]:
     return [each["usage"] for group in data["by_purpose"] for each in group["calls"]]
+
+
+def cost_of(*estimated: Any, complete: bool = False, **counts: int) -> dict[str, Any]:
+    names = ("zero_metered_model_calls", "unknown_model_calls", "not_recorded_model_calls")
+    zeros = dict.fromkeys((*names, "unknown_tool_calls"), 0)
+    return {"estimated": list(estimated), **zeros, **counts, "complete": complete}
 
 
 async def rows(root: Locator, table: int = 0) -> dict[str, list[str]]:
@@ -137,7 +144,7 @@ async def test_every_call_is_in_one_group_from_both_sides(view: ExecutionPage, o
         ["From 3 of 3 model calls"] * 3
     )
     await expect(panel).to_contain_text(f"ollama · {MODEL}")
-    await expect(panel).to_contain_text("Not recorded yet")
+    await expect(panel).to_contain_text("3 model calls not recorded then · 1 tool call not known")
     await expect(panel).not_to_contain_text("≥")
 
     data = await as_json(view, root, NAME)
@@ -157,11 +164,13 @@ async def test_every_call_is_in_one_group_from_both_sides(view: ExecutionPage, o
         MODEL,
         [2700, 1050, 120],
     )
-    assert data["cost"] == {"state": "not_recorded"}
+    # These records are from before costs. One of the two tools was not executed.
+    assert data["cost"] == cost_of(not_recorded_model_calls=3, unknown_tool_calls=1)
+    assert data["duration_seconds"] > 0
     text = (await copy(view, root, NAME, "text")).decode()
     assert "Total: input 2,700 (cached 1,050), output 120" in text
     assert "Routing: input 900 (cached 800), output 20" in text
-    assert "Cost: Not recorded yet" in text
+    assert "Cost: 3 model calls not recorded then · 1 tool call not known" in text
 
 
 async def test_tools_have_relations_and_no_tokens(view: ExecutionPage) -> None:
@@ -505,3 +514,63 @@ async def test_totals_of_the_page_fit(view: ExecutionPage, width: int) -> None:
     await view.store(counted("3"))
     section, _, _ = await totals(view)
     assert await section.evaluate("box => box.scrollWidth <= box.clientWidth")
+
+
+# Costs
+
+
+PRICES = CostConfig.model_validate(
+    {
+        "basis": "estimated",
+        "currency": "USD",
+        "input_per_million": 2,
+        "output_per_million": 10,
+        "prices_of": "2027-01-02",
+    }
+)
+
+
+async def store_with(view: ExecutionPage, record: RunRecord, cost: CostConfig | None) -> None:
+    """As Nexus does it, with what the configuration says about the model."""
+    costs = {("ollama", MODEL): cost} if cost else {}
+    view.write(to_json(record, NAMES, datetime.now(UTC), costs))
+    await view.page.locator("#activity-refresh").click()
+
+
+async def test_cost_of_a_local_model_is_zero_metered(view: ExecutionPage) -> None:
+    await store_with(view, counted("3", tool_calls=()), CostConfig(basis="zero_metered"))
+    data, text = await usage_of(view, "3")
+    assert data["cost"] == cost_of(zero_metered_model_calls=3, complete=True)
+    assert "Cost: 3 model calls zero metered" in text
+    assert "Electricity and hardware are not included" in text
+    line = view.page.locator("#activity-usage summary")
+    await expect(line).to_contain_text("Cost: 3 model calls zero metered")
+
+
+async def test_estimated_cost_is_the_same_everywhere(view: ExecutionPage) -> None:
+    await store_with(view, counted("3", tool_calls=()), PRICES)
+    data, text = await usage_of(view, "3")
+    # 2,700 tokens of input and 120 of output.
+    [estimate] = data["cost"]["estimated"]
+    assert (estimate["currency"], estimate["model_calls"]) == ("USD", 3)
+    assert estimate["amount"] == pytest.approx(0.0066)
+    assert data["cost"]["complete"]
+    each = [call["cost"] for group in data["usage"]["by_purpose"] for call in group["calls"]]
+    assert sum(cost["amount"] for cost in each) == pytest.approx(0.0066)
+    assert "Cost: 0.0066 USD estimated, from 3 model calls" in text
+    assert "with prices of 2027-01-02" in text
+    assert "and no bill" in text
+    section, _, _ = await totals(view)
+    await expect(section.locator("summary")).to_contain_text("0.0066 USD estimated")
+
+    # What is not known makes the sum a lower limit, and is never 0.
+    await store_with(view, counted("5", tool_calls=()), None)
+    await expect(section.locator("summary")).to_contain_text(
+        "≥ 0.0066 USD estimated, from 3 model calls · 3 model calls not known"
+    )
+
+
+async def test_cost_is_not_claimed_without_a_request(view: ExecutionPage) -> None:
+    await view.store(turns=[searched_turn()])
+    root = await open_turn(view, "3", NAME)
+    await expect(root).to_contain_text("Not known without the record of the request")

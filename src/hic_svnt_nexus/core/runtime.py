@@ -72,6 +72,7 @@ from hic_svnt_nexus.inference.client import create_inference_client
 from hic_svnt_nexus.inference.llm.ollama import OllamaProvider
 from hic_svnt_nexus.memory.conversations import InMemoryConversationStore
 from hic_svnt_nexus.observability.activity import ActivityLog
+from hic_svnt_nexus.observability.costs import Costs
 from hic_svnt_nexus.observability.devices import DeviceHistory
 from hic_svnt_nexus.observability.diagnostics import FOLDER, DiagnosticsPolicy, DiagnosticStore
 from hic_svnt_nexus.observability.jsonl import BoundedFile, JsonlWriter, LineSink
@@ -216,7 +217,12 @@ class NexusRuntime:
         self._file_writer: JsonlWriter | None = None
         if workspace and file:
             sink = BoundedFile(file, records.max_bytes, records.max_files)
-            writer = JsonlWriter(sink, _list_names(settings, names), hold=workspace.hold)
+            writer = JsonlWriter(
+                sink,
+                _list_names(settings, names),
+                costs=_list_costs(settings),
+                hold=workspace.hold,
+            )
             self._record_writers.insert(0, writer)
             self._file_writer = writer
         self.activity = ActivityLog(file, records.max_files)
@@ -642,6 +648,14 @@ def _list_names(settings: Settings, parts: list[str]) -> set[str]:
     if profile is None:
         return set(parts)
     return {*parts, profile.provider, profile.model or profile.provider}
+
+
+def _list_costs(settings: Settings) -> Costs:
+    """Return what calls cost, by the names that ``_list_names`` allows."""
+    profile = settings.inference.profiles.get(settings.inference.active_profile or "")
+    if profile is None or profile.cost is None:
+        return {}
+    return {(profile.provider, profile.model or profile.provider): profile.cost}
 
 
 def _create_record_writers(

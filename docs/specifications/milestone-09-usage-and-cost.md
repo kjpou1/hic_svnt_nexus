@@ -1,6 +1,6 @@
 # Milestone 09: review of the records (R3), and usage of tokens (R4)
 
-**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** Cost is not started. **[R5](#r5-the-origin-of-a-request), the origin of a request, is built, and accepted by Kenneth on 2027-01-02.** **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
+**State: R3 is accepted and closed by Kenneth on 2027-01-02.** The four [decisions](#decisions-of-kenneth) for R4 are approved as recommended. **R4.1 is built, and accepted by Kenneth on 2027-01-02.** **R4.2 is built, and accepted by Kenneth on 2027-01-02.** **[R6](#r6-what-a-request-cost), the cost, is built, and accepted by Kenneth on 2027-01-02.** **[R5](#r5-the-origin-of-a-request), the origin of a request, is built, and accepted by Kenneth on 2027-01-02.** **[Part 3](#part-3-usage-of-external-tools-r7), configured credits for external tools, is specified and not built.** This follows the [direction](../roadmap.md#direction-for-the-rest-of-milestone-09): native records first, LangSmith not expanded, no new tracing subsystem.
 
 The code was read at `06a8e35`. **Shown by running it** means that made-up records went through the real functions. No stored records of Kenneth were read.
 
@@ -128,7 +128,7 @@ On 2027-01-02. **Automated,** affected tests only: 744 passed in Chromium, WebKi
 ### R4.2: totals of the page
 
 - **`summary.usage` of `GET /api/activity`** has every model call of the selected requests, each once: in total, `by_purpose` and `by_service` (provider and model). Each sum says from how many calls it comes, and whether it is complete. `summary.model_calls_never_sent` is new too. No field was removed or has changed.
-- **The page shows it below the summary,** closed at first, in *Tokens by purpose and model*. *Verified tokens* above it stays without routing, and says so.
+- **The page shows it below the summary,** closed at first, in *Tokens and cost by purpose and model*. *Verified tokens* above it stays without routing, and says so.
 - **The backend adds up,** because the page has at most 200 requests, and the totals have all that were read. The rules are those of R4.1, so they exist twice: in [`activity.py`](../../src/hic_svnt_nexus/observability/activity.py) and `usage.js`. A test in the browser compares both for the same request.
 - Like the summary, the totals follow the filters for time, model and client, and not the one for the outcome or the search for a run.
 - **Copies have no totals of the page.**
@@ -161,6 +161,34 @@ On 2027-01-02. **Automated,** affected tests only: 744 passed in Chromium, WebKi
 | Experiment | 1 | A tool call over MCP in the Lab. It adds no tokens of a model |
 | All | 5 | The tokens agree: 4,306 input, of these 704 cached, and 193 output, from six model calls |
 
+## R6: what a request cost
+
+**Built, and accepted by Kenneth on 2027-01-02.** The decisions are in [ADR 0018](../adr/0018-cost-of-model-calls.md).
+
+**A profile says what its calls cost.** For a local model:
+
+```toml
+[inference.profiles.ollama.cost]
+basis = "zero_metered"
+```
+
+Prices need `basis = "estimated"`, a currency, the prices for a million tokens, and their date. See [`nexus.example.toml`](../../config/nexus.example.toml).
+
+| On the page | Meaning |
+|---|---|
+| **Zero metered** | Somebody has said that nobody counts these calls. Not the same as free |
+| **0.0066 USD estimated** | Reported tokens times the configured prices. No bill |
+| **Not known** | No prices, or no reported tokens. **Also each tool call that may have been executed** |
+| **Not recorded then** | The request is from before R6 |
+| **≥** | Something else is not known, so it was at least this |
+
+- **Where:** in *Usage & Cost* for the request and each model call, in its copies and the CSV, and in the totals of the page by purpose and by model. The duration of the request stands beside its cost. Its parts stay in *Performance*.
+- **The same filters** as for tokens, with the one for the origin.
+- **Calls that were never sent cost nothing,** and do not make a sum incomplete.
+- **Not included:** costs of tools, which get credits with [R7](#part-3-usage-of-external-tools-r7); amounts that a service reports; budgets; conversion of currencies.
+
+**Validation on 2027-01-02.** Affected tests only: 693 of the backend, and 507 in Chromium, WebKit and Firefox. The full regression is outstanding, as for R4 and R5. **Accepted by Kenneth by using it:** all seven new model calls are zero metered, 45 earlier ones stay without a recorded cost, and the cost of tools over MCP stays not known.
+
 ## Decisions of Kenneth
 
 Approved on 2027-01-02.
@@ -174,7 +202,7 @@ Approved on 2027-01-02.
 
 ## To be agreed before cost
 
-Not needed for R4.1 and R4.2. The rules of [extension 1](milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs) are approved: measured, estimated, zero metered or unknown, never mixed, and unknown never 0. **Open:**
+**Answered with [R6](#r6-what-a-request-cost) and [ADR 0018](../adr/0018-cost-of-model-calls.md).** Kept as it was asked. Not needed for R4.1 and R4.2. The rules of [extension 1](milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs) are approved: measured, estimated, zero metered or unknown, never mixed, and unknown never 0. **Open:**
 
 - **Where *zero metered* is declared,** such as in the profile of a local model. It must not be assumed from an address.
 - **Where prices come from, and in which currency.** By hand in a file with a date is the simplest. Loading them from the network was ruled out.
@@ -221,7 +249,7 @@ tavily_search = 1
 - **The page and each copy say: configured by you, and not reported by the service.**
 - **A call without a number makes the sum incomplete,** as for tokens: *≥ 2 credits, from 2 of 3 calls*. Calls that were not executed do not count for that.
 - **Credits of different servers are never added to each other,** because a credit of one service is not one of another. Each server has its own sum.
-- *No tokens of its own* and *Cost: Not recorded yet* stay. Credits are no money.
+- *No tokens of its own* stays, and so does the cost of a tool as *not known*. Credits are no money.
 - Text, JSON, image, and the CSV and JSONL copies of requests have it too, through what exists.
 
 **The totals of the page have the credits by server too,** beside the tokens by purpose and model of [R4.2](#r42-totals-of-the-page), for the same selected requests and by the same rules: from how many calls, ≥ if some have no number, and no sum over several servers. Added by Kenneth on 2027-01-02. **Nothing else is added:** the number still comes only from *credits per call*.

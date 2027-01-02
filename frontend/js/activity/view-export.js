@@ -3,6 +3,7 @@
 // that nothing gets into a copy only because a record has it. None of them was said by anybody.
 
 import { TOOL_OUTCOMES, describeStep, explainNotStarted, hasNotBegun } from "./calls.js";
+import { describeCallCost, describeCost, explainCost } from "./costs.js";
 import { createCopyButtons } from "./export.js";
 import { dateTime, describeOrigin, duration, integer, outcomeOf, shortId, tokenSum } from "./format.js";
 import { FAILURES, words } from "./routes.js";
@@ -10,12 +11,12 @@ import { BASIS, PARTS, REFUSED, describeMark, describeShare, explainMissingChart
 import { traceBoth } from "./trace.js";
 import { describeOutcome, describeReason } from "./turn.js";
 import {
-  COST,
   COUNTS,
   STATES,
   compareServices,
   countTools,
   describeCoverage,
+  describeNoCost,
   describeTool,
   describeTools,
   explainCounts,
@@ -160,13 +161,13 @@ const usageCallAsData = ({ label, call, state, counts, unverified }) => ({
   ...(state === "not_sent" ? Object.fromEntries(COUNTS.map((name) => [name, 0])) : counts),
   // In no sum.
   unverified,
+  cost: orNull(call.cost),
 });
 
 function usageAsData(shown) {
   const why = explainNoUsage(shown);
-  const cost = { state: "not_recorded" };
-  if (why) return { usage: null, no_usage_because: why, cost };
-  const { groups, missing, total, services, tools } = measureUsage(shown.request);
+  if (why) return { usage: null, no_usage_because: why, cost: null, duration_seconds: null };
+  const { groups, missing, total, services, tools, cost, seconds } = measureUsage(shown.request);
   return {
     usage: {
       total: sumAsData(total),
@@ -188,6 +189,7 @@ function usageAsData(shown) {
     },
     no_usage_because: null,
     cost,
+    duration_seconds: seconds,
   };
 }
 
@@ -305,23 +307,24 @@ const describeCounts = (write) =>
 const describeSum = ({ counts }) => describeCounts((name) => (counts[name].tokens === null ? "not known" : tokenSum(counts[name])));
 const describeOwn = (counts) => describeCounts((name) => (counts[name] === null ? "not known" : integer(counts[name])));
 
-function usageCallAsLine({ label, call: { provider, model, outcome }, state, counts, unverified }) {
+function usageCallAsLine({ label, call, state, counts, unverified }) {
+  const { provider, model, outcome } = call;
   const parts = [
     label,
     ...[provider, model].filter(Boolean),
     state === "reported" || state === "incomplete" ? describeOwn(counts) : STATES[state],
     ...(unverified ? [describeOwn(unverified)] : []),
     ...(outcome === "completed" ? [] : [words({}, outcome)]),
+    ...[describeCallCost(call)].filter(Boolean),
   ];
   return `${indent(1)}${parts.join(" · ")}`;
 }
 
 function usageAsSections(shown) {
-  const cost = [`Cost: ${COST}`];
   const why = explainNoUsage(shown);
-  if (why) return [[why], cost];
+  if (why) return [[why], [`Cost: ${describeNoCost(shown)}`]];
   const usage = measureUsage(shown.request);
-  const { groups, total, tools } = usage;
+  const { groups, total, tools, cost, seconds } = usage;
   const compared = compareServices(usage);
   return [
     [
@@ -338,8 +341,8 @@ function usageAsSections(shown) {
     ]),
     ...(groups.length ? [] : [["No model was called."]]),
     ...(compared.length ? [["By provider and model", ...compared.map(({ provider, model, total: own }) => `${provider ?? "Provider not known"} · ${model ?? "model not known"}: ${describeSum(own)}`)]] : []),
-    [`Tool calls: ${describeTools(tools)}`, ...cost],
-    explainCounts(usage, shown.turn),
+    [`Cost: ${describeCost(cost)}`, `Duration of the request: ${time(seconds)}`, `Tool calls: ${describeTools(tools)}`],
+    [...explainCounts(usage, shown.turn), ...explainCost(cost)],
   ];
 }
 

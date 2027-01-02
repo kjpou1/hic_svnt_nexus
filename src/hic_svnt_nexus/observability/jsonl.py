@@ -48,6 +48,7 @@ from hic_svnt_nexus.observability.background import (
     STOP_TIMEOUT,
     BackgroundWriter,
 )
+from hic_svnt_nexus.observability.costs import Costs, describe_cost
 
 SCHEMA_VERSION = 1
 UNRECOGNIZED = "unrecognized"
@@ -78,11 +79,13 @@ _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 MAX_NUMBER = 2**53
 
 
-def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dict[str, object]:
+def to_json(
+    record: RequestRecord, names: Collection[str], now: datetime, costs: Costs | None = None
+) -> dict[str, object]:
     """Describe ``record`` with known words, numbers and generated identifiers only.
 
     ``names`` are those of the configured providers and models, and of routers, skills and
-    their arguments.
+    their arguments. Without ``costs``, nothing is said about them.
     """
     common: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
@@ -107,10 +110,12 @@ def to_json(record: RequestRecord, names: Collection[str], now: datetime) -> dic
         "failure": _known(record.failure, get_args(FailureCode)),
         "response": _known(record.response, get_args(Outcome)),
         "language": _language(record),
-        "measured_by_nexus": _run_measurements(record, names),
+        "measured_by_nexus": _run_measurements(record, names, costs),
         # The last one, if there are several.
-        "model_call": record.model_call and _model_call(record.model_call, names),
-        "earlier_model_calls": [_model_call(call, names) for call in record.earlier_model_calls],
+        "model_call": record.model_call and _model_call(record.model_call, names, costs),
+        "earlier_model_calls": [
+            _model_call(call, names, costs) for call in record.earlier_model_calls
+        ],
         "tool_calls": [_tool_call(call) for call in record.tool_calls],
     }
 
@@ -151,12 +156,14 @@ def _language(run: RunRecord) -> dict[str, object]:
     }
 
 
-def _run_measurements(run: RunRecord, names: Collection[str]) -> dict[str, object]:
+def _run_measurements(
+    run: RunRecord, names: Collection[str], costs: Costs | None
+) -> dict[str, object]:
     return {
         "seconds": _number(run.seconds),
         "conversation_held_seconds": _number(run.conversation_held_seconds),
         "terminal_event_consumed": run.terminal_event_consumed is True,
-        "route": run.route and _step(run.route) | _routing(run, names),
+        "route": run.route and _step(run.route) | _routing(run, names, costs),
         "skill": run.skill and {"name": _known(run.skill.name, names)} | _step(run.skill),
         "tool_preparation": run.tool_preparation and _tool_preparation(run.tool_preparation),
     }
@@ -171,7 +178,7 @@ def _tool_preparation(step: ToolPreparationRecord) -> dict[str, object]:
     }
 
 
-def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
+def _routing(run: RunRecord, names: Collection[str], costs: Costs | None) -> dict[str, object]:
     return {
         "outcome": _known(run.route_outcome, get_args(RouteOutcome)),
         "attempts": [
@@ -181,7 +188,7 @@ def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
                 "seconds": _number(attempt.seconds),
                 "then": _known(attempt.then, get_args(ChainStep)),
                 # Of the router. The one of the answer is ``model_call`` of the run.
-                "model_call": attempt.model_call and _model_call(attempt.model_call, names),
+                "model_call": attempt.model_call and _model_call(attempt.model_call, names, costs),
                 "offered": [
                     {
                         "name": _known(skill.name, names),
@@ -194,7 +201,7 @@ def _routing(run: RunRecord, names: Collection[str]) -> dict[str, object]:
             for attempt in run.route_attempts
         ],
         "interrupted_model_calls": [
-            _model_call(call, names) for call in run.interrupted_route_calls
+            _model_call(call, names, costs) for call in run.interrupted_route_calls
         ],
     }
 
@@ -203,7 +210,10 @@ def _step(step: StepRecord) -> dict[str, object]:
     return {"offset_seconds": _number(step.offset_seconds), "seconds": _number(step.seconds)}
 
 
-def _model_call(call: ModelCallRecord, names: Collection[str]) -> dict[str, object]:
+def _model_call(
+    call: ModelCallRecord, names: Collection[str], costs: Costs | None
+) -> dict[str, object]:
+    cost: dict[str, object] = {} if costs is None else {"cost": describe_cost(call, costs)}
     return {
         "call_id": call.call_id and _matching(call.call_id, _GENERATED_ID),
         "purpose": _known(call.purpose, get_args(CallPurpose)),
@@ -228,7 +238,7 @@ def _model_call(call: ModelCallRecord, names: Collection[str]) -> dict[str, obje
             "history_characters_sent": _number(call.history_characters_sent),
         },
         "reported_by_service": call.reported and _report(call.reported, call.report_verified),
-    }
+    } | cost
 
 
 def _report(reported: InferenceFinished, verified: bool) -> dict[str, object]:
@@ -352,6 +362,7 @@ class JsonlWriter(BackgroundWriter[bytes]):
         sink: LineSink,
         names: Collection[str],
         *,
+        costs: Costs | None = None,
         subject: str = "request records",
         queue_size: int = QUEUE_SIZE,
         stop_timeout: float = STOP_TIMEOUT,
@@ -361,8 +372,11 @@ class JsonlWriter(BackgroundWriter[bytes]):
             sink.append, subject, queue_size=queue_size, stop_timeout=stop_timeout, hold=hold
         )
         self._names = frozenset(names)
+        self._costs = costs
 
     def __call__(self, record: RequestRecord) -> None:
         """Hand over ``record`` without waiting."""
-        line = json.dumps(to_json(record, self._names, datetime.now(UTC)), allow_nan=False)
+        line = json.dumps(
+            to_json(record, self._names, datetime.now(UTC), self._costs), allow_nan=False
+        )
         self.put(line.encode() + b"\n")

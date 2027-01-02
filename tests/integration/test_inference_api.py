@@ -566,3 +566,24 @@ async def test_nothing_is_stored_by_default(
     async with running_nexus(OllamaServer("Hello")) as nexus:
         await nexus.ask(await nexus.create())
     assert os.listdir() == []
+
+
+async def test_cost_of_the_profile_is_stored_and_stays_on_this_computer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LANGSMITH_API_KEY", KEY)
+    path = tmp_path / "requests.jsonl"
+    with langsmith_serving(monkeypatch) as service:
+        for cost in ({"basis": "zero_metered"}, None):
+            async with running_nexus(
+                OllamaServer("Hello"), records=path, export=True, cost=cost
+            ) as nexus:
+                await nexus.ask(await nexus.create())
+                answer = (await nexus.client.get("/api/activity")).json()
+        [*models] = service.named("scripted")
+    # A change of the configuration does not change what was recorded before.
+    stored = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [run["model_call"]["cost"]["basis"] for run in stored] == ["zero_metered", "unknown"]
+    assert answer["summary"]["usage"]["cost"]["zero_metered_model_calls"] == 1
+    assert len(models) == 2
+    assert "zero_metered" not in json.dumps(models, default=str)

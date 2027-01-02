@@ -7,6 +7,7 @@ moment. Nothing here changes them, and what is read is limited.
 import asyncio
 import contextlib
 import logging
+import math
 import os
 import threading
 from collections import Counter
@@ -28,6 +29,7 @@ from pydantic import (
     model_validator,
 )
 
+from hic_svnt_nexus.harness.records import BEFORE_ASKING
 from hic_svnt_nexus.observability.jsonl import MAX_NUMBER
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,8 +59,6 @@ Word = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")]
 PromptName = Annotated[str, Field(pattern=r"^[a-z0-9_.]{1,64}$")]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 Purpose = Literal["routing", "conversation", "skill"]
-# How a call can have ended although the service was never asked; see ``ModelCall.is_never_sent``.
-_BEFORE_CONTACT = {"busy", "invalid_request", "cancelled", "timeout"}
 # The bounds of the writer: whatever lies outside was not written by it.
 Count = Annotated[int, Field(ge=0, le=MAX_NUMBER)]
 Seconds = Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)]
@@ -131,6 +131,18 @@ class Prompt(_Stored):
     fingerprint: Word | None
 
 
+class Cost(_Stored):
+    """What a model call cost, as it was known then. Nothing is calculated afterwards."""
+
+    basis: Word
+    """``zero_metered``, ``estimated`` from configured prices, or ``unknown``."""
+    amount: Annotated[float, Field(ge=0, le=MAX_NUMBER, allow_inf_nan=False)] | None
+    """Only if it was estimated, like the others."""
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None
+    prices_of: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None
+    """The date of the prices."""
+
+
 class ModelCall(_Stored):
     call_id: Word | None = None
     """This, the purpose, the prompt and the schema are null in earlier records."""
@@ -143,6 +155,8 @@ class ModelCall(_Stored):
     model: Name | None
     measured_by_nexus: ModelMeasurements
     reported_by_service: ServiceReport | None
+    cost: Cost | None = None
+    """Null in earlier records, and for a call that was never sent."""
 
     @property
     def verified_usage(self) -> Usage | None:
@@ -157,7 +171,7 @@ class ModelCall(_Stored):
         defective provider, and prove nothing.
         """
         is_unnamed = self.provider is None and self.model is None
-        return is_unnamed and self.reported_by_service is None and self.outcome in _BEFORE_CONTACT
+        return is_unnamed and self.reported_by_service is None and self.outcome in BEFORE_ASKING
 
 
 class ToolCall(_Stored):
@@ -394,6 +408,27 @@ class TokenSum(TokenTotal):
     """Otherwise there were at least these."""
 
 
+class EstimatedCost(BaseModel):
+    currency: str
+    amount: float
+    model_calls: int
+
+
+class CostTotal(BaseModel):
+    """What some calls cost. Each call is in exactly one of these, except those never sent."""
+
+    estimated: list[EstimatedCost]
+    """One for each currency. They are never added to each other."""
+    zero_metered_model_calls: int
+    unknown_model_calls: int
+    not_recorded_model_calls: int
+    """Of requests from before costs were recorded."""
+    unknown_tool_calls: int
+    """Those that may have been executed. Nothing says what they cost."""
+    complete: bool
+    """Whether the cost of everything is known."""
+
+
 class CallUsage(BaseModel):
     """What some model calls used. Cached input is a part of the input."""
 
@@ -403,6 +438,7 @@ class CallUsage(BaseModel):
     input: TokenSum
     cached_input: TokenSum
     output: TokenSum
+    cost: CostTotal
 
 
 class PurposeUsage(CallUsage):
@@ -819,7 +855,13 @@ def _usage(runs: Sequence[StoredRun]) -> UsageTotals:
         )
     )
     return UsageTotals(
-        **_add_up([call for own in calls.values() for call in own], is_lacking=lacking_any > 0),
+        **_add_up(
+            [call for own in calls.values() for call in own],
+            is_lacking=lacking_any > 0,
+            tool_calls=sum(
+                tool.outcome != "not_executed" for run in runs for tool in run.tool_calls or []
+            ),
+        ),
         requests_lacking_calls=lacking_any,
         by_purpose=[
             PurposeUsage(
@@ -834,8 +876,33 @@ def _usage(runs: Sequence[StoredRun]) -> UsageTotals:
     )
 
 
-def _add_up(calls: Sequence[ModelCall], *, is_lacking: bool) -> dict[str, Any]:
-    """Return the fields of ``CallUsage``. ``is_lacking``: there may have been more calls."""
+def _add_costs(calls: Sequence[ModelCall], *, is_lacking: bool, tool_calls: int) -> CostTotal:
+    sent = [call.cost for call in calls if not call.is_never_sent]
+    estimates: dict[str, list[float]] = {}
+    for cost in sent:
+        if cost and cost.basis == "estimated" and cost.currency and cost.amount is not None:
+            estimates.setdefault(cost.currency, []).append(cost.amount)
+    zero_metered = sum(cost is not None and cost.basis == "zero_metered" for cost in sent)
+    known = zero_metered + sum(map(len, estimates.values()))
+    not_recorded = sent.count(None)
+    return CostTotal(
+        estimated=[
+            EstimatedCost(currency=currency, amount=math.fsum(own), model_calls=len(own))
+            for currency, own in sorted(estimates.items())
+        ],
+        zero_metered_model_calls=zero_metered,
+        unknown_model_calls=len(sent) - known - not_recorded,
+        not_recorded_model_calls=not_recorded,
+        unknown_tool_calls=tool_calls,
+        complete=known == len(sent) and not tool_calls and not is_lacking,
+    )
+
+
+def _add_up(calls: Sequence[ModelCall], *, is_lacking: bool, tool_calls: int = 0) -> dict[str, Any]:
+    """Return the fields of ``CallUsage``. ``is_lacking``: there may have been more calls.
+
+    ``tool_calls`` have no tokens, and only matter for the cost.
+    """
     usages = [call.verified_usage for call in calls if call.verified_usage]
     never_sent = sum(call.is_never_sent for call in calls)
 
@@ -851,4 +918,5 @@ def _add_up(calls: Sequence[ModelCall], *, is_lacking: bool) -> dict[str, Any]:
         "input": add(usage.input_tokens for usage in usages),
         "cached_input": add(usage.cached_input_tokens for usage in usages),
         "output": add(usage.output_tokens for usage in usages),
+        "cost": _add_costs(calls, is_lacking=is_lacking, tool_calls=tool_calls),
     }
