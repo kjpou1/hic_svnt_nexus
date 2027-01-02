@@ -131,7 +131,7 @@ Ollama wants the name of the tool with a result, and the position of a call. Nei
 ## Consequences and limitations
 
 - **Thinking is still dropped, which decides nothing about B2.** Ollama recommends to send it back together with the calls. If 08.7 shows that thinking is needed, a message gets an optional part for it.
-- Records have every model call and tool call, without content. **Activity and LangSmith do not show them yet,** and diagnostics hold only the first request of a run with tools: [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08).
+- Records have every model call and tool call, without content. **Activity and LangSmith did not show them then. Since Milestone 09, Activity does,** and diagnostics hold only the first request of a run with tools: [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08).
 - The exact place of a text between two calls is known in the stream, and not in a message.
 - Text before a call is already on its way to the browser. What the page does with it belongs to 08.9.
 - The contract is proven with one adapter. Services that send a call in pieces need an adapter that joins them.

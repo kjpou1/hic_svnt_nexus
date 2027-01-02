@@ -12,7 +12,8 @@ The order of milestones, as set by Kenneth. Requirements are in the specificatio
 | **06 — Prompt Architecture and Model-Assisted Skills** | **Closed on 2026-12-31.** [Handoff](handoffs/milestone06.md) |
 | **07 — Execution Architecture and Reusable Entry Points** | **Closed on 2026-12-31.** The live validation is pending on `main`. [Handoff](handoffs/milestone07.md), [specification](specifications/milestone-07-execution-architecture.md) |
 | **08 — Agentic Execution and MCP** | **Closed on 2027-01-01,** with accepted limitations. The trials with the Donkey and the live chat are [open](roadmap/deferred-work.md#d18-remaining-physical-validation). [Handoff](handoffs/milestone08.md), [state of every step](specifications/milestone-08-agentic-execution.md#state-at-the-closure) |
-| **09 — Agent Runtime and Observability** | **Begun on 2027-01-01.** [Checkpoint 09.0](#checkpoints-of-milestone-09) is closed. R2a is accepted: 09.2a to 09.2e, its API, views, copies, the time of tool preparation, and the [export of *Execution* and *Performance*](#requirements-of-092e). The [full regression](specifications/milestone-09-workspaces.md#full-regression-r15) for R1 and 09.2e passed on 2027-01-02. **R1 is closed,** with [what stays open](specifications/milestone-09-workspaces.md#what-stays-open-after-r1). The [scope](#milestone-09) is preliminary. [Specification of R2a](specifications/milestone-09-calls-in-activity.md) |
+| **09 — Agent Runtime & Observability** | **Scope frozen by Kenneth on 2027-01-02, and R1 to R7 accepted,** without R2b. **Not closed:** the independent review, the final acceptance and the merge are open. [Handoff](handoffs/milestone09.md), [what was deferred](#deferred-with-the-frozen-scope) |
+| **10 — Conversation & Context Management** | **Named by Kenneth on 2027-01-02. Neither defined nor begun.** It will consider [D2](roadmap/deferred-work.md#d2-advanced-context-management), and what [D30](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search) requires about context |
 
 ## Milestone 07
 
@@ -78,7 +79,17 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 
 ## Milestone 09
 
-**Agent Runtime and Observability. Provisional name and preliminary scope, by Kenneth on 2027-01-01. It authorizes no implementation.** Each checkpoint is authorized by itself, see [below](#checkpoints-of-milestone-09).
+**Agent Runtime & Observability. The scope was frozen by Kenneth on 2027-01-02.** It began with a preliminary one on 2027-01-01, and each checkpoint was authorized by itself, see [below](#checkpoints-of-milestone-09). **No further feature is developed in it.**
+
+### Deferred with the frozen scope
+
+| | Goes to |
+|---|---|
+| **R2b,** complete diagnostic content | [D35](roadmap/deferred-work.md#d35-complete-diagnostic-content) |
+| **R8,** evaluation of agent runs | [D30](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search), with [D27](roadmap/deferred-work.md#d27-exceptions-of-the-translation-evaluation). Its part about context is considered when Milestone 10 is defined |
+| **R9,** the rest of the loop | [D36](roadmap/deferred-work.md#d36-the-rest-of-the-agentic-loop) |
+| **Comparison of local and cloud models** | [D37](roadmap/deferred-work.md#d37-comparison-of-local-and-cloud-models) |
+| **Linux, and the failure in WebKit** | [D38](roadmap/deferred-work.md#d38-open-validation-of-milestone-09) |
 
 **Goal:** see, measure and compare what an agent run did, and know which runtime owns what it stored.
 
@@ -94,9 +105,9 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 | **09.0 — Regression performance** | **Accepted and closed by Kenneth on 2027-01-01** |
 | **09.1 — Audit for R2** | **Accepted in principle on 2027-01-01.** Read-only. It divides R2 into R2a and R2b |
 | **R2a — Visibility of several calls** | **09.2a, the API and the totals: accepted by Kenneth on 2027-01-01.** **09.2b, *Diagnostics* and the copies, and 09.2c, *Execution* and *Performance*: accepted and closed on the same day.** The full regression passed. Unresolved: the [unexplained failure in WebKit](specifications/milestone-09-calls-in-activity.md#validation-of-092c). **09.2d, the time of [tool preparation](specifications/milestone-09-calls-in-activity.md#tool-preparation): accepted and closed on 2027-01-02, after a validation with the Donkey.** Metadata of the execution only |
-| **09.2e — Execution and Performance Export** | **Accepted by Kenneth on 2027-01-02,** after a [manual validation](specifications/milestone-09-calls-in-activity.md#validation-of-092e). The full regression passed, together with R1. **Outstanding:** the clipboard of the real Safari. [Requirements](#requirements-of-092e) |
+| **09.2e — Execution and Performance Export** | **Accepted by Kenneth on 2027-01-02,** after a [manual validation](specifications/milestone-09-calls-in-activity.md#validation-of-092e). The full regression passed, together with R1. The image in the clipboard of the [real Safari](specifications/milestone-09-calls-in-activity.md#the-real-safari) was checked by hand. [Requirements](#requirements-of-092e) |
 | **R1 — Ownership of runtime and data** | **Accepted and closed by Kenneth on 2027-01-02:** [workspaces](specifications/milestone-09-workspaces.md), one owner at a time, no storage without one, and the data in the workspace. R1.4 is [issue #14](specifications/milestone-09-workspaces.md#issue-14-r14) and isolated tests. The data of the development worktree was [migrated on 2027-01-02](specifications/milestone-09-workspaces.md#acceptance-of-r13). The functional validation was completed on 2027-01-02. **The [full regression](specifications/milestone-09-workspaces.md#full-regression-r15) passed on the same day, with `d21fa9f`.** [What stays open](specifications/milestone-09-workspaces.md#what-stays-open-after-r1) |
-| **R2b — Complete diagnostic content** | After the requirements of R1 that concern it. This content is sensitive |
+| **R2b — Complete diagnostic content** | **Deferred on 2027-01-02:** [D35](roadmap/deferred-work.md#d35-complete-diagnostic-content). This content is sensitive |
 
 **Result of 09.0.** The full regression is one command, and runs Python, Chromium, WebKit and Firefox at the same time. It is run before each push:
 
@@ -167,7 +178,7 @@ Tools of MCP servers, and the bounded agentic loop: [D22](roadmap/deferred-work.
 
 It reuses the native records of an execution, and the [copies as text, JSON and image](specifications/milestone-09-calls-in-activity.md#copies-of-execution-and-performance) of 09.2e.
 
-**The first step is begun,** as [R4.1, which is accepted, and R4.2](specifications/milestone-09-usage-and-cost.md#checkpoints). It needs no accounting of money. **For the second, the [requirements](specifications/milestone-09-usage-and-cost.md#to-be-agreed-before-cost) still have to be agreed.**
+**Both are built and accepted,** as [R4 to R7](specifications/milestone-09-usage-and-cost.md).
 
 ### Requirements transferred from Milestone 08
 
@@ -184,8 +195,8 @@ It reuses the native records of an execution, and the [copies as text, JSON and 
 | **R5** | **The origin of each record:** production, experiment or evaluation. Calls in the Lab appear in Activity, without content | Extension 1 | **Accepted on 2027-01-02, its full regression outstanding:** [what it does](specifications/milestone-09-usage-and-cost.md#r5-the-origin-of-a-request) |
 | **R6** | **Cost and latency of a whole run,** with sums that name what is unknown | 08.10a | **Accepted on 2027-01-02, its full regression outstanding:** [what it does](specifications/milestone-09-usage-and-cost.md#r6-what-a-request-cost) |
 | **R7** | **Configured credits for each call of an external tool,** recorded with the call, and added up by server in *Usage & Cost* and in the totals of the page. [Scope reduced by Kenneth on 2027-01-02](specifications/milestone-09-usage-and-cost.md#part-3-usage-of-external-tools-r7). Before, it was usage and cost as reported by the service. Limits beyond a single run, such as for a day, are not part of it | Extension 1, B12 | **[Accepted on 2027-01-02](specifications/milestone-09-usage-and-cost.md#validation-of-r7), its full regression outstanding.** Without an entry, a tool is *not configured*, and not 0. No adapters, no reading of answers, no prices. The [investigation](specifications/milestone-09-usage-and-cost.md#investigation-the-foundation-for-later) is kept for later: Tavily does not report the credits of a search over MCP |
-| **R8** | **Evaluation of agent runs in Nexus,** with a threshold that is set before, and replay of stored results | 08.10, B13, [D30](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search), [extension 2](specifications/milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab) | Experiments, and [one run for the closure](../evals/benchmarks/routing/README.md). 13 searches can be replayed by hand. **The criterion for routing was not met at the closure.** The [accepted limitations and regressions](roadmap/deferred-work.md#what-the-closure-of-milestone-08-found) belong here, and [searches that were not made by voice](roadmap/deferred-work.md#searches-that-were-not-made-by-voice), and a [conversation about tennis](roadmap/deferred-work.md#a-conversation-about-tennis) |
-| **R9** | **The rest of the loop. Conditional: each part only after a real need was shown,** by decision of Kenneth: a registry with native tools, effects of a tool, sources as a field of their own, more than one tool after a result | 08.9, B4, B7, B10 | The loop is complete without them. The limit after the first result is a [rule of security](specifications/milestone-08-agentic-execution.md#security-in-phase-2), and no gap |
+| **R8, [deferred](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search)** | **Evaluation of agent runs in Nexus,** with a threshold that is set before, and replay of stored results | 08.10, B13, [D30](roadmap/deferred-work.md#d30-evaluation-of-tools-and-search), [extension 2](specifications/milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab) | Experiments, and [one run for the closure](../evals/benchmarks/routing/README.md). 13 searches can be replayed by hand. **The criterion for routing was not met at the closure.** The [accepted limitations and regressions](roadmap/deferred-work.md#what-the-closure-of-milestone-08-found) belong here, and [searches that were not made by voice](roadmap/deferred-work.md#searches-that-were-not-made-by-voice), and a [conversation about tennis](roadmap/deferred-work.md#a-conversation-about-tennis) |
+| **R9, [deferred](roadmap/deferred-work.md#d36-the-rest-of-the-agentic-loop)** | **The rest of the loop. Conditional: each part only after a real need was shown,** by decision of Kenneth: a registry with native tools, effects of a tool, sources as a field of their own, more than one tool after a result | 08.9, B4, B7, B10 | The loop is complete without them. The limit after the first result is a [rule of security](specifications/milestone-08-agentic-execution.md#security-in-phase-2), and no gap |
 
 **Execution with several calls in `AgentEngine` is not in this table, because it is built and accepted, and will not be rebuilt.** What is missing is seeing it.
 
@@ -193,7 +204,7 @@ It reuses the native records of an execution, and the [copies as text, JSON and 
 
 | Subject | What it depends on |
 |---|---|
-| **Comparison of local and cloud models,** by quality, latency and cost | R4 and R8. An adapter for a paid service ([D6](roadmap/deferred-work.md#d6-additional-adapters)), with the [blockers for paid inference](roadmap/deferred-work.md#blockers-that-are-not-deferred), among them the usage of failed calls. **Each paid call needs an authorization,** and private text must not leave unnoticed |
+| **Comparison of local and cloud models,** [deferred](roadmap/deferred-work.md#d37-comparison-of-local-and-cloud-models): by quality, latency and cost | R4 and R8. An adapter for a paid service ([D6](roadmap/deferred-work.md#d6-additional-adapters)), with the [blockers for paid inference](roadmap/deferred-work.md#blockers-that-are-not-deferred), among them the usage of failed calls. **Each paid call needs an authorization,** and private text must not leave unnoticed |
 
 ### Not automatically part of it
 
@@ -201,7 +212,7 @@ It reuses the native records of an execution, and the [copies as text, JSON and 
 
 ### Order
 
-**R2 is the first functional priority,** by decision of Kenneth on 2027-01-01: Activity shows wrong totals today, and everything else builds on it. Then R4 to R7, in the [fourth tab](#direction-for-the-rest-of-milestone-09), after the requirements for the accounting are agreed. **Order confirmed by Kenneth on 2027-01-02: R4.2, R5, R6, R7.** *The rest is proposed.* **R1 before any content of tools is stored.** R8 before a change of model or prompts, and before the comparison.
+**R2 is the first functional priority,** by decision of Kenneth on 2027-01-01: Activity shows wrong totals today, and everything else builds on it. Then R4 to R7, in the [fourth tab](#direction-for-the-rest-of-milestone-09), after the requirements for the accounting are agreed. **Order confirmed by Kenneth on 2027-01-02: R4.2, R5, R6, R7.** All four are done. **Still valid for the deferred work:** R8 before a change of model or prompts, and before the comparison.
 
 ## Not assigned to a milestone
 

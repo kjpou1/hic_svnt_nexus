@@ -206,7 +206,7 @@ Its [criteria](https://github.com/kjpou1/hic_svnt_nexus/issues/14), all tested w
 - **Linux,** because it ran on one Mac.
 - The evaluation with the real model, which is no part of it.
 - **The cause of the earlier [failure in WebKit](milestone-09-calls-in-activity.md#validation-of-092b).** The test passed again, and the failure stays unexplained.
-- **The clipboard of the real Safari.**
+- ~~The clipboard of the real Safari.~~ [Checked by hand](milestone-09-calls-in-activity.md#the-real-safari) later on the same day.
 
 ### What stays open after R1
 
@@ -215,5 +215,5 @@ Its [criteria](https://github.com/kjpou1/hic_svnt_nexus/issues/14), all tested w
 | **Linux** | The deployment there is not validated |
 | **The workspace of `main`** | Its data is not migrated |
 | **[Issue #14](https://github.com/kjpou1/hic_svnt_nexus/issues/14)** | Open on GitHub. `main` has the defect until the merge |
-| **Clipboard of the real Safari** | To be [checked by hand](milestone-09-calls-in-activity.md#validation-of-092e). Belongs to 09.2e |
+| **Clipboard of the real Safari** | **Done:** [passed by hand](milestone-09-calls-in-activity.md#the-real-safari) on 2027-01-02 |
 | **An earlier [failure in WebKit](milestone-09-calls-in-activity.md#validation-of-092b)** | Its cause is unknown. If it comes back, its message has to be kept |

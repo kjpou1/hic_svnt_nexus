@@ -194,7 +194,7 @@ It connects what we study with what Nexus really does. Details stay where they a
   - **A slow reader looks like a slow model,** unless the time that it held the answer is measured separately.
   - **Completed is not answered, and the layers can disagree.** A request can be complete in the harness while the voice pipeline refuses its answer as too long. A view has to say who decided what. Ours mixed them up at first, and [our first correction](../specifications/milestone-07-code-review.md#3-the-voice-pipeline-is-blamed-for-the-harness) did so again.
   - **"Not recorded" is a result.** Each guess in a trace would later be read as a fact.
-- **Since Milestone 08, incomplete for runs with tools:** the records have every model call and tool call, without arguments and results. **Activity and LangSmith show only the last model call,** so their totals are too low. This is the first subject of [Milestone 09](../roadmap.md#milestone-09).
+- **Since Milestone 09, Activity shows every model call and tool call of a run,** with tokens, cost and credits, and without arguments and results. **LangSmith gets only the last model call,** on purpose, so its totals are too low for a run with tools.
 - **Limits:** [D9](../roadmap/deferred-work.md#d9-observability-dashboard-history-and-costs) and [D16](../roadmap/deferred-work.md#d16-voice-turns-in-the-standard-records).
 - **To study:** course chapter 9, about what a trace has to show once there is a loop.
 
@@ -314,7 +314,7 @@ Some concepts have a foot on both sides. Observability is one: the *record* belo
 In this order, as a proposal:
 
 1. ~~Prompt construction (13), with a small evaluation (11)~~: done with Milestone 06.
-2. ~~Tools with arguments (4) and the loop (2), including its relation to the router (3)~~: a first version came with Milestone 08. **Next: observing and evaluating it (10, 11),** in [Milestone 09](../roadmap.md#milestone-09).
+2. ~~Tools with arguments (4) and the loop (2), including its relation to the router (3)~~: a first version came with Milestone 08. **Observing it (10) came with Milestone 09. Evaluating it (11) is [deferred](../roadmap/deferred-work.md#d30-evaluation-of-tools-and-search).** See [Milestone 09](../roadmap.md#milestone-09).
 3. **Context management (7):** mandatory for Milestone 03, and not scheduled yet.
 4. **Workspaces and isolation (14), and permissions (9):** before any tool for files or commands, and before any action with side effects.
 5. **MCP:** [chapter 15](https://claude-code-from-source.com/ch15-mcp/) of the book, *The Universal Tool Protocol*. Read on 2026-12-31 for the specification of Milestone 08, and [first used](#4-skills-and-tools) with a real server on the same day.

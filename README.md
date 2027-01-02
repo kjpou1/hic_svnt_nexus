@@ -177,11 +177,12 @@ Nexus is under active development. The following reflects the capabilities deliv
 | Per-tool agent and voice permissions | Implemented |
 | Manual MCP execution through the Experiment Lab | Implemented |
 | Bounded agentic tool execution | Initial implementation |
-| Execution diagnostics and performance visualization | Implemented, with multi-call limitations |
+| Execution diagnostics and performance visualization | Implemented. Content of tools and later model calls [is not stored](docs/roadmap/deferred-work.md#d35-complete-diagnostic-content) |
+| Token usage, estimated model cost and configured tool credits | Implemented |
 | Model and routing evaluation | Partial implementation |
 | Advanced context management | Planned |
 | Persistent memory and personal knowledge | Planned |
-| Runtime and storage isolation | Planned |
+| Runtime and storage isolation | Implemented. Not validated on Linux |
 | Enforced execution sandboxing | Planned |
 | Inference and speech services on another computer | Planned |
 | Cloud inference adapters | Planned |
@@ -190,7 +191,7 @@ Nexus is under active development. The following reflects the capabilities deliv
 
 Implemented capabilities remain subject to their documented limitations. In particular, agentic tool execution is currently bounded, routing reliability remains an active engineering concern, and some physical voice validation is outstanding.
 
-For the detailed development status, see the [roadmap](docs/roadmap.md) and [Milestone 08 handoff](docs/handoffs/milestone08.md).
+For the detailed development status, see the [roadmap](docs/roadmap.md) and [Milestone 09 handoff](docs/handoffs/milestone09.md).
 
 ## The engineering interface
 

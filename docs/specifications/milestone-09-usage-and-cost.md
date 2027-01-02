@@ -274,7 +274,7 @@ On 2027-01-02. Affected tests only: 648 of the backend, and 501 in Chromium, Web
 |---|---|
 | **Origins** | The browser, the Donkey and the Lab, with one call of Tavily and one configured credit each |
 | **Totals of the page** | 5,137 input tokens, 9 of them cached, and 240 output tokens. Six model calls, all zero metered. Three credits of Tavily. **They agree exactly with the requests** |
-| **Image** | The PNG has the usage, and says where the credits come from |
+| **Image** | The PNG has the usage, and says where the credits come from. **Also copied in the [real Safari](milestone-09-calls-in-activity.md#the-real-safari)** |
 
 **Corrected with R7:** since R5, the Lab imported the records of the harness, against the [rule for the Lab](../../src/hic_svnt_nexus/lab/README.md). The focused tests of R5 did not include the one that checks it. Now the [route of the Lab](../../src/hic_svnt_nexus/backend/routes/lab.py) makes the record, and the rule is unchanged.
 

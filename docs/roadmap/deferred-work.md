@@ -36,7 +36,7 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D19. A fourth language](#d19-a-fourth-language) | Enhancement; deferred from Milestone 05, with the languages that a skill supports |
 | [D20. Better voices](#d20-better-voices) | Enhancement. Replacing `en-donkey` is no condition for the publication any more |
 | [D21. Translation skill](#d21-translation-skill) | **Delivered** with Milestone 06 |
-| [D22. Agentic tool execution](#d22-agentic-tool-execution) | **First version delivered** with Milestone 08; the rest is [planned for Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) |
+| [D22. Agentic tool execution](#d22-agentic-tool-execution) | **First version delivered** with Milestone 08; the rest is [D30](#d30-evaluation-of-tools-and-search) and [D36](#d36-the-rest-of-the-agentic-loop) |
 | [D23. Distorted and slower speech](#d23-distorted-and-slower-speech) | Deferred investigation; reported by Kenneth |
 | [D24. Height of the request table](#d24-height-of-the-request-table) | Defect of the layout; corrected on 2026-12-31 |
 | [D25. Repeat skill](#d25-repeat-skill) | Enhancement; deferred by Kenneth |
@@ -44,11 +44,15 @@ This register records engineering work that Nexus intends to do, but not now. It
 | [D27. Exceptions of the translation evaluation](#d27-exceptions-of-the-translation-evaluation) | Known limitations, and work on the evaluation; accepted for now by Kenneth; issue #11 |
 | [D28. Judging the quality of translations](#d28-judging-the-quality-of-translations) | Evaluation by people; deferred by Kenneth |
 | [D29. Execution pipelines and entry points](#d29-execution-pipelines-and-entry-points) | **Delivered** with Milestone 07, closed on 2026-12-31 |
-| [D30. Evaluation of tools and search](#d30-evaluation-of-tools-and-search) | Planned for Milestone 09; not begun |
+| [D30. Evaluation of tools and search](#d30-evaluation-of-tools-and-search) | **R8 of Milestone 09, deferred** by Kenneth on 2027-01-02; not begun. Its part about context is considered with Milestone 10 |
 | [D31. Execution sandboxing](#d31-execution-sandboxing) | **Blocker** for any tool that uses files or commands, and for servers over stdio |
 | [D32. Open questions about MCP and search](#d32-open-questions-about-mcp-and-search) | Follow-up of Milestone 08 |
 | [D33. Publication considerations](#d33-publication-considerations) | Deferred by Kenneth; no condition for the publication |
 | [D34. Recording the attempts at a busy model](#d34-recording-the-attempts-at-a-busy-model) | Known limitation; deferred by Kenneth until a need is shown |
+| [D35. Complete diagnostic content](#d35-complete-diagnostic-content) | R2b of Milestone 09, deferred by Kenneth; sensitive content |
+| [D36. The rest of the agentic loop](#d36-the-rest-of-the-agentic-loop) | R9 of Milestone 09, deferred by Kenneth; each part only after a real need was shown |
+| [D37. Comparison of local and cloud models](#d37-comparison-of-local-and-cloud-models) | Deferred by Kenneth; **has blockers** for paid inference |
+| [D38. Open validation of Milestone 09](#d38-open-validation-of-milestone-09) | Accepted limitations of the closure |
 | [F1 to F3. Investigations from 03.2B.4](#follow-up-investigations) | Follow-up |
 | [T1 to T3. Unsupervised tasks, a type error, and a suspicion about Firefox](#test-maintenance) | Test maintenance; T2 is corrected |
 
@@ -234,7 +238,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - A projection is an estimate: other models count tokens differently, and prices change.
 - **Reason for deferral** of the other two: the file and LangSmith answer today's questions. There is no paid provider yet.
 - **Dependencies:** the security blockers above before access from the network. For costs, a maintained source of prices.
-- **Approved on 2026-12-31, not built:** usage and costs for models, skills and tools as an [extension of Milestone 08](../specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs). It takes the costs out of this entry, except projections. **Not begun in Milestone 08, and moved to [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08)** as R4 to R7.
+- **Approved on 2026-12-31, delivered with Milestone 09:** usage and costs for models, skills and tools as an [extension of Milestone 08](../specifications/milestone-08-agentic-execution.md#extension-1-resource-usage-and-costs). It takes the costs out of this entry, except projections. **Built as R4 to R7 of [Milestone 09](../handoffs/milestone09.md),** with a reduced scope for tools.
 - **Reconsider:** when a question about longer periods comes up that the file cannot answer, or before a paid provider is activated.
 - **Related:** [ADR 0006](../adr/0006-optional-export-to-langsmith.md); [Teachable Moment 07](../learning/Nexus-Teachable-Moment-07-Observability.md#11-what-the-second-session-teaches).
 
@@ -382,7 +386,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Reference:** [what was considered before the move](../specifications/milestone-06-prompt-architecture.md#11-moved-to-milestone-08), and gaps G7 to G10 in the same document.
 - **Reason for deferral:** the prompts have to be in order first, because they tell the model what it can do.
 - **Dependencies:** the results of [EXP-019](../learning/experiments/EXP-019-Tool-Calling.md): without thinking, the present model called a needed tool in only 33 of 60 runs. [EXP-023](../learning/experiments/EXP-023-Prompts-for-Tool-Calls.md) showed that this was mostly the prompt; the prompt architecture; **requests whose routing was `uncertain` or `ambiguous` must not reach a model with tools** ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)); changes of [ADR 0002](../adr/0002-harness-execution-architecture.md) and [ADR 0004](../adr/0004-inference-provider-contract.md).
-- **Reconsider:** with the specification of Milestone 09. The starting point is the [handoff of Milestone 08](../handoffs/milestone08.md).
+- **Milestone 09** has delivered what Activity shows, usage and costs, and the solution of issue #14. The rest is deferred: [D30](#d30-evaluation-of-tools-and-search) and [D36](#d36-the-rest-of-the-agentic-loop).
 
 ## D23. Distorted and slower speech
 
@@ -442,7 +446,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
   - ~~Record that the runner turned `LLMRouter` on.~~ Done with checkpoint 07.3 of [Milestone 07](../specifications/milestone-07-execution-architecture.md#c2-recorded-configuration-of-an-evaluation-g1-g2).
   - Then run it again, and decide about a first baseline.
 - **Order:** the expectations and the scoring first, and only then corrections of Nexus. Otherwise nobody can show that they help.
-- **Goes to [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) as part of R8,** by decision of Kenneth on 2027-01-01.
+- **Part of R8,** by decision of Kenneth on 2027-01-01, and deferred with it on 2027-01-02: [D30](#d30-evaluation-of-tools-and-search).
 - **Reconsider:** with the next work on evaluation, or before a skill that acts, because a request that was declined must not act through another way ([ADR 0010](../adr/0010-composable-routing.md#4-uncertain-requests-may-be-talked-about-and-never-acted-upon)).
 
 ## D28. Judging the quality of translations
@@ -461,7 +465,13 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 
 ## D30. Evaluation of tools and search
 
-- **State:** planned, as asked by Kenneth on 2027-01-01, and proposed for [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08) as R8. **Not begun, and no work is authorized yet.**
+- **State:** asked for by Kenneth on 2027-01-01, as R8 of [Milestone 09](../roadmap.md#requirements-transferred-from-milestone-08). **Deferred by Kenneth on 2027-01-02: not begun, and not specified further there.** Everything in this entry stays as it was.
+- **Context:** what it requires about conversations with several turns, above all the [conversation about tennis](#a-conversation-about-tennis), is considered when Milestone 10, *Conversation & Context Management*, is defined. Nothing is decided about it yet.
+- **Requirement, in the words of the roadmap:** evaluation of agent runs in Nexus, with a threshold that is set before, and replay of stored results.
+- **Acceptance criteria:**
+  - **The threshold is set before the run.** Proposed as [B13](../specifications/milestone-08-agentic-execution.md#can-wait-until-the-agentic-phase), and never decided: at least 9 of 10 needed calls, and at most 1 of 20 unneeded ones.
+  - **Routing:** no request goes to an incorrect skill. [Not met](../../evals/benchmarks/routing/README.md) at the closure of Milestone 08, with 10 of 162 runs.
+  - **Replay** by the [rules of extension 2](../specifications/milestone-08-agentic-execution.md#extension-2-fixtures-from-the-experiment-lab): without a matching file, it is an error and never a real call. Saving exists, and replay does not.
 - **Capability:** a repeatable check of agentic behaviour, which shows when a change to a prompt, model or tool makes it worse. It covers the choice of a tool, its arguments, the use of its result, follow-ups, failed tools, hidden instructions, private details, sources, and spoken answers.
 - **Why:** the [evaluation](../../evals/README.md) covers only routing and translation. Tools and web search were tested in [experiments](../learning/prompt-experiment-method.md), which nobody repeats after a change.
 - **What exists:** 109 questions and 8 special cases of [EXP-023](../learning/experiments/EXP-023/part-2-scripts.txt), 31 questions about [recorded searches](../learning/experiments/EXP-022/page/), and their scoring rules.
@@ -477,7 +487,7 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Found at the closure of Milestone 08,** and accepted for transfer: [see below](#what-the-closure-of-milestone-08-found).
 - **Found with the Donkey in Milestone 09,** and transferred: [searches that were not made](#searches-that-were-not-made-by-voice).
 - **Not now:** no general framework, and no restructuring of the present evaluation. No live calls of a paid service: recorded answers are enough.
-- **Dependencies:** the scoring of answers of the conversation ([D27](#d27-exceptions-of-the-translation-evaluation)). It serves part of [D3](#d3-evaluation-harness), and does not replace what Milestone 03 demands.
+- **Dependencies:** the scoring of answers of the conversation ([D27](#d27-exceptions-of-the-translation-evaluation)). The storage of content of tools waited for R1 of Milestone 09, which is done. It serves part of [D3](#d3-evaluation-harness), and does not replace what Milestone 03 demands.
 - **Reconsider:** before the next change of the model or of the prompts for tools, or when a second tool server is added.
 
 ### What the closure of Milestone 08 found
@@ -570,6 +580,51 @@ These are listed so that nobody mistakes them for deferred work. None is waived.
 - **Would change:** the loop, and what its record calls a model call. Today, a refusal is none.
 - **Reference:** [Execution](../specifications/milestone-09-calls-in-activity.md#execution).
 - **Reconsider:** if time that is not accounted for makes a real problem hard to explain, or if several devices often want the model at once ([D15](#d15-shared-access-to-the-model)).
+
+## D35. Complete diagnostic content
+
+- **State:** R2b of Milestone 09. **Deferred by Kenneth on 2027-01-02.** Never begun, and without a specification.
+- **Limitation:** for a request with tools, the diagnostics have only the content of routing and of the first model call for the answer. **The content of each tool, and of each later model call, is not stored,** on purpose. *Diagnostics* [says so](../specifications/milestone-09-calls-in-activity.md#why-content-is-missing).
+- **Capability:** *Diagnostics* shows what was asked and answered in each step of a run.
+- **Would change:** the loop, which never hands this content over, and `createInspection` on the page.
+- **Conditions:** the requirements of R1 that concern it, which are met: one owner for each storage, and limits that nobody else can shorten. **The content is sensitive.** Until now, arguments and results of tools are in no record, no log and no export.
+- **Dependencies:** [ADR 0013](../adr/0013-inference-observability-and-diagnostics.md) and its rules for storing text: off by default, and deleted after a limited time.
+- **Reason for deferral:** the metadata was enough to explain the runs so far.
+- **Reconsider:** if a wrong answer after a tool cannot be explained without the content.
+
+## D36. The rest of the agentic loop
+
+- **State:** R9 of Milestone 09. **Conditional by decision of Kenneth, each part only after a real need was shown. Deferred on 2027-01-02,** because none was.
+- **Parts,** from Milestone 08:
+
+| Part | From | Decided before |
+|---|---|---|
+| A registry with native tools | 08.9, B4 | A `ToolRegistry` apart from skills was approved. Today `offer` takes its place, and date and time are skills |
+| Effects of a tool: reads, sends outside, changes | B7 | Replaced by a permission of a person for each tool |
+| Sources as a field of their own | B10 | Approved, from the result. Today the model writes them into the text, and [4 of 12 searches](#what-the-closure-of-milestone-08-found) had none |
+| More than one tool after a result | | **The limit is a [rule of security](../specifications/milestone-08-agentic-execution.md#security-in-phase-2), and no gap.** A page could otherwise make the model send parts of the conversation |
+
+- **Dependencies:** [D31](#d31-execution-sandboxing) before any tool that uses files or commands. For the last part, a solution for that risk.
+- **Reconsider:** each part by itself, when a concrete request cannot be served without it.
+
+## D37. Comparison of local and cloud models
+
+- **State:** planned as new in Milestone 09. **Deferred by Kenneth on 2027-01-02.** Not begun.
+- **Capability:** comparing models by quality, latency and cost.
+- **Ready since Milestone 09:** tokens, cost and duration of each request, and [prices in a profile](../adr/0018-cost-of-model-calls.md).
+- **Dependencies:**
+  - [D30](#d30-evaluation-of-tools-and-search), because quality has to be measured.
+  - An adapter for a paid service: [D6](#d6-additional-adapters).
+  - The [blockers for paid inference](#blockers-that-are-not-deferred), among them the usage of failed calls.
+- **Rules:** **each paid call needs an authorization,** and private text must not leave unnoticed.
+- **Reconsider:** after D30, or before a paid provider is chosen.
+
+## D38. Open validation of Milestone 09
+
+**Accepted by Kenneth on 2027-01-02 as limitations of the closure. None of them counts as passed.**
+
+- **Linux:** neither the deployment nor the lock of the [workspace](../specifications/milestone-09-workspaces.md#known-limits) was tried there, nor on a Raspberry Pi. **Check both before Nexus is deployed on one** ([D8](#d8-inference-beyond-this-computer)).
+- **An unexplained failure in WebKit:** `test_distribution_is_the_whole_and_counts_nothing_twice[webkit-1600-cancelled conversation]` [failed once](../specifications/milestone-09-calls-in-activity.md#validation-of-092b) on 2027-01-01, and passed in every later run. Its message was lost, and its cause is unknown. **If it comes back, keep the message** before anything is repeated.
 
 ## Follow-up investigations
 

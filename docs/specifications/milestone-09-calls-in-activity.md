@@ -214,12 +214,14 @@ On 2027-01-02. **Automated,** affected tests only: 696 passed in Chromium, WebKi
 | JSON | Passed |
 | Images are complete, in the light and the dark theme | Passed |
 | The frame around *Harness* in the image, which was missing during the development | Confirmed |
-| **Copying in the real Safari** | **Not tested.** Skipped on purpose |
+| **Copying in the real Safari** | Skipped at first. **[Passed later on the same day](#the-real-safari)** |
 
 **The full regression passed** on 2027-01-02, with `d21fa9f`, [together with R1](milestone-09-workspaces.md#full-regression-r15). The test that had [failed once in WebKit](#validation-of-092b) passed again. **The cause of that failure is still unknown.**
 
-**Outstanding:**
-
-- **A manual check of the clipboard in the real Safari.** This is no passed test. If Safari refuses the image, *Download image* should appear, and that was not seen there either.
-
 **Accepted** by Kenneth on 2027-01-02.
+
+### The real Safari
+
+**Passed by hand, by Kenneth, on 2027-01-02:** copying the PNG to the clipboard, for voice turns of the Donkey and for requests of the MCP Lab. The images have *Usage & Cost* with the sums of the tokens, where the numbers come from, and the configured credits of MCP.
+
+**Not part of this check:** the copies as text and JSON in Safari, and *Download image*, which appears only if a browser refuses the image.
